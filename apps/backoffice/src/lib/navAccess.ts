@@ -43,3 +43,8 @@ export function canEditCatalogue(user: NavUser | null): boolean {
   if (user.role === 'admin') return true
   return user.role === 'manager' && user.allOutlets === true
 }
+
+/** Bundle prices and price groups: admin only (the server enforces the same). */
+export function canEditBundles(user: NavUser | null): boolean {
+  return user?.role === 'admin'
+}

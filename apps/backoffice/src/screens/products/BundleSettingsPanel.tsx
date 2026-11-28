@@ -1,99 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BundleCatalog, BundleSettings } from '@mandalika/api'
+import type { BundleCatalog } from '@mandalika/api'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
-import { canEditCatalogue } from '../../lib/navAccess'
+import { canEditBundles } from '../../lib/navAccess'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { Badge } from '../../ui/Badge'
 import { Card } from '../../ui/Card'
 import { SaveBar, type SaveBarStatus } from '../../ui/SaveBar'
 import { useToast } from '../../ui/Toast'
-import { CatalogueLockedNote } from './CatalogueLockedNote'
-import { MoneyField } from './MoneyField'
+import { Button } from '../../ui/Button'
+import { BundlePriceTable } from './BundlePriceTable'
 import {
-  aromaRows,
-  formProblems,
-  formToInput,
-  saveBundleSettings,
-  settingsToForm,
-  type BundleSettingsForm,
-} from './bundleSettings'
-
-const sizeOf = (f: BundleSettingsForm): string[] => Object.keys(f.standard)
-
-interface StandardPricesCardProps {
-  form: BundleSettingsForm
-  onChange: (size: string, raw: string) => void
-  disabled?: boolean
-}
-
-function StandardPricesCard({ form, onChange, disabled }: StandardPricesCardProps) {
-  return (
-    <Card className="p-4">
-      <h3 className="text-sm font-bold text-ink-900">Harga bundle standar</h3>
-      <p className="text-xs text-ink-500 mt-0.5">
-        Isi bundle: 1 botol besar + atomizer 10ml + vial 2ml dari lini yang sama. Harga tidak berubah bila 10ml/2ml diganti aroma lain.
-      </p>
-      <div className="mt-3 space-y-2">
-        {sizeOf(form).map((size) => (
-          <div key={size} className="flex items-center gap-3">
-            <span className="w-16 text-sm text-ink-700">{size}</span>
-            <MoneyField className="max-w-48" raw={form.standard[size]} onRawChange={(raw) => onChange(size, raw)} label={`Harga bundle standar ${size}`} placeholder="Rp 0" disabled={disabled} />
-          </div>
-        ))}
-      </div>
-    </Card>
-  )
-}
-
-interface LinePricesCardProps {
-  form: BundleSettingsForm
-  lines: BundleSettings['lines']
-  onChange: (line: string, size: string, raw: string) => void
-  disabled?: boolean
-}
-
-function LinePricesCard({ form, lines, onChange, disabled }: LinePricesCardProps) {
-  const sizes = sizeOf(form)
-  return (
-    <Card className="p-4">
-      <h3 className="text-sm font-bold text-ink-900">Harga per lini</h3>
-      <p className="text-xs text-ink-500 mt-0.5">Lini diambil dari ERP. Kosong = pakai harga standar.</p>
-      {lines.length === 0 ? (
-        <p className="mt-3 text-xs text-ink-500">Belum ada lini ERP dengan botol besar di katalog.</p>
-      ) : (
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-ink-500">
-                <th scope="col" className="py-2 pr-3 font-bold">Lini</th>
-                {sizes.map((s) => <th key={s} scope="col" className="py-2 pr-3 font-bold">Bundle {s}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => (
-                <tr key={l.line} className="border-t border-paper-2">
-                  <th scope="row" className="py-2 pr-3 text-left font-bold text-ink-900">{l.label}</th>
-                  {sizes.map((s) => (
-                    <td key={s} className="py-2 pr-3">
-                      <MoneyField
-                        raw={form.lines[l.line]?.[s] ?? ''}
-                        onRawChange={(raw) => onChange(l.line, s, raw)}
-                        label={`Harga ${l.label} ${s}`}
-                        placeholder="standar"
-                        disabled={disabled}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-}
+  changeItems,
+  groupsFormProblems,
+  saveBundleGroups,
+  settingsToGroupsForm,
+  type BundleGroupsForm,
+} from './bundleGroupsForm'
+import { BUNDLE_ADMIN_NOTE, aromaRows } from './bundleSettings'
 
 type AromaFilter = 'all' | 'missing'
 
@@ -158,71 +82,102 @@ function BundleAromaList({ catalog }: { catalog: BundleCatalog }) {
   )
 }
 
-/** Produk › Bundle: standard and per-line bundle prices, plus the automatic list of bundles. */
+const SYNC_NOTICE = 'Tablet memakainya setelah sinkron berikutnya.'
+
+/** Produk › Bundle: bundle prices per price group (admin edits), plus the automatic list of bundles. */
 export function BundleSettingsPanel() {
   const toast = useToast()
   const { user } = useAuth()
-  const catalogueLocked = !canEditCatalogue(user)
+  const readOnly = !canEditBundles(user)
   const sq = usePolledQuery(() => api.getBundleSettings(), [])
   const cq = usePolledQuery(() => api.getBundleCatalog(), [])
   const loaded = sq.data?.data
-  const [saved, setSaved] = useState<BundleSettingsForm | null>(null)
-  const [form, setForm] = useState<BundleSettingsForm | null>(null)
+  const [saved, setSaved] = useState<BundleGroupsForm | null>(null)
+  const [form, setForm] = useState<BundleGroupsForm | null>(null)
   const [status, setStatus] = useState<SaveBarStatus>('idle')
   const [message, setMessage] = useState<string | undefined>()
+  const [stale, setStale] = useState(false)
 
   // The form starts from the first load only: later polls must not overwrite what is being typed.
   useEffect(() => {
     if (loaded && form === null) {
-      const f = settingsToForm(loaded)
+      const f = settingsToGroupsForm(loaded)
       setSaved(f)
       setForm(f)
     }
   }, [loaded, form])
 
+  const lineLabels = useMemo(() => Object.fromEntries((loaded?.lines ?? []).map((l) => [l.line, l.label])), [loaded])
+  const outletCounts = useMemo(() => Object.fromEntries((loaded?.groups ?? []).map((g) => [g.id, g.outletCount])), [loaded])
+
   if (sq.error && !loaded) return <p role="alert" className="text-sm text-danger">Harga bundle gagal dimuat.</p>
   if (!loaded || !form || !saved) return <p className="text-sm text-ink-500">Memuat harga bundle…</p>
 
-  const dirty = JSON.stringify(formToInput(form)) !== JSON.stringify(formToInput(saved))
-  const edit = (next: BundleSettingsForm) => {
-    setForm(next)
+  const items = changeItems(form, saved)
+  const onCell = (groupId: string, line: string, size: string, raw: string) => {
+    const block = form.prices[groupId]
+    const next =
+      line === ''
+        ? { ...block, standard: { ...block.standard, [size]: raw } }
+        : { ...block, lines: { ...block.lines, [line]: { ...block.lines[line], [size]: raw } } }
+    setForm({ ...form, prices: { ...form.prices, [groupId]: next } })
     setStatus('idle')
   }
-  const onStandard = (size: string, raw: string) => edit({ ...form, standard: { ...form.standard, [size]: raw } })
-  const onLine = (line: string, size: string, raw: string) =>
-    edit({ ...form, lines: { ...form.lines, [line]: { ...form.lines[line], [size]: raw } } })
 
   const save = async () => {
     setStatus('saving')
-    const r = await saveBundleSettings(api, form)
+    const r = await saveBundleGroups(api, form, saved)
     if (!r.ok) {
       setStatus('error')
       setMessage(r.error)
+      setStale(r.stale)
       return
     }
-    setSaved(form)
+    const next = { ...form, revision: r.revision }
+    setSaved(next)
+    setForm(next)
+    setStale(false)
     setStatus('saved')
-    setMessage('Harga bundle disimpan. Tablet memakainya setelah sinkron berikutnya.')
+    setMessage(`Harga bundle disimpan. ${SYNC_NOTICE}`)
     toast({ message: 'Harga bundle disimpan.', tone: 'ok' })
     void cq.refetch()
   }
 
-  const problems = formProblems(form)
+  // A stale save: someone else changed the prices, so start over from what the server has now.
+  const reload = async () => {
+    try {
+      const fresh = settingsToGroupsForm((await api.getBundleSettings()).data)
+      setSaved(fresh)
+      setForm(fresh)
+      setStale(false)
+      setStatus('idle')
+      void cq.refetch()
+    } catch {
+      setStatus('error')
+      setMessage('Harga bundle gagal dimuat ulang. Coba lagi.')
+    }
+  }
+
+  const problems = groupsFormProblems(form)
   return (
     <div className="space-y-3">
-      {catalogueLocked && <CatalogueLockedNote />}
-      <StandardPricesCard form={form} onChange={onStandard} disabled={catalogueLocked} />
-      <LinePricesCard form={form} lines={loaded.lines} onChange={onLine} disabled={catalogueLocked} />
+      {readOnly && <p className="text-xs text-ink-500">{BUNDLE_ADMIN_NOTE}</p>}
+      <BundlePriceTable form={form} lineLabels={lineLabels} outletCounts={outletCounts} onChange={onCell} readOnly={readOnly} />
       {problems.length > 0 && <p role="alert" className="text-xs font-bold text-danger">{problems[0]}</p>}
       {cq.data ? <BundleAromaList catalog={cq.data.data} /> : <p className="text-sm text-ink-500">{cq.error ? 'Daftar bundle gagal dimuat.' : 'Memuat daftar bundle…'}</p>}
-      {!catalogueLocked && <SaveBar
-        count={dirty ? 1 : 0}
-        items={['Harga bundle']}
+      {!readOnly && <SaveBar
+        count={items.length}
+        items={items}
         status={status}
         message={message}
+        notice={<>
+          <p className="text-xs text-ink-500 mb-1">{SYNC_NOTICE}</p>
+          {stale && <Button variant="secondary" size="sm" className="mb-2" onClick={() => void reload()}>Muat ulang</Button>}
+        </>}
         onSave={() => void save()}
         onDiscard={() => {
           setForm(saved)
+          setStale(false)
           setStatus('idle')
         }}
       />}
