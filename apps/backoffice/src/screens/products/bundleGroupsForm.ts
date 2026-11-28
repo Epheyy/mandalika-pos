@@ -186,11 +186,23 @@ export function mergeGroupsIntoForm(f: BundleGroupsForm, s: BundleSettings): Bun
   return { ...f, groups, prices, outletGroups }
 }
 
-/** Price blocks of the groups that actually carry prices, so a bare new column is not a change. */
+/**
+ * THE call after any group create, rename or delete: merges the fresh settings into both the
+ * form and the saved form, so changeItems sees no difference the user did not make. Each keeps
+ * its own revision.
+ */
+export function mergeAfterGroupWrite(
+  form: BundleGroupsForm,
+  saved: BundleGroupsForm,
+  s: BundleSettings,
+): { form: BundleGroupsForm; saved: BundleGroupsForm } {
+  return { form: mergeGroupsIntoForm(form, s), saved: mergeGroupsIntoForm(saved, s) }
+}
+
+/** Everything that is a price, as comparable text. */
 const priceSignature = (f: BundleGroupsForm, saved: BundleGroupsForm): string => {
   const { standard, linePrices, groups } = groupsFormToInput(f, saved)
-  const pricedGroups = (groups ?? []).filter((g) => g.standard.length > 0 || g.linePrices.length > 0)
-  return JSON.stringify({ standard, linePrices, groups: pricedGroups })
+  return JSON.stringify({ standard, linePrices, groups })
 }
 
 /** The SaveBar items: what differs from the saved form. */

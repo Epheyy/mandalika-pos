@@ -6,6 +6,7 @@ import {
   changeItems,
   groupsFormProblems,
   groupsFormToInput,
+  mergeAfterGroupWrite,
   mergeGroupsIntoForm,
   saveBundleGroups,
   settingsToGroupsForm,
@@ -108,13 +109,6 @@ describe('settingsToGroupsForm / groupsFormToInput', () => {
     const f = { ...setStandard(saved, STD, '100ml', '1100000'), outletGroups: { ...saved.outletGroups, [O1]: PRE } }
     expect(changeItems(f, saved)).toEqual(['Harga bundle', 'Kelompok outlet'])
     expect(changeItems(saved, saved)).toEqual([])
-  })
-
-  it('keeps every non-default group in the input even when it has no prices', () => {
-    const next = { ...settings, groups: [...settings.groups, mall] }
-    const f = mergeGroupsIntoForm(load(), next)
-    expect(groupsFormToInput(f, f).groups?.map((g) => g.groupId)).toEqual([PRE, MALL])
-    expect(changeItems(f, load())).toEqual([])
   })
 })
 
@@ -253,5 +247,45 @@ describe('mergeGroupsIntoForm', () => {
     expect(m.groups.map((g) => g.id)).toEqual([STD])
     expect(m.prices[PRE]).toBeUndefined()
     expect(m.outletGroups[O1]).toBe(STD)
+  })
+})
+
+describe('mergeAfterGroupWrite', () => {
+  it('adding a group is not a change and the new group is sent', () => {
+    const f = load()
+    const m = mergeAfterGroupWrite(f, f, { ...settings, groups: [...settings.groups, mall] })
+    expect(changeItems(m.form, m.saved)).toEqual([])
+    expect(groupsFormToInput(m.form, m.saved).groups?.map((g) => g.groupId)).toEqual([PRE, MALL])
+  })
+
+  it('deleting a priced group without outlets is not a change', () => {
+    const base = settingsToGroupsForm({ ...settings, groups: [...settings.groups, mall] })
+    const priced = setStandard(base, MALL, '100ml', '1000000')
+    const m = mergeAfterGroupWrite(priced, priced, settings)
+    expect(m.form.groups.map((g) => g.id)).toEqual([STD, PRE])
+    expect(changeItems(m.form, m.saved)).toEqual([])
+  })
+
+  it('an outlet unknown to the loaded settings is not a change', () => {
+    const O4 = '00000000-0000-4000-8000-0000000000a4'
+    const next = { ...settings, outlets: [...settings.outlets, { outletId: O4, name: 'Baru', code: '', isActive: true, groupId: STD }] }
+    const f = load()
+    const m = mergeAfterGroupWrite(f, f, next)
+    expect(changeItems(m.form, m.saved)).toEqual([])
+    expect(groupsFormToInput(m.form, m.saved).outletGroups).toEqual([])
+  })
+
+  it('a typed Premium edit survives the merge as a price change', () => {
+    const f = load()
+    const m = mergeAfterGroupWrite(setStandard(f, PRE, '100ml', '1111111'), f, { ...settings, groups: [...settings.groups, mall] })
+    expect(m.form.prices[PRE].standard['100ml']).toBe('1111111')
+    expect(changeItems(m.form, m.saved)).toEqual(['Harga bundle'])
+  })
+
+  it('keeps each side its own revision', () => {
+    const f = load()
+    const m = mergeAfterGroupWrite(f, { ...f, revision: 5 }, { ...settings, revision: 9 })
+    expect(m.form.revision).toBe(7)
+    expect(m.saved.revision).toBe(5)
   })
 })
