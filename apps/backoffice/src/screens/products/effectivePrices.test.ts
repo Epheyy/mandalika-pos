@@ -17,9 +17,22 @@ const golden = JSON.parse(
   ),
 ) as GoldenCase[]
 
+// The exact set of golden cases; the Go test asserts the same set.
+const GOLDEN_CASE_NAMES = [
+  'owner_example',
+  'owner_example_group_without_size',
+  'default_group',
+  'partial_sizes',
+  'same_line_both_sides',
+  'line_overrides_both_sides',
+  'mock_screen',
+  'group_size_not_in_standar_ignored',
+  'group_line_without_group_size_ignored',
+]
+
 describe('effectivePrices (golden parity with Go bundles.Effective)', () => {
-  it('reads at least 8 golden cases', () => {
-    expect(golden.length).toBeGreaterThanOrEqual(8)
+  it('holds exactly the expected golden cases', () => {
+    expect(golden.map((c) => c.name).sort()).toEqual([...GOLDEN_CASE_NAMES].sort())
   })
 
   for (const c of golden) {

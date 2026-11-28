@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"sort"
 	"testing"
 )
 
@@ -27,6 +28,19 @@ type effectiveCase struct {
 	} `json:"priceFor"`
 }
 
+// goldenCaseNames is the exact set of golden cases; the TypeScript twin asserts the same set.
+var goldenCaseNames = []string{
+	"owner_example",
+	"owner_example_group_without_size",
+	"default_group",
+	"partial_sizes",
+	"line_overrides_both_sides",
+	"mock_screen",
+	"group_size_not_in_standar_ignored",
+	"group_line_without_group_size_ignored",
+	"same_line_both_sides",
+}
+
 func loadEffectiveGolden(t *testing.T) []effectiveCase {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/effective_golden.json")
@@ -37,8 +51,15 @@ func loadEffectiveGolden(t *testing.T) []effectiveCase {
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 8 {
-		t.Fatalf("golden has %d cases, want at least 8", len(cases))
+	got := make([]string, 0, len(cases))
+	for _, c := range cases {
+		got = append(got, c.Name)
+	}
+	sort.Strings(got)
+	want := append([]string(nil), goldenCaseNames...)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("golden cases = %v, want exactly %v", got, want)
 	}
 	return cases
 }
