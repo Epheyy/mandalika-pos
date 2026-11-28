@@ -34,7 +34,7 @@ export function settingsToForm(s: BundleSettings): BundleSettingsForm {
 }
 
 /** "Rp 850.000" or "850000" to a number; 0 when there is nothing to read. */
-const readPrice = (text: string): number => {
+export const readPrice = (text: string): number => {
   const digits = parseMoneyInput(text)
   return digits ? Number(digits) : 0
 }
@@ -80,7 +80,7 @@ export type AromaRow = {
   notes: { key: string; text: string }[]
 }
 
-const money = (price: number): string => BRAND.currency.format(price).replace(/ /g, ' ')
+export const money = (price: number): string => BRAND.currency.format(price).replace(/ /g, ' ')
 
 /** One row per product: a chip per offer and a note per reason it lacks a bundle. */
 export function aromaRows(c: BundleCatalog, filter: 'all' | 'missing'): AromaRow[] {
