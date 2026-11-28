@@ -31,6 +31,9 @@ export type ReceiptTestPrintInput = S['ReceiptTestPrintInput']
 export type ReceiptRaster = S['ReceiptRaster']
 export type BundleSettings = S['BundleSettings']
 export type BundleSettingsInput = S['BundleSettingsInput']
+export type BundlePriceGroup = S['BundlePriceGroup']
+export type BundleOutletGroup = S['BundleOutletGroup']
+export type BundleSettingsSaved = S['BundleSettingsSaved']
 export type BundleCatalog = S['BundleCatalog']
 export type BundleReport = S['BundleReport']
 export type BundleReportRow = S['BundleReportRow']
@@ -393,7 +396,10 @@ export interface Api {
   deleteCategory: (id: string) => Promise<void>
   listBundles: () => Promise<Bundle[]>
   getBundleSettings: () => Promise<BundleSettingsResponse>
-  updateBundleSettings: (body: BundleSettingsInput) => Promise<void>
+  updateBundleSettings: (body: BundleSettingsInput) => Promise<BundleSettingsSaved>
+  createPriceGroup: (name: string) => Promise<{ id: string }>
+  renamePriceGroup: (id: string, name: string) => Promise<void>
+  deletePriceGroup: (id: string) => Promise<void>
   getBundleCatalog: () => Promise<BundleCatalogResponse>
 
   // customers
@@ -955,9 +961,10 @@ export function createClient(opts: ClientOptions): Api {
     },
     listBundles: () => data<Bundle[]>('GET', `${API}/bundles`),
     getBundleSettings: () => request<BundleSettingsResponse>('GET', `${API}/settings/bundles`),
-    updateBundleSettings: async (body) => {
-      await request('PUT', `${API}/settings/bundles`, body)
-    },
+    updateBundleSettings: (body) => data<BundleSettingsSaved>('PUT', `${API}/settings/bundles`, body),
+    createPriceGroup: (name) => data<{ id: string }>('POST', `${API}/price-groups`, { name }),
+    renamePriceGroup: (id, name) => request<void>('PUT', `${API}/price-groups/${id}`, { name }),
+    deletePriceGroup: (id) => request<void>('DELETE', `${API}/price-groups/${id}`),
     getBundleCatalog: () => request<BundleCatalogResponse>('GET', `${API}/bundles/catalog`),
 
     listCustomers: (page = 1, limit = 50, q = '', sort = '', tagId = '', segmentId = '') =>

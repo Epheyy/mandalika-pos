@@ -363,5 +363,52 @@
         "ok": true
       }
     ]
+  },
+  {
+    "name": "same_line_both_sides",
+    "standar": {
+      "standard": {
+        "120ml": 1200000
+      },
+      "lines": {
+        "EXTRAIT DE PARFUM": {
+          "120ml": 1500000
+        }
+      }
+    },
+    "group": {
+      "standard": {
+        "120ml": 1400000
+      },
+      "lines": {
+        "EXTRAIT DE PARFUM": {
+          "120ml": 1450000
+        }
+      }
+    },
+    "expected": {
+      "standard": {
+        "120ml": 1400000
+      },
+      "lines": {
+        "EXTRAIT DE PARFUM": {
+          "120ml": 1450000
+        }
+      }
+    },
+    "priceFor": [
+      {
+        "line": "EXTRAIT DE PARFUM",
+        "size": "120ml",
+        "price": 1450000,
+        "ok": true
+      },
+      {
+        "line": "PARFUM INTENSE",
+        "size": "120ml",
+        "price": 1400000,
+        "ok": true
+      }
+    ]
   }
 ]

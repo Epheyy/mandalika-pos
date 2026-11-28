@@ -1,4 +1,4 @@
-import type { BundleCatalog, BundleSettings, BundleSettingsInput } from '@mandalika/api'
+import type { BundleCatalog, BundleSettings, BundleSettingsInput, BundleSettingsSaved } from '@mandalika/api'
 import { BRAND } from '../../lib/brand'
 import { parseMoneyInput } from '../../lib/moneyInput'
 
@@ -104,7 +104,7 @@ export function aromaRows(c: BundleCatalog, filter: 'all' | 'missing'): AromaRow
 
 const shortOfLine = (c: BundleCatalog, line: string): string => c.lines.find((l) => l.line === line)?.short ?? line
 
-type SaveApi = { updateBundleSettings: (body: BundleSettingsInput) => Promise<void> }
+type SaveApi = { updateBundleSettings: (body: BundleSettingsInput) => Promise<BundleSettingsSaved> }
 
 /** Saves the form. The server's own text is the message; it is already in plain Indonesian. */
 export async function saveBundleSettings(
