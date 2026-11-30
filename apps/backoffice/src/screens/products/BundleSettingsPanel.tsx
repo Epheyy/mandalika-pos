@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BundleCatalog } from '@mandalika/api'
+import type { BundleCatalog, BundleSettings } from '@mandalika/api'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { canEditBundles } from '../../lib/navAccess'
@@ -9,14 +9,21 @@ import { Card } from '../../ui/Card'
 import { SaveBar, type SaveBarStatus } from '../../ui/SaveBar'
 import { useToast } from '../../ui/Toast'
 import { Button } from '../../ui/Button'
+import { ConfirmDialog } from '../../ui/ConfirmDialog'
+import { OutletGroupsList } from './OutletGroupsCard'
+import { PriceGroupDialog } from './PriceGroupDialog'
+import { PriceGroupsCard } from './PriceGroupsCard'
+import { groupOutletCounts } from './outletGroupsList'
 import { BundlePriceTable } from './BundlePriceTable'
 import {
   afterSaveOk,
   changeItems,
   groupsFormProblems,
+  mergeAfterGroupWrite,
   saveBundleGroups,
   settingsToGroupsForm,
   type BundleGroupsForm,
+  type GroupColumn,
 } from './bundleGroupsForm'
 import { BUNDLE_ADMIN_NOTE, aromaRows } from './bundleSettings'
 
@@ -43,7 +50,7 @@ function BundleAromaList({ catalog }: { catalog: BundleCatalog }) {
           Filter: {filterBtn('all', 'Semua')}{filterBtn('missing', 'Ada yang kurang')}
         </div>
       </div>
-      <p className="text-xs text-ink-500 mt-0.5">Otomatis dari katalog: satu bundle per lini dan ukuran besar, bila atomizer 10ml dan 2ml lini itu ada.</p>
+      <p className="text-xs text-ink-500 mt-0.5">Otomatis dari katalog: satu bundle per lini dan ukuran besar, bila atomizer 10ml dan 2ml lini itu ada. Harga yang tertulis = harga Standar.</p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -98,6 +105,13 @@ export function BundleSettingsPanel() {
   const [status, setStatus] = useState<SaveBarStatus>('idle')
   const [message, setMessage] = useState<string | undefined>()
   const [stale, setStale] = useState(false)
+  const [dialog, setDialog] = useState<{ group: GroupColumn | null } | null>(null)
+  const [removing, setRemoving] = useState<GroupColumn | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
+  // The newest settings this panel fetched itself; a later poll result replaces it.
+  const [fetched, setFetched] = useState<{ settings: BundleSettings; base: unknown } | null>(null)
+  const current = fetched && fetched.base === sq.data ? fetched.settings : loaded
 
   // The form starts from the first load only: later polls must not overwrite what is being typed.
   useEffect(() => {
@@ -108,13 +122,57 @@ export function BundleSettingsPanel() {
     }
   }, [loaded, form])
 
-  const lineLabels = useMemo(() => Object.fromEntries((loaded?.lines ?? []).map((l) => [l.line, l.label])), [loaded])
-  const outletCounts = useMemo(() => Object.fromEntries((loaded?.groups ?? []).map((g) => [g.id, g.outletCount])), [loaded])
+  const lineLabels = useMemo(() => Object.fromEntries((current?.lines ?? []).map((l) => [l.line, l.label])), [current])
+  // Counts follow the form, so they move with the outlet selects and after "Muat ulang".
+  const outletCounts = useMemo(() => groupOutletCounts(form?.outletGroups ?? {}), [form])
 
   if (sq.error && !loaded) return <p role="alert" className="text-sm text-danger">Harga bundle gagal dimuat.</p>
   if (!loaded || !form || !saved) return <p className="text-sm text-ink-500">Memuat harga bundle…</p>
 
   const items = changeItems(form, saved)
+  const onMove = (outletId: string, groupId: string) => {
+    setForm({ ...form, outletGroups: { ...form.outletGroups, [outletId]: groupId } })
+    setStatus('idle')
+  }
+
+  // After a group write: refetch, then merge into BOTH forms. The SaveBar and revision are untouched.
+  const afterGroupWrite = async () => {
+    const fresh = (await api.getBundleSettings()).data
+    const merged = mergeAfterGroupWrite(form, saved, fresh)
+    setForm(merged.form)
+    setSaved(merged.saved)
+    setFetched({ settings: fresh, base: sq.data })
+    void sq.refetch()
+  }
+  const submitGroup = async (name: string) => {
+    if (dialog?.group) await api.renamePriceGroup(dialog.group.id, name)
+    else await api.createPriceGroup(name)
+    setDialog(null)
+    try {
+      await afterGroupWrite()
+    } catch {
+      toast({ message: 'Kelompok disimpan, tetapi daftar gagal dimuat ulang. Muat ulang halaman.', tone: 'warn' })
+    }
+  }
+  const removeGroup = async () => {
+    if (!removing) return
+    setRemoveBusy(true)
+    setRemoveError(null)
+    try {
+      await api.deletePriceGroup(removing.id)
+    } catch (e: unknown) {
+      setRemoveError(e instanceof Error ? e.message : 'Gagal menghapus kelompok. Coba lagi.')
+      setRemoveBusy(false)
+      return
+    }
+    setRemoving(null)
+    setRemoveBusy(false)
+    try {
+      await afterGroupWrite()
+    } catch {
+      toast({ message: 'Kelompok dihapus, tetapi daftar gagal dimuat ulang. Muat ulang halaman.', tone: 'warn' })
+    }
+  }
   const onCell = (groupId: string, line: string, size: string, raw: string) => {
     const block = form.prices[groupId]
     const next =
@@ -146,9 +204,11 @@ export function BundleSettingsPanel() {
   // A stale save: someone else changed the prices, so start over from what the server has now.
   const reload = async () => {
     try {
-      const fresh = settingsToGroupsForm((await api.getBundleSettings()).data)
+      const freshSettings = (await api.getBundleSettings()).data
+      const fresh = settingsToGroupsForm(freshSettings)
       setSaved(fresh)
       setForm(fresh)
+      setFetched({ settings: freshSettings, base: sq.data })
       setStale(false)
       setStatus('idle')
       void cq.refetch()
@@ -162,9 +222,38 @@ export function BundleSettingsPanel() {
   return (
     <div className="space-y-3">
       {readOnly && <p className="text-xs text-ink-500">{BUNDLE_ADMIN_NOTE}</p>}
+      <PriceGroupsCard
+        groups={form.groups}
+        outletCounts={outletCounts}
+        readOnly={readOnly}
+        onAdd={() => setDialog({ group: null })}
+        onRename={(group) => setDialog({ group })}
+        onDelete={(group) => { setRemoveError(null); setRemoving(group) }}
+      />
       <BundlePriceTable form={form} lineLabels={lineLabels} outletCounts={outletCounts} onChange={onCell} readOnly={readOnly} />
       {problems.length > 0 && <p role="alert" className="text-xs font-bold text-danger">{problems[0]}</p>}
+      <OutletGroupsList
+        outlets={current?.outlets ?? []}
+        groups={form.groups}
+        outletGroups={form.outletGroups}
+        savedOutletGroups={saved.outletGroups}
+        outletCounts={outletCounts}
+        readOnly={readOnly}
+        onMove={onMove}
+      />
       {cq.data ? <BundleAromaList catalog={cq.data.data} /> : <p className="text-sm text-ink-500">{cq.error ? 'Daftar bundle gagal dimuat.' : 'Memuat daftar bundle…'}</p>}
+      {dialog && <PriceGroupDialog group={dialog.group} onSubmit={submitGroup} onClose={() => setDialog(null)} />}
+      <ConfirmDialog
+        open={removing !== null}
+        title={`Hapus kelompok ${removing?.name ?? ''}?`}
+        consequence="Harga kelompok ini ikut terhapus."
+        confirmLabel="Hapus"
+        tone="danger"
+        busy={removeBusy}
+        error={removeError}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => void removeGroup()}
+      />
       {!readOnly && <SaveBar
         count={items.length}
         items={items}

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { BundleSettings } from '@mandalika/api'
 import { BundlePriceTable } from './BundlePriceTable'
+import { OutletGroupsList } from './OutletGroupsCard'
+import { PriceGroupsCard } from './PriceGroupsCard'
 import { settingsToGroupsForm } from './bundleGroupsForm'
 import { BUNDLE_ADMIN_NOTE } from './bundleSettings'
 import { canEditBundles } from '../../lib/navAccess'
@@ -97,5 +99,65 @@ describe('canEditBundles', () => {
 
   it('has the admin note copy', () => {
     expect(BUNDLE_ADMIN_NOTE).toBe('Hanya admin yang bisa mengubah harga bundle.')
+  })
+})
+
+describe('PriceGroupsCard', () => {
+  const groups = settingsToGroupsForm(settings).groups
+  const card = (readOnly: boolean) =>
+    renderToStaticMarkup(
+      <PriceGroupsCard groups={groups} outletCounts={outletCounts} readOnly={readOnly} onAdd={noop} onRename={noop} onDelete={noop} />,
+    )
+
+  it('shows the admin actions, with Hapus disabled and explained', () => {
+    const html = card(false)
+    expect(html).toContain('+ Tambah kelompok')
+    expect(html).toContain('Ubah nama')
+    expect(html).toContain('Default')
+    expect(html).toContain('title="Kelompok default tidak bisa dihapus"')
+    expect(html).toContain('title="Pindahkan 12 outlet dulu"')
+    expect(html).toContain('Pindahkan 12 outlet dulu</p>')
+  })
+
+  it('hides every action for a non-admin', () => {
+    const html = card(true)
+    expect(html).toContain('Standar')
+    expect(html).toContain('12 outlet')
+    for (const text of ['Tambah kelompok', 'Ubah nama', 'Hapus']) expect(html).not.toContain(text)
+  })
+})
+
+describe('OutletGroupsList', () => {
+  const form = settingsToGroupsForm(settings)
+  const outlets = [
+    { outletId: 'o1', name: 'Mandalika BSD', code: 'BSD', isActive: true, groupId: STD },
+    { outletId: 'o2', name: 'Mandalika Lama', code: 'LAMA', isActive: false, groupId: STD },
+  ]
+  const list = (readOnly: boolean) =>
+    renderToStaticMarkup(
+      <OutletGroupsList
+        outlets={outlets}
+        groups={form.groups}
+        outletGroups={{ o1: PRE, o2: STD }}
+        savedOutletGroups={{ o1: STD, o2: STD }}
+        outletCounts={{ [STD]: 1, [PRE]: 1 }}
+        readOnly={readOnly}
+        onMove={noop}
+      />,
+    )
+
+  it('shows filters with counts, the inactive badge and marks only the moved row', () => {
+    const html = list(false)
+    expect(html).toContain('Semua 2')
+    expect(html).toContain('Premium 1')
+    expect(html).toContain('Nonaktif')
+    expect(html.match(/data-changed="true"/g)?.length).toBe(1)
+  })
+
+  it('disables the selects when read-only', () => {
+    const selects = list(true).match(/<select[^>]*>/g) ?? []
+    expect(selects).toHaveLength(2)
+    for (const t of selects) expect(isDisabled(t)).toBe(true)
+    expect((list(false).match(/<select[^>]*>/g) ?? []).some(isDisabled)).toBe(false)
   })
 })
