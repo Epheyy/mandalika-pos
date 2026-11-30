@@ -29,6 +29,8 @@ func TestSyncBatchAuthenticatedMapping(t *testing.T) {
 	// The old valid token deliberately keeps its permission after a new token
 	// for the same identity is issued without it. No live revocation is implied.
 	oldToken := issue("cashier", []string{"process_refund"}, time.Hour)
+	// An admin names its active outlet by id; a non-uuid X-Outlet-Id is refused before the batch.
+	const adminOutlet = "b2222222-2222-2222-2222-222222222222"
 	refreshedToken := issue("cashier", nil, time.Hour)
 	for _, tc := range []struct {
 		name, token, outlet string
@@ -40,7 +42,8 @@ func TestSyncBatchAuthenticatedMapping(t *testing.T) {
 		{"refreshed without permission", refreshedToken, "", 200, false, "outlet-a"},
 		{"same outlet header", oldToken, "outlet-a", 200, true, "outlet-a"},
 		{"cashier cannot select another outlet", oldToken, "outlet-b", 403, false, ""},
-		{"technical admin active outlet", issue("admin", nil, time.Hour), "outlet-b", 200, true, "outlet-b"},
+		{"technical admin active outlet", issue("admin", nil, time.Hour), adminOutlet, 200, true, adminOutlet},
+		{"technical admin non-uuid outlet refused", issue("admin", nil, time.Hour), "outlet-b", 400, false, ""},
 		{"TL needs permission", issue("tl", nil, time.Hour), "", 200, false, "outlet-a"},
 		{"missing token", "", "", 401, false, ""},
 		{"invalid token", "invalid.synthetic.token", "", 401, false, ""},

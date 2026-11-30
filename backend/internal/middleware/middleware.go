@@ -33,6 +33,10 @@ func WithRevocation(c RevocationChecker) AuthOption {
 
 const authUnavailableRetryAfter = "2"
 
+// msgOutletHeaderInvalid answers an admin or all-outlets manager whose X-Outlet-Id is not an
+// outlet id ("all", junk): the header names the active outlet, so it must name one.
+const msgOutletHeaderInvalid = "X-Outlet-Id must be an outlet id"
+
 func RequireAuth(cfg *config.Config, opts ...AuthOption) func(http.Handler) http.Handler {
 	var o authOptions
 	for _, opt := range opts {
@@ -77,14 +81,20 @@ func RequireAuth(cfg *config.Config, opts ...AuthOption) func(http.Handler) http
 			outlet := claims.OutletID
 			if h := r.Header.Get("X-Outlet-Id"); h != "" {
 				if claims.Role == "admin" || cov.All {
-					// The canonical spelling (lower case, hyphenated) when it is a uuid in any form
-					// uuid.Parse accepts (upper case, no hyphens, urn:uuid:, or a 38-character id whose
-					// first and last byte it ignores, e.g. braces), so text comparisons, receipt scopes
-					// and cache keys agree. Anything else ("all") passes through unchanged.
-					outlet = h
-					if u, err := uuid.Parse(h); err == nil {
-						outlet = u.String()
+					// The header names the ACTIVE outlet (where reads are scoped and writes and sync
+					// land), so it must be an outlet id (the contract says format uuid). Anything else,
+					// "all" included, is refused here: it would otherwise reach uuid-typed queries, a
+					// write's outlet or a sync envelope. The combined view sends no header (or
+					// ?outletId=all). A uuid is stored in canonical spelling (lower case, hyphenated)
+					// in any form uuid.Parse accepts (upper case, no hyphens, urn:uuid:, or a
+					// 38-character id whose first and last byte it ignores, e.g. braces), so text
+					// comparisons, receipt scopes and cache keys agree.
+					u, err := uuid.Parse(h)
+					if err != nil {
+						httpx.Err(w, http.StatusBadRequest, msgOutletHeaderInvalid)
+						return
 					}
+					outlet = u.String()
 				} else if canon, ok := canonicalCovered(cov, h); ok {
 					outlet = canon // the stored coverage entry, not the header's spelling
 				} else {

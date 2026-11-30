@@ -42,6 +42,9 @@ func outletCall(t *testing.T, role, home string, cov coverage.Coverage, hdr, que
 
 func TestOutletActiveOutlet(t *testing.T) {
 	const uncovered = "c3333333-3333-3333-3333-333333333333"
+	// An admin / all-outlets manager header must be an outlet id (a uuid); see
+	// TestOutletHeaderRefusesNonUUIDForWideRoles for the refusal of anything else.
+	const anyOutlet = "d4444444-4444-4444-4444-444444444444"
 	ab := coverage.Coverage{OutletIDs: []string{"A", "B"}}
 	onlyA := coverage.Coverage{OutletIDs: []string{"A"}}
 	all := coverage.Coverage{All: true}
@@ -70,11 +73,11 @@ func TestOutletActiveOutlet(t *testing.T) {
 		{"manager query uncovered", "manager", "A", ab, "", "outletId=" + uncovered, 403, ""},
 		{"manager query malformed passes", "manager", "A", ab, "", "outletId=zzz", 200, "A"},
 		{"manager query covered", "manager", "A", ab, "", "outletId=B", 200, "A"},
-		{"manager all header", "manager", "", all, "C", "", 200, "C"},
+		{"manager all header", "manager", "", all, anyOutlet, "", 200, anyOutlet},
 		{"manager all no header", "manager", "", all, "", "", 200, ""},
 		{"manager all query all", "manager", "", all, "", "outletId=all", 200, ""},
 		{"legacy manager header", "manager", "", coverage.Coverage{}, "C", "", 403, ""},
-		{"admin header", "admin", "", coverage.Coverage{}, "C", "", 200, "C"},
+		{"admin header", "admin", "", coverage.Coverage{}, anyOutlet, "", 200, anyOutlet},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -103,9 +106,6 @@ func TestOutletHeaderIsCanonicalised(t *testing.T) {
 		{"manager upper-case covered", "manager", a, coverage.Coverage{OutletIDs: []string{a, b}}, up(b), b},
 		{"admin upper-case uuid lowered", "admin", "", coverage.Coverage{}, up(b), b},
 		{"all manager upper-case uuid lowered", "manager", "", coverage.Coverage{All: true}, up(b), b},
-		{"admin non-uuid unchanged", "admin", "", coverage.Coverage{}, "Garbage", "Garbage"},
-		{"admin all unchanged", "admin", "", coverage.Coverage{}, "all", "all"},
-		{"all manager all unchanged", "manager", "", coverage.Coverage{All: true}, "all", "all"},
 	}
 	// An admin or all-outlets manager may name any outlet, so every spelling uuid.Parse accepts is
 	// stored canonical (lower case, hyphenated, no braces or urn prefix).
@@ -181,5 +181,36 @@ func TestIssueAccessCovClaimsByRole(t *testing.T) {
 	}
 	if c := parse("manager", "", coverage.Coverage{All: true}); !c.AllOutlets || !c.Coverage().All {
 		t.Fatal("all-outlets manager must carry oall")
+	}
+}
+
+// An admin or all-outlets manager may name any outlet, but the header must name one. A value
+// that is not a uuid ("all", junk) is refused at the door (400) so it never becomes the active
+// outlet of a read scope, a write or a sync envelope. "Semua outlet" sends no header at all.
+func TestOutletHeaderRefusesNonUUIDForWideRoles(t *testing.T) {
+	for _, who := range []struct {
+		role string
+		cov  coverage.Coverage
+	}{{"admin", coverage.Coverage{}}, {"manager", coverage.Coverage{All: true}}} {
+		for _, hdr := range []string{"all", "ALL", "Garbage", " ", "a1111111-1111-1111-1111"} {
+			t.Run(who.role+" "+hdr, func(t *testing.T) {
+				tok, err := auth.IssueAccessCov(revCfg().AccessSecret, time.Minute, "u1", who.role, "", nil, 0, who.cov)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequest(http.MethodGet, "/x", nil)
+				req.Header.Set("Authorization", "Bearer "+tok)
+				req.Header.Set("X-Outlet-Id", hdr)
+				rec := httptest.NewRecorder()
+				reached := false
+				RequireAuth(revCfg())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					reached = true
+					w.WriteHeader(200)
+				})).ServeHTTP(rec, req)
+				if rec.Code != http.StatusBadRequest || reached || errBody(t, rec) != "X-Outlet-Id must be an outlet id" {
+					t.Fatalf("header %q: got %d reached=%v body %q, want 400 before the handler", hdr, rec.Code, reached, errBody(t, rec))
+				}
+			})
+		}
 	}
 }
