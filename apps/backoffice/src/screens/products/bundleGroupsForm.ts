@@ -21,7 +21,8 @@ export type BundleGroupsForm = {
 
 export type CellState = { placeholder: string; disabled: boolean; hint?: string }
 
-const STALE_MESSAGE = 'Harga bundle sudah diubah orang lain. Muat ulang.'
+const RELOAD_SUFFIX = 'Muat ulang.'
+const GROUP_GONE_MESSAGE = 'Kelompok ini sudah dihapus orang lain. Muat ulang.'
 const ZERO_PRICE_MESSAGE = 'Harga bundle harus bilangan bulat > 0'
 
 const sizeNum = (size: string): number => Number.parseInt(size, 10) || 0
@@ -225,6 +226,15 @@ export function changeItems(f: BundleGroupsForm, saved: BundleGroupsForm): strin
   return items
 }
 
+/** The server asks for a reload ("... Muat ulang."): the stale 409 and the 400s for a group or outlet someone else removed. */
+const asksReload = (e: unknown): boolean => e instanceof ApiError && e.message.endsWith(RELOAD_SUFFIX)
+
+/** The message of a failed group rename or delete; a 404 means another admin deleted the group first. */
+export function groupWriteError(e: unknown, fallback: string): { message: string; stale: boolean } {
+  if (e instanceof ApiError && e.status === 404) return { message: GROUP_GONE_MESSAGE, stale: true }
+  return { message: e instanceof Error ? e.message : fallback, stale: asksReload(e) }
+}
+
 type SaveApi = { updateBundleSettings: (body: BundleSettingsInput) => Promise<BundleSettingsSaved> }
 
 /** Saves the form; on success the caller adopts the returned revision. The server's own text is the error message. */
@@ -239,9 +249,8 @@ export async function saveBundleGroups(
     const res = await api.updateBundleSettings(groupsFormToInput(f, saved))
     return { ok: true, revision: res.revision }
   } catch (e: unknown) {
-    const stale = e instanceof ApiError && e.status === 409 && e.message.includes(STALE_MESSAGE)
-    const error = e instanceof Error ? e.message : 'Gagal menyimpan harga bundle. Coba lagi.'
-    return { ok: false, error, stale }
+    const { message, stale } = groupWriteError(e, 'Gagal menyimpan harga bundle. Coba lagi.')
+    return { ok: false, error: message, stale }
   }
 }
 

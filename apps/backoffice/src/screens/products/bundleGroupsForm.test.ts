@@ -7,6 +7,7 @@ import {
   changeItems,
   groupsFormProblems,
   groupsFormToInput,
+  groupWriteError,
   groupWriteUpdaters,
   mergeAfterGroupWrite,
   mergeGroupsIntoForm,
@@ -199,6 +200,16 @@ describe('saveBundleGroups', () => {
     expect(await saveBundleGroups(api, f, f)).toEqual({ ok: false, error: STALE, stale: true })
   })
 
+  it.each([
+    [400, 'Kelompok harga tidak ditemukan. Muat ulang.'],
+    [400, 'Outlet tidak ditemukan. Muat ulang.'],
+    [400, 'Revisi harga bundle wajib dikirim. Muat ulang.'],
+  ])('offers a reload for the %i "%s" error', async (status, text) => {
+    const f = load()
+    const api = { updateBundleSettings: vi.fn().mockRejectedValue(new ApiError(status, text)) }
+    expect(await saveBundleGroups(api, f, f)).toEqual({ ok: false, error: text, stale: true })
+  })
+
   it('passes any other error through verbatim and not as stale', async () => {
     const f = load()
     const other = new ApiError(409, 'Maksimal 5 kelompok harga')
@@ -218,6 +229,20 @@ describe('saveBundleGroups', () => {
     const r = await saveBundleGroups(api, setStandard(f, STD, '120ml', ''), f)
     expect(r.ok).toBe(false)
     expect(api.updateBundleSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('groupWriteError', () => {
+  it('maps a 404 to the deleted-by-someone-else copy and offers a reload', () => {
+    expect(groupWriteError(new ApiError(404, 'not found'), 'x')).toEqual({
+      message: 'Kelompok ini sudah dihapus orang lain. Muat ulang.',
+      stale: true,
+    })
+  })
+
+  it('keeps other server text and falls back for non-errors', () => {
+    expect(groupWriteError(new ApiError(409, 'Nama kelompok sudah dipakai'), 'x')).toEqual({ message: 'Nama kelompok sudah dipakai', stale: false })
+    expect(groupWriteError('boom', 'Gagal')).toEqual({ message: 'Gagal', stale: false })
   })
 })
 

@@ -18,6 +18,7 @@ import { BundlePriceTable } from './BundlePriceTable'
 import {
   afterSaveOk,
   changeItems,
+  groupWriteError,
   groupWriteUpdaters,
   groupsFormProblems,
   saveBundleGroups,
@@ -144,9 +145,23 @@ export function BundleSettingsPanel() {
     setFetched({ settings: fresh, base: sq.data })
     void sq.refetch()
   }
+  // A group write that failed because the group is gone: show the copy and offer "Muat ulang" in the SaveBar.
+  const gone = (e: unknown, fallback: string): string => {
+    const { message, stale: reload } = groupWriteError(e, fallback)
+    if (reload) {
+      setStale(true)
+      setStatus('error')
+      setMessage(message)
+    }
+    return message
+  }
   const submitGroup = async (name: string) => {
-    if (dialog?.group) await api.renamePriceGroup(dialog.group.id, name)
-    else await api.createPriceGroup(name)
+    try {
+      if (dialog?.group) await api.renamePriceGroup(dialog.group.id, name)
+      else await api.createPriceGroup(name)
+    } catch (e: unknown) {
+      throw new Error(gone(e, 'Gagal menyimpan kelompok. Coba lagi.'))
+    }
     try {
       await afterGroupWrite()
     } catch {
@@ -161,7 +176,7 @@ export function BundleSettingsPanel() {
     try {
       await api.deletePriceGroup(removing.id)
     } catch (e: unknown) {
-      setRemoveError(e instanceof Error ? e.message : 'Gagal menghapus kelompok. Coba lagi.')
+      setRemoveError(gone(e, 'Gagal menghapus kelompok. Coba lagi.'))
       setRemoveBusy(false)
       return
     }
