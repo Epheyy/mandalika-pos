@@ -24,11 +24,11 @@ export function PriceGroupsCard({ groups, outletCounts, readOnly, busy = false, 
   return (
     <Card className="p-4">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h3 className="text-sm font-bold text-ink-900">Kelompok harga</h3>
           <p className="text-xs text-ink-500 mt-0.5">Setiap outlet ikut satu kelompok. Outlet baru otomatis masuk kelompok default. Hanya harga bundle yang berbeda; harga satuan tetap per outlet.</p>
         </div>
-        {!readOnly && <Button variant="secondary" size="sm" disabled={busy} onClick={onAdd}>+ Tambah kelompok</Button>}
+        {!readOnly && <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={onAdd}>+ Tambah kelompok</Button>}
       </div>
       <div className="mt-3 flex flex-wrap items-start gap-2">
         {groups.map((g) => {

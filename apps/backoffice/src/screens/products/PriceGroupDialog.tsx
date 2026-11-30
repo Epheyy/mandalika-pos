@@ -12,6 +12,8 @@ type PriceGroupDialogProps = {
   onClose: () => void
 }
 
+const noop = () => {}
+
 /** Add or rename a price group. A server error stays in the dialog so the name can be fixed. */
 export function PriceGroupDialog({ group, onSubmit, onClose }: PriceGroupDialogProps) {
   const [name, setName] = useState(group?.name ?? '')
@@ -36,7 +38,7 @@ export function PriceGroupDialog({ group, onSubmit, onClose }: PriceGroupDialogP
       open
       size="sm"
       title={group ? 'Ubah nama kelompok' : 'Tambah kelompok harga'}
-      onClose={onClose}
+      onClose={busy ? noop : onClose}
       footer={
         <>
           <Button variant="secondary" className="flex-1" disabled={busy} onClick={onClose}>Batal</Button>

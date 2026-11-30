@@ -87,6 +87,25 @@ describe('BundlePriceTable', () => {
     expect(all.length).toBeGreaterThan(0)
     for (const t of all) expect(isDisabled(t)).toBe(true)
   })
+
+  it('shows no "Isi harga" hint to a read-only user', () => {
+    expect(table(false)).toContain('Isi harga')
+    expect(table(true)).not.toContain('Isi harga')
+  })
+
+  it('greys a disabled price box like the mock', () => {
+    expect(inputLabelled(html, 'Premium Extrait 100ml')).toContain('disabled:bg-paper-1')
+  })
+})
+
+describe('PriceGroupsCard header', () => {
+  it('keeps the add button on one line', () => {
+    const groups = settingsToGroupsForm(settings).groups
+    const html = renderToStaticMarkup(
+      <PriceGroupsCard groups={groups} outletCounts={outletCounts} readOnly={false} onAdd={noop} onRename={noop} onDelete={noop} />,
+    )
+    expect(html).toMatch(/class="[^"]*whitespace-nowrap[^"]*"[^>]*>\+ Tambah kelompok/)
+  })
 })
 
 describe('canEditBundles', () => {

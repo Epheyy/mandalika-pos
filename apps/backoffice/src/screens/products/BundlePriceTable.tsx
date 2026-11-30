@@ -36,7 +36,7 @@ function PriceRow({ form, line, size, label, onChange, readOnly }: PriceRowProps
               placeholder={cell.placeholder}
               disabled={readOnly || cell.disabled}
             />
-            {cell.hint && <span className="mt-1 block text-[11px] text-ink-500">{cell.hint}</span>}
+            {!readOnly && cell.hint && <span className="mt-1 block text-[11px] text-ink-500">{cell.hint}</span>}
           </td>
         )
       })}
