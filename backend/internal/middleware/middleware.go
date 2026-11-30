@@ -77,10 +77,12 @@ func RequireAuth(cfg *config.Config, opts ...AuthOption) func(http.Handler) http
 			outlet := claims.OutletID
 			if h := r.Header.Get("X-Outlet-Id"); h != "" {
 				if claims.Role == "admin" || cov.All {
-					// Canonical lower-case when it is a uuid, so case-sensitive comparisons and cache keys agree.
+					// The canonical spelling (lower case, hyphenated) when it is a uuid in any form
+					// uuid.Parse accepts (braces, no hyphens, urn:uuid:), so text comparisons, receipt
+					// scopes and cache keys agree. Anything else ("all") passes through unchanged.
 					outlet = h
-					if _, err := uuid.Parse(h); err == nil {
-						outlet = strings.ToLower(h)
+					if u, err := uuid.Parse(h); err == nil {
+						outlet = u.String()
 					}
 				} else if canon, ok := canonicalCovered(cov, h); ok {
 					outlet = canon // the stored coverage entry, not the header's spelling

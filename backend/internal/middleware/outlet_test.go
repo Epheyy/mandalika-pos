@@ -104,6 +104,26 @@ func TestOutletHeaderIsCanonicalised(t *testing.T) {
 		{"admin upper-case uuid lowered", "admin", "", coverage.Coverage{}, up(b), b},
 		{"all manager upper-case uuid lowered", "manager", "", coverage.Coverage{All: true}, up(b), b},
 		{"admin non-uuid unchanged", "admin", "", coverage.Coverage{}, "Garbage", "Garbage"},
+		{"admin all unchanged", "admin", "", coverage.Coverage{}, "all", "all"},
+		{"all manager all unchanged", "manager", "", coverage.Coverage{All: true}, "all", "all"},
+	}
+	// An admin or all-outlets manager may name any outlet, so every spelling uuid.Parse accepts is
+	// stored canonical (lower case, hyphenated, no braces or urn prefix).
+	for _, who := range []struct {
+		role string
+		cov  coverage.Coverage
+	}{{"admin", coverage.Coverage{}}, {"manager", coverage.Coverage{All: true}}} {
+		for name, hdr := range map[string]string{
+			"braces": "{" + b + "}", "upper braces": "{" + up(b) + "}", "no hyphens": strings.ReplaceAll(b, "-", ""),
+			"upper no hyphens": up(strings.ReplaceAll(b, "-", "")), "urn": "urn:uuid:" + b,
+		} {
+			cases = append(cases, struct {
+				name       string
+				role, home string
+				cov        coverage.Coverage
+				hdr, want  string
+			}{who.role + " " + name, who.role, "", who.cov, hdr, b})
+		}
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -112,6 +132,23 @@ func TestOutletHeaderIsCanonicalised(t *testing.T) {
 				t.Fatalf("got %d %q, want 200 %q", code, outlet, c.want)
 			}
 		})
+	}
+}
+
+// A restricted user names only an outlet of their stored coverage (case-insensitive); any other
+// spelling of it is still refused, never widened.
+func TestOutletHeaderRestrictedOddSpellingRefused(t *testing.T) {
+	const a = "a1111111-1111-1111-1111-111111111111"
+	const b = "b2222222-2222-2222-2222-222222222222"
+	cashier := coverage.Coverage{OutletIDs: []string{a}}
+	manager := coverage.Coverage{OutletIDs: []string{a, b}}
+	for _, hdr := range []string{"{" + b + "}", strings.ReplaceAll(b, "-", ""), "urn:uuid:" + b} {
+		if code, _ := outletCall(t, "manager", a, manager, hdr, ""); code != http.StatusForbidden {
+			t.Errorf("manager %q: status %d, want 403", hdr, code)
+		}
+	}
+	if code, _ := outletCall(t, "cashier", a, cashier, "{"+a+"}", ""); code != http.StatusForbidden {
+		t.Errorf("cashier braces: status %d, want 403", code)
 	}
 }
 
