@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { BundleCatalog } from '@mandalika/api'
-import { aromaRows } from './bundleSettings'
+import { aromaRows, bundleSizeList } from './bundleSettings'
 
 const EXT = 'EXTRAIT DE PARFUM'
 const PI = 'PARFUM INTENSE'
@@ -46,5 +46,16 @@ describe('aromaRows', () => {
 
   it('filter "missing" keeps only NO1 and ONLY THE BRAVE', () => {
     expect(aromaRows(catalog, 'missing').map((r) => r.name)).toEqual(['ONLY THE BRAVE', 'NO1'])
+  })
+})
+
+describe('bundleSizeList', () => {
+  it('works on settings without groups, outlets or a revision (older backend)', () => {
+    const old = { standard: [{ size: '90ml', price: 1 }, { size: '120ml', price: 2 }], lines: [], linePrices: [] }
+    expect(bundleSizeList(old)).toEqual(['90ml', '100ml', '110ml', '120ml'])
+  })
+
+  it('is the three default sizes when nothing is priced', () => {
+    expect(bundleSizeList({ standard: [] })).toEqual(['100ml', '110ml', '120ml'])
   })
 })

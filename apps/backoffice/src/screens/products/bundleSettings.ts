@@ -1,8 +1,17 @@
-import type { BundleCatalog } from '@mandalika/api'
+import type { BundleCatalog, BundleSettings } from '@mandalika/api'
 import { BRAND } from '../../lib/brand'
 import { parseMoneyInput } from '../../lib/moneyInput'
 
 export const DEFAULT_LARGE_SIZES = ['100ml', '110ml', '120ml']
+
+/**
+ * The sizes the promotion editor offers: the default large sizes plus the top-level Standar sizes,
+ * smallest first. Reads nothing but `standard`, so it holds against a backend without price groups.
+ */
+export function bundleSizeList(s: Pick<BundleSettings, 'standard'>): string[] {
+  const num = (size: string): number => Number.parseInt(size, 10) || 0
+  return [...new Set([...DEFAULT_LARGE_SIZES, ...s.standard.map((e) => e.size)])].sort((a, b) => num(a) - num(b))
+}
 
 /** Shown instead of the catalogue note: only the admin edits bundle prices and groups. */
 export const BUNDLE_ADMIN_NOTE = 'Hanya admin yang bisa mengubah harga bundle.'

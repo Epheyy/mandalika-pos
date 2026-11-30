@@ -3,7 +3,7 @@ import type { BundleSettings, Outlet, Product, Promotion, PromotionInput } from 
 import { api } from '../../api'
 import { activeProducts, productCatalogue } from '../../lib/productCatalogue'
 import { useConfirm } from '../../ui/ConfirmDialog'
-import { settingsToGroupsForm } from '../products/bundleGroupsForm'
+import { bundleSizeList } from '../products/bundleSettings'
 import { PromoFormSlideOver } from './PromoFormSlideOver'
 import { EMPTY_PROMO, promotionProblems, promotionToInput } from './promotionForm'
 import { useEditorGuard, useLeave } from './useEditorLeave'
@@ -66,7 +66,7 @@ function usePickerData() {
     }
   }, [])
   const bundleLines = bundle?.lines ?? []
-  const bundleSizes = bundle ? settingsToGroupsForm(bundle).sizes : []
+  const bundleSizes = bundle ? bundleSizeList(bundle) : []
   return { products, productsState, outlets, outletsState, bundleLines, bundleSizes }
 }
 
