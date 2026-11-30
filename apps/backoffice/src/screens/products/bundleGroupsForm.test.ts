@@ -3,6 +3,7 @@ import { ApiError } from '@mandalika/api'
 import type { BundleSettings } from '@mandalika/api'
 import {
   cellState,
+  afterSaveOk,
   changeItems,
   groupsFormProblems,
   groupsFormToInput,
@@ -287,5 +288,26 @@ describe('mergeAfterGroupWrite', () => {
     const m = mergeAfterGroupWrite(f, { ...f, revision: 5 }, { ...settings, revision: 9 })
     expect(m.form.revision).toBe(7)
     expect(m.saved.revision).toBe(5)
+  })
+})
+
+describe('afterSaveOk', () => {
+  it('leaves nothing pending and adopts the returned revision on both forms', () => {
+    const sent = setStandard(load(), PRE, '100ml', '1100000')
+    const { saved, form } = afterSaveOk(sent, sent, 8)
+    expect(changeItems(form, saved)).toEqual([])
+    expect(saved.revision).toBe(8)
+    expect(form.revision).toBe(8)
+  })
+
+  it('keeps an edit typed while the save was in flight pending, with the new revision', () => {
+    const sent = setStandard(load(), PRE, '100ml', '1100000')
+    const current = setStandard(sent, PRE, '120ml', '1450000')
+    const { saved, form } = afterSaveOk(sent, current, 8)
+    expect(saved.prices[PRE].standard['120ml']).toBe('1400000')
+    expect(changeItems(form, saved)).toEqual(['Harga bundle'])
+    const input = groupsFormToInput(form, saved)
+    expect(input.revision).toBe(8)
+    expect(input.groups?.find((g) => g.groupId === PRE)?.standard).toContainEqual({ size: '120ml', price: 1450000 })
   })
 })

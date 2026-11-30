@@ -232,3 +232,15 @@ export async function saveBundleGroups(
     return { ok: false, error, stale }
   }
 }
+
+/**
+ * After a successful save: `saved` is what was sent, `form` is what is on screen now, both at the
+ * returned revision. Edits typed while the save was in flight stay pending, and a second save sends the new revision.
+ */
+export function afterSaveOk(
+  sent: BundleGroupsForm,
+  current: BundleGroupsForm,
+  revision: number,
+): { saved: BundleGroupsForm; form: BundleGroupsForm } {
+  return { saved: { ...sent, revision }, form: { ...current, revision } }
+}

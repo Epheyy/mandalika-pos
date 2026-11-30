@@ -11,6 +11,7 @@ import { useToast } from '../../ui/Toast'
 import { Button } from '../../ui/Button'
 import { BundlePriceTable } from './BundlePriceTable'
 import {
+  afterSaveOk,
   changeItems,
   groupsFormProblems,
   saveBundleGroups,
@@ -133,9 +134,8 @@ export function BundleSettingsPanel() {
       setStale(r.stale)
       return
     }
-    const next = { ...form, revision: r.revision }
-    setSaved(next)
-    setForm(next)
+    setSaved(afterSaveOk(form, form, r.revision).saved)
+    setForm((current) => (current ? afterSaveOk(form, current, r.revision).form : current))
     setStale(false)
     setStatus('saved')
     setMessage(`Harga bundle disimpan. ${SYNC_NOTICE}`)
