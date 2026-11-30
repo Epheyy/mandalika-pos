@@ -9,6 +9,8 @@ type PriceGroupsCardProps = {
   /** Outlets per group id, from the form's current assignments. */
   outletCounts: Record<string, number>
   readOnly: boolean
+  /** True while the prices are being saved: group actions wait. */
+  busy?: boolean
   onAdd: () => void
   onRename: (group: GroupColumn) => void
   onDelete: (group: GroupColumn) => void
@@ -18,11 +20,16 @@ const LINK =
   'text-xs font-bold text-ink-700 underline hover:text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong disabled:cursor-not-allowed disabled:no-underline disabled:text-ink-500'
 
 /** Produk › Bundle: one chip per price group; admins add, rename and delete groups. */
-export function PriceGroupsCard({ groups, outletCounts, readOnly, onAdd, onRename, onDelete }: PriceGroupsCardProps) {
+export function PriceGroupsCard({ groups, outletCounts, readOnly, busy = false, onAdd, onRename, onDelete }: PriceGroupsCardProps) {
   return (
     <Card className="p-4">
-      <h3 className="text-sm font-bold text-ink-900">Kelompok harga</h3>
-      <p className="text-xs text-ink-500 mt-0.5">Outlet dalam satu kelompok memakai daftar harga bundle yang sama.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-ink-900">Kelompok harga</h3>
+          <p className="text-xs text-ink-500 mt-0.5">Setiap outlet ikut satu kelompok. Outlet baru otomatis masuk kelompok default. Hanya harga bundle yang berbeda; harga satuan tetap per outlet.</p>
+        </div>
+        {!readOnly && <Button variant="secondary" size="sm" disabled={busy} onClick={onAdd}>+ Tambah kelompok</Button>}
+      </div>
       <div className="mt-3 flex flex-wrap items-start gap-2">
         {groups.map((g) => {
           const count = outletCounts[g.id] ?? 0
@@ -35,8 +42,8 @@ export function PriceGroupsCard({ groups, outletCounts, readOnly, onAdd, onRenam
                 <span className="text-xs text-ink-500">{count} outlet</span>
                 {!readOnly && (
                   <>
-                    <button type="button" className={LINK} onClick={() => onRename(g)}>Ubah nama</button>
-                    <button type="button" className={LINK} disabled={reason !== null} title={reason ?? undefined} onClick={() => onDelete(g)}>Hapus</button>
+                    <button type="button" className={LINK} disabled={busy} onClick={() => onRename(g)}>Ubah nama</button>
+                    <button type="button" className={LINK} disabled={busy || reason !== null} title={reason ?? undefined} onClick={() => onDelete(g)}>Hapus</button>
                   </>
                 )}
               </div>
@@ -44,7 +51,6 @@ export function PriceGroupsCard({ groups, outletCounts, readOnly, onAdd, onRenam
             </div>
           )
         })}
-        {!readOnly && <Button variant="secondary" size="sm" onClick={onAdd}>+ Tambah kelompok</Button>}
       </div>
     </Card>
   )

@@ -18,8 +18,8 @@ import { BundlePriceTable } from './BundlePriceTable'
 import {
   afterSaveOk,
   changeItems,
+  groupWriteUpdaters,
   groupsFormProblems,
-  mergeAfterGroupWrite,
   saveBundleGroups,
   settingsToGroupsForm,
   type BundleGroupsForm,
@@ -138,21 +138,21 @@ export function BundleSettingsPanel() {
   // After a group write: refetch, then merge into BOTH forms. The SaveBar and revision are untouched.
   const afterGroupWrite = async () => {
     const fresh = (await api.getBundleSettings()).data
-    const merged = mergeAfterGroupWrite(form, saved, fresh)
-    setForm(merged.form)
-    setSaved(merged.saved)
+    const merge = groupWriteUpdaters(fresh)
+    setForm((f) => (f ? merge.form(f) : f))
+    setSaved((s) => (s ? merge.saved(s) : s))
     setFetched({ settings: fresh, base: sq.data })
     void sq.refetch()
   }
   const submitGroup = async (name: string) => {
     if (dialog?.group) await api.renamePriceGroup(dialog.group.id, name)
     else await api.createPriceGroup(name)
-    setDialog(null)
     try {
       await afterGroupWrite()
     } catch {
       toast({ message: 'Kelompok disimpan, tetapi daftar gagal dimuat ulang. Muat ulang halaman.', tone: 'warn' })
     }
+    setDialog(null)
   }
   const removeGroup = async () => {
     if (!removing) return
@@ -165,13 +165,13 @@ export function BundleSettingsPanel() {
       setRemoveBusy(false)
       return
     }
-    setRemoving(null)
-    setRemoveBusy(false)
     try {
       await afterGroupWrite()
     } catch {
       toast({ message: 'Kelompok dihapus, tetapi daftar gagal dimuat ulang. Muat ulang halaman.', tone: 'warn' })
     }
+    setRemoving(null)
+    setRemoveBusy(false)
   }
   const onCell = (groupId: string, line: string, size: string, raw: string) => {
     const block = form.prices[groupId]
@@ -226,6 +226,7 @@ export function BundleSettingsPanel() {
         groups={form.groups}
         outletCounts={outletCounts}
         readOnly={readOnly}
+        busy={status === 'saving'}
         onAdd={() => setDialog({ group: null })}
         onRename={(group) => setDialog({ group })}
         onDelete={(group) => { setRemoveError(null); setRemoving(group) }}

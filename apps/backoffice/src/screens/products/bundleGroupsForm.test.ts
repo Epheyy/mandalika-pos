@@ -7,6 +7,7 @@ import {
   changeItems,
   groupsFormProblems,
   groupsFormToInput,
+  groupWriteUpdaters,
   mergeAfterGroupWrite,
   mergeGroupsIntoForm,
   saveBundleGroups,
@@ -309,5 +310,28 @@ describe('afterSaveOk', () => {
     const input = groupsFormToInput(form, saved)
     expect(input.revision).toBe(8)
     expect(input.groups?.find((g) => g.groupId === PRE)?.standard).toContainEqual({ size: '120ml', price: 1450000 })
+  })
+})
+
+describe('groupWriteUpdaters', () => {
+  const next = { ...settings, revision: 3, groups: [...settings.groups, mall] }
+
+  it('keeps a revision a save adopted while the group write was in flight', () => {
+    const adopted = { ...load(), revision: 9 }
+    const u = groupWriteUpdaters(next)
+    expect(u.form(adopted).revision).toBe(9)
+    expect(u.saved(adopted).revision).toBe(9)
+  })
+
+  it('keeps an edit typed after the click and shows no phantom change', () => {
+    const base = load()
+    const u = groupWriteUpdaters(next)
+    const typed = setStandard(base, STD, '100ml', '999000')
+    const form = u.form(typed)
+    const saved = u.saved(base)
+    expect(form.prices[STD].standard['100ml']).toBe('999000')
+    expect(form.groups.map((g) => g.id)).toContain(MALL)
+    expect(changeItems(form, saved)).toEqual(['Harga bundle'])
+    expect(changeItems(u.form(base), u.saved(base))).toEqual([])
   })
 })

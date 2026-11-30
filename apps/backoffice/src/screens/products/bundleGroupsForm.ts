@@ -199,6 +199,18 @@ export function mergeAfterGroupWrite(
   return { form: mergeGroupsIntoForm(form, s), saved: mergeGroupsIntoForm(saved, s) }
 }
 
+/**
+ * The same merge as mergeAfterGroupWrite, as updaters for setForm / setSaved. A group write
+ * resolves after the render that started it, so merging into the LATEST state (not a captured
+ * copy) keeps a revision adopted by a save and any edit typed meanwhile.
+ */
+export function groupWriteUpdaters(s: BundleSettings): {
+  form: (f: BundleGroupsForm) => BundleGroupsForm
+  saved: (f: BundleGroupsForm) => BundleGroupsForm
+} {
+  return { form: (f) => mergeGroupsIntoForm(f, s), saved: (f) => mergeGroupsIntoForm(f, s) }
+}
+
 /** Everything that is a price, as comparable text. */
 const priceSignature = (f: BundleGroupsForm, saved: BundleGroupsForm): string => {
   const { standard, linePrices, groups } = groupsFormToInput(f, saved)

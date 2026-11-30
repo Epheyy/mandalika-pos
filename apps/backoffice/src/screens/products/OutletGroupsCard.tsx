@@ -40,7 +40,7 @@ export function OutletGroupsList({ outlets, groups, outletGroups, savedOutletGro
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <input
           type="search"
-          aria-label="Cari outlet atau kode"
+          aria-label="Cari outlet"
           placeholder="Cari outlet atau kode"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -57,7 +57,7 @@ export function OutletGroupsList({ outlets, groups, outletGroups, savedOutletGro
             <tr className="text-left text-[11px] uppercase tracking-wide text-ink-500">
               <th scope="col" className="py-2 pr-3 font-bold">Outlet</th>
               <th scope="col" className="py-2 pr-3 font-bold">Kode</th>
-              <th scope="col" className="py-2 font-bold">Kelompok</th>
+              <th scope="col" className="py-2 font-bold">Kelompok harga</th>
             </tr>
           </thead>
           <tbody>
