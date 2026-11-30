@@ -19,6 +19,8 @@ const (
 	outX = "00000000-0000-4000-8000-00000000000a"
 	outY = "00000000-0000-4000-8000-00000000000b"
 	outZ = "00000000-0000-4000-8000-00000000000c"
+	// shA is a synthetic shift id for the spelling tests.
+	shA = "00000000-0000-4000-8000-0000000000a1"
 )
 
 type fakeLookup struct {
@@ -37,6 +39,8 @@ type fakeLookup struct {
 	shiftQs  int
 	// seen records every outlet id a lookup was asked about, in call order.
 	seen []string
+	// shiftIDs records every shift id Shift was asked about, in call order.
+	shiftIDs []string
 }
 
 func (f *fakeLookup) OutletExists(_ context.Context, id string) (bool, error) {
@@ -61,6 +65,7 @@ func (f *fakeLookup) OpenedShift(_ context.Context, outletID, key string) (strin
 func (f *fakeLookup) Shift(_ context.Context, outletID, id string) (shiftState, error) {
 	f.shiftQs++
 	f.seen = append(f.seen, outletID)
+	f.shiftIDs = append(f.shiftIDs, id)
 	return f.shifts[id], f.err
 }
 
@@ -488,4 +493,106 @@ func TestAlreadyAppliedProbeUsesTheCanonicalEnvelopeOutlet(t *testing.T) {
 	if gotScope != "nope" {
 		t.Fatalf("unparseable outlet probed as %q, want it as sent", gotScope)
 	}
+}
+
+// onlyShift fails unless every shift lookup was asked about want, and at least one ran.
+func onlyShift(t *testing.T, lk *fakeLookup, want string) {
+	t.Helper()
+	if len(lk.shiftIDs) == 0 {
+		t.Fatal("no shift lookup ran")
+	}
+	for _, id := range lk.shiftIDs {
+		if id != want {
+			t.Fatalf("a shift lookup saw %q, want only %q (seen %v)", id, want, lk.shiftIDs)
+		}
+	}
+}
+
+// The envelope shift is canonicalised like the outlet: the lookup, the attributed caller and so the
+// refund and void inputs built from it see one spelling. The void own-shift rules compare it with the
+// sale's shift_id as text, so an upper-case id refused a void_own_shift cashier's own-shift void.
+func TestAttributeCanonicalisesTheEnvelopeShift(t *testing.T) {
+	for label, st := range map[string]shiftState{"open": shiftOpen, "closed": shiftClosed} {
+		for name, spelled := range spellings(shA) {
+			t.Run(label+" "+name, func(t *testing.T) {
+				lk := &fakeLookup{shifts: map[string]shiftState{shA: st}}
+				e := &Engine{Lookup: lk}
+				it := BatchItem{Type: "void", IdempotencyKey: "dev:1", Envelope: env(func(e *Envelope) { e.ShiftID = spelled })}
+				got, err := e.attribute(context.Background(), cashier(), it)
+				if err != nil || got.EnvelopeShiftID != shA {
+					t.Fatalf("%q: EnvelopeShiftID=%q err=%v, want %q", spelled, got.EnvelopeShiftID, err, shA)
+				}
+				onlyShift(t, lk, shA)
+				if in := (voidPayload{Mode: "none"}).input(got, "order-1"); in.CallerShiftID != shA {
+					t.Fatalf("void CallerShiftID = %q, want %q", in.CallerShiftID, shA)
+				}
+			})
+		}
+	}
+}
+
+// The refund drawer shift and a sale without a payload shift take the canonical envelope shift.
+func TestSyncWritesTakeTheCanonicalEnvelopeShift(t *testing.T) {
+	for name, spelled := range spellings(shA) {
+		e := &Engine{Lookup: &fakeLookup{shifts: map[string]shiftState{shA: shiftOpen}}}
+		withShift := func(e *Envelope) { e.ShiftID = spelled }
+		var refundIn service.RefundInput
+		refund := func(_ context.Context, _ pgx.Tx, in service.RefundInput) (service.RefundResult, error) {
+			refundIn = in
+			return service.RefundResult{}, nil
+		}
+		c := cashier()
+		c.CanRefund = true
+		it := BatchItem{Type: "refund", IdempotencyKey: "dev:r", Payload: json.RawMessage(`{"orderId":"o1","reason":"rusak"}`), Envelope: env(withShift)}
+		if r := e.processOneWithRefund(context.Background(), c, it, refund); r.Status != "ok" || refundIn.ShiftID != shA {
+			t.Fatalf("%s: refund %+v ShiftID=%q, want %q", name, r, refundIn.ShiftID, shA)
+		}
+		var orderIn service.CreateOrderInput
+		create := func(_ context.Context, in service.CreateOrderInput) (string, bool, bool, error) {
+			orderIn = in
+			return "order-1", false, false, nil
+		}
+		sale := BatchItem{Type: "order", IdempotencyKey: "dev:s", Payload: json.RawMessage(`{}`), Envelope: env(withShift)}
+		if r := e.processOneWithCommands(context.Background(), c, sale, nil, create); r.Status != "ok" || orderIn.ShiftID != shA {
+			t.Fatalf("%s: sale %+v ShiftID=%q, want %q", name, r, orderIn.ShiftID, shA)
+		}
+	}
+}
+
+// An unparseable envelope shift keeps today's behaviour: it reaches the lookup as sent (which reports
+// it missing: accepted with a warning, no shift), and it still counts as a shift id, so the
+// shiftOpenKey beside it is not read.
+func TestAttributeKeepsAnUnparseableEnvelopeShiftAsSent(t *testing.T) {
+	const key = "dev:open-1"
+	for _, bad := range []string{"nope", shA + "0", "{" + shA, " " + shA} {
+		lk := &fakeLookup{opened: map[string]string{key: shA}}
+		got, err := (&Engine{Lookup: lk}).attribute(context.Background(), cashier(), BatchItem{Type: "order", IdempotencyKey: "dev:1",
+			Envelope: env(func(e *Envelope) { e.ShiftID, e.ShiftOpenKey = bad, key })})
+		if err != nil || got.EnvelopeShiftID != "" || got.PendingShiftOpenKey != "" {
+			t.Fatalf("%q: %+v err=%v, want accepted without a shift or pending key", bad, got, err)
+		}
+		onlyShift(t, lk, bad)
+	}
+}
+
+// A payload shift (order, cash_flow) is canonicalised like the envelope one; legacy items stay
+// untouched and an unparseable id reaches the lookup as sent (missing: dropped to no shift).
+func TestPayloadShiftCanonicalises(t *testing.T) {
+	enveloped := BatchItem{Envelope: env(nil)}
+	for name, spelled := range spellings(shA) {
+		lk := &fakeLookup{shifts: map[string]shiftState{shA: shiftOpen}}
+		e := &Engine{Lookup: lk}
+		if got, err := e.payloadShift(context.Background(), cashier(), enveloped, spelled); err != nil || got != shA {
+			t.Fatalf("%s: got %q err %v, want %q", name, got, err, shA)
+		}
+		onlyShift(t, lk, shA)
+		if got, err := e.payloadShift(context.Background(), cashier(), BatchItem{}, spelled); err != nil || got != spelled {
+			t.Fatalf("%s legacy: got %q err %v, want it untouched", name, got, err)
+		}
+	}
+	lk := &fakeLookup{shifts: map[string]shiftState{shA: shiftOpen}}
+	if got, err := (&Engine{Lookup: lk}).payloadShift(context.Background(), cashier(), enveloped, "{"+shA); err != nil || got != "" {
+		t.Fatalf("unparseable: got %q err %v, want dropped", got, err)
+	}
+	onlyShift(t, lk, "{"+shA)
 }

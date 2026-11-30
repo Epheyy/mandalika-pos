@@ -76,7 +76,8 @@ type Caller struct {
 	// rule compares orders.device_id with it.
 	EnvelopeDeviceID string `json:"-"`
 	// EnvelopeShiftID is set by attribute() only when the envelope's shift row exists
-	// at the attributed outlet (open or closed); unknown, non-uuid or absent -> "".
+	// at the attributed outlet (open or closed), always in canonical spelling (the void
+	// own-shift rules compare it as text); unknown, non-uuid or absent -> "".
 	// Never taken from the request: a dangling id would hit the orders FK (23503).
 	EnvelopeShiftID string `json:"-"`
 	// PendingShiftOpenKey is the idempotency key of the sender's shift_open when the envelope

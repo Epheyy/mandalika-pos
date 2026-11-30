@@ -62,6 +62,15 @@ func canonicalOutletID(id string) (string, bool) {
 	return u.String(), true
 }
 
+// canonicalShiftID returns the canonical spelling of a shift id sent in any form uuid.Parse accepts,
+// or the id as sent when it is not a uuid (the shift lookup then reports it missing, as before).
+func canonicalShiftID(id string) string {
+	if u, err := uuid.Parse(id); err == nil {
+		return u.String()
+	}
+	return id
+}
+
 // shiftState is what the server knows about a shift id.
 type shiftState int
 
@@ -235,8 +244,9 @@ func (e *Engine) now() time.Time {
 //   - outlet: a uuid in any spelling, attributed as its canonical id (anything else is refused);
 //     an admin or all-outlets manager may be attributed to any existing outlet; everyone else
 //     only to their stored outlet coverage (never a header, never the token).
-//   - shift: one that belongs to another outlet is refused; a closed one is
-//     accepted (the late sale keeps it); an unknown one is accepted with a warning.
+//   - shift: a uuid in any spelling is looked up and attributed as its canonical id; one that
+//     belongs to another outlet is refused; a closed one is accepted (the late sale keeps it);
+//     an unknown one (or not a uuid) is accepted with a warning and attributed as no shift.
 //
 // Mismatches are non-retryable (review); database failures are returned as-is and
 // classify as retryable internal errors, so a blip never parks an item.
@@ -281,6 +291,10 @@ func (e *Engine) attribute(ctx context.Context, c Caller, it BatchItem) (Caller,
 	}
 	envelopeShift := ""
 	if env.ShiftID != "" {
+		// Like the outlet: the lookup and the attributed caller see the canonical spelling, because
+		// the void own-shift rules compare it with the sale's shift_id as text. Not a uuid stays as
+		// sent (still non-empty, so a shiftOpenKey beside it is not read); the lookup reports it missing.
+		env.ShiftID = canonicalShiftID(env.ShiftID)
 		st, err := lk.Shift(ctx, env.OutletID, env.ShiftID)
 		if err != nil {
 			return c, err
@@ -346,13 +360,15 @@ func (e *Engine) legacyItem(c Caller, it BatchItem) error {
 
 // payloadShift reconciles a shift id carried in an order or cash_flow payload with
 // the attributed outlet. It runs only for enveloped items (legacy behaviour is
-// untouched). A shift of another outlet is refused; an unknown one is dropped to
-// NULL, because the FK violation it would otherwise raise is classified retryable
-// and would never succeed.
+// untouched). A uuid in any spelling is looked up and returned as its canonical id,
+// like the envelope shift. A shift of another outlet is refused; an unknown one (or
+// not a uuid) is dropped to NULL, because the FK violation it would otherwise raise
+// is classified retryable and would never succeed.
 func (e *Engine) payloadShift(ctx context.Context, c Caller, it BatchItem, shiftID string) (string, error) {
 	if shiftID == "" || len(it.Envelope) == 0 {
 		return shiftID, nil
 	}
+	shiftID = canonicalShiftID(shiftID)
 	st, err := e.lookup().Shift(ctx, c.OutletID, shiftID)
 	if err != nil {
 		return "", err

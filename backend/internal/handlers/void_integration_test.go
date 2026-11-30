@@ -1345,6 +1345,34 @@ func TestVoidPostgres(t *testing.T) {
 		}
 	})
 
+	// The envelope shift id is canonicalised before attribution. The void rules compare the sale's
+	// shift_id with it as text, so before the fix a void_own_shift cashier's own-shift void whose
+	// envelope spelled the shift in upper case, braces or without hyphens was refused, and a urn:
+	// spelling reached SQL as sent (invalid data).
+	t.Run("sync_void_item_noncanonical_envelope_shift", func(t *testing.T) {
+		for name, spell := range map[string]func(string) string{
+			"upper case": strings.ToUpper,
+			"braces":     func(s string) string { return "{" + s + "}" },
+			"no hyphens": func(s string) string { return strings.ReplaceAll(s, "-", "") },
+			"urn":        func(s string) string { return "urn:uuid:" + s },
+		} {
+			// newID has no hex letters, so this shift id does (else upper case would be a no-op).
+			exec(`UPDATE shifts SET status='closed', closed_at=now() WHERE outlet_id=$1 AND status='open'`, outlet)
+			shift := fmt.Sprintf("00000000-0000-4000-9100-abcdef%06d", seq.Add(1))
+			exec(`INSERT INTO shifts(id,outlet_id,cashier_id,cashier_name,status,opened_at) VALUES($1,$2,$3,'VD Kasir','open',now() - interval '1 hour')`, shift, outlet, cashier)
+			p := product(5)
+			id := sale(saleOpts{shift: shift}, p)
+			res := sendItem(cashierTok, voidItem(spell(shift), id, nil))
+			if res["status"] != "ok" || res["orderId"] != id {
+				t.Errorf("%s: result = %v, want ok", name, res)
+				continue
+			}
+			if status(id) != "cancelled" || str(`SELECT source||'/'||authority FROM order_voids WHERE order_id=$1`, id) != "pos/own_shift" {
+				t.Errorf("%s: status %s, want an own-shift void", name, status(id))
+			}
+		}
+	})
+
 	// ── Phase 2, Task 2.4: sync ────────────────────────────────────────────────────────────
 	replPayload := func(tendersJSON string, extra map[string]any, pids ...string) map[string]any {
 		items := []any{}

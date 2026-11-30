@@ -367,4 +367,38 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		}
 		wantOK("admin shift_close", sendAdmin(with(closeItem("close-i", adminOpen.OrderID), "outletId", strings.ToUpper(bare))))
 	})
+
+	// Shift ids are canonicalised like the outlet: a sale or cash movement naming its shift in the
+	// envelope or in the payload, in any uuid spelling, lands on that shift. Before the fix a urn:
+	// spelling reached SQL as sent and the item was refused as invalid data.
+	t.Run("a non-canonical shift id in the envelope or payload lands on the canonical shift", func(t *testing.T) {
+		opened := send(open("open-j"))
+		wantOK("shift_open", opened)
+		shift := opened.OrderID
+		for name, id := range map[string]string{
+			"upper": strings.ToUpper(shift), "braces": "{" + shift + "}",
+			"bare": strings.ReplaceAll(shift, "-", ""), "urn": "urn:uuid:" + shift,
+		} {
+			envSale := sale("j-env-"+name, product, "")
+			envSale["envelope"].(map[string]any)["shiftId"] = id
+			paySale := sale("j-pay-"+name, product, "")
+			paySale["payload"].(map[string]any)["shiftId"] = id
+			for n, item := range map[string]map[string]any{"j-env-" + name: envSale, "j-pay-" + name: paySale} {
+				if r := send(item); r.Status != "ok" {
+					t.Errorf("%s: want ok, got %+v", n, r)
+				} else if s, p := orderState(ctx, n); s != shift || p != "" {
+					t.Errorf("%s: shift=%q pending=%q, want %q and NULL", n, s, p, shift)
+				}
+			}
+			cf := cashFlow("j-flow-"+name, "")
+			cf["payload"].(map[string]any)["shiftId"] = id
+			cf["payload"].(map[string]any)["description"] = "j-flow-" + name
+			if r := send(cf); r.Status != "ok" {
+				t.Errorf("cash flow %s: want ok, got %+v", name, r)
+			} else if s, _ := flowShift("j-flow-" + name); s != shift {
+				t.Errorf("cash flow %s: shift=%q, want %q", name, s, shift)
+			}
+		}
+		closeShiftRow(shift)
+	})
 }
