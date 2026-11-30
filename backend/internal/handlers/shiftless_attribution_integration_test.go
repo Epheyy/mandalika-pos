@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -63,14 +64,14 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		Code    string `json:"code"`
 		Error   string `json:"error"`
 	}
-	// post is goroutine-safe: it reports errors instead of failing the test.
-	post := func(item map[string]any) (result, error) {
+	// postAs is goroutine-safe: it reports errors instead of failing the test.
+	postAs := func(token string, item map[string]any) (result, error) {
 		raw, err := json.Marshal(map[string]any{"items": []any{item}})
 		if err != nil {
 			return result{}, err
 		}
 		r := httptest.NewRequest("POST", "/sync/batch", bytes.NewReader(raw))
-		r.Header.Set("Authorization", "Bearer "+tok)
+		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		var out struct {
@@ -83,6 +84,7 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		}
 		return out.Data.Results[0], nil
 	}
+	post := func(item map[string]any) (result, error) { return postAs(tok, item) }
 	send := func(item map[string]any) result {
 		t.Helper()
 		r, err := post(item)
@@ -273,5 +275,96 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 			}
 			closeShiftRow(openRes.OrderID)
 		}
+	})
+
+	// The envelope outlet is canonicalised before attribution: a tablet that spells the outlet id
+	// in upper case, braces or without hyphens is attributed, replayed and scoped exactly like the
+	// canonical spelling (stored receipt scope, shift lookup, shiftOpenKey link, replay probe).
+	t.Run("a non-canonical envelope outlet id is attributed to the canonical outlet", func(t *testing.T) {
+		upper, braces, bare := strings.ToUpper(outlet), "{"+outlet+"}", strings.ReplaceAll(outlet, "-", "")
+		with := func(item map[string]any, field, value string) map[string]any {
+			item["envelope"].(map[string]any)[field] = value
+			return item
+		}
+		scope := func(name string) string {
+			t.Helper()
+			var s string
+			if err := pool.QueryRow(ctx, `SELECT scope FROM operation_receipts WHERE idempotency_key=$1`, device+":"+name).Scan(&s); err != nil {
+				t.Fatalf("receipt %s: %v", name, err)
+			}
+			return s
+		}
+		orderOutlet := func(name string) string {
+			t.Helper()
+			var o string
+			if err := pool.QueryRow(ctx, `SELECT outlet_id::text FROM orders WHERE idempotency_key=$1`, device+":"+name).Scan(&o); err != nil {
+				t.Fatalf("order %s: %v", name, err)
+			}
+			return o
+		}
+
+		// Cashier: the open is scoped by the canonical id, and a resend in braces replays it.
+		opened := send(with(open("open-h"), "outletId", upper))
+		wantOK("shift_open", opened)
+		if s := scope("open-h"); s != outlet {
+			t.Fatalf("shift_open receipt scope = %q, want %q", s, outlet)
+		}
+		if r := send(with(open("open-h"), "outletId", braces)); r.Status != "ok" || r.OrderID != opened.OrderID {
+			t.Fatalf("resend in braces = %+v, want ok %s", r, opened.OrderID)
+		}
+		var openShifts int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM shifts WHERE cashier_id=$1 AND status='open'`, user).Scan(&openShifts); err != nil || openShifts != 1 {
+			t.Fatalf("open shifts = %d err=%v, want 1", openShifts, err)
+		}
+		// Sales naming that open by key attach to it whatever the outlet spelling.
+		for _, tc := range []struct{ name, outletID string }{{"h-canonical", outlet}, {"h-bare", bare}} {
+			wantOK(tc.name, send(with(sale(tc.name, product, device+":open-h"), "outletId", tc.outletID)))
+			if s, p := orderState(ctx, tc.name); s != opened.OrderID || p != "" {
+				t.Fatalf("%s: shift=%q pending=%q, want %q and NULL", tc.name, s, p, opened.OrderID)
+			}
+			if o := orderOutlet(tc.name); o != outlet {
+				t.Fatalf("%s: outlet_id = %q, want %q", tc.name, o, outlet)
+			}
+		}
+		// A landed sale resent under another user's envelope is refused, and the replay probe
+		// (which reads the envelope outlet itself) still finds it: duplicate, not review.
+		landed := with(sale("h-upper", product, ""), "outletId", upper)
+		first := send(landed)
+		wantOK("sale", first)
+		if r := send(with(landed, "userId", "00000000-0000-4000-8a00-0000000000ff")); r.Status != "duplicate" || r.OrderID != first.OrderID {
+			t.Fatalf("refused resend = %+v, want duplicate %s", r, first.OrderID)
+		}
+		// The close names its shift under a no-hyphen outlet: the shift is found at that outlet.
+		wantOK("shift_close", send(with(closeItem("close-h", opened.OrderID), "outletId", bare)))
+		if s := scope("close-h"); s != outlet {
+			t.Fatalf("shift_close receipt scope = %q, want %q", s, outlet)
+		}
+
+		// Admin (existence check, not coverage): same canonical scope and shift lookup.
+		const admin = "00000000-0000-4000-8a00-000000000012"
+		exec(`INSERT INTO users(id,email,password_hash,display_name,role,outlet_id)
+		      VALUES($1,'sa-admin@example.invalid','x','SA admin','admin',NULL)`, admin)
+		adminTok, err := auth.IssueAccess(secret, time.Hour, admin, "admin", outlet, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sendAdmin := func(item map[string]any) result {
+			t.Helper()
+			r, err := postAs(adminTok, with(item, "userId", admin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		adminOpen := sendAdmin(with(open("open-i"), "outletId", braces))
+		wantOK("admin shift_open", adminOpen)
+		if s := scope("open-i"); s != outlet {
+			t.Fatalf("admin shift_open receipt scope = %q, want %q", s, outlet)
+		}
+		var shiftOutlet string
+		if err := pool.QueryRow(ctx, `SELECT outlet_id::text FROM shifts WHERE id=$1`, adminOpen.OrderID).Scan(&shiftOutlet); err != nil || shiftOutlet != outlet {
+			t.Fatalf("admin shift outlet = %q err=%v", shiftOutlet, err)
+		}
+		wantOK("admin shift_close", sendAdmin(with(closeItem("close-i", adminOpen.OrderID), "outletId", strings.ToUpper(bare))))
 	})
 }

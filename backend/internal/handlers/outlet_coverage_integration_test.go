@@ -537,6 +537,20 @@ func TestOutletCoveragePostgres(t *testing.T) {
 		if status(res, 0) != "ok" {
 			t.Fatalf("manager-all opening at C = %v", res)
 		}
+		// A covered extra outlet spelled in upper-case braces is the same outlet: the open lands at
+		// E and its receipt is scoped by the canonical id (coverage compares canonical ids only).
+		const keyE2 = "00000000-0000-4000-8f20-0000000001e5"
+		res = batch(m.ID, outD, item("shift_open", keyE2, m.ID, "{"+strings.ToUpper(outE)+"}", map[string]any{"startingCash": 0}))
+		if status(res, 0) != "ok" {
+			t.Fatalf("manager [D,E] open at {E} = %v", res)
+		}
+		var outletE2, scopeE2 string
+		if err := pool.QueryRow(ctx, `SELECT outlet_id::text FROM shifts WHERE id::text=$1`, res[0]["orderId"]).Scan(&outletE2); err != nil || outletE2 != outE {
+			t.Fatalf("shift opened at %q err=%v, want %q", outletE2, err, outE)
+		}
+		if err := pool.QueryRow(ctx, `SELECT scope FROM operation_receipts WHERE idempotency_key=$1`, "ocvdev:"+keyE2).Scan(&scopeE2); err != nil || scopeE2 != outE {
+			t.Fatalf("receipt scope = %q err=%v, want %q", scopeE2, err, outE)
+		}
 	})
 
 	t.Run("approvals and the receive approver list follow coverage", func(t *testing.T) {

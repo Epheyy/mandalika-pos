@@ -79,7 +79,7 @@ func TestOrderAttributedToAnotherOutletCarriesNoStockSeq(t *testing.T) {
 	}
 	// same shape, attributed to the caller's own outlet: kept
 	c := cashier()
-	c.OutletID = "X"
+	c.OutletID = outX
 	res = flush(t, e, c, it, sellOne(i64(7), false))
 	if r := res.Results[0]; r.StockSeq == nil || *r.StockSeq != 7 {
 		t.Fatalf("own-outlet item must carry its seq: %+v", r)

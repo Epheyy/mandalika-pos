@@ -108,7 +108,7 @@ func capItem(typ string, e Envelope) BatchItem {
 }
 
 func capBase(mut func(*Envelope)) Envelope {
-	e := Envelope{V: 1, OutletID: "X", UserID: "u1", DeviceID: "dev1", CapturedAt: capA.Add(-time.Minute), OfflineMs: ms(OfflineCap + time.Hour)}
+	e := Envelope{V: 1, OutletID: outX, UserID: "u1", DeviceID: "dev1", CapturedAt: capA.Add(-time.Minute), OfflineMs: ms(OfflineCap + time.Hour)}
 	if mut != nil {
 		mut(&e)
 	}

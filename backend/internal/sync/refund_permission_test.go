@@ -216,18 +216,22 @@ func TestRefundForbiddenReplaysACommittedKey(t *testing.T) {
 	}
 }
 
-// The probe is scoped by the capture-time outlet, like every other replay.
+// The probe is scoped by the capture-time outlet, like every other replay, in its canonical
+// spelling (the envelope here spells it in upper case).
 func TestRefundForbiddenProbeUsesEnvelopeOutlet(t *testing.T) {
 	var gotType, gotScope string
 	lk := &scopeSpy{fakeLookup: fakeLookup{}, onApplied: func(typ, scope string) { gotType, gotScope = typ, scope }}
 	item := BatchItem{Type: "refund", IdempotencyKey: "dev:k", Payload: json.RawMessage(`{}`),
-		Envelope: json.RawMessage(`{"v":1,"outletId":"X","userId":"u1","deviceId":"dev","capturedAt":"2026-01-01T00:00:00Z"}`)}
-	lk.outlets = map[string]bool{"X": true}
-	(&Engine{Lookup: lk}).processOneWithRefund(context.Background(), Caller{OutletID: "Y", UserID: "u1", Role: "admin"}, item,
+		Envelope: json.RawMessage(`{"v":1,"outletId":"` + strings.ToUpper(outX) + `","userId":"u1","deviceId":"dev","capturedAt":"2026-01-01T00:00:00Z"}`)}
+	lk.outlets = map[string]bool{outX: true}
+	res := (&Engine{Lookup: lk}).processOneWithRefund(context.Background(), Caller{OutletID: outY, UserID: "u1", Role: "admin"}, item,
 		func(context.Context, pgx.Tx, service.RefundInput) (service.RefundResult, error) {
 			return service.RefundResult{}, nil
 		})
-	if gotType != "refund" || gotScope != "X" {
+	if res.Code != string(apperr.Forbidden) {
+		t.Fatalf("want the forbidden-refund path, got %+v", res)
+	}
+	if gotType != "refund" || gotScope != outX {
 		t.Fatalf("probe type=%q scope=%q", gotType, gotScope)
 	}
 }

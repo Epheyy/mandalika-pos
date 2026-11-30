@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,13 @@ import (
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/coverage"
 	"github.com/mandalika/pos-backend/internal/service"
+)
+
+// Synthetic outlet ids: attribution only accepts a parseable uuid envelope outlet.
+const (
+	outX = "00000000-0000-4000-8000-00000000000a"
+	outY = "00000000-0000-4000-8000-00000000000b"
+	outZ = "00000000-0000-4000-8000-00000000000c"
 )
 
 type fakeLookup struct {
@@ -27,10 +35,13 @@ type fakeLookup struct {
 	opened   map[string]string
 	outletQs int
 	shiftQs  int
+	// seen records every outlet id a lookup was asked about, in call order.
+	seen []string
 }
 
 func (f *fakeLookup) OutletExists(_ context.Context, id string) (bool, error) {
 	f.outletQs++
+	f.seen = append(f.seen, id)
 	return f.outlets[id], f.err
 }
 
@@ -42,17 +53,19 @@ func (f *fakeLookup) Applied(_ context.Context, _, key, _, fp string) (appliedOu
 	return appliedOutcome{ID: id, Status: "duplicate", RefundState: f.refundState[key], ReplacementOrderID: f.replacement[key]}, ok, f.err
 }
 
-func (f *fakeLookup) OpenedShift(_ context.Context, _, key string) (string, error) {
+func (f *fakeLookup) OpenedShift(_ context.Context, outletID, key string) (string, error) {
+	f.seen = append(f.seen, outletID)
 	return f.opened[key], f.err
 }
 
-func (f *fakeLookup) Shift(_ context.Context, _, id string) (shiftState, error) {
+func (f *fakeLookup) Shift(_ context.Context, outletID, id string) (shiftState, error) {
 	f.shiftQs++
+	f.seen = append(f.seen, outletID)
 	return f.shifts[id], f.err
 }
 
 func env(mut func(*Envelope)) json.RawMessage {
-	e := Envelope{V: 1, OutletID: "X", UserID: "u1", DeviceID: "dev", CapturedAt: time.Unix(1, 0).UTC()}
+	e := Envelope{V: 1, OutletID: outX, UserID: "u1", DeviceID: "dev", CapturedAt: time.Unix(1, 0).UTC()}
 	if mut != nil {
 		mut(&e)
 	}
@@ -61,7 +74,7 @@ func env(mut func(*Envelope)) json.RawMessage {
 }
 
 func cashier() Caller {
-	return Caller{OutletID: "header-outlet", UserID: "u1", Role: "cashier", HomeOutletID: "X", Coverage: coverage.Coverage{OutletIDs: []string{"X"}}}
+	return Caller{OutletID: "header-outlet", UserID: "u1", Role: "cashier", HomeOutletID: outX, Coverage: coverage.Coverage{OutletIDs: []string{outX}}}
 }
 
 func code(t *testing.T, err error) (apperr.Code, bool) {
@@ -104,12 +117,12 @@ func TestAttributeLegacyCutoff(t *testing.T) {
 }
 
 func TestAttributeEnvelopeRules(t *testing.T) {
-	lk := &fakeLookup{outlets: map[string]bool{"X": true, "Y": true}, shifts: map[string]shiftState{
+	lk := &fakeLookup{outlets: map[string]bool{outX: true, outY: true}, shifts: map[string]shiftState{
 		"open": shiftOpen, "closed": shiftClosed, "other": shiftOtherOutlet,
 	}}
 	e := &Engine{Lookup: lk}
 	admin := Caller{OutletID: "header-outlet", UserID: "u1", Role: "admin", Coverage: coverage.Coverage{All: true}}
-	manager := Caller{UserID: "u1", Role: "manager", HomeOutletID: "X", Coverage: coverage.Coverage{OutletIDs: []string{"X", "Y"}}}
+	manager := Caller{UserID: "u1", Role: "manager", HomeOutletID: outX, Coverage: coverage.Coverage{OutletIDs: []string{outX, outY}}}
 	managerAll := Caller{UserID: "u1", Role: "manager", Coverage: coverage.Coverage{All: true}}
 	for _, tc := range []struct {
 		name     string
@@ -119,16 +132,16 @@ func TestAttributeEnvelopeRules(t *testing.T) {
 		wantCode apperr.Code // "" = accepted
 		wantOut  string
 	}{
-		{"cashier ok", cashier(), "dev:1", env(nil), "", "X"},
-		{"cashier home compare ignores case", Caller{UserID: "u1", Role: "cashier", HomeOutletID: "x", Coverage: coverage.Coverage{OutletIDs: []string{"x"}}}, "dev:1", env(nil), "", "X"},
-		{"cashier other outlet", cashier(), "dev:1", env(func(e *Envelope) { e.OutletID = "Y" }), apperr.ActorMismatch, ""},
+		{"cashier ok", cashier(), "dev:1", env(nil), "", outX},
+		{"cashier home compare ignores case", Caller{UserID: "u1", Role: "cashier", HomeOutletID: strings.ToUpper(outX), Coverage: coverage.Coverage{OutletIDs: []string{strings.ToUpper(outX)}}}, "dev:1", env(nil), "", outX},
+		{"cashier other outlet", cashier(), "dev:1", env(func(e *Envelope) { e.OutletID = outY }), apperr.ActorMismatch, ""},
 		{"cashier without stored outlet", Caller{UserID: "u1", Role: "cashier"}, "dev:1", env(nil), apperr.ActorMismatch, ""},
-		{"admin any existing outlet", admin, "dev:1", env(func(e *Envelope) { e.OutletID = "Y" }), "", "Y"},
+		{"admin any existing outlet", admin, "dev:1", env(func(e *Envelope) { e.OutletID = outY }), "", outY},
 		{"admin unknown outlet", admin, "dev:1", env(func(e *Envelope) { e.OutletID = "nope" }), apperr.ActorMismatch, ""},
-		{"manager covering a home outlet", manager, "dev:1", env(nil), "", "X"},
-		{"manager covering an extra outlet", manager, "dev:1", env(func(e *Envelope) { e.OutletID = "Y" }), "", "Y"},
-		{"manager uncovered outlet", manager, "dev:1", env(func(e *Envelope) { e.OutletID = "Z" }), apperr.ActorMismatch, ""},
-		{"all-outlets manager any existing outlet", managerAll, "dev:1", env(func(e *Envelope) { e.OutletID = "Y" }), "", "Y"},
+		{"manager covering a home outlet", manager, "dev:1", env(nil), "", outX},
+		{"manager covering an extra outlet", manager, "dev:1", env(func(e *Envelope) { e.OutletID = outY }), "", outY},
+		{"manager uncovered outlet", manager, "dev:1", env(func(e *Envelope) { e.OutletID = outZ }), apperr.ActorMismatch, ""},
+		{"all-outlets manager any existing outlet", managerAll, "dev:1", env(func(e *Envelope) { e.OutletID = outY }), "", outY},
 		{"all-outlets manager unknown outlet", managerAll, "dev:1", env(func(e *Envelope) { e.OutletID = "nope" }), apperr.ActorMismatch, ""},
 		{"other user", cashier(), "dev:1", env(func(e *Envelope) { e.UserID = "u2" }), apperr.ActorMismatch, ""},
 		{"device prefix", cashier(), "other:1", env(nil), apperr.ActorMismatch, ""},
@@ -136,9 +149,9 @@ func TestAttributeEnvelopeRules(t *testing.T) {
 		{"version", cashier(), "dev:1", env(func(e *Envelope) { e.V = 2 }), apperr.ActorMismatch, ""},
 		{"missing outlet", cashier(), "dev:1", env(func(e *Envelope) { e.OutletID = "" }), apperr.ActorMismatch, ""},
 		{"garbage", cashier(), "dev:1", json.RawMessage(`"x"`), apperr.ActorMismatch, ""},
-		{"closed shift is accepted", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "closed" }), "", "X"},
-		{"open shift", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "open" }), "", "X"},
-		{"unknown shift is accepted", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "ghost" }), "", "X"},
+		{"closed shift is accepted", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "closed" }), "", outX},
+		{"open shift", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "open" }), "", outX},
+		{"unknown shift is accepted", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "ghost" }), "", outX},
 		{"shift of another outlet", cashier(), "dev:1", env(func(e *Envelope) { e.ShiftID = "other" }), apperr.ActorMismatch, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -270,7 +283,7 @@ func TestAppliedProbesRejectAFingerprintMismatch(t *testing.T) {
 	mism := func(p json.RawMessage) ItemResult {
 		it := BatchItem{Type: "refund", IdempotencyKey: "dev:k", Payload: p,
 			Envelope: env(func(e *Envelope) { e.UserID = "someone-else" })}
-		return e.processOneWithRefund(context.Background(), Caller{OutletID: "X", UserID: "u1", Role: "cashier", HomeOutletID: "X", Coverage: coverage.Coverage{OutletIDs: []string{"X"}}, CanRefund: true}, it, refund)
+		return e.processOneWithRefund(context.Background(), Caller{OutletID: outX, UserID: "u1", Role: "cashier", HomeOutletID: outX, Coverage: coverage.Coverage{OutletIDs: []string{outX}}, CanRefund: true}, it, refund)
 	}
 	if r := mism(payloadA); r.Status == "error" || r.OrderID != "order-A" || refunds != 0 {
 		t.Fatalf("mismatch + same payload must replay: %+v", r)
@@ -318,14 +331,14 @@ func TestBatchRefundForwardsAttributedShiftAndUser(t *testing.T) {
 	if r := e.processOneWithRefund(context.Background(), c, it, refund); r.Status != "ok" {
 		t.Fatalf("%+v", r)
 	}
-	if got.OutletID != "X" || got.ShiftID != "s1" || got.UserID != "u1" || got.UserName != "Kasir Satu" {
+	if got.OutletID != outX || got.ShiftID != "s1" || got.UserID != "u1" || got.UserName != "Kasir Satu" {
 		t.Fatalf("refund input %+v", got)
 	}
 }
 
 func TestAttributeAcceptsOfflineEvidenceAndUnknownKeys(t *testing.T) {
 	e := &Engine{Lookup: &fakeLookup{}}
-	raw := json.RawMessage(`{"v":1,"outletId":"X","userId":"u1","deviceId":"dev","capturedAt":"2026-10-19T08:00:00Z",` +
+	raw := json.RawMessage(`{"v":1,"outletId":"` + outX + `","userId":"u1","deviceId":"dev","capturedAt":"2026-10-19T08:00:00Z",` +
 		`"contact":{"at":"2026-10-19T07:00:00Z","sig":"s"},"contactDeviceAt":1,"offlineMs":2,"futureKey":{"a":1}}`)
 	if _, err := e.attribute(context.Background(), cashier(), BatchItem{IdempotencyKey: "dev:1", Envelope: raw}); err != nil {
 		t.Fatalf("new and unknown envelope keys must attribute: %v", err)
@@ -379,4 +392,100 @@ func TestAttributeShiftOpenKey(t *testing.T) {
 			t.Fatal("want the lookup error")
 		}
 	})
+}
+
+// spellings returns the non-canonical forms uuid.Parse accepts for a canonical id.
+func spellings(id string) map[string]string {
+	up := strings.ToUpper(id)
+	return map[string]string{
+		"upper case":   up,
+		"braces":       "{" + id + "}",
+		"upper braces": "{" + up + "}",
+		"no hyphens":   strings.ReplaceAll(id, "-", ""),
+		"urn":          "urn:uuid:" + id,
+	}
+}
+
+// The envelope outlet is canonicalised once: every lookup, the attributed caller (and so every
+// write and text comparison downstream) sees the canonical spelling, never the tablet's.
+func TestAttributeCanonicalisesTheEnvelopeOutlet(t *testing.T) {
+	const key = "dev:open-1"
+	callers := map[string]Caller{
+		"cashier":     cashier(),
+		"manager":     {UserID: "u1", Role: "manager", HomeOutletID: outY, Coverage: coverage.Coverage{OutletIDs: []string{outY, outX}}},
+		"admin":       {OutletID: "header-outlet", UserID: "u1", Role: "admin", Coverage: coverage.Coverage{All: true}},
+		"manager all": {UserID: "u1", Role: "manager", Coverage: coverage.Coverage{All: true}},
+	}
+	for who, c := range callers {
+		for name, spelled := range spellings(outX) {
+			t.Run(who+" "+name, func(t *testing.T) {
+				lk := &fakeLookup{outlets: map[string]bool{outX: true}, shifts: map[string]shiftState{"s1": shiftOpen}}
+				e := &Engine{Lookup: lk}
+				for _, mut := range []func(*Envelope){
+					func(e *Envelope) { e.OutletID, e.ShiftID = spelled, "s1" },
+					func(e *Envelope) { e.OutletID, e.ShiftOpenKey = spelled, key },
+				} {
+					got, err := e.attribute(context.Background(), c, BatchItem{Type: "order", IdempotencyKey: "dev:1", Envelope: env(mut)})
+					if err != nil {
+						t.Fatalf("%q refused: %v", spelled, err)
+					}
+					if got.OutletID != outX {
+						t.Fatalf("%q attributed to %q, want %q", spelled, got.OutletID, outX)
+					}
+				}
+				for _, id := range lk.seen {
+					if id != outX {
+						t.Fatalf("a lookup saw %q, want only %q (seen %v)", id, outX, lk.seen)
+					}
+				}
+				if len(lk.seen) == 0 {
+					t.Fatal("no lookup ran")
+				}
+			})
+		}
+	}
+}
+
+// An unparseable envelope outlet is refused like an unknown outlet, before any lookup.
+func TestAttributeRefusesAnUnparseableOutletBeforeAnyLookup(t *testing.T) {
+	admin := Caller{OutletID: "header-outlet", UserID: "u1", Role: "admin", Coverage: coverage.Coverage{All: true}}
+	// A coverage entry that is not a uuid must not let a matching non-uuid envelope through.
+	odd := Caller{UserID: "u1", Role: "cashier", HomeOutletID: "nope", Coverage: coverage.Coverage{OutletIDs: []string{"nope"}}}
+	for _, c := range []Caller{cashier(), admin, odd} {
+		for _, bad := range []string{"nope", outX + "0", "{" + outX, " " + outX} {
+			lk := &fakeLookup{outlets: map[string]bool{bad: true, "nope": true}}
+			got, err := (&Engine{Lookup: lk}).attribute(context.Background(), c, BatchItem{Type: "order", IdempotencyKey: "dev:1",
+				Envelope: env(func(e *Envelope) { e.OutletID = bad })})
+			if code, _ := code(t, err); code != apperr.ActorMismatch || err.Error() != mismatchOutlet {
+				t.Fatalf("%s %q: err=%v, want %q", c.Role, bad, err, mismatchOutlet)
+			}
+			if lk.outletQs != 0 || len(lk.seen) != 0 || got.OutletID != c.OutletID {
+				t.Fatalf("%s %q: lookups=%v caller=%+v", c.Role, bad, lk.seen, got)
+			}
+		}
+	}
+}
+
+// The already-applied probe runs on the refused (request) caller, so it canonicalises the
+// envelope outlet itself: a replay matches the canonical scope the first attempt stored.
+func TestAlreadyAppliedProbeUsesTheCanonicalEnvelopeOutlet(t *testing.T) {
+	for name, spelled := range spellings(outX) {
+		var gotScope string
+		lk := &scopeSpy{onApplied: func(_, scope string) { gotScope = scope }}
+		item := BatchItem{Type: "order", IdempotencyKey: "dev:k", Payload: json.RawMessage(`{}`),
+			Envelope: env(func(e *Envelope) { e.OutletID, e.UserID = spelled, "someone-else" })}
+		r := (&Engine{Lookup: lk}).processOneWithCommands(context.Background(), cashier(), item, nil, nil)
+		if r.Code != string(apperr.ActorMismatch) || gotScope != outX {
+			t.Fatalf("%s: result %+v probe scope %q, want %q", name, r, gotScope, outX)
+		}
+	}
+	// An unparseable outlet never matches a stored scope: it is probed as sent.
+	var gotScope string
+	lk := &scopeSpy{onApplied: func(_, scope string) { gotScope = scope }}
+	item := BatchItem{Type: "order", IdempotencyKey: "dev:k", Payload: json.RawMessage(`{}`),
+		Envelope: env(func(e *Envelope) { e.OutletID = "nope" })}
+	(&Engine{Lookup: lk}).processOneWithCommands(context.Background(), cashier(), item, nil, nil)
+	if gotScope != "nope" {
+		t.Fatalf("unparseable outlet probed as %q, want it as sent", gotScope)
+	}
 }

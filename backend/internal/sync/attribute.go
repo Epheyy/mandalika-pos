@@ -51,6 +51,17 @@ const (
 
 func mismatch(msg string) error { return apperr.New(apperr.ActorMismatch, msg) }
 
+// canonicalOutletID returns the canonical (lower-case, hyphenated) spelling of an outlet id sent
+// in any form uuid.Parse accepts (upper case, braces, no hyphens, urn:uuid:), or false when it
+// is not a uuid.
+func canonicalOutletID(id string) (string, bool) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return "", false
+	}
+	return u.String(), true
+}
+
 // shiftState is what the server knows about a shift id.
 type shiftState int
 
@@ -183,7 +194,13 @@ func (e *Engine) alreadyApplied(ctx context.Context, c Caller, it BatchItem) (ou
 	scope := c.OutletID
 	var env Envelope
 	if len(it.Envelope) > 0 && json.Unmarshal(it.Envelope, &env) == nil && env.OutletID != "" {
+		// The probe runs on the refused (request) caller, so it canonicalises the envelope
+		// outlet itself: the first attempt was stored under the canonical id. An unparseable
+		// outlet is probed as sent and never matches.
 		scope = env.OutletID
+		if canon, ok := canonicalOutletID(env.OutletID); ok {
+			scope = canon
+		}
 	}
 	fp, ferr := service.RequestFingerprint(it.Type, it.Payload)
 	if ferr != nil {
@@ -215,7 +232,8 @@ func (e *Engine) now() time.Time {
 //     LegacyEnvelopeUntil; after that actor_mismatch. Unset cutoff = accept.
 //   - v must be 1, userId the authenticated user, deviceId the idempotency-key
 //     prefix ("<deviceId>:<uuid>").
-//   - outlet: an admin or all-outlets manager may be attributed to any existing outlet; everyone else
+//   - outlet: a uuid in any spelling, attributed as its canonical id (anything else is refused);
+//     an admin or all-outlets manager may be attributed to any existing outlet; everyone else
 //     only to their stored outlet coverage (never a header, never the token).
 //   - shift: one that belongs to another outlet is refused; a closed one is
 //     accepted (the late sale keeps it); an unknown one is accepted with a warning.
@@ -241,6 +259,14 @@ func (e *Engine) attribute(ctx context.Context, c Caller, it BatchItem) (Caller,
 		// The users row could not be read (blip or deleted): fail closed but retryable.
 		return c, apperr.New(apperr.Internal, "identitas pengguna belum dapat diverifikasi")
 	}
+	// From here on the envelope outlet is the canonical id: every lookup, the attributed caller
+	// and so every write and text comparison downstream (receipt scope, promo outlets, replay
+	// probes) see one spelling. Not a uuid cannot be an outlet: refused before any lookup.
+	outletID, ok := canonicalOutletID(env.OutletID)
+	if !ok {
+		return c, mismatch(mismatchOutlet)
+	}
+	env.OutletID = outletID
 	lk := e.lookup()
 	if c.Role == "admin" || c.Coverage.All {
 		ok, err := lk.OutletExists(ctx, env.OutletID)
