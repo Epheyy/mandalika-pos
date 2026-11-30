@@ -52,8 +52,8 @@ const (
 func mismatch(msg string) error { return apperr.New(apperr.ActorMismatch, msg) }
 
 // canonicalOutletID returns the canonical (lower-case, hyphenated) spelling of an outlet id sent
-// in any form uuid.Parse accepts (upper case, braces, no hyphens, urn:uuid:), or false when it
-// is not a uuid.
+// in any form uuid.Parse accepts (upper case, no hyphens, urn:uuid:, or a 38-character id whose
+// first and last byte it ignores, e.g. braces), or false when it is not a uuid.
 func canonicalOutletID(id string) (string, bool) {
 	u, err := uuid.Parse(id)
 	if err != nil {
@@ -62,8 +62,9 @@ func canonicalOutletID(id string) (string, bool) {
 	return u.String(), true
 }
 
-// canonicalShiftID returns the canonical spelling of a shift id sent in any form uuid.Parse accepts,
-// or the id as sent when it is not a uuid (the shift lookup then reports it missing, as before).
+// canonicalShiftID returns the canonical spelling of a shift id sent in any form uuid.Parse accepts
+// (see canonicalOutletID), or the id as sent when it is not a uuid (the shift lookup then reports
+// it missing, as before).
 func canonicalShiftID(id string) string {
 	if u, err := uuid.Parse(id); err == nil {
 		return u.String()

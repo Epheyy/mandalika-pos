@@ -116,6 +116,8 @@ func TestOutletHeaderIsCanonicalised(t *testing.T) {
 		for name, hdr := range map[string]string{
 			"braces": "{" + b + "}", "upper braces": "{" + up(b) + "}", "no hyphens": strings.ReplaceAll(b, "-", ""),
 			"upper no hyphens": up(strings.ReplaceAll(b, "-", "")), "urn": "urn:uuid:" + b,
+			// uuid.Parse ignores the first and last byte of a 38-character id, braces or not.
+			"parentheses": "(" + b + ")",
 		} {
 			cases = append(cases, struct {
 				name       string

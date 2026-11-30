@@ -78,8 +78,9 @@ func RequireAuth(cfg *config.Config, opts ...AuthOption) func(http.Handler) http
 			if h := r.Header.Get("X-Outlet-Id"); h != "" {
 				if claims.Role == "admin" || cov.All {
 					// The canonical spelling (lower case, hyphenated) when it is a uuid in any form
-					// uuid.Parse accepts (braces, no hyphens, urn:uuid:), so text comparisons, receipt
-					// scopes and cache keys agree. Anything else ("all") passes through unchanged.
+					// uuid.Parse accepts (upper case, no hyphens, urn:uuid:, or a 38-character id whose
+					// first and last byte it ignores, e.g. braces), so text comparisons, receipt scopes
+					// and cache keys agree. Anything else ("all") passes through unchanged.
 					outlet = h
 					if u, err := uuid.Parse(h); err == nil {
 						outlet = u.String()

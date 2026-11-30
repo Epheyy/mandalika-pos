@@ -370,7 +370,9 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 
 	// Shift ids are canonicalised like the outlet: a sale or cash movement naming its shift in the
 	// envelope or in the payload, in any uuid spelling, lands on that shift. Before the fix a urn:
-	// spelling reached SQL as sent and the item was refused as invalid data.
+	// spelling reached SQL as sent and the item was refused as invalid data; upper case, braces and
+	// no hyphens already landed (PostgreSQL normalises uuid input) and are kept as regression rows.
+	// The in-memory canonical value is pinned by the sync unit tests.
 	t.Run("a non-canonical shift id in the envelope or payload lands on the canonical shift", func(t *testing.T) {
 		opened := send(open("open-j"))
 		wantOK("shift_open", opened)
