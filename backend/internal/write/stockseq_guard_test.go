@@ -348,7 +348,10 @@ var stockHelperCallers = map[string][]string{
 	"deductStockGuarded": {"sendTransfer"},
 	"applyCountDeltas":   {"finishCount"}, // S3: finishCount is the one caller (direct completion and an approved count); it bumps the stock seq last
 	"seedOutletStock":    {"CreateProduct"},
-	"bumpOutletTx":       {"SetOutletPar"}, // par level only: it must NOT carry a stock change
+	// Stok Masuk/Keluar: addOutletStock moves stock with no ledger row and no seq bump of its own; it
+	// may only run inside postStockIO (stockOutletWork) and postStockIOKind (RecordDeltas right after).
+	"addOutletStock": {"postStockIO", "postStockIOKind"},
+	"bumpOutletTx":   {"SetOutletPar"}, // par level only: it must NOT carry a stock change
 	// S2: the per-sale giveaway decrement; its one caller is the sale hook, which runs inside
 	// createOrderCore after lockStockRowsSorted locked the row (the sale bumps the seq itself)
 	"giveawayLine": {"recordSaleMovements"},

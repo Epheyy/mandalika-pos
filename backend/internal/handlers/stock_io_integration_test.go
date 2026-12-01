@@ -492,6 +492,32 @@ func TestStockIOPostgres(t *testing.T) {
 		if movN() != mov || outboxN() != ob {
 			t.Error("movements or outbox rows written by a refused submit")
 		}
+
+		// A failure AFTER the receipt kind was applied and recorded rolls everything back: a
+		// foreign outbox row already owns the write_off document id, so the second kind errors.
+		mid := createDraft(outA, mgrA, ln(p1, "M", "in", "factory_delivery", 5), ln(p2, "M", "out", "damaged", 2))
+		exec(`INSERT INTO erp_outbox(document_id, doc_key, kind, location_type, location_id, ref_type, ref_id)
+		      VALUES($1,'stockio:blocker','write_off','outlet',$2,'stock_io',$3)`,
+			ledger.DocumentID("stockio:"+mid+":write_off", 0), outA, mid)
+		bp1, bp2, mov, ob := stockOf(p1, "M"), stockOf(p2, "M"), movN(), outboxN()
+		if err := submit(mid, outA, mgrA); err == nil {
+			t.Fatal("submit with a blocked write_off document succeeded")
+		}
+		if st := statusOf(mid); st != "draft" {
+			t.Errorf("mid-post failure: status %q want draft", st)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action IN ('submitted','applied')`, mid); n != 0 {
+			t.Errorf("mid-post failure left %d submitted/applied events", n)
+		}
+		if stockOf(p1, "M") != bp1 || stockOf(p2, "M") != bp2 {
+			t.Error("mid-post failure left stock changed (receipt kind not rolled back)")
+		}
+		if movN() != mov || docMovN(mid) != 0 {
+			t.Error("mid-post failure left movements")
+		}
+		if outboxN() != ob || num(`SELECT count(*) FROM erp_outbox WHERE document_id::text=$1`, ledger.DocumentID("stockio:"+mid+":receipt", 0)) != 0 {
+			t.Error("mid-post failure left a receipt outbox row")
+		}
 	})
 
 	t.Run("double_post_refused", func(t *testing.T) {
@@ -668,7 +694,7 @@ func TestStockIOPostgres(t *testing.T) {
 		var wg sync.WaitGroup
 		errs := make(chan error, 2*rounds)
 		for i := 0; i < rounds; i++ {
-			id := createDraft(outA, mgrA, ln(p2, "M", "in", "found", 1), ln(p1, "M", "in", "found", 1))
+			id := createDraft(outA, mgrA, ln(p2, "M", "in", "factory_delivery", 1), ln(p1, "M", "out", "damaged", 1))
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
@@ -687,8 +713,8 @@ func TestStockIOPostgres(t *testing.T) {
 				t.Errorf("concurrent writer: %v", err)
 			}
 		}
-		if n := stockOf(p1, "M") - b1; n != 2*rounds {
-			t.Errorf("P1 delta %d want %d", n, 2*rounds)
+		if n := stockOf(p1, "M") - b1; n != 0 {
+			t.Errorf("P1 delta %d want 0 (+1 receipt, -1 write-off per round)", n)
 		}
 		if n := stockOf(p2, "M") - b2; n != 2*rounds {
 			t.Errorf("P2 delta %d want %d", n, 2*rounds)
