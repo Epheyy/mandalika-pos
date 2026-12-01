@@ -59,10 +59,15 @@ func checkStockIODate(txDate, today, floor string) error {
 			return fmt.Errorf("stockio: malformed floor %q", floor)
 		}
 		if !d.After(f) {
-			return apperr.Wrap(apperr.Rejected, errors.New("tanggal transaksi harus setelah stok opname terakhir outlet ini ("+f.Format("02/01/2006")+")"))
+			return apperr.Wrap(apperr.Rejected, errors.New(stockIOFloorMessage(f)))
 		}
 	}
 	return nil
+}
+
+// stockIOFloorMessage is the user message of a count-floor refusal; f is the floor day.
+func stockIOFloorMessage(f time.Time) string {
+	return "tanggal transaksi harus setelah stok opname terakhir outlet ini (" + f.Format("02/01/2006") + ")"
 }
 
 // stockIOOccurredAt is txDate at the wall-clock time (h:m:s) of submittedAt in zone.

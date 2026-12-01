@@ -1629,5 +1629,221 @@ func TestStockIOPostgres(t *testing.T) {
 				t.Errorf("document %s missing from the list", id)
 			}
 		})
+
+		// ---- Task 3: submit / approve / post with the backdated rules ----
+		clock := func(n int, at time.Time) time.Time {
+			d := time.Now().In(zone).AddDate(0, 0, n)
+			h, m, sec := at.In(zone).Clock()
+			return time.Date(d.Year(), d.Month(), d.Day(), h, m, sec, 0, zone)
+		}
+		draftOn := func(outlet, actor, date string, lines ...write.StockIOLineInput) string {
+			t.Helper()
+			var id string
+			err := tx(func(x pgx.Tx) error {
+				var e error
+				id, e = wr.CreateStockIOTx(ctx, x, outlet, actor, write.StockIOInput{Note: "bd", TransactionDate: date, Lines: lines})
+				return e
+			})
+			if err != nil {
+				t.Fatalf("create draft dated %s: %v", date, err)
+			}
+			return id
+		}
+		stamp := func(col, id string) time.Time {
+			t.Helper()
+			var at time.Time
+			if err := pool.QueryRow(ctx, `SELECT `+col+` FROM stock_io_documents WHERE id=$1`, id).Scan(&at); err != nil {
+				t.Fatal(err)
+			}
+			return at
+		}
+		backdatedOf := func(id string) bool {
+			t.Helper()
+			var b bool
+			if err := pool.QueryRow(ctx, `SELECT backdated FROM stock_io_documents WHERE id=$1`, id).Scan(&b); err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}
+		minOccurred := func(id string) time.Time {
+			t.Helper()
+			var at time.Time
+			if err := pool.QueryRow(ctx, `SELECT min(occurred_at) FROM stock_movements WHERE ref_id::text=$1`, id).Scan(&at); err != nil {
+				t.Fatal(err)
+			}
+			return at
+		}
+		noRows := func(id string) {
+			t.Helper()
+			if n := docMovN(id); n != 0 {
+				t.Errorf("%d ledger rows for %s want 0", n, id)
+			}
+			if n := num(`SELECT count(*) FROM erp_outbox WHERE ref_type='stock_io' AND ref_id::text=$1`, id); n != 0 {
+				t.Errorf("%d outbox rows for %s want 0", n, id)
+			}
+		}
+		codeIs := func(err error, want apperr.Code) {
+			t.Helper()
+			if c, ok := apperr.CodeOf(err); !ok || c != want {
+				t.Errorf("code %q (%v) for %v; want %q", c, ok, err, want)
+			}
+		}
+
+		t.Run("backdate_needs_approval_setting_off", func(t *testing.T) {
+			defer clearCounts()
+			setApproval(false)
+			exec(`UPDATE outlets SET erp_slug='sio-a', erp_code='SIOA' WHERE id=$1`, outA)
+			exec(`UPDATE product_variants SET erp_slug='sio-p2-l' WHERE product_id=$1 AND size='L'`, p2)
+			id := draftOn(outA, mgrA, day(-2), ln(p2, "L", "in", "factory_delivery", 4))
+			if err := submit(id, outA, mgrA); err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			if st := statusOf(id); st != "pending_approval" || !backdatedOf(id) {
+				t.Fatalf("status %q backdated=%v; want pending_approval true", st, backdatedOf(id))
+			}
+			noRows(id)
+			if err := approve(id, mgrA2); err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+			if st := statusOf(id); st != "posted" {
+				t.Fatalf("status %q", st)
+			}
+			want := clock(-2, stamp("submitted_at", id))
+			if n := docMovN(id); n == 0 {
+				t.Fatal("no movements")
+			}
+			if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND occurred_at<>$2`, id, want); n != 0 {
+				t.Errorf("%d movements with an occurred_at other than %s", n, want)
+			}
+			if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND (recorded_at AT TIME ZONE 'Asia/Jakarta')::date::text<>$2`, id, day(0)); n != 0 {
+				t.Errorf("%d movements not recorded today", n)
+			}
+			rows, err := pool.Query(ctx, `SELECT id::text, document_id::text, kind, location_type, location_id::text, ref_type, ref_id::text,
+			    coalesce(ref_number,''), part, part_count, created_at FROM erp_outbox WHERE ref_type='stock_io' AND ref_id::text=$1`, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var hds []erp.OutboxHeader
+			for rows.Next() {
+				var hd erp.OutboxHeader
+				if err := rows.Scan(&hd.ID, &hd.DocumentID, &hd.Kind, &hd.LocationType, &hd.LocationID, &hd.RefType, &hd.RefID, &hd.RefNumber, &hd.Part, &hd.PartCount, &hd.CreatedAt); err != nil {
+					t.Fatal(err)
+				}
+				hds = append(hds, hd)
+			}
+			rows.Close()
+			if len(hds) != 1 {
+				t.Fatalf("outbox headers %d want 1", len(hds))
+			}
+			in, err := erp.LoadBuildInput(ctx, pool, hds[0], "mandalika")
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, hold, err := erp.BuildDocument(in)
+			if err != nil || hold != "" {
+				t.Fatalf("BuildDocument: hold=%q err=%v", hold, err)
+			}
+			if wantERP := want.UTC().Format(time.RFC3339); doc.OccurredAt != wantERP {
+				t.Errorf("ERP occurred_at %q want %q", doc.OccurredAt, wantERP)
+			}
+		})
+
+		t.Run("not_backdated_unchanged", func(t *testing.T) {
+			setApproval(false)
+			id := draftOn(outA, mgrA, day(0), ln(p1, "M", "in", "factory_delivery", 2))
+			if err := submit(id, outA, mgrA); err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			if st := statusOf(id); st != "posted" || backdatedOf(id) {
+				t.Fatalf("status %q backdated=%v; want posted false", st, backdatedOf(id))
+			}
+			if at, sub := minOccurred(id), stamp("submitted_at", id); at.Sub(sub).Abs() > 5*time.Second {
+				t.Errorf("occurred_at %s not within 5s of submitted_at %s", at, sub)
+			}
+			setApproval(true)
+			defer setApproval(false)
+			id = draftOn(outA, mgrA, day(0), ln(p1, "M", "out", "damaged", 1))
+			if err := submit(id, outA, mgrA); err != nil {
+				t.Fatal(err)
+			}
+			if st := statusOf(id); st != "pending_approval" || backdatedOf(id) {
+				t.Fatalf("status %q backdated=%v; want pending_approval false", st, backdatedOf(id))
+			}
+			if err := approve(id, mgrA2); err != nil {
+				t.Fatal(err)
+			}
+			if at, dec := minOccurred(id), stamp("decided_at", id); at.Sub(dec).Abs() > 5*time.Second {
+				t.Errorf("occurred_at %s not within 5s of decided_at %s", at, dec)
+			}
+		})
+
+		t.Run("backdate_aged_draft_refused", func(t *testing.T) {
+			setApproval(false)
+			id := draftOn(outA, mgrA, day(-5), ln(p1, "M", "in", "found", 1))
+			exec(`UPDATE stock_io_documents SET transaction_date=$2::date WHERE id=$1`, id, day(-8))
+			err := submit(id, outA, mgrA)
+			if err == nil || err.Error() != "tanggal transaksi paling lama 7 hari yang lalu" {
+				t.Fatalf("submit aged draft: %v", err)
+			}
+			codeIs(err, apperr.Rejected)
+			if st := statusOf(id); st != "draft" || backdatedOf(id) {
+				t.Errorf("status %q backdated=%v; want an untouched draft", st, backdatedOf(id))
+			}
+			if n := num(`SELECT count(*) FROM stock_io_documents WHERE id=$1 AND submitted_at IS NULL AND submitted_by IS NULL`, id); n != 1 {
+				t.Errorf("draft was stamped as submitted")
+			}
+			noRows(id)
+		})
+
+		t.Run("backdate_approve_rechecks_floor", func(t *testing.T) {
+			defer clearCounts()
+			setApproval(false)
+			id := draftOn(outA, mgrA, day(-3), ln(p1, "M", "in", "found", 1))
+			if err := submit(id, outA, mgrA); err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			insertCount("completed", noon(-2))
+			err := approve(id, mgrA2)
+			want := "tanggal transaksi harus setelah stok opname terakhir outlet ini (" + ddmm(-2) + ")"
+			if err == nil || err.Error() != want {
+				t.Fatalf("approve: %v; want %q", err, want)
+			}
+			codeIs(err, apperr.Conflict)
+			if st := statusOf(id); st != "pending_approval" {
+				t.Errorf("status %q want pending_approval", st)
+			}
+			noRows(id)
+			if err := reject(id, mgrA2, "opname sudah selesai"); err != nil {
+				t.Fatalf("reject: %v", err)
+			}
+			if st := statusOf(id); st != "rejected" {
+				t.Errorf("status %q want rejected", st)
+			}
+		})
+
+		t.Run("backdate_wita_outlet", func(t *testing.T) {
+			setApproval(false)
+			const outW = "00000000-0000-4000-8d00-0000000000a1"
+			exec(`INSERT INTO outlets(id,name,timezone) VALUES($1,'SIO WITA','Asia/Makassar')`, outW)
+			exec(`INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock) VALUES($1,$2,'M',10)`, outW, p1)
+			wita := bizday.Zone("Asia/Makassar")
+			today := time.Now().In(wita).Format("2006-01-02")
+			id := draftOn(outW, mgrA, today, ln(p1, "M", "in", "factory_delivery", 1))
+			if err := submit(id, outW, mgrA); err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			if st := statusOf(id); st != "posted" || backdatedOf(id) {
+				t.Errorf("status %q backdated=%v; want posted false (today in WITA)", st, backdatedOf(id))
+			}
+			// yesterday in WITA is backdated and waits
+			yest := time.Now().In(wita).AddDate(0, 0, -1).Format("2006-01-02")
+			id = draftOn(outW, mgrA, yest, ln(p1, "M", "in", "factory_delivery", 1))
+			if err := submit(id, outW, mgrA); err != nil {
+				t.Fatal(err)
+			}
+			if st := statusOf(id); st != "pending_approval" || !backdatedOf(id) {
+				t.Errorf("status %q backdated=%v; want pending_approval true", st, backdatedOf(id))
+			}
+		})
 	}
 }
