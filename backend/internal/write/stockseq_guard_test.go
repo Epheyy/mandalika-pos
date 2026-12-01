@@ -44,6 +44,7 @@ var stockSeqAllowlist = map[string]bool{
 	"internal/read/products_filtered.go": false,
 	"internal/read/outlet_giveaway.go":   false, // read-only: the giveaway pull lookup joins the stock row
 	"internal/read/inventory.go":         false,
+	"internal/read/stock_io.go":          false, // read-only: the stock in/out document joins the stock row for liveQty
 	"internal/read/skumapping.go":        false, // read-only has_stock check for the ERP mapping export
 	// ledger reads (post-read / backfill lock); never writes stock (plan §2.5, D2b)
 	"internal/ledger/ledger.go":   false,

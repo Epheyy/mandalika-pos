@@ -4031,6 +4031,102 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/AdjustmentRequest' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    StockIoDirection:
+      type: string
+      enum: [in, out]
+    StockIoReasonCode:
+      type: string
+      enum: [factory_delivery, warranty, found, data_entry, other, damaged, expired, lost, tester_sample, gift_promo]
+      description: "Valid per direction. In: factory_delivery, warranty, found, data_entry, other. Out: damaged, expired, lost, tester_sample, gift_promo, data_entry, other. `other` requires a line note."
+    StockIoStatus:
+      type: string
+      enum: [draft, pending_approval, posted, rejected, cancelled]
+    StockIoLineInput:
+      type: object
+      required: [productId, variantSize, direction, qty, reasonCode]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        direction: { $ref: '#/components/schemas/StockIoDirection' }
+        qty: { type: integer, minimum: 1 }
+        reasonCode: { $ref: '#/components/schemas/StockIoReasonCode' }
+        note: { type: string, maxLength: 500 }
+    StockIoInput:
+      type: object
+      required: [lines]
+      properties:
+        note: { type: string, maxLength: 500 }
+        lines: { type: array, minItems: 1, maxItems: 500, items: { $ref: '#/components/schemas/StockIoLineInput' } }
+    StockIoLine:
+      type: object
+      required: [id, position, productId, variantSize, direction, qty, reasonCode, ledgerKind, liveQty]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        variantSize: { type: string }
+        sku: { type: string }
+        direction: { $ref: '#/components/schemas/StockIoDirection' }
+        qty: { type: integer }
+        reasonCode: { $ref: '#/components/schemas/StockIoReasonCode' }
+        note: { type: string }
+        ledgerKind: { type: string, enum: [receipt, adjust, write_off], description: "The stock ledger kind this line posts as." }
+        liveQty: { type: integer, description: "Current on-hand quantity of the SKU at the outlet (0 when it has no row)." }
+    StockIoDocument:
+      type: object
+      required: [id, number, status, outletId, lines, inQty, outQty, createdBy, createdAt, updatedAt, events]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, description: "SMK-YYYY-NNNNN" }
+        status: { $ref: '#/components/schemas/StockIoStatus' }
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        note: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/StockIoLine' } }
+        inQty: { type: integer }
+        outQty: { type: integer }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        submittedBy: { type: string, format: uuid }
+        submittedByName: { type: string }
+        submittedAt: { type: string, format: date-time }
+        decidedBy: { type: string, format: uuid }
+        decidedByName: { type: string }
+        decidedAt: { type: string, format: date-time }
+        decisionNote: { type: string }
+        postedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time }
+        events: { type: array, items: { $ref: '#/components/schemas/InventoryDocEvent' } }
+    StockIoSummary:
+      type: object
+      required: [id, number, status, outletId, lineCount, inQty, outQty, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { $ref: '#/components/schemas/StockIoStatus' }
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        lineCount: { type: integer }
+        inQty: { type: integer }
+        outQty: { type: integer }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        submittedAt: { type: string, format: date-time }
+        postedAt: { type: string, format: date-time }
+    StockIoDocumentResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/StockIoDocument' }
+    StockIoListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StockIoSummary' } }
+        meta: { $ref: '#/components/schemas/Meta' }
     InventoryApproveInput:
       type: object
       description: Approval of an adjustment request or a stock count. The approver is the logged-in user; no PIN is asked.
@@ -8249,6 +8345,170 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "request is not pending, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io:
+    get:
+      operationId: listStockIo
+      tags: [catalog]
+      summary: List Stok Masuk/Keluar documents of the active outlet scope (manage_inventory)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/StockIoStatus' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: documents, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoListResponse' }
+        '400': { description: invalid status, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createStockIo
+      tags: [catalog]
+      summary: Create a draft in the active outlet (manage_inventory)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StockIoInput' }
+      responses:
+        '201':
+          description: created draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: "invalid body, or no active outlet", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency-Key reused with a different request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStockIo
+      tags: [catalog]
+      summary: Get one document with its lines, live quantities and history (manage_inventory)
+      responses:
+        '200':
+          description: document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateStockIo
+      tags: [catalog]
+      summary: Replace the note and lines of a draft (manage_inventory)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StockIoInput' }
+      responses:
+        '200':
+          description: updated draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: "invalid body, or no active outlet", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the document is not a draft, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io/{id}/submit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: submitStockIo
+      tags: [catalog]
+      summary: Send a draft (Kirim). Posts at once or waits for approval (manage_inventory)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      responses:
+        '200':
+          description: updated document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: "no active outlet, or the document is invalid", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: approveStockIo
+      tags: [catalog]
+      summary: Approve and post a pending document (manage_inventory and the approver rule; no PIN)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: False
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCancelInput' }
+      responses:
+        '200':
+          description: updated document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: rejectStockIo
+      tags: [catalog]
+      summary: Reject a pending document with a note; rejected is final (manage_inventory and the approver rule)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: True
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryRejectInput' }
+      responses:
+        '200':
+          description: updated document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-io/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelStockIo
+      tags: [catalog]
+      summary: Cancel a draft (any user of the outlet) or a pending document (its submitter)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: False
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCancelInput' }
+      responses:
+        '200':
+          description: updated document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockIoDocumentResponse' }
+        '400': { description: invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/inventory/approvals:
     get:
       operationId: listInventoryApprovals

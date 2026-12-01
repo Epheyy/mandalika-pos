@@ -3120,6 +3120,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-io": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stok Masuk/Keluar documents of the active outlet scope (manage_inventory) */
+        get: operations["listStockIo"];
+        put?: never;
+        /** Create a draft in the active outlet (manage_inventory) */
+        post: operations["createStockIo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-io/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get one document with its lines, live quantities and history (manage_inventory) */
+        get: operations["getStockIo"];
+        /** Replace the note and lines of a draft (manage_inventory) */
+        put: operations["updateStockIo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-io/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a draft (Kirim). Posts at once or waits for approval (manage_inventory) */
+        post: operations["submitStockIo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-io/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve and post a pending document (manage_inventory and the approver rule; no PIN) */
+        post: operations["approveStockIo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-io/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a pending document with a note; rejected is final (manage_inventory and the approver rule) */
+        post: operations["rejectStockIo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-io/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a draft (any user of the outlet) or a pending document (its submitter) */
+        post: operations["cancelStockIo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/approvals": {
         parameters: {
             query?: never;
@@ -7171,6 +7285,112 @@ export interface components {
         };
         AdjustmentRequestListResponse: {
             data: components["schemas"]["AdjustmentRequest"][];
+            meta?: components["schemas"]["Meta"];
+        };
+        /** @enum {string} */
+        StockIoDirection: "in" | "out";
+        /**
+         * @description Valid per direction. In: factory_delivery, warranty, found, data_entry, other. Out: damaged, expired, lost, tester_sample, gift_promo, data_entry, other. `other` requires a line note.
+         * @enum {string}
+         */
+        StockIoReasonCode: "factory_delivery" | "warranty" | "found" | "data_entry" | "other" | "damaged" | "expired" | "lost" | "tester_sample" | "gift_promo";
+        /** @enum {string} */
+        StockIoStatus: "draft" | "pending_approval" | "posted" | "rejected" | "cancelled";
+        StockIoLineInput: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            direction: components["schemas"]["StockIoDirection"];
+            qty: number;
+            reasonCode: components["schemas"]["StockIoReasonCode"];
+            note?: string;
+        };
+        StockIoInput: {
+            note?: string;
+            lines: components["schemas"]["StockIoLineInput"][];
+        };
+        StockIoLine: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            /** Format: uuid */
+            productId: string;
+            productName?: string;
+            variantSize: string;
+            sku?: string;
+            direction: components["schemas"]["StockIoDirection"];
+            qty: number;
+            reasonCode: components["schemas"]["StockIoReasonCode"];
+            note?: string;
+            /**
+             * @description The stock ledger kind this line posts as.
+             * @enum {string}
+             */
+            ledgerKind: "receipt" | "adjust" | "write_off";
+            /** @description Current on-hand quantity of the SKU at the outlet (0 when it has no row). */
+            liveQty: number;
+        };
+        StockIoDocument: {
+            /** Format: uuid */
+            id: string;
+            /** @description SMK-YYYY-NNNNN */
+            number: string;
+            status: components["schemas"]["StockIoStatus"];
+            /** Format: uuid */
+            outletId: string;
+            outletName?: string;
+            note?: string;
+            lines: components["schemas"]["StockIoLine"][];
+            inQty: number;
+            outQty: number;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: uuid */
+            submittedBy?: string;
+            submittedByName?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: uuid */
+            decidedBy?: string;
+            decidedByName?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decisionNote?: string;
+            /** Format: date-time */
+            postedAt?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            events: components["schemas"]["InventoryDocEvent"][];
+        };
+        StockIoSummary: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            status: components["schemas"]["StockIoStatus"];
+            /** Format: uuid */
+            outletId: string;
+            outletName?: string;
+            lineCount: number;
+            inQty: number;
+            outQty: number;
+            createdByName?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: date-time */
+            postedAt?: string;
+        };
+        StockIoDocumentResponse: {
+            data: components["schemas"]["StockIoDocument"];
+        };
+        StockIoListResponse: {
+            data: components["schemas"]["StockIoSummary"][];
             meta?: components["schemas"]["Meta"];
         };
         /** @description Approval of an adjustment request or a stock count. The approver is the logged-in user; no PIN is asked. */
@@ -14542,6 +14762,351 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description request is not pending, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStockIo: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["StockIoStatus"];
+                page?: components["parameters"]["Page"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description documents, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoListResponse"];
+                };
+            };
+            /** @description invalid status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockIoInput"];
+            };
+        };
+        responses: {
+            /** @description created draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description invalid body, or no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStockIo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockIoInput"];
+            };
+        };
+        responses: {
+            /** @description updated draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description invalid body, or no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the document is not a draft, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description updated document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description no active outlet, or the document is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description document status does not allow this action, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    approveStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InventoryCancelInput"];
+            };
+        };
+        responses: {
+            /** @description updated document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description document status does not allow this action, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rejectStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryRejectInput"];
+            };
+        };
+        responses: {
+            /** @description updated document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description document status does not allow this action, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelStockIo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InventoryCancelInput"];
+            };
+        };
+        responses: {
+            /** @description updated document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockIoDocumentResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description document status does not allow this action, or Idempotency-Key reused with a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

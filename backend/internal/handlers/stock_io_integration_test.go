@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
@@ -82,10 +84,17 @@ func TestStockIOPostgres(t *testing.T) {
 	tokAdmin, tokAdmin2 := issue(adminU, "admin", ""), issue(admin2, "admin", "")
 	tokMgrA, tokMgrA2 := issue(mgrA, "manager", outA, inv...), issue(mgrA2, "manager", outA, inv...)
 	tokMgrB, tokClerk := issue(mgrB, "manager", outB, inv...), issue(clerkA, "cashier", outA, inv...)
-	_, _, _, _, _, _ = tokAdmin, tokAdmin2, tokMgrA, tokMgrA2, tokMgrB, tokClerk
+	_, _ = tokAdmin2, tokClerk
 	router := chi.NewRouter()
 	router.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}))
-	_ = h
+	router.Get("/api/v1/inventory/stock-io", h.ListStockIO)
+	router.Post("/api/v1/inventory/stock-io", h.CreateStockIO)
+	router.Get("/api/v1/inventory/stock-io/{id}", h.GetStockIO)
+	router.Put("/api/v1/inventory/stock-io/{id}", h.UpdateStockIO)
+	router.Post("/api/v1/inventory/stock-io/{id}/submit", h.SubmitStockIO)
+	router.Post("/api/v1/inventory/stock-io/{id}/approve", h.ApproveStockIO)
+	router.Post("/api/v1/inventory/stock-io/{id}/reject", h.RejectStockIO)
+	router.Post("/api/v1/inventory/stock-io/{id}/cancel", h.CancelStockIO)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -121,7 +130,6 @@ func TestStockIOPostgres(t *testing.T) {
 		router.ServeHTTP(w, r)
 		return w.Code, w.Header(), w.Body.String()
 	}
-	_ = call
 
 	// sqlState runs stmt in a transaction that is always rolled back and returns the SQLSTATE ("" = ok).
 	sqlState := func(stmt string, args ...any) string {
@@ -718,6 +726,150 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		if n := stockOf(p2, "M") - b2; n != 2*rounds {
 			t.Errorf("P2 delta %d want %d", n, 2*rounds)
+		}
+	})
+
+	// HTTP layer: handlers, scope, idempotency and error mapping.
+	const base = "/api/v1/inventory/stock-io"
+	httpBody := func(lines ...write.StockIOLineInput) write.StockIOInput {
+		return write.StockIOInput{Note: "http", Lines: lines}
+	}
+	keySeq := 0
+	key := func() string { keySeq++; return fmt.Sprintf("sio-http-key-%d", keySeq) }
+	docOf := func(t *testing.T, body string) api.StockIoDocument {
+		t.Helper()
+		var env api.StockIoDocumentResponse
+		if err := json.Unmarshal([]byte(body), &env); err != nil {
+			t.Fatalf("decode %s: %v", body, err)
+		}
+		return env.Data
+	}
+	httpCreate := func(t *testing.T, tok string, in write.StockIOInput) string {
+		t.Helper()
+		code, _, body := call(http.MethodPost, base, tok, key(), in)
+		if code != http.StatusCreated {
+			t.Fatalf("create %d %s", code, body)
+		}
+		return docOf(t, body).Id.String()
+	}
+
+	t.Run("http_keyless_400", func(t *testing.T) {
+		for _, c := range []struct{ method, path string }{
+			{http.MethodPost, base}, {http.MethodPut, base + "/" + p1}, {http.MethodPost, base + "/" + p1 + "/submit"},
+			{http.MethodPost, base + "/" + p1 + "/approve"}, {http.MethodPost, base + "/" + p1 + "/reject"},
+			{http.MethodPost, base + "/" + p1 + "/cancel"},
+		} {
+			if code, _, body := call(c.method, c.path, tokMgrA, "", httpBody(ln(p1, "M", "in", "found", 1))); code != http.StatusBadRequest {
+				t.Errorf("%s %s keyless: %d %s", c.method, c.path, code, body)
+			}
+		}
+	})
+
+	t.Run("http_create_replay", func(t *testing.T) {
+		in := httpBody(ln(p3, "M", "in", "found", 1))
+		k := key()
+		code1, _, b1 := call(http.MethodPost, base, tokMgrA, k, in)
+		code2, _, b2 := call(http.MethodPost, base, tokMgrA, k, in)
+		if code1 != http.StatusCreated || code2 != http.StatusCreated {
+			t.Fatalf("create %d / replay %d", code1, code2)
+		}
+		if docOf(t, b1).Id != docOf(t, b2).Id {
+			t.Errorf("replay made another document")
+		}
+		if code, _, b := call(http.MethodPost, base, tokMgrA, k, httpBody(ln(p3, "M", "in", "found", 2))); code != http.StatusConflict {
+			t.Errorf("same key, other body: %d %s want 409", code, b)
+		}
+	})
+
+	t.Run("http_no_active_outlet", func(t *testing.T) {
+		in := httpBody(ln(p1, "M", "in", "found", 1))
+		for _, c := range []struct{ method, path string }{
+			{http.MethodPost, base}, {http.MethodPut, base + "/" + p1}, {http.MethodPost, base + "/" + p1 + "/submit"},
+		} {
+			code, _, body := call(c.method, c.path, tokAdmin, key(), in)
+			if code != http.StatusBadRequest || !strings.Contains(body, "tidak ada outlet aktif") {
+				t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
+			}
+		}
+	})
+
+	t.Run("http_scope", func(t *testing.T) {
+		id := httpCreate(t, tokMgrA, httpBody(ln(p3, "L", "in", "found", 1)))
+		if code, _, body := call(http.MethodGet, base+"/"+id, tokMgrB, "", nil); code != http.StatusNotFound {
+			t.Errorf("manager B GET: %d %s want 404", code, body)
+		}
+		if code, _, body := call(http.MethodGet, base+"/"+id, tokMgrA, "", nil); code != http.StatusOK {
+			t.Errorf("manager A GET: %d %s", code, body)
+		}
+		code, _, body := call(http.MethodGet, base, tokMgrB, "", nil)
+		if code != http.StatusOK || strings.Contains(body, id) {
+			t.Errorf("manager B list: %d (contains A's document: %v)", code, strings.Contains(body, id))
+		}
+		if code, _, body := call(http.MethodGet, base, tokMgrA, "", nil); code != http.StatusOK || !strings.Contains(body, id) {
+			t.Errorf("manager A list: %d %s", code, body)
+		}
+		if code, _, body := call(http.MethodPost, base+"/"+id+"/cancel", tokMgrB, key(), nil); code != http.StatusNotFound {
+			t.Errorf("manager B cancel: %d %s want 404", code, body)
+		}
+	})
+
+	t.Run("http_errors_400_404", func(t *testing.T) {
+		code, _, body := call(http.MethodPost, base, tokMgrA, key(), httpBody(ln(p1, "M", "in", "found", 0)))
+		if code != http.StatusBadRequest || strings.Contains(body, "internal error") || !strings.Contains(body, `"error"`) {
+			t.Errorf("qty 0: %d %s want 400 with the validation message", code, body)
+		}
+		code, _, body = call(http.MethodPost, base, tokMgrA, key(), httpBody(ln(p1, "XXL", "in", "found", 1)))
+		if code != http.StatusBadRequest {
+			t.Errorf("unknown size: %d %s want 400", code, body)
+		}
+		if code, _, body := call(http.MethodGet, base+"/00000000-0000-4000-8d03-0000000000ff", tokMgrA, "", nil); code != http.StatusNotFound {
+			t.Errorf("unknown id: %d %s want 404", code, body)
+		}
+		if code, _, body := call(http.MethodPut, base+"/00000000-0000-4000-8d03-0000000000ff", tokMgrA, key(), httpBody(ln(p1, "M", "in", "found", 1))); code != http.StatusNotFound {
+			t.Errorf("update unknown id: %d %s want 404", code, body)
+		}
+	})
+
+	t.Run("http_flow", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		before := stockOf(p3, "M")
+		id := httpCreate(t, tokMgrA, httpBody(
+			ln(p3, "M", "in", "factory_delivery", 3), ln(p3, "M", "in", "found", 2), ln(p3, "M", "in", "data_entry", 1),
+			ln(p3, "L", "out", "damaged", 1), ln(p3, "L", "out", "data_entry", 1)))
+		code, _, body := call(http.MethodPost, base+"/"+id+"/submit", tokMgrA, key(), nil)
+		if code != http.StatusOK || docOf(t, body).Status != api.StockIoStatusPendingApproval {
+			t.Fatalf("submit: %d %s", code, body)
+		}
+		code, _, body = call(http.MethodPost, base+"/"+id+"/approve", tokMgrA2, key(), map[string]any{"note": "ok"})
+		if code != http.StatusOK {
+			t.Fatalf("approve: %d %s", code, body)
+		}
+		d := docOf(t, body)
+		if d.Status != api.StockIoStatusPosted || len(d.Lines) != 5 || d.InQty != 6 || d.OutQty != 2 {
+			t.Fatalf("approved document %+v", d)
+		}
+		for _, l := range d.Lines {
+			want, _, err := write.StockIOKind(string(l.Direction), string(l.ReasonCode))
+			if err != nil || string(l.LedgerKind) != string(want) {
+				t.Errorf("line %s/%s ledgerKind %q want %q (%v)", l.Direction, l.ReasonCode, l.LedgerKind, want, err)
+			}
+		}
+		if d.Lines[0].LiveQty != stockOf(p3, "M") {
+			t.Errorf("liveQty %d want %d", d.Lines[0].LiveQty, stockOf(p3, "M"))
+		}
+		if got := stockOf(p3, "M") - before; got != 6 {
+			t.Errorf("stock delta %d want 6", got)
+		}
+	})
+
+	t.Run("http_reject_needs_note", func(t *testing.T) {
+		id := httpCreate(t, tokMgrA, httpBody(ln(p3, "M", "in", "found", 1)))
+		for _, b := range []any{nil, map[string]any{}, map[string]any{"note": "  "}} {
+			code, _, body := call(http.MethodPost, base+"/"+id+"/reject", tokMgrA2, key(), b)
+			if code != http.StatusBadRequest || !strings.Contains(body, "catatan penolakan wajib diisi") {
+				t.Errorf("reject %v: %d %s", b, code, body)
+			}
 		}
 	})
 }
