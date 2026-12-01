@@ -1,11 +1,17 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
@@ -70,11 +76,49 @@ func TestStockIOPostgres(t *testing.T) {
 	}
 	// Tokens and the router are shared by the subtests later tasks add.
 	inv := []string{"manage_inventory"}
-	_ = []string{issue(adminU, "admin", ""), issue(admin2, "admin", ""), issue(mgrA, "manager", outA, inv...),
-		issue(mgrA2, "manager", outA, inv...), issue(mgrB, "manager", outB, inv...), issue(clerkA, "cashier", outA, inv...)}
+	tokAdmin, tokAdmin2 := issue(adminU, "admin", ""), issue(admin2, "admin", "")
+	tokMgrA, tokMgrA2 := issue(mgrA, "manager", outA, inv...), issue(mgrA2, "manager", outA, inv...)
+	tokMgrB, tokClerk := issue(mgrB, "manager", outB, inv...), issue(clerkA, "cashier", outA, inv...)
+	_, _, _, _, _, _ = tokAdmin, tokAdmin2, tokMgrA, tokMgrA2, tokMgrB, tokClerk
 	router := chi.NewRouter()
 	router.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}))
-	_, _ = h, router
+	_ = h
+
+	num := func(sql string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatalf("query %q: %v", sql, err)
+		}
+		return n
+	}
+	str := func(sql string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&s); err != nil {
+			t.Fatalf("query %q: %v", sql, err)
+		}
+		return s
+	}
+	call := func(method, path, token, key string, body any) (int, http.Header, string) {
+		t.Helper()
+		var rdr *strings.Reader
+		if body == nil {
+			rdr = strings.NewReader("")
+		} else {
+			b, _ := json.Marshal(body)
+			rdr = strings.NewReader(string(b))
+		}
+		r := httptest.NewRequest(method, path, rdr)
+		r.Header.Set("Authorization", "Bearer "+token)
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w.Code, w.Header(), w.Body.String()
+	}
+	_ = call
 
 	// sqlState runs stmt in a transaction that is always rolled back and returns the SQLSTATE ("" = ok).
 	sqlState := func(stmt string, args ...any) string {
@@ -134,6 +178,156 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		if got := sqlState(`INSERT INTO inventory_doc_events(doc_type,doc_id,action) VALUES('stock_io',$1,'created')`, doc); got != "" {
 			t.Errorf("doc_type stock_io: %q want ok", got)
+		}
+		if got := sqlState(`INSERT INTO inventory_doc_events(doc_type,doc_id,action) VALUES('bogus',$1,'created')`, doc); got != "23514" {
+			t.Errorf("doc_type bogus: %q want 23514", got)
+		}
+		for _, c := range []struct{ dir, reason string }{{"out", "damaged"}, {"out", "data_entry"}, {"in", "data_entry"}} {
+			if got := line(1, c.dir, c.reason, ""); got != "" {
+				t.Errorf("%s/%s rejected: %s", c.dir, c.reason, got)
+			}
+		}
+	})
+	// Draft lifecycle, driven through the repo inside a transaction.
+	tx := func(fn func(tx pgx.Tx) error) error { return wr.WithTx(ctx, fn) }
+	ln := func(p, size, dir, reason string, qty int) write.StockIOLineInput {
+		return write.StockIOLineInput{ProductID: p, VariantSize: size, Direction: dir, ReasonCode: reason, Qty: qty}
+	}
+	createDraft := func(outlet, actor string, lines ...write.StockIOLineInput) string {
+		t.Helper()
+		var id string
+		err := tx(func(x pgx.Tx) error {
+			var e error
+			id, e = wr.CreateStockIOTx(ctx, x, outlet, actor, write.StockIOInput{Note: " catatan ", Lines: lines})
+			return e
+		})
+		if err != nil {
+			t.Fatalf("create draft: %v", err)
+		}
+		return id
+	}
+	numberRe := regexp.MustCompile(`^SMK-\d{4}-\d{5}$`)
+
+	t.Run("draft_create_numbered", func(t *testing.T) {
+		id := createDraft(outA, mgrA, ln(p1, " M ", "in", "found", 3), ln(p2, "L", "out", "damaged", 2), ln(p3, "M", "out", "lost", 1))
+		if n := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id); !numberRe.MatchString(n) {
+			t.Errorf("number %q", n)
+		}
+		if st := str(`SELECT status FROM stock_io_documents WHERE id=$1`, id); st != "draft" {
+			t.Errorf("status %q", st)
+		}
+		if got := str(`SELECT string_agg(position::text||':'||product_id::text||':'||variant_size, ',' ORDER BY position) FROM stock_io_lines WHERE document_id=$1`, id); got != "1:"+p1+":M,2:"+p2+":L,3:"+p3+":M" {
+			t.Errorf("lines %q (size must be stored trimmed, in input order)", got)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action='created' AND actor_id=$2`, id, mgrA); n != 1 {
+			t.Errorf("created events %d", n)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND data->>'number'=(SELECT number FROM stock_io_documents WHERE id=$1)`, id); n != 1 {
+			t.Errorf("created event lacks the number")
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_type='stock_io'`); n != 0 {
+			t.Errorf("draft wrote %d movements", n)
+		}
+		id2 := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if str(`SELECT number FROM stock_io_documents WHERE id=$1`, id) == str(`SELECT number FROM stock_io_documents WHERE id=$1`, id2) {
+			t.Error("two drafts share a number")
+		}
+	})
+
+	t.Run("draft_update_replaces_lines", func(t *testing.T) {
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 3), ln(p2, "L", "out", "damaged", 2))
+		err := tx(func(x pgx.Tx) error {
+			return wr.UpdateStockIOTx(ctx, x, id, outA, mgrA2, write.StockIOInput{Note: "baru", Lines: []write.StockIOLineInput{
+				ln(p3, "L", "out", "expired", 5), ln(p1, "M", "in", "warranty", 4), ln(p2, "M", "in", "found", 1)}})
+		})
+		if err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got := str(`SELECT string_agg(position::text||':'||product_id::text||':'||reason_code, ',' ORDER BY position) FROM stock_io_lines WHERE document_id=$1`, id); got != "1:"+p3+":expired,2:"+p1+":warranty,3:"+p2+":found" {
+			t.Errorf("lines %q", got)
+		}
+		if got := str(`SELECT note FROM stock_io_documents WHERE id=$1`, id); got != "baru" {
+			t.Errorf("note %q", got)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action='updated' AND actor_id=$2`, id, mgrA2); n != 1 {
+			t.Errorf("updated events by editor: %d", n)
+		}
+		if n := num(`SELECT count(*) FROM stock_io_documents WHERE id=$1 AND updated_at > created_at`, id); n != 1 {
+			t.Error("updated_at not moved")
+		}
+	})
+
+	t.Run("draft_scope", func(t *testing.T) {
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := tx(func(x pgx.Tx) error {
+			return wr.UpdateStockIOTx(ctx, x, id, outB, mgrB, write.StockIOInput{Lines: []write.StockIOLineInput{ln(p1, "M", "in", "found", 1)}})
+		}); !errors.Is(err, write.ErrNotFound) {
+			t.Errorf("update other outlet: %v", err)
+		}
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outB, mgrB, "") }); !errors.Is(err, write.ErrNotFound) {
+			t.Errorf("cancel other outlet: %v", err)
+		}
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, "not-a-uuid", outA, mgrA, "") }); !errors.Is(err, write.ErrNotFound) {
+			t.Errorf("cancel bad id: %v", err)
+		}
+	})
+
+	t.Run("draft_cancel_and_state", func(t *testing.T) {
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		// any user of the outlet may cancel a draft
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outA, mgrA2, "salah") }); err != nil {
+			t.Fatalf("cancel: %v", err)
+		}
+		if got := str(`SELECT status||':'||cancelled_by::text FROM stock_io_documents WHERE id=$1`, id); got != "cancelled:"+mgrA2 {
+			t.Errorf("cancelled row %q", got)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action='cancelled' AND note='salah' AND actor_id=$2`, id, mgrA2); n != 1 {
+			t.Errorf("cancelled event: %d", n)
+		}
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outA, mgrA, "") }); !errors.Is(err, write.ErrStockIOState) {
+			t.Errorf("cancel twice: %v", err)
+		}
+		// pending: only the submitter may cancel (submit lands in a later task, so set it directly)
+		pend := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		exec(`UPDATE stock_io_documents SET status='pending_approval', submitted_by=$2, submitted_at=now() WHERE id=$1`, pend, mgrA)
+		err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, pend, outA, mgrA2, "") })
+		if err == nil || !strings.Contains(err.Error(), "hanya pengaju yang dapat membatalkan dokumen ini") {
+			t.Errorf("cancel pending by other: %v", err)
+		}
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, pend, outA, mgrA, "") }); err != nil {
+			t.Errorf("cancel pending by submitter: %v", err)
+		}
+		posted := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		exec(`UPDATE stock_io_documents SET status='posted', posted_at=now() WHERE id=$1`, posted)
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, posted, outA, mgrA, "") }); !errors.Is(err, write.ErrStockIOState) {
+			t.Errorf("cancel posted: %v", err)
+		}
+	})
+
+	t.Run("draft_update_after_cancel", func(t *testing.T) {
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outA, mgrA, "") }); err != nil {
+			t.Fatal(err)
+		}
+		err := tx(func(x pgx.Tx) error {
+			return wr.UpdateStockIOTx(ctx, x, id, outA, mgrA, write.StockIOInput{Lines: []write.StockIOLineInput{ln(p1, "M", "in", "found", 1)}})
+		})
+		if !errors.Is(err, write.ErrStockIOState) {
+			t.Errorf("update cancelled: %v", err)
+		}
+	})
+
+	t.Run("draft_unknown_size", func(t *testing.T) {
+		before := num(`SELECT count(*) FROM stock_io_documents`)
+		err := tx(func(x pgx.Tx) error {
+			_, e := wr.CreateStockIOTx(ctx, x, outA, mgrA, write.StockIOInput{Lines: []write.StockIOLineInput{ln(p1, "XXL", "in", "found", 1)}})
+			return e
+		})
+		if err == nil || !strings.Contains(err.Error(), "tidak ada untuk produk ini") {
+			t.Errorf("unknown size: %v", err)
+		}
+		if n := num(`SELECT count(*) FROM stock_io_documents`); n != before {
+			t.Errorf("rejected create left %d documents", n-before)
 		}
 	})
 }

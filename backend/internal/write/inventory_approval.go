@@ -33,6 +33,7 @@ import (
 const (
 	docTypeStockCount = "stock_count"
 	docTypeAdjustment = "adjustment_request"
+	docTypeStockIO    = "stock_io"
 )
 
 var (
