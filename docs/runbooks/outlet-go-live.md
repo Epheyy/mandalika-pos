@@ -56,6 +56,8 @@ An outlet gets one go-live. After one is completed (or waiting for approval), cr
 refused with `Outlet ini sudah punya opname go-live.` Use a normal (Biasa) count for later
 corrections.
 
+Once the go-live count is completed, a Stok Masuk/Keluar document cannot be backdated to the go-live day or earlier (the server refuses it); the same applies to any later completed or still-open stock count.
+
 A go-live count with no differences sends nothing to the ERP but still uses the outlet's one go-live.
 That is correct: ERP stock already equals POS stock when nothing is undelivered.
 
