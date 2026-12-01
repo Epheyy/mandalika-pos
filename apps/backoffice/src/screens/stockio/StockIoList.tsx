@@ -3,7 +3,7 @@ import type { StockIoSummary } from '@mandalika/api'
 import { ArrowLeftRight, Plus } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
-import { useOutlet } from '../../outlet'
+import { useActiveOutletId, useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { STOCK_IO_STATUS } from '../../lib/labels/stockIo'
 import { Button } from '../../ui/Button'
@@ -13,6 +13,7 @@ import { Select } from '../../ui/Field'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { fmtDate } from '../requisitions/requisitionStatus'
+import { newDocumentOutlet } from './stockIoRoute'
 
 const COLUMNS: Column<StockIoSummary>[] = [
   { id: 'number', header: 'No.', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
@@ -28,19 +29,20 @@ interface StockIoListProps {
   /** An outlet named by the URL (lokasi=outlet:id); the new-document target when there is one. */
   routeOutletId?: string
   onCreate: (outletId: string) => void
-  onOpen: (id: string) => void
+  onOpen: (id: string, outletId: string) => void
 }
 
 /** Stok Masuk/Keluar list. The list follows the active outlet scope; a new document names its own outlet. */
 export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProps) {
   const { user } = useAuth()
   const { outletId: switcherOutlet, allowCombined, outlets } = useOutlet()
+  const activeOutlet = useActiveOutletId()
   const isAdmin = user?.role === 'admin'
   const canWrite = isAdmin || (user?.permissions ?? []).includes('manage_inventory')
   // In the combined view (no active outlet) a document is raised for one outlet picked here (like Permintaan Barang).
   const needsOutlet = allowCombined && !switcherOutlet
   const [picked, setPicked] = useState('')
-  const target = routeOutletId ?? switcherOutlet ?? (picked || null)
+  const target = newDocumentOutlet(routeOutletId, activeOutlet, picked)
 
   const q = usePolledQuery(() => api.listStockIo({ limit: 100 }), [])
   const rows = q.data?.data ?? []
@@ -72,7 +74,7 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
         loading={q.loading}
         error={q.error ? `Daftar dokumen gagal dimuat: ${q.error}` : null}
         onRetry={() => void q.refetch()}
-        onRowClick={(r) => onOpen(r.id)}
+        onRowClick={(r) => onOpen(r.id, r.outletId)}
         empty={<EmptyState icon={<ArrowLeftRight />} title="Belum ada dokumen stok masuk/keluar" />}
       />
     </div>

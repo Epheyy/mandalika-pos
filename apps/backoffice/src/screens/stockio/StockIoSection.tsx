@@ -19,13 +19,13 @@ export function StockIoSection() {
   const go = (to: StockIoView, replace = false) => void navigate(stockIoHash(to), { replace })
   const toList = () => void backOrNavigate(stockIoHash({ kind: 'list' }), (path) => viewOf(path).kind === 'list')
   // A saved new document replaces its own entry, so Back does not return to a form that is already saved.
-  const saved = (id: string) => go({ kind: 'detail', id }, true)
-  const leaveEdit = (id: string) => {
+  const saved = (id: string, outletId: string) => go({ kind: 'detail', id, outletId }, true)
+  const leaveEdit = (id: string, outletId?: string) => {
     const isDetail = (path: readonly string[]) => {
       const v = viewOf(path)
       return v.kind === 'detail' && v.id === id
     }
-    void backOrNavigate(stockIoHash({ kind: 'detail', id }), isDetail, { replace: true })
+    void backOrNavigate(stockIoHash({ kind: 'detail', id, outletId }), isDetail, { replace: true })
   }
 
   if (view.kind === 'create') {
@@ -37,17 +37,17 @@ export function StockIoSection() {
     )
   }
   if (view.kind === 'edit') {
-    return <div className="px-6 pb-6 pt-2"><StockIoEdit id={view.id} onBack={() => leaveEdit(view.id)} onSaved={leaveEdit} /></div>
+    return <div className="px-6 pb-6 pt-2"><StockIoEdit id={view.id} outletId={view.outletId} onBack={() => leaveEdit(view.id, view.outletId)} onSaved={leaveEdit} /></div>
   }
   if (view.kind === 'detail') {
-    return <div className="px-6 pb-6 pt-2"><StockIoDetail id={view.id} onBack={toList} onEdit={(id) => go({ kind: 'edit', id })} /></div>
+    return <div className="px-6 pb-6 pt-2"><StockIoDetail id={view.id} outletId={view.outletId} onBack={toList} onEdit={(id, outletId) => go({ kind: 'edit', id, outletId })} /></div>
   }
   return (
     <div className="px-6 pb-6 pt-2">
       <StockIoList
         routeOutletId={view.outletId}
         onCreate={(outletId) => go({ kind: 'create', outletId })}
-        onOpen={(id) => go({ kind: 'detail', id })}
+        onOpen={(id, outletId) => go({ kind: 'detail', id, outletId })}
       />
     </div>
   )
@@ -57,7 +57,7 @@ interface CreateWithOutletProps {
   outletId?: string
   prefill?: Extract<StockIoView, { kind: 'create' }>['prefill']
   onCancel: () => void
-  onSaved: (id: string) => void
+  onSaved: (id: string, outletId: string) => void
 }
 
 function CreateWithOutlet({ outletId, prefill, onCancel, onSaved }: CreateWithOutletProps) {

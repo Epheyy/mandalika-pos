@@ -59,7 +59,7 @@ interface StockIoFormProps {
   draft?: StockIoDocument
   prefill?: StockIoPrefill
   onCancel: () => void
-  onSaved: (id: string) => void
+  onSaved: (id: string, outletId: string) => void
 }
 
 /** Create or edit a draft Stok Masuk/Keluar document, and optionally send it (Kirim). */
@@ -203,7 +203,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
         await api.submitStockIo(id, submitKey.current.key, outletOpts(outletId))
         submitKey.current = null
       }
-      onSaved(id)
+      onSaved(id, outletId)
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Gagal menyimpan dokumen.')
     } finally {
@@ -330,14 +330,16 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
 
 interface StockIoEditProps {
   id: string
+  /** The document's outlet from the link; the load names it. */
+  outletId?: string
   onBack: () => void
-  onSaved: (id: string) => void
+  onSaved: (id: string, outletId: string) => void
 }
 
 /** The edit form for a draft, loaded by id so a reload or a pasted link lands on it. */
-export function StockIoEdit({ id, onBack, onSaved }: StockIoEditProps) {
+export function StockIoEdit({ id, outletId, onBack, onSaved }: StockIoEditProps) {
   // Loaded once: the form seeds its fields from the draft, and a poll must not re-seed what the user is typing.
-  const q = usePolledQuery<StockIoDocument>(() => api.getStockIo(id), [id], 24 * 3600 * 1000)
+  const q = usePolledQuery<StockIoDocument>(() => api.getStockIo(id, outletId ? outletOpts(outletId) : undefined), [id, outletId], 24 * 3600 * 1000)
   const doc = q.data
   const bounced = useRef(false)
   const mayEdit = !!doc && doc.status === 'draft'

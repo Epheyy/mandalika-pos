@@ -86,15 +86,17 @@ export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
 
 interface StockIoDetailProps {
   id: string
+  /** The document's outlet from the link; the first load names it so the active outlet cannot hide the document. */
+  outletId?: string
   onBack: () => void
-  onEdit: (id: string) => void
+  onEdit: (id: string, outletId: string) => void
 }
 
-export function StockIoDetail({ id, onBack, onEdit }: StockIoDetailProps) {
+export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailProps) {
   const { user } = useAuth()
   const ask = useConfirm()
   // The document's own outlet, known once it has loaded; later reads and every write name it.
-  const outletRef = useRef<string | null>(null)
+  const outletRef = useRef<string | null>(outletId ?? null)
   const q = usePolledQuery<StockIoDocument>(async () => {
     const doc = await api.getStockIo(id, outletRef.current ? outletOpts(outletRef.current) : undefined)
     outletRef.current = doc.outletId
@@ -163,7 +165,7 @@ export function StockIoDetail({ id, onBack, onEdit }: StockIoDetailProps) {
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>
             {doc.status === 'draft' && (
               <>
-                <Button variant="secondary" icon={<Pencil className="w-4 h-4" />} onClick={() => onEdit(doc.id)}>Ubah</Button>
+                <Button variant="secondary" icon={<Pencil className="w-4 h-4" />} onClick={() => onEdit(doc.id, doc.outletId)}>Ubah</Button>
                 <Button icon={<Send className="w-4 h-4" />} loading={busy} onClick={() => void submit()}>Kirim</Button>
                 <Button variant="danger" icon={<Ban className="w-4 h-4" />} loading={busy} onClick={() => void cancel()}>Batalkan</Button>
               </>

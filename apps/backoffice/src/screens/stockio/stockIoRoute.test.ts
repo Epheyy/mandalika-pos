@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
-import { stockIoHash, stockIoViewFromPath, type StockIoView } from './stockIoRoute'
+import { newDocumentOutlet, stockIoHash, stockIoViewFromPath, type StockIoView } from './stockIoRoute'
 
 const ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d'
 const OUTLET = '11111111-1111-4111-8111-111111111111'
@@ -40,6 +40,8 @@ describe('stock in/out views in the path', () => {
       { kind: 'create', prefill: { productId: PRODUCT, variantSize: '50ml', direction: 'out' } },
       { kind: 'detail', id: ID },
       { kind: 'edit', id: ID },
+      { kind: 'detail', id: ID, outletId: OUTLET },
+      { kind: 'edit', id: ID, outletId: OUTLET },
     ]
     for (const v of views) expect(roundTrip(v)).toEqual(v)
   })
@@ -69,5 +71,24 @@ describe('stock in/out views in the path', () => {
   it('treats an id that is not a uuid as the list (ids reach API URLs)', () => {
     expect(view(`${BASE}/..%2F..%2Fauth%2Fme`)).toEqual({ kind: 'list' })
     expect(view(`${BASE}/..%2Fx/ubah`)).toEqual({ kind: 'list' })
+  })
+})
+
+describe('detail and edit carry the document outlet', () => {
+  it('writes lokasi on detail and edit', () => {
+    expect(stockIoHash({ kind: 'detail', id: ID, outletId: OUTLET })).toBe(`${BASE}/${ID}?lokasi=outlet%3A${OUTLET}`)
+    expect(stockIoHash({ kind: 'edit', id: ID, outletId: OUTLET })).toBe(`${BASE}/${ID}/ubah?lokasi=outlet%3A${OUTLET}`)
+  })
+  it('ignores a lokasi that is not an outlet', () => {
+    expect(view(`${BASE}/${ID}?lokasi=warehouse:${OUTLET}`)).toEqual({ kind: 'detail', id: ID })
+  })
+})
+
+describe('newDocumentOutlet', () => {
+  it('prefers the URL outlet, then the active one, then the picked one', () => {
+    expect(newDocumentOutlet(OUTLET, 'a', 'p')).toBe(OUTLET)
+    expect(newDocumentOutlet(undefined, 'a', 'p')).toBe('a')
+    expect(newDocumentOutlet(undefined, null, 'p')).toBe('p')
+    expect(newDocumentOutlet(undefined, null, '')).toBeNull()
   })
 })

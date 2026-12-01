@@ -13,8 +13,8 @@ export interface StockIoPrefill {
 export type StockIoView =
   | { kind: 'list'; outletId?: string }
   | { kind: 'create'; outletId?: string; prefill?: StockIoPrefill }
-  | { kind: 'detail'; id: string }
-  | { kind: 'edit'; id: string }
+  | { kind: 'detail'; id: string; outletId?: string }
+  | { kind: 'edit'; id: string; outletId?: string }
 
 export const STOCK_IO_BASE = ['inventori', 'stok-masuk-keluar'] as const
 
@@ -46,7 +46,8 @@ export function stockIoViewFromPath(path: readonly string[], query: URLSearchPar
     return { kind: 'create', ...(outletId ? { outletId } : {}), ...(prefill ? { prefill } : {}) }
   }
   if (!isUuidSegment(first)) return { kind: 'list' }
-  return segmentAfter(path, STOCK_IO_BASE, 1) === 'ubah' ? { kind: 'edit', id: first } : { kind: 'detail', id: first }
+  const at = outletId ? { outletId } : {}
+  return segmentAfter(path, STOCK_IO_BASE, 1) === 'ubah' ? { kind: 'edit', id: first, ...at } : { kind: 'detail', id: first, ...at }
 }
 
 export function stockIoHash(view: StockIoView): string {
@@ -60,8 +61,13 @@ export function stockIoHash(view: StockIoView): string {
         arah: view.prefill?.direction ? DIRECTION_PARAM[view.prefill.direction] : undefined,
       })
     case 'detail':
-      return buildHash([...STOCK_IO_BASE, view.id])
+      return buildHash([...STOCK_IO_BASE, view.id], { lokasi: view.outletId ? `outlet:${view.outletId}` : undefined })
     case 'edit':
-      return buildHash([...STOCK_IO_BASE, view.id, 'ubah'])
+      return buildHash([...STOCK_IO_BASE, view.id, 'ubah'], { lokasi: view.outletId ? `outlet:${view.outletId}` : undefined })
   }
+}
+
+/** The outlet a new document from the list belongs to: the URL's, else the active one (single-outlet and covered managers have no switcher choice), else the picked one. */
+export function newDocumentOutlet(routeOutletId: string | undefined, activeOutletId: string | null, picked: string): string | null {
+  return routeOutletId ?? activeOutletId ?? (picked || null)
 }
