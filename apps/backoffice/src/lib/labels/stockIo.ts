@@ -1,3 +1,4 @@
+import type { StockIoDirection, StockIoReasonCode, StockIoStatus } from '@mandalika/api'
 import type { LabelMap } from './types'
 
 /** Reason labels per spec 5.2. `data_entry` and `other` are valid for both directions. */
@@ -12,7 +13,7 @@ export const STOCK_IO_REASON = {
   lost: { label: 'Hilang', tone: 'neutral' },
   tester_sample: { label: 'Tester / sampel / display', tone: 'neutral' },
   gift_promo: { label: 'Hadiah / promosi', tone: 'neutral' },
-} as const satisfies LabelMap<string>
+} as const satisfies LabelMap<StockIoReasonCode>
 
 export const STOCK_IO_STATUS = {
   draft: { label: 'Draf', tone: 'neutral' },
@@ -20,9 +21,9 @@ export const STOCK_IO_STATUS = {
   posted: { label: 'Diposting', tone: 'ok' },
   rejected: { label: 'Ditolak', tone: 'danger' },
   cancelled: { label: 'Dibatalkan', tone: 'neutral' },
-} as const satisfies LabelMap<string>
+} as const satisfies LabelMap<StockIoStatus>
 
 export const STOCK_IO_DIRECTION = {
   in: { label: 'Masuk', tone: 'ok' },
   out: { label: 'Keluar', tone: 'warn' },
-} as const satisfies LabelMap<string>
+} as const satisfies LabelMap<StockIoDirection>

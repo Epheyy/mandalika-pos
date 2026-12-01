@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { parseHash } from '../../lib/router/hash'
+import { stockIoHash, stockIoViewFromPath, type StockIoView } from './stockIoRoute'
+
+const ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d'
+const OUTLET = '11111111-1111-4111-8111-111111111111'
+const PRODUCT = '22222222-2222-4222-8222-222222222222'
+const BASE = '#/inventori/stok-masuk-keluar'
+
+const view = (hash: string) => {
+  const loc = parseHash(hash)
+  return stockIoViewFromPath(loc.path, new URLSearchParams(loc.query))
+}
+const roundTrip = (v: StockIoView) => view(stockIoHash(v))
+
+describe('stock in/out views in the path', () => {
+  it('reads the four views', () => {
+    expect(view(BASE)).toEqual({ kind: 'list' })
+    expect(view(`${BASE}/baru`)).toEqual({ kind: 'create' })
+    expect(view(`${BASE}/${ID}`)).toEqual({ kind: 'detail', id: ID })
+    expect(view(`${BASE}/${ID}/ubah`)).toEqual({ kind: 'edit', id: ID })
+  })
+
+  it('writes the canonical hashes', () => {
+    expect(stockIoHash({ kind: 'list' })).toBe(BASE)
+    expect(stockIoHash({ kind: 'create' })).toBe(`${BASE}/baru`)
+    expect(stockIoHash({ kind: 'detail', id: ID })).toBe(`${BASE}/${ID}`)
+    expect(stockIoHash({ kind: 'edit', id: ID })).toBe(`${BASE}/${ID}/ubah`)
+    expect(stockIoHash({ kind: 'list', outletId: OUTLET })).toBe(`${BASE}?lokasi=outlet%3A${OUTLET}`)
+  })
+
+  it('round-trips every view, with and without an outlet', () => {
+    const views: StockIoView[] = [
+      { kind: 'list' },
+      { kind: 'list', outletId: OUTLET },
+      { kind: 'create' },
+      { kind: 'create', outletId: OUTLET },
+      { kind: 'create', prefill: { productId: PRODUCT, variantSize: '50ml' } },
+      { kind: 'create', outletId: OUTLET, prefill: { productId: PRODUCT, variantSize: '50ml | x', direction: 'in' } },
+      { kind: 'create', prefill: { productId: PRODUCT, variantSize: '50ml', direction: 'out' } },
+      { kind: 'detail', id: ID },
+      { kind: 'edit', id: ID },
+    ]
+    for (const v of views) expect(roundTrip(v)).toEqual(v)
+  })
+
+  it('reads the prefill direction from arah', () => {
+    expect(view(`${BASE}/baru?produk=${PRODUCT}%7C50ml&arah=masuk`)).toEqual({
+      kind: 'create',
+      prefill: { productId: PRODUCT, variantSize: '50ml', direction: 'in' },
+    })
+    expect(view(`${BASE}/baru?produk=${PRODUCT}%7C50ml&arah=zzz`)).toEqual({
+      kind: 'create',
+      prefill: { productId: PRODUCT, variantSize: '50ml' },
+    })
+  })
+
+  it('drops a lokasi that is not an outlet', () => {
+    expect(view(`${BASE}?lokasi=warehouse:${OUTLET}`)).toEqual({ kind: 'list' })
+    expect(view(`${BASE}?lokasi=outlet:../x`)).toEqual({ kind: 'list' })
+    expect(view(`${BASE}/baru?lokasi=outlet:`)).toEqual({ kind: 'create' })
+  })
+
+  it('creates without a prefill when produk holds no bar', () => {
+    expect(view(`${BASE}/baru?produk=abc`)).toEqual({ kind: 'create' })
+    expect(view(`${BASE}/baru?produk=${PRODUCT}%7C`)).toEqual({ kind: 'create' })
+  })
+
+  it('treats an id that is not a uuid as the list (ids reach API URLs)', () => {
+    expect(view(`${BASE}/..%2F..%2Fauth%2Fme`)).toEqual({ kind: 'list' })
+    expect(view(`${BASE}/..%2Fx/ubah`)).toEqual({ kind: 'list' })
+  })
+})

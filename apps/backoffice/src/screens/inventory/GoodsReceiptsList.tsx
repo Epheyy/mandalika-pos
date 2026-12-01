@@ -113,7 +113,7 @@ export function GoodsReceiptsList() {
       <PageHeader
         title="Barang Masuk"
         count={`${total} penerimaan`}
-        subtitle="Setiap barang yang masuk ke outlet dan gudang. Tambah barang masuk dari Kartu Stok."
+        subtitle="Setiap barang yang masuk ke outlet dan gudang. Outlet mencatat barang masuk di Stok Masuk/Keluar; gudang dari Kartu Stok."
       />
 
       <FilterBar onReset={reset} activeCount={activeCount}>

@@ -6,10 +6,11 @@ import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { Transfers } from './transfers/Transfers'
 import Ingredients from './ingredients/Ingredients'
 import StokProduk from './inventory/StokProduk'
+import { StockIoSection } from './stockio/StockIoSection'
 import { GoodsReceiptsList } from './inventory/GoodsReceiptsList'
 import OpnameSection from './inventory/OpnameSection'
 
-type InventoriTab = 'stok' | 'transfer' | 'barangMasuk' | 'bahan' | 'opname'
+type InventoriTab = 'stok' | 'transfer' | 'stokMasukKeluar' | 'barangMasuk' | 'bahan' | 'opname'
 
 export default function Inventori() {
   const { user } = useAuth()
@@ -56,6 +57,7 @@ export default function Inventori() {
           <Transfers />
         </div>
       )}
+      {activeTab === 'stokMasukKeluar' && canInventory && <StockIoSection />}
       {activeTab === 'barangMasuk' && canInventory && (
         <div className="px-6 pb-6 pt-2">
           <GoodsReceiptsList />

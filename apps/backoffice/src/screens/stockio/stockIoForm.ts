@@ -8,12 +8,22 @@ export const REASONS_BY_DIRECTION: Readonly<Record<StockIoDirection, readonly St
 
 /** Server cap (write.MaxReceiptQty). */
 const MAX_QTY = 1_000_000
-const FREE_REASONS: readonly string[] = ['factory_delivery', 'warranty']
+const FREE_REASONS: readonly StockIoReasonCode[] = ['factory_delivery', 'warranty']
+/** Server cap on the document note and each line note, in characters. */
+export const MAX_NOTE_LEN = 500
 
 /** Twin of the server's stockIONeedsApproval: with the setting on, any reason beyond a free one makes the document wait. */
 export function needsApproval(approvalOn: boolean, lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>): boolean {
   if (!approvalOn) return false
-  return lines.some((l) => !FREE_REASONS.includes(l.reasonCode))
+  return lines.some((l) => l.reasonCode === '' || !FREE_REASONS.includes(l.reasonCode))
+}
+
+/**
+ * The form's approval preview: the twin treats a blank reason as non-free, so the form only offers it the lines
+ * that already have a reason (a half-filled row must not flash the notice).
+ */
+export function approvalPreview(approvalOn: boolean, lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>): boolean {
+  return needsApproval(approvalOn, lines.filter((l) => l.reasonCode !== ''))
 }
 
 export interface FormLine {
@@ -41,6 +51,19 @@ export function lineError(l: FormLine): string | null {
   if (qty > MAX_QTY) return 'jumlah melebihi batas maksimum'
   if (l.reasonCode === '' || !REASONS_BY_DIRECTION[l.direction].includes(l.reasonCode)) return 'alasan tidak sesuai dengan arah'
   if (l.reasonCode === 'other' && l.note.trim() === '') return 'alasan Lainnya wajib diisi catatan'
+  if (Array.from(l.note).length > MAX_NOTE_LEN) return 'catatan terlalu panjang'
+  return null
+}
+
+/** Server text for a repeated (product, size, direction, reason) line; lines with no reason yet are not compared. */
+export function duplicateLineError(lines: readonly FormLine[]): string | null {
+  const seen = new Set<string>()
+  for (const l of lines) {
+    if (l.reasonCode === '') continue
+    const k = JSON.stringify([l.productId, l.variantSize, l.direction, l.reasonCode])
+    if (seen.has(k)) return 'baris dobel: produk, ukuran, arah dan alasan sama'
+    seen.add(k)
+  }
   return null
 }
 

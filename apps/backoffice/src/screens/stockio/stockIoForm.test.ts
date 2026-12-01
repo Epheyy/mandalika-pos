@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   REASONS_BY_DIRECTION,
+  approvalPreview,
+  duplicateLineError,
   isGiftHint,
   lineError,
   needsApproval,
@@ -43,6 +45,37 @@ describe('needsApproval', () => {
   it('is false when the setting is off', () => {
     expect(needsApproval(false, [{ reasonCode: 'damaged' }])).toBe(false)
   })
+  it('counts a blank-reason line as non-free (twin of the server)', () => {
+    expect(needsApproval(true, [{ reasonCode: 'factory_delivery' }, { reasonCode: '' }])).toBe(true)
+  })
+})
+
+describe('approvalPreview', () => {
+  it('ignores lines with no reason chosen yet', () => {
+    expect(approvalPreview(true, [line({ direction: 'in', reasonCode: 'factory_delivery' }), line({ key: 'k2', reasonCode: '' })])).toBe(false)
+  })
+  it('flags a chosen non-free reason', () => {
+    expect(approvalPreview(true, [line({ direction: 'in', reasonCode: 'factory_delivery' }), line({ key: 'k2', reasonCode: 'damaged' })])).toBe(true)
+  })
+  it('is false with the setting off or no lines', () => {
+    expect(approvalPreview(false, [line()])).toBe(false)
+    expect(approvalPreview(true, [])).toBe(false)
+  })
+})
+
+describe('duplicateLineError', () => {
+  const dup = 'baris dobel: produk, ukuran, arah dan alasan sama'
+  it('flags the same product, size, direction and reason', () => {
+    expect(duplicateLineError([line(), line({ key: 'k2' })])).toBe(dup)
+  })
+  it('allows the same SKU with a different reason, direction or size', () => {
+    expect(duplicateLineError([line(), line({ key: 'k2', reasonCode: 'lost' })])).toBeNull()
+    expect(duplicateLineError([line(), line({ key: 'k2', direction: 'in', reasonCode: 'found' })])).toBeNull()
+    expect(duplicateLineError([line(), line({ key: 'k2', variantSize: '100ml' })])).toBeNull()
+  })
+  it('ignores lines with no reason yet', () => {
+    expect(duplicateLineError([line({ reasonCode: '' }), line({ key: 'k2', reasonCode: '' })])).toBeNull()
+  })
 })
 
 describe('lineError', () => {
@@ -59,6 +92,12 @@ describe('lineError', () => {
   it('refuses Lainnya without a note', () => {
     expect(lineError(line({ reasonCode: 'other', note: '  ' }))).toBe('alasan Lainnya wajib diisi catatan')
     expect(lineError(line({ reasonCode: 'other', note: 'rusak kena air' }))).toBeNull()
+  })
+  it('refuses a line note over 500 characters, counted by character', () => {
+    expect(lineError(line({ note: 'a'.repeat(501) }))).toBe('catatan terlalu panjang')
+    expect(lineError(line({ note: 'a'.repeat(500) }))).toBeNull()
+    expect(lineError(line({ note: '\u{1F600}'.repeat(500) }))).toBeNull()
+    expect(lineError(line({ note: '\u{1F600}'.repeat(501) }))).toBe('catatan terlalu panjang')
   })
   it('refuses a missing reason and a reason invalid for the direction', () => {
     expect(lineError(line({ reasonCode: '' }))).toBe('alasan tidak sesuai dengan arah')
