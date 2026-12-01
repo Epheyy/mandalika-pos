@@ -236,9 +236,14 @@ Dokumen baru
   recorded time of day **[CLAUDE]**); `recorded_at` stays the real time. Existing movements are never
   edited. The ERP receives the old `occurred_at` (it accepts up to 6 months and rolls later months
   forward), so a movement already sent stays as it is and the new one corrects from its date.
-- Kartu Stok and movement summaries sort by `occurred_at, seq` and recompute the running balance at
-  read time from the quantities, instead of trusting the stored `qty_before/qty_after` chain. The
-  stored columns stay as an insert-time audit. A "Dicatat terlambat" badge marks backdated rows.
+- **Kartu Stok: keep H2 [OWNER 2026-12-01].** The Kartu Stok and the movement summaries stay by time
+  recorded and `seq`, with the stored `qty_before/qty_after` balances; closed periods never move. A backdated
+  row shows on the day it was posted, with its own (past) transaction time and the existing "Tercatat
+  terlambat" badge. (This replaces the earlier idea of sorting by `occurred_at` and recomputing balances.)
+- Further rules **[CLAUDE, plan 2026-12-01]**: days are the outlet's own zone (WIB/WITA/WIT), not fixed
+  Asia/Jakarta; a document dated today is never backdated; the floor also covers a count still open
+  (in progress or awaiting approval: nothing on or before its start day); submit re-checks the window and
+  the floor, and approve re-checks the floor.
 - The floor at the last count is what keeps counts right: a count's delta was computed against stock
   at that time, so nothing may be inserted before it.
 - A backdated document the ERP refuses (for example older than its 6-month limit) dies in the outbox
