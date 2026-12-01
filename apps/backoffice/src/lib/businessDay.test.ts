@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TIMEZONE, OUTLET_TIMEZONES, dayEndIso, dayStartIso, localDay } from './businessDay'
+import { DEFAULT_TIMEZONE, OUTLET_TIMEZONES, dayEndIso, dayInZone, dayStartIso, localDay, shiftDay } from './businessDay'
 
 describe('localDay', () => {
   it('uses the local calendar day, not the UTC day', () => {
@@ -41,5 +41,19 @@ describe('dayStartIso / dayEndIso', () => {
   })
   it('an unknown zone falls back to Jakarta', () => {
     expect(dayStartIso('2026-10-19', 'Mars/Base')).toBe('2026-10-18T17:00:00Z')
+  })
+})
+
+describe('dayInZone', () => {
+  it('reads the same instant as different days in different zones', () => {
+    expect(dayInZone('2026-12-10T17:30:00Z', 'Asia/Jakarta')).toBe('2026-12-11')
+    expect(dayInZone('2026-12-10T15:30:00Z', 'Asia/Jakarta')).toBe('2026-12-10')
+  })
+})
+
+describe('shiftDay', () => {
+  it('moves across month and year boundaries', () => {
+    expect(shiftDay('2026-12-03', -7)).toBe('2026-11-26')
+    expect(shiftDay('2026-01-02', -7)).toBe('2025-12-26')
   })
 })

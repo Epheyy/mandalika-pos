@@ -12,8 +12,17 @@ const FREE_REASONS: readonly StockIoReasonCode[] = ['factory_delivery', 'warrant
 /** Server cap on the document note and each line note, in characters. */
 export const MAX_NOTE_LEN = 500
 
-/** Twin of the server's stockIONeedsApproval: with the setting on, any reason beyond a free one makes the document wait. */
-export function needsApproval(approvalOn: boolean, lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>): boolean {
+/** The document date is before today (outlet zone); both are YYYY-MM-DD, so string order is day order. */
+export function isBackdated(transactionDate: string, today: string): boolean {
+  return transactionDate < today
+}
+
+/**
+ * Twin of the server's stockIONeedsApproval: a backdated document always waits; otherwise, with the setting on,
+ * any reason beyond a free one makes the document wait.
+ */
+export function needsApproval(approvalOn: boolean, lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>, backdated = false): boolean {
+  if (backdated) return true
   if (!approvalOn) return false
   return lines.some((l) => l.reasonCode === '' || !FREE_REASONS.includes(l.reasonCode))
 }
@@ -22,8 +31,12 @@ export function needsApproval(approvalOn: boolean, lines: ReadonlyArray<{ reason
  * The form's approval preview: the twin treats a blank reason as non-free, so the form only offers it the lines
  * that already have a reason (a half-filled row must not flash the notice).
  */
-export function approvalPreview(approvalOn: boolean, lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>): boolean {
-  return needsApproval(approvalOn, lines.filter((l) => l.reasonCode !== ''))
+export function approvalPreview(
+  approvalOn: boolean,
+  lines: ReadonlyArray<{ reasonCode: StockIoReasonCode | '' }>,
+  backdated = false,
+): boolean {
+  return needsApproval(approvalOn, lines.filter((l) => l.reasonCode !== ''), backdated)
 }
 
 export interface FormLine {
@@ -91,10 +104,11 @@ export function totals(lines: readonly FormLine[]): { inQty: number; outQty: num
 }
 
 /** Callers validate with lineError first; an unparsable qty becomes 0 and is refused by the server. */
-export function toInput(note: string, lines: readonly FormLine[]): StockIoInput {
+export function toInput(note: string, lines: readonly FormLine[], transactionDate: string): StockIoInput {
   const docNote = note.trim()
   return {
     ...(docNote ? { note: docNote } : {}),
+    transactionDate,
     lines: lines.map((l) => {
       const lineNote = l.note.trim()
       return {

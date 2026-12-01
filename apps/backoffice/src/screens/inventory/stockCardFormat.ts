@@ -1,4 +1,4 @@
-import { localDay } from '../../lib/businessDay'
+import { dayInZone, localDay } from '../../lib/businessDay'
 import { LEDGER_BUCKET, LEDGER_KIND } from '../../lib/labels/ledger'
 import { labelOf } from '../../lib/labels/types'
 import { STOCK_IO_REASON } from '../../lib/labels/stockIo'
@@ -87,11 +87,6 @@ export function signedQty(qty: number): string {
 /** Only inbound movements (transfer in, goods receipt) read green in the Jenis pill, as in the mock; the rest stay neutral. */
 const INBOUND_KINDS: ReadonlySet<string> = new Set(['transfer_in', 'receipt'])
 export const movementKindTone = (kind: string): 'ok' | 'neutral' => (INBOUND_KINDS.has(kind) ? 'ok' : 'neutral')
-
-/** A day as YYYY-MM-DD in the location timezone. */
-function dayInZone(iso: string, zone: string): string {
-  return new Date(iso).toLocaleDateString('sv-SE', { timeZone: zone })
-}
 
 /** Recorded on a later business day than it occurred (an offline sale synced days later). */
 export function isRecordedLate(occurredAt: string, recordedAt: string, zone: string): boolean {

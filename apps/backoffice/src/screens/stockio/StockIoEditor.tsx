@@ -6,6 +6,7 @@ import { api } from '../../api'
 import { useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { TableSkeleton } from '../../components/Skeleton'
+import { DEFAULT_TIMEZONE, dayInZone, shiftDay } from '../../lib/businessDay'
 import { newIdempotencyKey } from '../../lib/inventoryApproval'
 import { STOCK_IO_DIRECTION, STOCK_IO_REASON } from '../../lib/labels/stockIo'
 import { Button } from '../../ui/Button'
@@ -22,6 +23,7 @@ import {
   REASONS_BY_DIRECTION,
   approvalPreview,
   duplicateLineError,
+  isBackdated,
   isGiftHint,
   lineError,
   overStockWarning,
@@ -35,6 +37,9 @@ import type { StockIoPrefill } from './stockIoRoute'
 const MAX_LINES = 500
 const GIFT_HINT = 'Barang yang diberikan bersama penjualan sudah dikurangi otomatis (hadiah per penjualan). Jangan dicatat lagi di sini.'
 const APPROVAL_NOTICE = 'Dokumen ini akan menunggu persetujuan.'
+const BACKDATED_HINT = 'Tanggal lampau: dokumen menunggu persetujuan.'
+/** The server accepts today minus this many days. */
+const MAX_BACKDATE_DAYS = 7
 
 const lineLabel = (l: Pick<FormLine, 'productName' | 'variantSize'>) => `${l.productName} · ${variantLabel(l.variantSize)}`
 
@@ -67,7 +72,11 @@ interface StockIoFormProps {
 export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: StockIoFormProps) {
   const { outlets } = useOutlet()
   const ask = useConfirm()
-  const outletName = draft?.outletName ?? outlets.find((o) => o.id === outletId)?.name ?? 'Outlet'
+  const outlet = outlets.find((o) => o.id === outletId)
+  const outletName = draft?.outletName ?? outlet?.name ?? 'Outlet'
+  // "Today" and the allowed window are the outlet's local days, as on the server.
+  const today = dayInZone(new Date().toISOString(), outlet?.timezone ?? DEFAULT_TIMEZONE)
+  const earliest = shiftDay(today, -MAX_BACKDATE_DAYS)
   const pq = usePolledQuery<Product[]>(() => fetchAllPages((page, limit) => api.listProducts(page, limit)), [], 600000)
   const stockQ = usePolledQuery(() => api.getTransferLocationStock('outlet', outletId), [outletId], 60000)
   const settingsQ = usePolledQuery(() => api.getAppSettings(), [], 600000)
@@ -83,6 +92,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
   const newKey = () => `n${nextKey.current++}`
   const [lines, setLines] = useState<FormLine[]>(() => (draft ? draftLines(draft) : []))
   const [note, setNote] = useState(draft?.note ?? '')
+  const [transactionDate, setTransactionDate] = useState(draft?.transactionDate ?? today)
   const [search, setSearch] = useState('')
   const [pickKey, setPickKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -152,6 +162,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
   const dupError = duplicateLineError(lines)
   const noteTooLong = Array.from(note).length > MAX_NOTE_LEN
   const sums = totals(lines)
+  const backdated = isBackdated(transactionDate, today)
   const blocked = dupError !== null || noteTooLong || lines.length === 0
 
   /** First problem in the form as a message, or null. The server re-checks all of it. */
@@ -159,6 +170,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
     if (lines.length === 0) return 'Tambahkan minimal satu barang.'
     if (lines.length > MAX_LINES) return `Maksimal ${MAX_LINES} baris per dokumen.`
     if (noteTooLong) return 'catatan terlalu panjang'
+    if (transactionDate === '') return 'Tanggal transaksi wajib diisi.'
     for (const l of lines) {
       const e = lineError(l)
       if (e) return `${lineLabel(l)}: ${e}`
@@ -168,7 +180,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
 
   /** Creates or updates the draft; returns its id. */
   const save = async (): Promise<string> => {
-    const input = toInput(note, lines)
+    const input = toInput(note, lines, transactionDate)
     const existingId = savedDoc.current?.id ?? draft?.id ?? null
     const sig = JSON.stringify({ outletId, existingId, input })
     if (savedDoc.current?.sig === sig) return savedDoc.current.id
@@ -188,7 +200,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
     if (send) {
       const { confirmed } = await ask({
         title: 'Kirim dokumen ini?',
-        consequence: approvalPreview(approvalOn, lines)
+        consequence: approvalPreview(approvalOn, lines, backdated)
           ? 'Dokumen dikirim dan menunggu persetujuan. Stok berubah setelah disetujui.'
           : 'Dokumen dikirim dan langsung diposting. Stok berubah sekarang.',
         confirmLabel: 'Kirim',
@@ -228,6 +240,13 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
       />
 
       <Card className="p-5 space-y-4">
+        <div className="max-w-xs">
+          <Input
+            type="date" label="Tanggal transaksi" value={transactionDate} min={earliest} max={today}
+            onChange={(e) => setTransactionDate(e.target.value)}
+            hint={backdated ? BACKDATED_HINT : undefined}
+          />
+        </div>
         <Textarea
           label="Catatan dokumen" rows={2} placeholder="Opsional" maxLength={MAX_NOTE_LEN}
           value={note} onChange={(e) => setNote(e.target.value)}
@@ -322,7 +341,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
         )}
 
         {lines.length > 0 && <p className="text-sm text-ink-700">Masuk {sums.inQty} · Keluar {sums.outQty}</p>}
-        {approvalPreview(approvalOn, lines) && <p className="text-sm font-bold text-warn-strong">{APPROVAL_NOTICE}</p>}
+        {approvalPreview(approvalOn, lines, backdated) && <p className="text-sm font-bold text-warn-strong">{APPROVAL_NOTICE}</p>}
         {dupError && <p className="text-sm text-danger">{dupError}</p>}
         {err && <p className="text-sm text-danger">{err}</p>}
       </Card>

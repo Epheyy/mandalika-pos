@@ -3,6 +3,7 @@ import {
   REASONS_BY_DIRECTION,
   approvalPreview,
   duplicateLineError,
+  isBackdated,
   isGiftHint,
   lineError,
   needsApproval,
@@ -149,17 +150,39 @@ describe('withDirection', () => {
 
 describe('toInput', () => {
   it('trims notes and parses qty', () => {
-    const input = toInput('  catatan  ', [line({ qty: ' 7 ', note: '  rusak ' })])
+    const input = toInput('  catatan  ', [line({ qty: ' 7 ', note: '  rusak ' })], '2026-12-10')
     expect(input).toEqual({
       note: 'catatan',
+      transactionDate: '2026-12-10',
       lines: [
         { productId: '11111111-1111-4111-8111-111111111111', variantSize: '50ml', direction: 'out', qty: 7, reasonCode: 'damaged', note: 'rusak' },
       ],
     })
   })
   it('omits empty notes', () => {
-    const input = toInput('  ', [line()])
+    const input = toInput('  ', [line()], '2026-12-10')
     expect(input.note).toBeUndefined()
     expect(input.lines[0]!.note).toBeUndefined()
+  })
+})
+
+describe('isBackdated', () => {
+  it('is true for a day before today', () => {
+    expect(isBackdated('2026-12-08', '2026-12-10')).toBe(true)
+  })
+  it('is false for today', () => {
+    expect(isBackdated('2026-12-10', '2026-12-10')).toBe(false)
+  })
+})
+
+describe('backdated approval', () => {
+  const free = [{ reasonCode: 'factory_delivery' as const }]
+  it('makes a document wait even with the setting off and only free reasons', () => {
+    expect(needsApproval(false, free, true)).toBe(true)
+    expect(needsApproval(false, free, false)).toBe(false)
+  })
+  it('previews the wait for a backdated document with only factory lines', () => {
+    expect(approvalPreview(false, [line({ direction: 'in', reasonCode: 'factory_delivery' })], true)).toBe(true)
+    expect(approvalPreview(false, [line({ direction: 'in', reasonCode: 'factory_delivery' })], false)).toBe(false)
   })
 })

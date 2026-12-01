@@ -14,7 +14,7 @@ import { Card } from '../../ui/Card'
 import { useConfirm } from '../../ui/ConfirmDialog'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { EVENT_LABEL, fmtDateTime } from '../requisitions/requisitionStatus'
+import { EVENT_LABEL, fmtDate, fmtDateTime } from '../requisitions/requisitionStatus'
 import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
 import { LEDGER_KIND } from '../../lib/labels/ledger'
@@ -27,6 +27,8 @@ export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-ink-700">
           <StatusBadge map={STOCK_IO_STATUS} value={doc.status} />
           <span>Outlet: {doc.outletName ?? '—'}</span>
+          <span>Tanggal transaksi: {fmtDate(doc.transactionDate)}</span>
+          {doc.backdated && <StatusBadge tone="warn" label="Tanggal lampau" />}
           <span>Dibuat oleh: {doc.createdByName ?? '—'} · {fmtDateTime(doc.createdAt)}</span>
           {doc.submittedAt && <span>Dikirim: {doc.submittedByName ?? '—'} · {fmtDateTime(doc.submittedAt)}</span>}
           {doc.postedAt && <span>Diposting: {fmtDateTime(doc.postedAt)}</span>}

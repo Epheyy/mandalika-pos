@@ -41,3 +41,13 @@ export function dayStartIso(day: string, tz: string = DEFAULT_TIMEZONE): string 
 export function dayEndIso(day: string, tz: string = DEFAULT_TIMEZONE): string {
   return utcIso(dayStartMs(day, tz) + 86_400_000)
 }
+
+/** A day as YYYY-MM-DD in the location timezone. */
+export function dayInZone(iso: string, zone: string): string {
+  return new Date(iso).toLocaleDateString('sv-SE', { timeZone: zone })
+}
+
+/** `day` (YYYY-MM-DD) moved by `n` calendar days; calendar arithmetic, so no zone or DST involved. */
+export function shiftDay(day: string, n: number): string {
+  return utcIso(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).slice(0, 10)
+}

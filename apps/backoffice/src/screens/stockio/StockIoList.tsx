@@ -27,7 +27,13 @@ const OUTLET_COLUMN: Column<StockIoSummary> = {
 
 const COLUMNS: Column<StockIoSummary>[] = [
   { id: 'number', header: 'No.', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
-  { id: 'date', header: 'Tanggal', cell: (r) => <span className="text-sm text-ink-700">{fmtDate(r.postedAt ?? r.submittedAt ?? r.createdAt)}</span> },
+  { id: 'date', header: 'Tanggal', cell: (r) => (
+      <span className="inline-flex flex-wrap items-center gap-2 text-sm text-ink-700">
+        {fmtDate(r.transactionDate)}
+        {r.backdated && <StatusBadge tone="warn" label="Tanggal lampau" />}
+      </span>
+    ),
+  },
   { id: 'status', header: 'Status', cell: (r) => <StatusBadge map={STOCK_IO_STATUS} value={r.status} /> },
   { id: 'lines', header: 'Baris', cell: (r) => <span className="text-sm text-ink-700">{r.lineCount}</span> },
   { id: 'in', header: 'Masuk', cell: (r) => <span className="text-sm text-ink-700">{r.inQty}</span> },
