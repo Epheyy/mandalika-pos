@@ -13,7 +13,8 @@ completes, the POS sends it to the company ERP as `opening`, once per outlet.
 2. ERP admin: zero the outlet's FG stock (QTY 0 import) and assign the outlet to the POS client
    ("Outlet stok").
 3. Outlet staff: shelf count -> Stok Opname type Go-live -> submit -> supervisor approves.
-4. Check the ERP outbox for that outlet (all delivered), then compare `GET /outlets/{code}/stock` with
+4. Check the ERP outbox for that outlet (all delivered; a dead row needs a manual Retry in the ERP outbox
+   screen before it counts as delivered), then compare `GET /outlets/{code}/stock` with
    POS stock per product.
 5. Start selling.
 
@@ -25,7 +26,7 @@ completes, the POS sends it to the company ERP as `opening`, once per outlet.
 | 4 | Supervisor, with the ERP admin |
 | 5 | Outlet staff |
 
-The same five steps appear in the create form as `Daftar go-live`.
+The create form shows a short Indonesian version of these steps as `Daftar go-live`.
 
 ## What the warning means
 
@@ -33,7 +34,7 @@ When you pick `Go-live` for an outlet, the form checks that outlet and may show 
 blocks; it is there so you look before you continue.
 
 - `Outlet ini sudah punya opname go-live.` The outlet already has a go-live count that is not cancelled.
-- `Outlet ini sudah punya {n} pergerakan stok.` (`1000+` when there are more than 1000.) Test sales or
+- `Outlet ini sudah punya {n} pergerakan stok.` (`1000+` when there are 1000 or more.) Test sales or
   other movements are already in the outlet's history.
 - `{m} dokumen ERP belum terkirim.` ERP documents of the outlet are still waiting to be sent.
 
@@ -44,10 +45,10 @@ not reach the ERP, clear them first (step 1).
 
 ## Cancel a go-live count
 
-A go-live count that is `Direncanakan` or `Berjalan` can be cancelled with the red cancel button
+A go-live count that is `Direncanakan` or `Sedang Berjalan` can be cancelled with the red cancel button
 on its row in Stok Opname. A cancelled go-live does not use up the outlet's one go-live, so you can
-create a new one. A second go-live while the first is still planned is refused with the message that
-the outlet already has a planned count; cancel or finish the first one.
+create a new one. A second go-live while the first is still planned, or already in progress, is
+refused with the same 409 (the outlet already has a go-live count); cancel or finish the first one.
 
 ## A completed go-live cannot be repeated
 
