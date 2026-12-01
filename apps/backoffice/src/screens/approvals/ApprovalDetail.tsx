@@ -18,7 +18,7 @@ import { adjustmentStrip, type AdjustmentStrip } from './approvalStrip'
 import { ApproveModal } from './ApproveModal'
 import { approvalTypeLabel } from './approvalFilters'
 import { StockIoDetailBody } from '../stockio/StockIoDetail'
-import { outletOpts } from '../stockio/outletOpts'
+import { approveApprovalItem, loadApprovalDetail, rejectApprovalItem } from './approvalActions'
 
 interface ApprovalDetailProps {
   item: ApprovalQueueItem
@@ -119,10 +119,8 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
   const { user } = useAuth()
   const isAdj = item.type === 'adjustment'
   const isIo = item.type === 'stock_io'
-  // A covered manager may act on any covered outlet's document, so the call names the outlet itself.
-  const ioOpts = outletOpts(item.locationId)
   const dq = usePolledQuery<AdjustmentRequest | StockCount | StockIoDocument>(
-    () => (isIo ? api.getStockIo(item.id, ioOpts) : isAdj ? api.getAdjustmentRequest(item.id) : api.getStockCount(item.id)),
+    () => loadApprovalDetail(api, item),
     [item.id, item.type],
     30000,
   )
@@ -136,10 +134,7 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
   const isOwn = !!user && item.requestedBy === user.id
 
   const approve = async (n: string, key: string) => {
-    const input = { note: n || undefined }
-    if (isIo) await api.approveStockIo(item.id, input, key, ioOpts)
-    else if (isAdj) await api.approveAdjustmentRequest(item.id, input, key)
-    else await api.approveStockCount(item.id, input, key)
+    await approveApprovalItem(api, item, n, key)
     setApproveOpen(false)
     await onDone()
   }
@@ -148,9 +143,7 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
     setBusy(true)
     setErr(null)
     try {
-      if (isIo) await api.rejectStockIo(item.id, { note: note.trim() }, rejectKey.current, ioOpts)
-      else if (isAdj) await api.rejectAdjustmentRequest(item.id, { note: note.trim() }, rejectKey.current)
-      else await api.rejectStockCount(item.id, { note: note.trim() }, rejectKey.current)
+      await rejectApprovalItem(api, item, note.trim(), rejectKey.current)
       await onDone()
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Gagal menolak.')
