@@ -1,6 +1,6 @@
 // Kartu Stok (S1, D3a): the Ringkasan row opens the card (its SKU and location ride in the URL), the saldo header
 // and rows render, paging and the Hadiah chip reach the API as the right query, Unduh CSV saves the server file,
-// and the two stock writes (Barang Masuk, Penyesuaian Stok) each send one Idempotency-Key per open
+// and on an outlet the Barang Masuk / Penyesuaian shortcuts open a Stok Masuk/Keluar document
 // (synthetic API, no real backend).
 import type { ScenarioPage } from './fixture'
 import { openBackoffice, openTab } from './fixture'
@@ -143,43 +143,24 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   await heading.waitFor({ state: 'detached' })
   results.push({ step: 'document-link' })
 
-  // "Tambah barang masuk" opens the goods-in panel on this SKU and location
-  await page.getByRole('button', { name: 'Tambah barang masuk', exact: true }).click()
-  await heading.waitFor()
-  await page.getByLabel('Qty masuk Canvas Bag Std').fill('3')
-  await page.getByLabel(/Penggantian garansi/).check()
-  await page.getByRole('button', { name: 'Simpan barang masuk', exact: true }).click()
-  // the first attempt is refused: the panel stays open with the message
-  await page.getByRole('alert').filter({ hasText: /layanan sementara tidak tersedia/ }).waitFor()
-  check(receiptPosts.length === 1 && !!receiptPosts[0].key, 'first receipt attempt carries an Idempotency-Key')
-  await page.getByRole('button', { name: 'Simpan barang masuk', exact: true }).click()
-  await heading.waitFor({ state: 'detached' })
-  const post = receiptPosts[1]
-  check(receiptPosts.length === 2 && post.query.get('kind') === 'outlet' && post.query.get('id') === OUTLET, 'receipt post location')
-  check(post.body.source === 'warranty' && JSON.stringify(post.body.items).includes(`"productId":"${PRODUCT}"`) && JSON.stringify(post.body.items).includes('"qty":3'), 'receipt post body')
-  check(post.key === receiptPosts[0].key, 'the retry reuses the key of the first attempt')
-  results.push({ step: 'shortcut-goods-in-retry-same-key' })
-
-  // a new open starts with empty lines and its own key
-  await page.getByRole('button', { name: 'Tambah barang masuk', exact: true }).click()
-  await heading.waitFor()
-  check(await page.getByLabel('Qty masuk Canvas Bag Std').inputValue() === '', 'a reopened panel starts empty')
-  await page.getByLabel('Qty masuk Canvas Bag Std').fill('1')
-  await page.getByRole('button', { name: 'Simpan barang masuk', exact: true }).click()
-  await heading.waitFor({ state: 'detached' })
-  check(receiptPosts.length === 3 && !!receiptPosts[2].key && receiptPosts[2].key !== receiptPosts[0].key, 'a new open sends a new key')
-  results.push({ step: 'shortcut-goods-in-new-open-new-key' })
-
-  // "Tambah penyesuaian": the panel states the change, and the write carries a key
-  await page.getByRole('button', { name: 'Tambah penyesuaian', exact: true }).click()
-  await page.getByRole('heading', { name: 'Penyesuaian Stok', exact: true }).waitFor()
-  await page.getByLabel('Jumlah Baru').fill('2')
-  await page.getByText('Stok sekarang -3 → baru 2 (+5)', { exact: true }).waitFor()
-  await page.getByLabel('Alasan').selectOption('found')
-  await page.getByRole('button', { name: 'Simpan penyesuaian', exact: true }).click()
-  await page.getByRole('heading', { name: 'Penyesuaian Stok', exact: true }).waitFor({ state: 'detached' })
-  check(adjustPosts.length === 1 && !!adjustPosts[0].key && adjustPosts[0].body.newQty === 2 && adjustPosts[0].query.get('id') === OUTLET, 'adjust post')
-  results.push({ step: 'shortcut-adjust' })
+  // on an outlet both shortcuts open a Stok Masuk/Keluar document for this SKU (and Masuk for "Tambah barang masuk")
+  const stockIoHeading = page.getByRole('heading', { name: 'Dokumen Stok Masuk/Keluar Baru', exact: true })
+  const openStockIo = async (button: string) => {
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await stockIoHeading.waitFor()
+    const hash = new URL(page.url()).hash
+    check(hash.startsWith('#/inventori/stok-masuk-keluar/baru?') && hash.includes(`lokasi=outlet%3A${OUTLET}`) && hash.includes(`produk=${PRODUCT}%7CStd`), `stock io url ${hash}`)
+    check(receiptPosts.length === 0 && adjustPosts.length === 0, 'an outlet shortcut must not post a goods receipt or an adjustment')
+    await page.goBack()
+    await page.getByText('Saldo Akhir').first().waitFor()
+    return hash
+  }
+  const goodsIn = await openStockIo('Tambah barang masuk')
+  check(goodsIn.includes('arah=masuk'), `goods-in shortcut direction ${goodsIn}`)
+  results.push({ step: 'shortcut-goods-in-opens-stock-io' })
+  const adjust = await openStockIo('Tambah penyesuaian')
+  check(!adjust.includes('arah='), `adjust shortcut has no direction ${adjust}`)
+  results.push({ step: 'shortcut-adjust-opens-stock-io' })
 
   await page.getByRole('button', { name: 'Hadiah', exact: true }).click()
   await page.getByRole('row', { name: /INV-2/ }).waitFor({ state: 'detached' }) // only the giveaway row is left
