@@ -6,8 +6,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"github.com/mandalika/pos-backend/internal/ledger"
 )
 
@@ -95,11 +93,14 @@ func validateStockIOInput(in StockIOInput) error {
 	type key struct{ pid, size, dir, reason string }
 	seen := make(map[key]bool, len(in.Lines))
 	for _, l := range in.Lines {
-		if _, err := uuid.Parse(l.ProductID); err != nil || strings.TrimSpace(l.VariantSize) == "" {
+		if !isUUID(l.ProductID) || strings.TrimSpace(l.VariantSize) == "" {
 			return errors.New("produk dan ukuran wajib diisi")
 		}
 		if l.Qty <= 0 {
 			return errors.New("jumlah harus bilangan bulat lebih dari 0")
+		}
+		if l.Qty > MaxReceiptQty {
+			return errors.New("jumlah melebihi batas maksimum")
 		}
 		if l.Direction != StockIOIn && l.Direction != StockIOOut {
 			return errors.New("arah harus Masuk atau Keluar")
@@ -113,7 +114,7 @@ func validateStockIOInput(in StockIOInput) error {
 		if utf8.RuneCountInString(l.Note) > maxStockIONoteLen {
 			return errors.New("catatan terlalu panjang")
 		}
-		k := key{l.ProductID, l.VariantSize, l.Direction, l.ReasonCode}
+		k := key{strings.ToLower(l.ProductID), strings.TrimSpace(l.VariantSize), l.Direction, l.ReasonCode}
 		if seen[k] {
 			return errors.New("baris dobel: produk, ukuran, arah dan alasan sama")
 		}
