@@ -12,7 +12,6 @@ import {
   countStatusLabel,
   countStatusTone,
   isApprovalRequired,
-  isValidPin,
   reasonLabel,
   signed,
   validateReason,
@@ -54,19 +53,11 @@ describe('inventoryApproval helpers', () => {
     expect(signed(0)).toBe('0')
   })
 
-  it('validates a 4-8 digit PIN', () => {
-    expect(isValidPin('1234')).toBe(true)
-    expect(isValidPin('12345678')).toBe(true)
-    expect(isValidPin('123')).toBe(false)
-    expect(isValidPin('12a4')).toBe(false)
-  })
-
   it('detects approval_required 409 and maps approve errors', () => {
     expect(isApprovalRequired(new ApiError(409, 'x', 'http', { data: { code: 'approval_required' } }))).toBe(true)
     expect(isApprovalRequired(new ApiError(409, 'x', 'http', { error: 'x' }))).toBe(false)
-    expect(approveErrorMessage(new ApiError(403, 'x'))).toBe('PIN salah atau penyetuju tidak berwenang.')
-    expect(approveErrorMessage(new ApiError(429, 'x', 'http', { retryAfterSeconds: 90 }))).toMatch(/2 menit/)
-    expect(approveErrorMessage(new ApiError(429, 'x', 'http', { hardLocked: true }))).toMatch(/terkunci/)
+    expect(approveErrorMessage(new ApiError(403, 'x'))).toBe('Anda tidak berwenang menyetujui dokumen ini.')
+    expect(approveErrorMessage(new ApiError(429, 'terlalu cepat'))).toBe('terlalu cepat')
     expect(approveErrorMessage(new ApiError(409, 'sudah diproses'))).toBe('sudah diproses')
   })
 

@@ -1,8 +1,8 @@
-import type { ApprovalListFilter } from '@mandalika/api'
+import type { ApprovalListFilter, ApprovalQueueItem } from '@mandalika/api'
 
 export type ApprovalKind = NonNullable<ApprovalListFilter['kind']>
 
-const KINDS: readonly ApprovalKind[] = ['adjustment', 'count']
+const KINDS: readonly ApprovalKind[] = ['adjustment', 'count', 'stock_io']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A kind from the URL; anything else (a stale or pasted link) means "all kinds". */
@@ -20,4 +20,9 @@ export function approvalFilterOf(state: { outlet: string; jenis: string }): Appr
   const outletId = outletOf(state.outlet)
   const kind = kindOf(state.jenis)
   return { ...(outletId ? { outletId } : {}), ...(kind ? { kind } : {}) }
+}
+
+/** Label of a queue row's type. */
+export function approvalTypeLabel(t: ApprovalQueueItem['type']): string {
+  return t === 'adjustment' ? 'Penyesuaian' : t === 'stock_io' ? 'Stok Masuk/Keluar' : 'Opname'
 }

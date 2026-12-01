@@ -15,7 +15,7 @@ import { FilterBar } from '../../ui/FilterBar'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { ApprovalDetail } from './ApprovalDetail'
-import { approvalFilterOf, kindOf, outletOf } from './approvalFilters'
+import { approvalFilterOf, approvalTypeLabel, kindOf, outletOf } from './approvalFilters'
 import { notifyApprovalsChanged } from './useApprovalCount'
 
 interface ApprovalListState {
@@ -39,12 +39,12 @@ const KIND_OPTIONS = [
   { value: '', label: 'Semua jenis' },
   { value: 'adjustment', label: 'Penyesuaian' },
   { value: 'count', label: 'Opname' },
+  { value: 'stock_io', label: 'Stok Masuk/Keluar' },
 ]
 
-const typeLabel = (t: ApprovalQueueItem['type']) => (t === 'adjustment' ? 'Penyesuaian' : 'Opname')
 const locLabel = (t: string) => (t === 'warehouse' ? 'Gudang' : 'Outlet')
 
-/** Persetujuan Stok: pending adjustment requests and submitted stock counts, oldest first. */
+/** Persetujuan Stok: pending adjustment requests, submitted stock counts and Stok Masuk/Keluar documents, oldest first. */
 export default function ApprovalQueue() {
   const { outletId: headerOutletId, outlets } = useOutlet()
   const [state, setState] = useListState(LIST_SCHEMA)
@@ -84,7 +84,7 @@ export default function ApprovalQueue() {
 
   const columns: Column<ApprovalQueueItem>[] = [
     { id: 'number', header: 'Nomor / Nama', cell: (it) => <span className="font-bold">{it.number ?? '-'}</span> },
-    { id: 'type', header: 'Jenis', cell: (it) => <Badge tone={it.type === 'adjustment' ? 'gold' : 'neutral'}>{typeLabel(it.type)}</Badge> },
+    { id: 'type', header: 'Jenis', cell: (it) => <Badge tone={it.type === 'adjustment' ? 'gold' : 'neutral'}>{approvalTypeLabel(it.type)}</Badge> },
     { id: 'location', header: 'Lokasi', cell: (it) => `${locLabel(it.locationType)} ${it.locationName ?? ''}` },
     { id: 'requester', header: 'Pengaju', cell: (it) => it.requestedByName ?? '-' },
     { id: 'at', header: 'Waktu', cell: (it) => format(parseISO(it.at), 'dd MMM yyyy HH:mm', { locale: idLocale }) },

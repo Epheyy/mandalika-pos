@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvalFilterOf, kindOf, outletOf } from './approvalFilters'
+import { approvalFilterOf, approvalTypeLabel, kindOf, outletOf } from './approvalFilters'
 
 const ID = '3f2a9c1d-1111-4222-8333-444455556666'
 
@@ -9,6 +9,14 @@ describe('approvalFilters', () => {
     expect(approvalFilterOf({ outlet: ID, jenis: '' })).toEqual({ outletId: ID })
     expect(approvalFilterOf({ outlet: '', jenis: 'count' })).toEqual({ kind: 'count' })
     expect(approvalFilterOf({ outlet: ID, jenis: 'adjustment' })).toEqual({ outletId: ID, kind: 'adjustment' })
+  })
+  it('round-trips the stock_io kind and labels every type', () => {
+    expect(kindOf('stock_io')).toBe('stock_io')
+    expect(approvalFilterOf({ outlet: '', jenis: 'stock_io' })).toEqual({ kind: 'stock_io' })
+    expect(approvalFilterOf({ outlet: ID, jenis: 'stock_io' })).toEqual({ outletId: ID, kind: 'stock_io' })
+    expect(approvalTypeLabel('stock_io')).toBe('Stok Masuk/Keluar')
+    expect(approvalTypeLabel('adjustment')).toBe('Penyesuaian')
+    expect(approvalTypeLabel('count')).toBe('Opname')
   })
   it('drops junk from a pasted link instead of sending it to the server', () => {
     expect(kindOf('opname')).toBe('')

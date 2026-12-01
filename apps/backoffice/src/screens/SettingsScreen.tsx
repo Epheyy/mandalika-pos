@@ -127,7 +127,7 @@ export default function SettingsScreen() {
 
           {/* Sub-section: Persetujuan Stok */}
           <SettingsCard changed={changed.has('approval')} title="Persetujuan stok" className="p-6 space-y-5">
-            <SettingRow title="Wajib persetujuan stok" hint="Koreksi stok dan opname harus disetujui peran penyetuju (di bawah) dengan PIN, penyetuju bukan pengaju (four-eyes)." change={changeAt(changes, 'inventoryApprovalRequired')}>
+            <SettingRow title="Wajib persetujuan stok" hint="Koreksi stok, stok keluar dan opname harus disetujui peran penyetuju (di bawah); penyetuju bukan pengaju (four-eyes)." change={changeAt(changes, 'inventoryApprovalRequired')}>
               <Switch label="Wajib persetujuan stok" checked={s.inventoryApprovalRequired ?? false} onChange={() => setS((p) => ({ ...p, inventoryApprovalRequired: !p.inventoryApprovalRequired }))} />
             </SettingRow>
           </SettingsCard>

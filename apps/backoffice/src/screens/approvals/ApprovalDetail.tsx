@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { AdjustmentRequest, ApprovalQueueItem, StockCount } from '@mandalika/api'
+import type { AdjustmentRequest, ApprovalQueueItem, StockCount, StockIoDocument } from '@mandalika/api'
 import { format, parseISO } from 'date-fns'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
@@ -15,7 +15,10 @@ import { Button } from '../../ui/Button'
 import { Textarea } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
 import { adjustmentStrip, type AdjustmentStrip } from './approvalStrip'
-import { PinModal } from './PinModal'
+import { ApproveModal } from './ApproveModal'
+import { approvalTypeLabel } from './approvalFilters'
+import { StockIoDetailBody } from '../stockio/StockIoDetail'
+import { outletOpts } from '../stockio/outletOpts'
 
 interface ApprovalDetailProps {
   item: ApprovalQueueItem
@@ -111,16 +114,19 @@ function CountBody({ c }: { c: StockCount }) {
   )
 }
 
-/** Detail + actions for one queue item (adjustment request or submitted stock count). */
+/** Detail + actions for one queue item (adjustment request, submitted stock count or Stok Masuk/Keluar document). */
 export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
   const { user } = useAuth()
   const isAdj = item.type === 'adjustment'
-  const dq = usePolledQuery<AdjustmentRequest | StockCount>(
-    () => (isAdj ? api.getAdjustmentRequest(item.id) : api.getStockCount(item.id)),
+  const isIo = item.type === 'stock_io'
+  // A covered manager may act on any covered outlet's document, so the call names the outlet itself.
+  const ioOpts = outletOpts(item.locationId)
+  const dq = usePolledQuery<AdjustmentRequest | StockCount | StockIoDocument>(
+    () => (isIo ? api.getStockIo(item.id, ioOpts) : isAdj ? api.getAdjustmentRequest(item.id) : api.getStockCount(item.id)),
     [item.id, item.type],
     30000,
   )
-  const [pinOpen, setPinOpen] = useState(false)
+  const [approveOpen, setApproveOpen] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -129,10 +135,12 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
 
   const isOwn = !!user && item.requestedBy === user.id
 
-  const approve = async (pin: string, n: string, key: string) => {
-    if (isAdj) await api.approveAdjustmentRequest(item.id, { pin, note: n || undefined }, key)
-    else await api.approveStockCount(item.id, { pin, note: n || undefined }, key)
-    setPinOpen(false)
+  const approve = async (n: string, key: string) => {
+    const input = { note: n || undefined }
+    if (isIo) await api.approveStockIo(item.id, input, key, ioOpts)
+    else if (isAdj) await api.approveAdjustmentRequest(item.id, input, key)
+    else await api.approveStockCount(item.id, input, key)
+    setApproveOpen(false)
     await onDone()
   }
 
@@ -140,7 +148,8 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
     setBusy(true)
     setErr(null)
     try {
-      if (isAdj) await api.rejectAdjustmentRequest(item.id, { note: note.trim() }, rejectKey.current)
+      if (isIo) await api.rejectStockIo(item.id, { note: note.trim() }, rejectKey.current, ioOpts)
+      else if (isAdj) await api.rejectAdjustmentRequest(item.id, { note: note.trim() }, rejectKey.current)
       else await api.rejectStockCount(item.id, { note: note.trim() }, rejectKey.current)
       await onDone()
     } catch (e: unknown) {
@@ -157,7 +166,7 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
         open
         onClose={onClose}
         size="xl"
-        title={`${isAdj ? 'Penyesuaian' : 'Opname'} ${item.number ?? ''}`}
+        title={`${approvalTypeLabel(item.type)} ${item.number ?? ''}`}
         subtitle={`${item.locationName ?? ''} · diajukan ${item.requestedByName ?? '-'} · ${fmt(item.at)}`}
         footer={
           rejecting ? (
@@ -168,7 +177,7 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
           ) : (
             <>
               <Button variant="secondary" className="flex-1" onClick={() => setRejecting(true)}>Tolak</Button>
-              <Button className="flex-1" disabled={isOwn || !d} onClick={() => setPinOpen(true)}>Setujui</Button>
+              <Button className="flex-1" disabled={isOwn || !d} onClick={() => setApproveOpen(true)}>Setujui</Button>
             </>
           )
         }
@@ -177,14 +186,22 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
           {isOwn && <Badge tone="warning">Pengajuan Anda sendiri. Tidak bisa disetujui oleh pengaju.</Badge>}
           {dq.error && <p role="alert" className="text-sm text-danger">{dq.error}</p>}
           {!d && !dq.error && <p className="text-sm text-ink-500">Memuat...</p>}
-          {d && (isAdj ? <AdjustmentBody r={d as AdjustmentRequest} /> : <CountBody c={d as StockCount} />)}
+          {d && (isIo ? <StockIoDetailBody doc={d as StockIoDocument} /> : isAdj ? <AdjustmentBody r={d as AdjustmentRequest} /> : <CountBody c={d as StockCount} />)}
           {rejecting && (
-            <Textarea label="Alasan penolakan *" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              label="Alasan penolakan *"
+              rows={2}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value)
+                rejectKey.current = newIdempotencyKey() // a new note is a new request body
+              }}
+            />
           )}
           {err && <p role="alert" className="text-sm text-danger">{err}</p>}
         </div>
       </Modal>
-      {pinOpen && <PinModal title="Setujui" onApprove={approve} onClose={() => setPinOpen(false)} />}
+      {approveOpen && <ApproveModal title="Setujui" onApprove={approve} onClose={() => setApproveOpen(false)} />}
     </>
   )
 }

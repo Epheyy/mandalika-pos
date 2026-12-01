@@ -68,35 +68,11 @@ export function isApprovalRequired(e: unknown): boolean {
   return body?.data?.code === 'approval_required'
 }
 
-interface LockBody {
-  retryAfterSeconds?: number
-  hardLocked?: boolean
-  data?: { retryAfterSeconds?: number; hardLocked?: boolean }
-}
-
-function formatWait(seconds: number): string {
-  if (seconds >= 3600) return `${Math.ceil(seconds / 3600)} jam`
-  if (seconds >= 60) return `${Math.ceil(seconds / 60)} menit`
-  return `${Math.max(1, Math.ceil(seconds))} detik`
-}
-
-/** Indonesian message for a failed approve call (wrong PIN / lock / conflict / other). */
+/** Indonesian message for a failed approve call (not eligible / conflict / other). */
 export function approveErrorMessage(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : 'Gagal menyetujui.'
-  if (e.status === 403) return 'PIN salah atau penyetuju tidak berwenang.'
-  if (e.status === 429) {
-    const b = (e.body ?? {}) as LockBody
-    const wait = b.retryAfterSeconds ?? b.data?.retryAfterSeconds
-    const hard = b.hardLocked ?? b.data?.hardLocked
-    if (hard) return 'PIN terkunci. Hubungi admin untuk membuka kunci.'
-    return wait ? `Terlalu banyak percobaan. Coba lagi dalam ${formatWait(wait)}.` : 'Terlalu banyak percobaan. Coba lagi nanti.'
-  }
+  if (e.status === 403) return 'Anda tidak berwenang menyetujui dokumen ini.'
   return e.message
-}
-
-/** Approve PIN is 4 to 8 digits. */
-export function isValidPin(pin: string): boolean {
-  return /^\d{4,8}$/.test(pin)
 }
 
 export interface VarianceLine {
