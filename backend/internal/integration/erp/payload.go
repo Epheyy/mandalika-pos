@@ -31,6 +31,8 @@ var ErrUnknownKind = errors.New("erp: unknown document kind")
 const (
 	maxHeldVariants = 5
 	sentFlagPrefix  = "sent:"
+	// reasonFlagPrefix starts the flag that carries a Stok Masuk/Keluar line reason code.
+	reasonFlagPrefix = "reason:"
 	// giveawayKeyPrefix starts the ledger dedupe key of the per-sale giveaway line.
 	giveawayKeyPrefix = "giveaway:"
 )
@@ -98,6 +100,7 @@ type MovementRow struct {
 	OccurredAt                 time.Time
 	Actor, DeviceID            string
 	FgCode                     string // "" = variant not mapped
+	ReasonCode                 string // stock_io_lines.reason_code of a Stok Masuk/Keluar line; "" otherwise
 }
 
 // OrderInfo is what a sale/refund document needs from its order.
@@ -249,6 +252,9 @@ func buildLine(kind string, m MovementRow, order *OrderInfo) StockLine {
 		}
 		line.Flags = append(line.Flags, f)
 	}
+	if m.ReasonCode != "" {
+		line.Flags = append(line.Flags, reasonFlagPrefix+m.ReasonCode)
+	}
 	if kind == "transfer_in" {
 		expected := int64(m.Qty)
 		if sent >= 0 {
@@ -377,7 +383,9 @@ SELECT m.id::text, m.product_id::text, m.variant_size, m.qty, m.qty_before, m.qt
   COALESCE(m.refund_of_movement_id::text,''), COALESCE(m.ref_line,''), m.occurred_at,
   COALESCE(m.actor,''), COALESCE(m.device_id,''), m.dedupe_key,
   COALESCE((SELECT v.sku FROM product_variants v WHERE v.product_id=m.product_id AND v.size=m.variant_size
-            AND to_jsonb(v)->>'erp_slug' IS NOT NULL AND v.sku <> '' ORDER BY v.id LIMIT 1), '')
+            AND to_jsonb(v)->>'erp_slug' IS NOT NULL AND v.sku <> '' ORDER BY v.id LIMIT 1), ''),
+  COALESCE((SELECT sil.reason_code FROM stock_io_lines sil WHERE m.ref_type='stock_io'
+            AND sil.document_id=m.ref_id AND sil.id::text=m.ref_line), '')
 FROM stock_movements m WHERE m.document_id=$1 ORDER BY m.seq`
 
 	// One row per payment line (a synthetic line when the order has none stored).
@@ -458,7 +466,7 @@ func loadMovements(ctx context.Context, q Querier, documentID string) ([]Movemen
 	for rows.Next() {
 		var m MovementRow
 		if err := rows.Scan(&m.ID, &m.ProductID, &m.VariantSize, &m.Qty, &m.QtyBefore, &m.QtyAfter, &m.Flags,
-			&m.RefundOfMovementID, &m.RefLine, &m.OccurredAt, &m.Actor, &m.DeviceID, &m.DedupeKey, &m.FgCode); err != nil {
+			&m.RefundOfMovementID, &m.RefLine, &m.OccurredAt, &m.Actor, &m.DeviceID, &m.DedupeKey, &m.FgCode, &m.ReasonCode); err != nil {
 			return nil, fmt.Errorf("erp: scan movement: %w", err)
 		}
 		out = append(out, m)

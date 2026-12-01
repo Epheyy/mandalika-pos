@@ -19,6 +19,7 @@ import (
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
+	"github.com/mandalika/pos-backend/internal/integration/erp"
 	"github.com/mandalika/pos-backend/internal/ledger"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
@@ -1327,6 +1328,109 @@ func TestStockIOPostgres(t *testing.T) {
 			_, c := check(countTok(capOutlet))
 			if want := n == 1; c.MovementsCapped != want {
 				t.Errorf("after batch %d: capped %v want %v (count %d)", n, c.MovementsCapped, want, c.MovementCount)
+			}
+		}
+	})
+
+	t.Run("erp_document_lines_carry_reason_flag", func(t *testing.T) {
+		setApproval(false)
+		exec(`UPDATE outlets SET erp_slug='sio-a', erp_code='SIOA' WHERE id=$1`, outA)
+		exec(`UPDATE product_variants SET erp_slug='sio-p3-m' WHERE product_id=$1 AND size='M'`, p3)
+		exec(`UPDATE outlet_variant_stock SET stock=50 WHERE outlet_id=$1 AND product_id=$2 AND variant_size='M'`, outA, p3)
+		// build makes the ERP wire document of every outbox row matching where, as the relay does.
+		build := func(where string, arg any) []erp.StockDocument {
+			t.Helper()
+			rows, err := pool.Query(ctx, `SELECT id::text, document_id::text, kind, location_type, location_id::text, ref_type, ref_id::text,
+			    coalesce(ref_number,''), part, part_count, created_at FROM erp_outbox WHERE `+where, arg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var hds []erp.OutboxHeader
+			for rows.Next() {
+				var hd erp.OutboxHeader
+				if err := rows.Scan(&hd.ID, &hd.DocumentID, &hd.Kind, &hd.LocationType, &hd.LocationID, &hd.RefType, &hd.RefID, &hd.RefNumber, &hd.Part, &hd.PartCount, &hd.CreatedAt); err != nil {
+					t.Fatal(err)
+				}
+				hds = append(hds, hd)
+			}
+			rows.Close()
+			var docs []erp.StockDocument
+			for _, hd := range hds {
+				in, err := erp.LoadBuildInput(ctx, pool, hd, "mandalika")
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc, hold, err := erp.BuildDocument(in)
+				if err != nil || hold != "" {
+					t.Fatalf("BuildDocument %s: hold=%q err=%v", hd.Kind, hold, err)
+				}
+				docs = append(docs, doc)
+			}
+			return docs
+		}
+		id := createDraft(outA, mgrA,
+			ln(p3, "M", "in", "factory_delivery", 5), ln(p3, "M", "out", "damaged", 1),
+			ln(p3, "M", "out", "lost", 1), ln(p3, "M", "out", "data_entry", 1))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		docs := build(`ref_type='stock_io' AND ref_id::text=$1`, id)
+		if len(docs) != 3 {
+			t.Fatalf("documents %d want 3 (receipt, adjust, write_off)", len(docs))
+		}
+		// movement id -> the reason code of the stock_io line it was posted for
+		want := map[string]string{}
+		mrows, err := pool.Query(ctx, `SELECT m.id::text, sil.reason_code FROM stock_movements m
+		  JOIN stock_io_lines sil ON sil.document_id=m.ref_id AND sil.id::text=m.ref_line WHERE m.ref_id::text=$1`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for mrows.Next() {
+			var mid, rc string
+			if err := mrows.Scan(&mid, &rc); err != nil {
+				t.Fatal(err)
+			}
+			want[mid] = rc
+		}
+		mrows.Close()
+		lines := 0
+		for _, d := range docs {
+			for _, l := range d.Lines {
+				lines++
+				rc, ok := want[l.MovementID]
+				if !ok {
+					t.Fatalf("line %s is not a movement of the document", l.MovementID)
+				}
+				if len(l.Flags) != 1 || l.Flags[0] != "reason:"+rc {
+					t.Errorf("%s line flags %v want [reason:%s]", rc, l.Flags, rc)
+				}
+				if l.Reason != d.Kind {
+					t.Errorf("%s line reason %q want the kind %q", rc, l.Reason, d.Kind)
+				}
+			}
+		}
+		if lines != 4 || len(want) != 4 {
+			t.Errorf("lines %d / movements %d want 4 / 4", lines, len(want))
+		}
+		// A document that is not a stock-io one gets no reason flag.
+		o := newGLOutlet(4)
+		exec(`UPDATE outlets SET erp_slug='sio-gl-flag', erp_code='SIOGL' WHERE id=$1`, o)
+		exec(`UPDATE product_variants SET erp_slug='sio-p1-m' WHERE product_id=$1 AND size='M'`, p1)
+		gid, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startCount(gid, o)
+		if err := wr.CompleteStockCountBy(ctx, gid, o, mgrA, glItems(9)); err != nil {
+			t.Fatalf("complete: %v", err)
+		}
+		open := build(`ref_id::text=$1 AND kind='opening'`, gid)
+		if len(open) != 1 || len(open[0].Lines) != 1 {
+			t.Fatalf("opening documents %d want 1 with 1 line", len(open))
+		}
+		for _, f := range open[0].Lines[0].Flags {
+			if strings.HasPrefix(f, "reason:") {
+				t.Errorf("opening line carries %q", f)
 			}
 		}
 	})

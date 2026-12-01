@@ -358,3 +358,28 @@ func TestBuildDocumentStockIOKinds(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildDocumentStockIOReasonFlag(t *testing.T) {
+	damaged := movement("a", -2)
+	damaged.ReasonCode = "damaged"
+	withFlags := movement("b", -1)
+	withFlags.ReasonCode = "lost"
+	withFlags.Flags = []string{"shortage"}
+	plain := movement("c", -1)
+
+	doc := mustBuild(t, input("write_off", damaged, withFlags, plain))
+	if got := doc.Lines[0]; got.Reason != "write_off" || fmt.Sprint(got.Flags) != "[reason:damaged]" {
+		t.Errorf("damaged line = reason %q flags %v", got.Reason, got.Flags)
+	}
+	if got := doc.Lines[1]; got.Reason != "write_off" || fmt.Sprint(got.Flags) != "[shortage reason:lost]" {
+		t.Errorf("lost line = reason %q flags %v", got.Reason, got.Flags)
+	}
+	if got := doc.Lines[2]; len(got.Flags) != 0 {
+		t.Errorf("movement without a reason code got flags %v", got.Flags)
+	}
+
+	sale := mustBuild(t, input("sale", movement("d", -1)))
+	if len(sale.Lines[0].Flags) != 0 {
+		t.Errorf("sale line flags = %v, want none", sale.Lines[0].Flags)
+	}
+}
