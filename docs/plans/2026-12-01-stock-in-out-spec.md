@@ -1,6 +1,6 @@
 # Stock In/Out (Stok Masuk/Keluar) at outlets: design spec
 
-Status: DRAFT for owner approval (2026-12-01). Owner picked approach A (one screen) on 2026-12-01.
+Status: APPROVED by the owner 2026-12-01 ("Approve the spec"). Owner picked approach A (one screen) on 2026-12-01.
 Owner answers are marked **[OWNER 2026-12-01]**; calls Claude made are marked **[CLAUDE]**.
 
 ## 1. Why
