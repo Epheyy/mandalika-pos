@@ -7,14 +7,17 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
+	"github.com/mandalika/pos-backend/internal/ledger"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/service"
@@ -207,6 +210,24 @@ func TestStockIOPostgres(t *testing.T) {
 		return id
 	}
 	numberRe := regexp.MustCompile(`^SMK-\d{4}-\d{5}$`)
+	submit := func(id, outlet, actor string) error {
+		return tx(func(x pgx.Tx) error { return wr.SubmitStockIOTx(ctx, x, id, outlet, actor) })
+	}
+	approve := func(id, who string) error {
+		return tx(func(x pgx.Tx) error { return wr.ApproveStockIOTx(ctx, x, id, who, "") })
+	}
+	reject := func(id, who, note string) error {
+		return tx(func(x pgx.Tx) error { return wr.RejectStockIOTx(ctx, x, id, who, note) })
+	}
+	cancel := func(id, outlet, actor string) error {
+		return tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outlet, actor, "") })
+	}
+	setApproval := func(on bool) { exec(`UPDATE app_settings SET inventory_approval_required=$1 WHERE id=1`, on) }
+	stockOf := func(p, size string) int {
+		return num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size=$3`, outA, p, size)
+	}
+	movN := func() int { return num(`SELECT count(*) FROM stock_movements WHERE ref_type='stock_io'`) }
+	outboxN := func() int { return num(`SELECT count(*) FROM erp_outbox WHERE ref_type='stock_io'`) }
 
 	t.Run("draft_create_numbered", func(t *testing.T) {
 		id := createDraft(outA, mgrA, ln(p1, " M ", "in", "found", 3), ln(p2, "L", "out", "damaged", 2), ln(p3, "M", "out", "lost", 1))
@@ -225,7 +246,7 @@ func TestStockIOPostgres(t *testing.T) {
 		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND data->>'number'=(SELECT number FROM stock_io_documents WHERE id=$1)`, id); n != 1 {
 			t.Errorf("created event lacks the number")
 		}
-		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_type='stock_io'`); n != 0 {
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_type='stock_io' AND ref_id=$1`, id); n != 0 {
 			t.Errorf("draft wrote %d movements", n)
 		}
 		id2 := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
@@ -287,15 +308,35 @@ func TestStockIOPostgres(t *testing.T) {
 		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, id, outA, mgrA, "") }); !errors.Is(err, write.ErrStockIOState) {
 			t.Errorf("cancel twice: %v", err)
 		}
-		// pending: only the submitter may cancel (submit lands in a later task, so set it directly)
+		// pending: only the submitter may cancel. Reached through the real submit, approval on.
+		setApproval(true)
+		defer setApproval(false)
 		pend := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
-		exec(`UPDATE stock_io_documents SET status='pending_approval', submitted_by=$2, submitted_at=now() WHERE id=$1`, pend, mgrA)
+		if err := submit(pend, outA, mgrA); err != nil {
+			t.Fatalf("submit: %v", err)
+		}
 		err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, pend, outA, mgrA2, "") })
-		if err == nil || !strings.Contains(err.Error(), "hanya pengaju yang dapat membatalkan dokumen ini") {
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.ErrorCode() != apperr.Forbidden || ae.Error() != "hanya pengaju yang dapat membatalkan dokumen ini" {
 			t.Errorf("cancel pending by other: %v", err)
 		}
 		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, pend, outA, mgrA, "") }); err != nil {
 			t.Errorf("cancel pending by submitter: %v", err)
+		}
+		if got := str(`SELECT status||':'||cancelled_by::text FROM stock_io_documents WHERE id=$1`, pend); got != "cancelled:"+mgrA {
+			t.Errorf("pending cancelled row %q", got)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action='cancelled'`, pend); n != 1 {
+			t.Errorf("cancelled events %d", n)
+		}
+		// the cancel note is capped at 500 characters (runes)
+		long := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		err = tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, long, outA, mgrA, strings.Repeat("é", 501)) })
+		if !errors.As(err, &ae) || ae.ErrorCode() != apperr.Rejected || ae.Error() != "catatan terlalu panjang" {
+			t.Errorf("long cancel note: %v", err)
+		}
+		if err := tx(func(x pgx.Tx) error { return wr.CancelStockIOTx(ctx, x, long, outA, mgrA, strings.Repeat("é", 500)) }); err != nil {
+			t.Errorf("500-char cancel note: %v", err)
 		}
 		posted := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
 		exec(`UPDATE stock_io_documents SET status='posted', posted_at=now() WHERE id=$1`, posted)
@@ -328,6 +369,329 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		if n := num(`SELECT count(*) FROM stock_io_documents`); n != before {
 			t.Errorf("rejected create left %d documents", n-before)
+		}
+	})
+
+	// ---- submit / approve / reject / post ----
+	// Counts of movements and outbox rows of one document.
+	docMovN := func(id string) int { return num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1`, id) }
+	statusOf := func(id string) string { return str(`SELECT status FROM stock_io_documents WHERE id=$1`, id) }
+	exec(`DELETE FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2`, outA, p3) // P3 starts with no stock row
+
+	t.Run("post_approval_off", func(t *testing.T) {
+		setApproval(false)
+		b1, b2 := stockOf(p1, "M"), stockOf(p2, "M")
+		seq0 := num(`SELECT COALESCE((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)`, outA)
+		id := createDraft(outA, mgrA,
+			ln(p1, "M", "in", "factory_delivery", 24), ln(p2, "M", "in", "found", 3),
+			ln(p1, "M", "out", "damaged", 2), ln(p2, "M", "out", "data_entry", 1), ln(p3, "M", "out", "gift_promo", 1))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatalf("submit: %v", err)
+		}
+		if st := statusOf(id); st != "posted" {
+			t.Fatalf("status %q", st)
+		}
+		if n := stockOf(p1, "M") - b1; n != 22 {
+			t.Errorf("P1 delta %d want 22", n)
+		}
+		if n := stockOf(p2, "M") - b2; n != 2 {
+			t.Errorf("P2 delta %d want 2", n)
+		}
+		if n := stockOf(p3, "M"); n != -1 {
+			t.Errorf("P3 stock %d want -1", n)
+		}
+		if n := num(`SELECT COALESCE((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)`, outA) - seq0; n != 1 {
+			t.Errorf("stock seq advanced %d want 1", n)
+		}
+		if n := docMovN(id); n != 5 {
+			t.Fatalf("movements %d want 5", n)
+		}
+		ids := map[string]string{}
+		for _, k := range []string{"receipt", "adjust", "write_off"} {
+			ids[k] = ledger.DocumentID("stockio:"+id+":"+k, 0)
+			if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND kind=$2 AND document_id::text=$3`, id, k, ids[k]); n == 0 {
+				t.Errorf("no %s rows under document id %s", k, ids[k])
+			}
+			if n := num(`SELECT count(*) FROM erp_outbox WHERE document_id::text=$1 AND kind=$2 AND ref_type='stock_io' AND ref_id::text=$3`, ids[k], k, id); n != 1 {
+				t.Errorf("outbox rows for %s: %d", k, n)
+			}
+		}
+		if n := num(`SELECT count(DISTINCT document_id) FROM stock_movements WHERE ref_id::text=$1`, id); n != 3 {
+			t.Errorf("distinct document ids %d want 3", n)
+		}
+		if n := num(`SELECT count(*) FROM erp_outbox WHERE ref_type='stock_io' AND ref_id::text=$1`, id); n != 3 {
+			t.Errorf("outbox rows %d want 3", n)
+		}
+		number := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id)
+		if n := num(`SELECT count(*) FROM stock_movements m JOIN stock_io_lines l ON l.id::text=m.ref_line
+			WHERE m.ref_id::text=$1 AND m.ref_type='stock_io' AND m.ref_number=$2
+			  AND m.dedupe_key='stockio:'||$1||':'||l.id::text AND m.location_type='outlet' AND m.location_id::text=$3`, id, number, outA); n != 5 {
+			t.Errorf("rows with the right ref/dedupe/location: %d want 5", n)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND ((kind='write_off' AND qty>=0) OR (kind='receipt' AND qty<=0))`, id); n != 0 {
+			t.Errorf("%d rows with the wrong sign", n)
+		}
+		if n := num(`SELECT count(DISTINCT occurred_at) FROM stock_movements WHERE ref_id::text=$1`, id); n != 1 {
+			t.Errorf("occurred_at values %d want 1", n)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND actor<>$2`, id, mgrA); n != 0 {
+			t.Errorf("%d rows not attributed to the submitter", n)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action IN ('submitted','applied')`, id); n != 2 {
+			t.Errorf("submitted/applied events %d want 2", n)
+		}
+	})
+
+	t.Run("chain_same_sku_all_kinds", func(t *testing.T) {
+		setApproval(false)
+		id := createDraft(outA, mgrA, ln(p1, "L", "in", "factory_delivery", 5), ln(p1, "L", "in", "found", 2), ln(p1, "L", "out", "expired", 3))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := pool.Query(ctx, `SELECT kind, qty, qty_before, qty_after FROM stock_movements WHERE ref_id::text=$1 ORDER BY seq`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var kinds []string
+		prev, last, n := 0, 0, 0
+		for rows.Next() {
+			var k string
+			var q, b, a int
+			if err := rows.Scan(&k, &q, &b, &a); err != nil {
+				t.Fatal(err)
+			}
+			if n > 0 && b != prev {
+				t.Errorf("row %d (%s): qty_before %d != previous qty_after %d", n, k, b, prev)
+			}
+			kinds, prev, last, n = append(kinds, k), a, a, n+1
+		}
+		if strings.Join(kinds, ",") != "receipt,adjust,write_off" {
+			t.Errorf("seq order of kinds %v", kinds)
+		}
+		if live := stockOf(p1, "L"); last != live {
+			t.Errorf("last qty_after %d != live stock %d", last, live)
+		}
+	})
+
+	t.Run("all_or_nothing", func(t *testing.T) {
+		setApproval(false)
+		exec(`INSERT INTO product_variants(product_id,size,price,sku) VALUES($1,'XS',1000,'SIO-1XS')`, p1)
+		id := createDraft(outA, mgrA, ln(p2, "M", "in", "found", 4), ln(p1, "XS", "in", "found", 1))
+		exec(`DELETE FROM product_variants WHERE product_id=$1 AND size='XS'`, p1)
+		b, mov, ob := stockOf(p2, "M"), movN(), outboxN()
+		if err := submit(id, outA, mgrA); err == nil {
+			t.Fatal("submit with a vanished variant succeeded")
+		}
+		if st := statusOf(id); st != "draft" {
+			t.Errorf("status %q want draft", st)
+		}
+		if n := stockOf(p2, "M"); n != b {
+			t.Errorf("stock moved %d -> %d", b, n)
+		}
+		if movN() != mov || outboxN() != ob {
+			t.Error("movements or outbox rows written by a refused submit")
+		}
+	})
+
+	t.Run("double_post_refused", func(t *testing.T) {
+		setApproval(false)
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		mov, ob, st := movN(), outboxN(), stockOf(p1, "M")
+		same := func(what string) {
+			t.Helper()
+			if movN() != mov || outboxN() != ob || stockOf(p1, "M") != st {
+				t.Errorf("%s changed movements, outbox or stock", what)
+			}
+		}
+		if err := submit(id, outA, mgrA); !errors.Is(err, write.ErrStockIOState) {
+			t.Errorf("second submit: %v", err)
+		}
+		same("second submit")
+
+		setApproval(true)
+		defer setApproval(false)
+		pend := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := submit(pend, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		same("submit to pending")
+		if err := approve(pend, adminU); err != nil {
+			t.Fatalf("approve: %v", err)
+		}
+		mov, ob, st = movN(), outboxN(), stockOf(p1, "M")
+		if err := approve(pend, admin2); !errors.Is(err, write.ErrApprovalNotPending) {
+			t.Errorf("second approve: %v", err)
+		}
+		same("second approve")
+		gone := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := submit(gone, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if err := cancel(gone, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if err := approve(gone, adminU); !errors.Is(err, write.ErrApprovalNotPending) {
+			t.Errorf("approve after cancel: %v", err)
+		}
+		same("approve after cancel")
+	})
+
+	t.Run("approval_rule_mixed_lines", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		free := []write.StockIOLineInput{ln(p1, "M", "in", "factory_delivery", 1), ln(p2, "M", "in", "warranty", 1)}
+		a := createDraft(outA, mgrA, free...)
+		if err := submit(a, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if st := statusOf(a); st != "posted" {
+			t.Errorf("all-free document: status %q want posted", st)
+		}
+		b := createDraft(outA, mgrA, append(free, ln(p1, "L", "in", "found", 1))...)
+		if err := submit(b, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if st := statusOf(b); st != "pending_approval" {
+			t.Fatalf("mixed document: status %q want pending_approval", st)
+		}
+		if n := docMovN(b); n != 0 {
+			t.Errorf("pending document wrote %d movements", n)
+		}
+		if err := approve(b, adminU); err != nil {
+			t.Fatalf("approve: %v", err)
+		}
+		if st := statusOf(b); st != "posted" {
+			t.Errorf("after approval: status %q", st)
+		}
+		if n := docMovN(b); n != 3 {
+			t.Errorf("approved document wrote %d movements want 3", n)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements m, stock_io_documents d WHERE d.id=$1 AND m.ref_id=d.id AND m.occurred_at < d.decided_at`, b); n != 0 {
+			t.Errorf("%d rows occurred before the decision", n)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND actor<>$2`, b, mgrA); n != 0 {
+			t.Errorf("%d rows not attributed to the submitter", n)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action IN ('approved','applied') AND actor_id IS NOT NULL`, b); n != 2 {
+			t.Errorf("approved/applied events %d want 2", n)
+		}
+	})
+
+	t.Run("editor_cannot_approve", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+		if err := tx(func(x pgx.Tx) error {
+			return wr.UpdateStockIOTx(ctx, x, id, outA, mgrA2, write.StockIOInput{Lines: []write.StockIOLineInput{ln(p1, "M", "in", "found", 2)}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := submit(id, outA, adminU); err != nil {
+			t.Fatal(err)
+		}
+		if err := approve(id, mgrA2); !errors.Is(err, write.ErrApprovalSelf) {
+			t.Errorf("editor approve: %v", err)
+		}
+		if err := approve(id, adminU); !errors.Is(err, write.ErrApprovalSelf) {
+			t.Errorf("submitter approve: %v", err)
+		}
+		if n := docMovN(id); n != 0 {
+			t.Errorf("refused approvals wrote %d movements", n)
+		}
+		if err := approve(id, admin2); err != nil {
+			t.Errorf("second admin approve: %v", err)
+		}
+	})
+
+	t.Run("approve_scope_and_reject", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		pending := func() string {
+			id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+			if err := submit(id, outA, mgrA); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		forbidden := func(what string, err error) {
+			t.Helper()
+			var ae *apperr.Error
+			if !errors.As(err, &ae) || ae.ErrorCode() != apperr.Forbidden {
+				t.Errorf("%s: %v want 403", what, err)
+			}
+		}
+		id := pending()
+		forbidden("manager of another outlet approves", approve(id, mgrB))
+		forbidden("cashier approves", approve(id, clerkA))
+		forbidden("manager of another outlet rejects", reject(id, mgrB, "x"))
+		err := reject(id, mgrA, "tidak jadi")
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.ErrorCode() != apperr.Conflict || ae.Error() != "pengaju tidak dapat menolak dokumennya sendiri; gunakan batalkan" {
+			t.Errorf("submitter rejects: %v", err)
+		}
+		err = reject(id, adminU, "  ")
+		if !errors.As(err, &ae) || ae.ErrorCode() != apperr.Rejected || ae.Error() != "catatan penolakan wajib diisi" {
+			t.Errorf("reject without note: %v", err)
+		}
+		if st := statusOf(id); st != "pending_approval" {
+			t.Fatalf("refusals changed status to %q", st)
+		}
+		if err := reject(id, adminU, "stok tidak cocok"); err != nil {
+			t.Fatalf("reject: %v", err)
+		}
+		if got := str(`SELECT status||':'||decided_by::text||':'||decision_note FROM stock_io_documents WHERE id=$1 AND decided_at IS NOT NULL`, id); got != "rejected:"+adminU+":stok tidak cocok" {
+			t.Errorf("rejected row %q", got)
+		}
+		if n := num(`SELECT count(*) FROM inventory_doc_events WHERE doc_type='stock_io' AND doc_id=$1 AND action='rejected' AND note='stok tidak cocok'`, id); n != 1 {
+			t.Errorf("rejected events %d", n)
+		}
+		if err := submit(id, outA, mgrA); !errors.Is(err, write.ErrStockIOState) {
+			t.Errorf("submit after reject: %v", err)
+		}
+		if err := reject(id, adminU, "lagi"); !errors.Is(err, write.ErrApprovalNotPending) {
+			t.Errorf("reject twice: %v", err)
+		}
+		if n := docMovN(id); n != 0 {
+			t.Errorf("rejected document wrote %d movements", n)
+		}
+		forbidden("non-submitter cancels pending", cancel(pending(), outA, mgrA2))
+	})
+
+	t.Run("lock_order_concurrent", func(t *testing.T) {
+		setApproval(false)
+		b1, b2 := stockOf(p1, "M"), stockOf(p2, "M")
+		const rounds = 10
+		var wg sync.WaitGroup
+		errs := make(chan error, 2*rounds)
+		for i := 0; i < rounds; i++ {
+			id := createDraft(outA, mgrA, ln(p2, "M", "in", "found", 1), ln(p1, "M", "in", "found", 1))
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				errs <- submit(id, outA, mgrA)
+			}()
+			go func() {
+				defer wg.Done()
+				errs <- wr.CreateLocationGoodsReceipt(ctx, "outlet", outA, mgrA, write.GoodsReceipt{Items: []write.GoodsReceiptItem{
+					{ProductID: p1, VariantSize: "M", Qty: 1}, {ProductID: p2, VariantSize: "M", Qty: 1}}})
+			}()
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Errorf("concurrent writer: %v", err)
+			}
+		}
+		if n := stockOf(p1, "M") - b1; n != 2*rounds {
+			t.Errorf("P1 delta %d want %d", n, 2*rounds)
+		}
+		if n := stockOf(p2, "M") - b2; n != 2*rounds {
+			t.Errorf("P2 delta %d want %d", n, 2*rounds)
 		}
 	})
 }

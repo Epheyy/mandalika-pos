@@ -295,6 +295,27 @@ func upsertReceiptStock(ctx context.Context, t pgx.Tx, kind, locID string, items
 	return e
 }
 
+// StockDelta is one signed change of an outlet SKU's stock.
+type StockDelta struct {
+	ProductID, VariantSize string
+	Qty                    int
+}
+
+// addOutletStock applies signed deltas to the outlet's stock in ONE statement (duplicates sum), so
+// rows are inserted and locked in (product_id, variant_size) order (A42). A qty-0 delta creates the
+// row if missing and locks it without changing it. It touches only `stock`, keeping `available`
+// and `par_level`. It writes no ledger row and no bump: the caller runs inside stockOutletWork.
+func addOutletStock(ctx context.Context, t pgx.Tx, outletID string, deltas []StockDelta) error {
+	if len(deltas) == 0 {
+		return nil
+	}
+	items := make([]GoodsReceiptItem, len(deltas))
+	for i, d := range deltas {
+		items[i] = GoodsReceiptItem{ProductID: d.ProductID, VariantSize: d.VariantSize, Qty: d.Qty}
+	}
+	return upsertReceiptStock(ctx, t, "outlet", outletID, items)
+}
+
 // recordReceiptMovements writes one `receipt` ledger row per DISTINCT (product, size),
 // qty summed, in the same (product, size) order as the upsert. Runs after the upsert and
 // before the outlet bumps, so BumpStockSeq stays the last statement.

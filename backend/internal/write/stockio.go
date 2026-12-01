@@ -11,8 +11,8 @@ import (
 	"github.com/mandalika/pos-backend/internal/apperr"
 )
 
-// Stok Masuk/Keluar draft lifecycle: create, update, cancel. A draft has no stock effect. This
-// file owns no stock SQL (the post lands in a later task via the ledger), so it never names the
+// Stok Masuk/Keluar draft lifecycle: create, update, cancel (submit and post: stockio_post.go). This
+// file owns no stock SQL, so it never names the
 // outlet stock table.
 
 var ErrStockIOState = apperr.New(apperr.Conflict, "status dokumen tidak mengizinkan aksi ini")
@@ -150,6 +150,9 @@ func (r *Repo) UpdateStockIOTx(ctx context.Context, t pgx.Tx, id, outletID, acto
 // CancelStockIOTx cancels a draft (any caller of the outlet) or a pending document (its submitter
 // only).
 func (r *Repo) CancelStockIOTx(ctx context.Context, t pgx.Tx, id, outletID, actor, note string) error {
+	if err := checkStockIONote(note); err != nil {
+		return err
+	}
 	d, err := lockOwnStockIO(ctx, t, id, outletID)
 	if err != nil {
 		return err

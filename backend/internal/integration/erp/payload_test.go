@@ -335,3 +335,26 @@ func TestBuildDocumentBundlePiecesSumToBundleNet(t *testing.T) {
 		t.Fatalf("unit prices add up to %d, want 850000", sum)
 	}
 }
+
+// TestBuildDocumentStockIOKinds pins that the Stok Masuk/Keluar kinds need no payload special
+// case: the kind, ref type and per-line reason pass through and the qty sign is preserved.
+func TestBuildDocumentStockIOKinds(t *testing.T) {
+	for _, c := range []struct {
+		kind, refType string
+		qty           int
+	}{
+		{"receipt", "stock_io", 24}, {"adjust", "stock_io", -1}, {"write_off", "stock_io", -2}, {"opening", "stock_count", 7},
+	} {
+		t.Run(c.kind, func(t *testing.T) {
+			in := input(c.kind, movement("a", c.qty))
+			in.Header.RefType = c.refType
+			doc := mustBuild(t, in)
+			if doc.Kind != c.kind || doc.Ref.Type != c.refType || doc.Lines[0].Reason != c.kind {
+				t.Errorf("kind/ref/reason = %s/%s/%s, want %s/%s/%s", doc.Kind, doc.Ref.Type, doc.Lines[0].Reason, c.kind, c.refType, c.kind)
+			}
+			if doc.Lines[0].Qty != int64(c.qty) {
+				t.Errorf("qty = %d, want %d", doc.Lines[0].Qty, c.qty)
+			}
+		})
+	}
+}
