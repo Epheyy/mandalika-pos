@@ -7334,6 +7334,8 @@ export interface components {
         };
         StockIoInput: {
             note?: string;
+            /** @description Outlet-local day the stock really moved (YYYY-MM-DD, from today minus 7 days to today). Omitted means today in the outlet timezone; on update, omitted keeps the stored date. */
+            transactionDate?: string;
             lines: components["schemas"]["StockIoLineInput"][];
         };
         StockIoLine: {
@@ -7367,6 +7369,10 @@ export interface components {
             outletId: string;
             outletName?: string;
             note?: string;
+            /** @description Outlet-local YYYY-MM-DD day of the transaction. */
+            transactionDate: string;
+            /** @description True when transactionDate was before the submit day (decided at submit). */
+            backdated: boolean;
             lines: components["schemas"]["StockIoLine"][];
             inQty: number;
             outQty: number;
@@ -7402,6 +7408,9 @@ export interface components {
             /** Format: uuid */
             outletId: string;
             outletName?: string;
+            /** @description Outlet-local YYYY-MM-DD day of the transaction. */
+            transactionDate: string;
+            backdated: boolean;
             lineCount: number;
             inQty: number;
             outQty: number;

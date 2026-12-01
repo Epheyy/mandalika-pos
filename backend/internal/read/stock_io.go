@@ -20,6 +20,7 @@ const stockIOLedgerKindSQL = `CASE WHEN l.direction='in' AND l.reason_code IN ('
 
 const stockIODocObj = `json_build_object('id',d.id,'number',d.number,'status',d.status,
   'outletId',d.outlet_id,'outletName',o.name,'note',d.note,
+  'transactionDate',d.transaction_date::text,'backdated',d.backdated,
   'lines',COALESCE((SELECT json_agg(json_build_object('id',l.id,'position',l.position,'productId',l.product_id,
        'productName',p.name,'variantSize',l.variant_size,
        'sku',(SELECT v.sku FROM product_variants v WHERE v.product_id=l.product_id AND v.size=l.variant_size LIMIT 1),
@@ -41,6 +42,7 @@ const stockIODocObj = `json_build_object('id',d.id,'number',d.number,'status',d.
 
 const stockIOSummaryObj = `json_build_object('id',d.id,'number',d.number,'status',d.status,
   'outletId',d.outlet_id,'outletName',o.name,
+  'transactionDate',d.transaction_date::text,'backdated',d.backdated,
   'lineCount',(SELECT count(*) FROM stock_io_lines l WHERE l.document_id=d.id)::int,
   'inQty',COALESCE((SELECT sum(l.qty) FROM stock_io_lines l WHERE l.document_id=d.id AND l.direction='in'),0)::int,
   'outQty',COALESCE((SELECT sum(l.qty) FROM stock_io_lines l WHERE l.document_id=d.id AND l.direction='out'),0)::int,

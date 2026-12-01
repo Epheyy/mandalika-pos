@@ -18,6 +18,7 @@ import (
 	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/bizday"
 	"github.com/mandalika/pos-backend/internal/config"
 	"github.com/mandalika/pos-backend/internal/integration/erp"
 	"github.com/mandalika/pos-backend/internal/ledger"
@@ -1461,4 +1462,172 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Errorf("delete without history: %v", err)
 		}
 	})
+
+	// Phase 2 backdating: the date on create/update and the reads. Days are outlet-local (WIB here).
+	{
+		zone := bizday.Zone(str(`SELECT COALESCE(timezone,'') FROM outlets WHERE id=$1`, outA))
+		day := func(n int) string { return time.Now().In(zone).AddDate(0, 0, n).Format("2006-01-02") }
+		dated := func(date string) write.StockIOInput {
+			return write.StockIOInput{Note: "bd", TransactionDate: date, Lines: []write.StockIOLineInput{ln(p1, "M", "in", "found", 1)}}
+		}
+		createOn := func(date string) (string, error) {
+			var id string
+			err := tx(func(x pgx.Tx) error {
+				var e error
+				id, e = wr.CreateStockIOTx(ctx, x, outA, mgrA, dated(date))
+				return e
+			})
+			return id, err
+		}
+		// counts are removed again so later subtests see no floor
+		insertCount := func(status string, at time.Time) {
+			col := "completed_at"
+			if status != "completed" {
+				col = "started_at"
+			}
+			exec(`INSERT INTO stock_counts(name,status,outlet_id,`+col+`) VALUES('SIO bd',$1,$2,$3)`, status, outA, at)
+		}
+		clearCounts := func() { exec(`DELETE FROM stock_counts WHERE name='SIO bd'`) }
+		noon := func(n int) time.Time {
+			d := time.Now().In(zone).AddDate(0, 0, n)
+			return time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, zone)
+		}
+		ddmm := func(n int) string { return time.Now().In(zone).AddDate(0, 0, n).Format("02/01/2006") }
+		refused := func(date, want string) {
+			t.Helper()
+			_, err := createOn(date)
+			if err == nil || err.Error() != want {
+				t.Errorf("date %s: %v; want %q", date, err, want)
+			} else if c, ok := apperr.CodeOf(err); !ok || c != apperr.Rejected {
+				t.Errorf("date %s: code %q (%v); want rejected", date, c, ok)
+			}
+		}
+
+		t.Run("backdate_default_today", func(t *testing.T) {
+			id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 1))
+			code, _, body := call(http.MethodGet, base+"/"+id, tokMgrA, "", nil)
+			d := docOf(t, body)
+			if code != http.StatusOK || d.TransactionDate != day(0) || d.Backdated {
+				t.Errorf("default date: %d %q backdated=%v; want %q false", code, d.TransactionDate, d.Backdated, day(0))
+			}
+		})
+
+		t.Run("backdate_create_window", func(t *testing.T) {
+			id, err := createOn(day(-7))
+			if err != nil {
+				t.Fatalf("today-7: %v", err)
+			}
+			if got := str(`SELECT transaction_date::text FROM stock_io_documents WHERE id=$1`, id); got != day(-7) {
+				t.Errorf("stored %q want %q", got, day(-7))
+			}
+			refused(day(-8), "tanggal transaksi paling lama 7 hari yang lalu")
+			refused(day(1), "tanggal transaksi tidak boleh di masa depan")
+			refused("07/12/2026", "format tanggal transaksi harus YYYY-MM-DD")
+			// through the handler: a window violation is a 400 with the verbatim message
+			code, _, body := call(http.MethodPost, base, tokMgrA, key(), dated(day(-8)))
+			if code != http.StatusBadRequest || !strings.Contains(body, "tanggal transaksi paling lama 7 hari yang lalu") {
+				t.Errorf("http window: %d %s want 400 with the window message", code, body)
+			}
+			code, _, body = call(http.MethodPost, base, tokMgrA, key(), dated(day(1)))
+			if code != http.StatusBadRequest || !strings.Contains(body, "tanggal transaksi tidak boleh di masa depan") {
+				t.Errorf("http future: %d %s want 400 with the future message", code, body)
+			}
+			code, _, body = call(http.MethodPost, base, tokMgrA, key(), dated(day(-2)))
+			if code != http.StatusCreated || docOf(t, body).TransactionDate != day(-2) {
+				t.Errorf("http in window: %d %s want 201 dated %s", code, body, day(-2))
+			}
+		})
+
+		t.Run("backdate_floor_completed_count", func(t *testing.T) {
+			defer clearCounts()
+			insertCount("completed", noon(-3))
+			refused(day(-3), "tanggal transaksi harus setelah stok opname terakhir outlet ini ("+ddmm(-3)+")")
+			if _, err := createOn(day(-2)); err != nil {
+				t.Errorf("day after the count: %v", err)
+			}
+			if _, err := createOn(day(0)); err != nil {
+				t.Errorf("today is never floored: %v", err)
+			}
+			// another outlet's count is no floor for this one
+			exec(`INSERT INTO stock_counts(name,status,outlet_id,completed_at) VALUES('SIO bd','completed',$1,$2)`, outB, noon(-1))
+			if _, err := createOn(day(-2)); err != nil {
+				t.Errorf("other outlet's count must not floor: %v", err)
+			}
+		})
+
+		t.Run("backdate_floor_open_count", func(t *testing.T) {
+			for _, st := range []string{"in_progress", "pending_approval"} {
+				clearCounts()
+				insertCount(st, noon(-4))
+				refused(day(-4), "tanggal transaksi harus setelah stok opname terakhir outlet ini ("+ddmm(-4)+")")
+				if _, err := createOn(day(-3)); err != nil {
+					t.Errorf("%s: day after its start: %v", st, err)
+				}
+			}
+			clearCounts()
+			// planned and cancelled counts are no floor
+			exec(`INSERT INTO stock_counts(name,status,outlet_id,started_at) VALUES('SIO bd','planned',$1,$2)`, outA, noon(-1))
+			exec(`INSERT INTO stock_counts(name,status,outlet_id,started_at,completed_at) VALUES('SIO bd','cancelled',$1,$2,$2)`, outA, noon(-1))
+			if _, err := createOn(day(-2)); err != nil {
+				t.Errorf("planned/cancelled counts must not floor: %v", err)
+			}
+			clearCounts()
+		})
+
+		t.Run("backdate_update_rechecks", func(t *testing.T) {
+			id, err := createOn(day(-2))
+			if err != nil {
+				t.Fatal(err)
+			}
+			upd := func(in write.StockIOInput) error {
+				return tx(func(x pgx.Tx) error { return wr.UpdateStockIOTx(ctx, x, id, outA, mgrA, in) })
+			}
+			err = upd(dated(day(-9)))
+			if err == nil || err.Error() != "tanggal transaksi paling lama 7 hari yang lalu" {
+				t.Fatalf("update to today-9: %v", err)
+			}
+			if got := str(`SELECT transaction_date::text FROM stock_io_documents WHERE id=$1`, id); got != day(-2) {
+				t.Errorf("draft changed to %q after a refused update", got)
+			}
+			if err := upd(dated(day(-5))); err != nil {
+				t.Fatalf("update to today-5: %v", err)
+			}
+			if got := str(`SELECT transaction_date::text FROM stock_io_documents WHERE id=$1`, id); got != day(-5) {
+				t.Errorf("stored %q want %q", got, day(-5))
+			}
+			if err := upd(dated("")); err != nil {
+				t.Fatalf("update without a date: %v", err)
+			}
+			if got := str(`SELECT transaction_date::text FROM stock_io_documents WHERE id=$1`, id); got != day(-5) {
+				t.Errorf("omitted date changed the stored one to %q", got)
+			}
+		})
+
+		t.Run("backdate_summary_list", func(t *testing.T) {
+			id, err := createOn(day(-1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, _, body := call(http.MethodGet, base+"?status=draft&limit=200", tokMgrA, "", nil)
+			var env api.StockIoListResponse
+			if err := json.Unmarshal([]byte(body), &env); err != nil || code != http.StatusOK {
+				t.Fatalf("list: %d %v %s", code, err, body)
+			}
+			found := false
+			for _, row := range env.Data {
+				if row.TransactionDate == "" {
+					t.Errorf("row %s has no transactionDate", row.Number)
+				}
+				if row.Id.String() == id {
+					found = true
+					if row.TransactionDate != day(-1) || row.Backdated {
+						t.Errorf("row %q backdated=%v; want %q false (a draft is not yet backdated)", row.TransactionDate, row.Backdated, day(-1))
+					}
+				}
+			}
+			if !found {
+				t.Errorf("document %s missing from the list", id)
+			}
+		})
+	}
 }

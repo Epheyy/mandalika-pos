@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/bizday"
 )
 
@@ -29,6 +30,10 @@ func TestCheckStockIODate(t *testing.T) {
 			got := ""
 			if err != nil {
 				got = err.Error()
+				// every user-facing refusal must be a 400 (apperr.Rejected), never an internal error
+				if code, ok := apperr.CodeOf(err); !ok || code != apperr.Rejected {
+					t.Errorf("checkStockIODate(%q, floor %q): code %q (%v); want apperr.Rejected", c.date, c.floor, code, ok)
+				}
 			}
 			if got != c.want {
 				t.Errorf("checkStockIODate(%q, floor %q) = %q; want %q", c.date, c.floor, got, c.want)
@@ -50,6 +55,8 @@ func TestCheckStockIODate_MalformedInputsFailClosed(t *testing.T) {
 		err := checkStockIODate(args[0], args[1], args[2])
 		if err == nil {
 			t.Errorf("%s: want an error", name)
+		} else if code, ok := apperr.CodeOf(err); ok {
+			t.Errorf("%s: got coded error %q; a server bug must stay uncoded so it answers 500", name, code)
 		} else if user[err.Error()] || strings.HasPrefix(err.Error(), "tanggal transaksi harus setelah") {
 			t.Errorf("%s: got user-facing message %q; want an internal error", name, err)
 		}

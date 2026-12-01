@@ -28,8 +28,10 @@ type StockIOLineInput struct {
 }
 
 type StockIOInput struct {
-	Note  string             `json:"note"`
-	Lines []StockIOLineInput `json:"lines"`
+	Note string `json:"note"`
+	// TransactionDate is the outlet-local YYYY-MM-DD day; empty means today in the outlet zone.
+	TransactionDate string             `json:"transactionDate"`
+	Lines           []StockIOLineInput `json:"lines"`
 }
 
 type stockIOReason struct {
