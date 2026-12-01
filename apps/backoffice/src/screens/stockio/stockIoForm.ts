@@ -1,5 +1,5 @@
 import type { Outlet, StockIoDirection, StockIoInput, StockIoReasonCode } from '@mandalika/api'
-import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
+import { DEFAULT_TIMEZONE, dayInZone } from '../../lib/businessDay'
 
 /** Valid reasons per direction, in the order the dropdown shows them (spec 5.2). */
 export const REASONS_BY_DIRECTION: Readonly<Record<StockIoDirection, readonly StockIoReasonCode[]>> = {
@@ -25,6 +25,15 @@ export function resolveOutletZone(outlets: readonly Pick<Outlet, 'id' | 'timezon
 /** The document date is before today (outlet zone); both are YYYY-MM-DD, so string order is day order. */
 export function isBackdated(transactionDate: string, today: string): boolean {
   return transactionDate < today
+}
+
+/** Shown under a past date and on a draft that would be sent with one. */
+export const BACKDATED_HINT = 'Tanggal lampau: dokumen menunggu persetujuan.'
+
+/** A draft's date is before today in the outlet zone; false while the zone is still unknown, so no wrong hint shows. */
+export function isDraftBackdated(transactionDate: string, zone: string | null, nowIso: string): boolean {
+  if (zone === null) return false
+  return isBackdated(transactionDate, dayInZone(nowIso, zone))
 }
 
 /**

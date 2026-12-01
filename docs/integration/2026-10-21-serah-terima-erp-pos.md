@@ -174,7 +174,7 @@ Content-Type: application/json
 | `lines[].qty_before/qty_after` | Saldo POS di lokasi itu sebelum dan sesudah. Informasi untuk rekonsiliasi; ERP tidak wajib memakainya sebagai saldo. |
 | `lines[].flags` | `shortage` bila penjualan membuat saldo POS negatif (oversell). ERP tetap mencatat pergerakan. |
 | `lines[].flags` (Stok Masuk/Keluar) | Baris dari dokumen Stok Masuk/Keluar (`ref.type = stock_io`) membawa satu flag tambahan `reason:<kode>` yang membedakan alasan operasional; `reason` baris tetap berisi jenis pergerakan (`receipt`, `adjust`, `write_off`). Kode: `factory_delivery` (Kiriman pabrik/gudang), `warranty` (Penggantian garansi), `found` (Ditemukan), `data_entry` (Salah input, masuk maupun keluar), `other` (Lainnya, masuk maupun keluar), `damaged` (Rusak), `expired` (Kedaluwarsa), `lost` (Hilang), `tester_sample` (Tester / sampel / display), `gift_promo` (Hadiah / promosi). Jenis dokumen lain tidak membawa flag ini. |
-| `occurred_at` (stock_io) | Dokumen Stok Masuk/Keluar dapat membawa tanggal transaksi mundur hingga 7 hari (selalu disetujui dulu). Tidak ada perubahan lain untuk ERP. |
+| `occurred_at` (stock_io) | Dokumen Stok Masuk/Keluar dapat membawa tanggal transaksi yang dipilih paling lama 7 hari sebelum dokumen dikirim (selalu disetujui dulu). Persetujuan tidak memeriksa jendela itu lagi, jadi `occurred_at` bisa lebih tua bila persetujuan terlambat (tetap dalam batas 6 bulan ERP). Tidak ada perubahan lain untuk ERP. |
 | `tenders` | Hanya `sale` dan `refund`. Satu baris per metode bayar; `tunai` dikirim sebagai `cash`; metode kustom dihilangkan. `method` ∈ `cash`, `card`, `transfer`, `qris`. |
 | `customer_ref` | Opsional. Id pelanggan POS bila ada. ERP boleh mengabaikan. |
 

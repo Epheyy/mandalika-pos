@@ -17,6 +17,7 @@ import { StatusBadge } from '../../ui/StatusBadge'
 import { EVENT_LABEL, fmtDate, fmtDateTime } from '../requisitions/requisitionStatus'
 import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
+import { BACKDATED_HINT, isDraftBackdated, resolveOutletZone } from './stockIoForm'
 import { LEDGER_KIND } from '../../lib/labels/ledger'
 
 /** The presentational part: header fields, lines with their ledger kind, and the events. */
@@ -106,6 +107,8 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
   const keys = useRef<Record<string, string>>({})
   const keyFor = (name: string): string => (keys.current[name] ??= newIdempotencyKey())
 
+  // The outlet's zone from its own list call, as the editor does; unknown until loaded, so no hint shows early.
+  const zoneQ = usePolledQuery(() => api.listOutlets(), [], 600000)
   const doc = q.data
   if (!doc) {
     return (
@@ -132,10 +135,15 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
     }
   }
 
+  const zone = resolveOutletZone(zoneQ.data, doc.outletId, zoneQ.error !== null)
+  const draftBackdated = doc.status === 'draft' && isDraftBackdated(doc.transactionDate, zone, new Date().toISOString())
+
   const submit = async () => {
     const { confirmed } = await ask({
       title: `Kirim dokumen ${doc.number}?`,
-      consequence: 'Dokumen dikirim dan tidak bisa diubah lagi. Stok berubah saat dokumen diposting.',
+      consequence: draftBackdated
+        ? 'Dokumen dikirim dan tidak bisa diubah lagi. Tanggal transaksi sudah lewat, jadi dokumen menunggu persetujuan dan stok berubah saat disetujui.'
+        : 'Dokumen dikirim dan tidak bisa diubah lagi. Stok berubah saat dokumen diposting.',
       confirmLabel: 'Kirim',
     })
     if (confirmed) await act('submit', (k, o) => api.submitStockIo(doc.id, k, o))
@@ -177,6 +185,7 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
         }
       />
       {err && <p className="text-sm text-danger">{err}</p>}
+      {draftBackdated && <p className="text-sm font-bold text-warn-strong">{BACKDATED_HINT}</p>}
       <StockIoDetailBody doc={doc} />
     </div>
   )

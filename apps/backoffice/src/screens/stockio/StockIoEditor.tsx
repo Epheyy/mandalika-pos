@@ -22,6 +22,7 @@ import {
   MAX_NOTE_LEN,
   REASONS_BY_DIRECTION,
   approvalPreview,
+  BACKDATED_HINT,
   duplicateLineError,
   isBackdated,
   isGiftHint,
@@ -38,7 +39,6 @@ import type { StockIoPrefill } from './stockIoRoute'
 const MAX_LINES = 500
 const GIFT_HINT = 'Barang yang diberikan bersama penjualan sudah dikurangi otomatis (hadiah per penjualan). Jangan dicatat lagi di sini.'
 const APPROVAL_NOTICE = 'Dokumen ini akan menunggu persetujuan.'
-const BACKDATED_HINT = 'Tanggal lampau: dokumen menunggu persetujuan.'
 /** The server accepts today minus this many days. */
 const MAX_BACKDATE_DAYS = 7
 

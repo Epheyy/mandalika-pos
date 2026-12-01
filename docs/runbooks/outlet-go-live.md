@@ -61,7 +61,8 @@ Once the go-live count is completed, a Stok Masuk/Keluar document cannot be back
 A go-live count with no differences sends nothing to the ERP but still uses the outlet's one go-live.
 That is correct: ERP stock already equals POS stock when nothing is undelivered.
 
-## Later (phase 2)
+## Backdating (phase 2, live)
 
-Backdating stock documents (a past transaction date, within 7 days) is planned for phase 2 and is
-not part of go-live.
+A Stok Masuk/Keluar document may be dated up to 7 days back, in the outlet's own timezone. The date can
+never be on or before the last completed count of the outlet, or the start day of a count that is still
+open, and a backdated document always waits for approval. Nothing here is needed for go-live.

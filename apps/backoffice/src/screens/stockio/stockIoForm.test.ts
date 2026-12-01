@@ -5,6 +5,7 @@ import {
   approvalPreview,
   duplicateLineError,
   isBackdated,
+  isDraftBackdated,
   isGiftHint,
   lineError,
   needsApproval,
@@ -205,5 +206,23 @@ describe('resolveOutletZone', () => {
     const now = '2026-12-09T16:30:00Z' // 00:30 on 10 Dec WITA, 23:30 on 9 Dec WIB
     expect(dayInZone(now, resolveOutletZone([wita], 'o-wita', false)!)).toBe('2026-12-10')
     expect(dayInZone(now, 'Asia/Jakarta')).toBe('2026-12-09')
+  })
+})
+
+describe('isDraftBackdated', () => {
+  const now = '2026-12-10T15:30:00Z'
+  it('is false while the outlet zone is unknown', () => {
+    expect(isDraftBackdated('2026-12-01', null, now)).toBe(false)
+  })
+  it('is true for a day before today in the outlet zone', () => {
+    expect(isDraftBackdated('2026-12-09', 'Asia/Makassar', now)).toBe(true)
+  })
+  it('is false for today in the outlet zone', () => {
+    expect(isDraftBackdated('2026-12-10', 'Asia/Makassar', '2026-12-10T15:30:00Z')).toBe(false)
+  })
+  it('follows the outlet zone day, not UTC', () => {
+    // 16:30Z is 00:30 on the 11th in WITA, but still 23:30 on the 10th in WIB.
+    expect(isDraftBackdated('2026-12-10', 'Asia/Makassar', '2026-12-10T16:30:00Z')).toBe(true)
+    expect(isDraftBackdated('2026-12-10', 'Asia/Jakarta', '2026-12-10T16:30:00Z')).toBe(false)
   })
 })
