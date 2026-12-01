@@ -54,6 +54,8 @@ const CATALOGUE_WRITES = [
   'createLocationGoodsReceipt',
   'approveStockCount',
   'approveAdjustmentRequest',
+  'submitStockIo',
+  'approveStockIo',
   'refundOrder',
   'voidOrder',
 ] as const satisfies ReadonlyArray<keyof Api>

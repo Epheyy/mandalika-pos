@@ -43,6 +43,15 @@ export type Order = S['Order']
 export type CartItem = S['CartItem']
 export type Shift = S['Shift']
 export type StockCount = S['StockCount']
+export type StockCountType = S['StockCountType']
+export type StockIoDocument = S['StockIoDocument']
+export type StockIoSummary = S['StockIoSummary']
+export type StockIoInput = S['StockIoInput']
+export type StockIoLineInput = S['StockIoLineInput']
+export type StockIoReasonCode = S['StockIoReasonCode']
+export type StockIoDirection = S['StockIoDirection']
+export type StockIoStatus = S['StockIoStatus']
+export type GoLiveCheck = S['GoLiveCheck']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -538,6 +547,7 @@ export interface Api {
     warehouseId?: string
     plannedDate?: string
     notes?: string
+    type?: StockCountType
     items: StockCountItem[]
   }) => Promise<StockCount>
   updateStockCount: (id: string, input: Partial<StockCount>) => Promise<StockCount>
@@ -587,6 +597,16 @@ export interface Api {
   rejectAdjustmentRequest: (id: string, input: InventoryRejectInput, idempotencyKey: string) => Promise<AdjustmentRequest>
   cancelAdjustmentRequest: (id: string, idempotencyKey: string, input?: InventoryCancelInput) => Promise<AdjustmentRequest>
   listInventoryApprovals: (page?: number, limit?: number, filter?: ApprovalListFilter) => Promise<ApprovalQueueResponse>
+  // stock in/out documents (outlet from the X-Outlet-Id header)
+  listStockIo: (params: { status?: StockIoStatus; page?: number; limit?: number }) => Promise<ListResult<StockIoSummary>>
+  getStockIo: (id: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  createStockIo: (input: StockIoInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  updateStockIo: (id: string, input: StockIoInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  submitStockIo: (id: string, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  cancelStockIo: (id: string, input: { note?: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  approveStockIo: (id: string, input: { note?: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  rejectStockIo: (id: string, input: { note: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1200,6 +1220,21 @@ export function createClient(opts: ClientOptions): Api {
       data<AdjustmentRequest>('POST', `${API}/inventory/adjustment-requests/${id}/cancel`, input ?? {}, idemRequired(idempotencyKey)),
     listInventoryApprovals: (page, limit, filter) =>
       request<ApprovalQueueResponse>('GET', `${API}/inventory/approvals${qsMulti({ status: 'pending', page, limit, ...filter })}`),
+    listStockIo: (params) => request<ListResult<StockIoSummary>>('GET', `${API}/inventory/stock-io${qsMulti(params)}`),
+    getStockIo: (id, reqOpts) => data<StockIoDocument>('GET', `${API}/inventory/stock-io/${id}`, undefined, reqOpts),
+    createStockIo: (input, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('POST', `${API}/inventory/stock-io`, input, idemWith(idempotencyKey, reqOpts)),
+    updateStockIo: (id, input, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('PUT', `${API}/inventory/stock-io/${id}`, input, idemWith(idempotencyKey, reqOpts)),
+    submitStockIo: (id, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/submit`, undefined, idemWith(idempotencyKey, reqOpts)),
+    cancelStockIo: (id, input, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/cancel`, input, idemWith(idempotencyKey, reqOpts)),
+    approveStockIo: (id, input, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/approve`, input, idemWith(idempotencyKey, reqOpts)),
+    rejectStockIo: (id, input, idempotencyKey, reqOpts) =>
+      data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
+    getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),
