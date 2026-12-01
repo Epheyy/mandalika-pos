@@ -3234,6 +3234,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/go-live-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the active outlet already has before a go-live opname (manage_stock_count) */
+        get: operations["getGoLiveCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/approvals": {
         parameters: {
             query?: never;
@@ -5718,6 +5735,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             status: "planned" | "in_progress" | "pending_approval" | "completed" | "cancelled";
+            type: components["schemas"]["StockCountType"];
             /** Format: uuid */
             outletId?: string | null;
             /** Format: uuid */
@@ -5942,8 +5960,15 @@ export interface components {
             name: string;
             permissions: string[];
         };
+        /**
+         * @description regular: a normal count (ledger kind count). go_live: the outlet's opening stock at go-live (ledger kind opening, sent to the ERP as opening stock); outlet-only, at most one per outlet.
+         * @enum {string}
+         */
+        StockCountType: "regular" | "go_live";
         StockCountCreateInput: {
             name: string;
+            /** @description Defaults to regular; set only at create. */
+            type?: components["schemas"]["StockCountType"];
             /** Format: uuid */
             warehouseId?: string | null;
             plannedDate?: string | null;
@@ -7120,15 +7145,15 @@ export interface components {
             actorName?: string;
             reasonCode?: components["schemas"]["InventoryReasonCode"];
             reasonText?: string;
-            /** @description Display name of the approver of the adjustment request or stock count behind this row; absent for rows without an approval. */
+            /** @description Display name of the approver of the adjustment request, stock count or stock in/out document behind this row; absent for rows without an approval. */
             approvedByName?: string;
-            /** @description Number (ADJ) of the approved adjustment request behind this row. */
+            /** @description Number of the document behind this row: the approved adjustment request (ADJ) or the stock in/out document (SMK). */
             docNumber?: string;
             /** @description Number (PB) of the Permintaan Barang the transfer of this row was created from. */
             requisitionNumber?: string;
             /** @description Status of the ERP outbox document that carries this movement, when there is one. */
             erpStatus?: string;
-            /** @description True for a goods receipt row recorded as a warranty replacement (Garansi). */
+            /** @description True for a goods receipt row recorded as a warranty replacement (Garansi), or a stock in/out line with the reason Penggantian garansi. */
             isWarranty?: boolean;
             /**
              * Format: uuid
@@ -7137,6 +7162,7 @@ export interface components {
             requestId?: string;
             /** @description Refund ke-N of the order (order_refunds.seq) for a refund row; absent for other kinds. reasonText carries the refund reason. */
             refundSeq?: number;
+            /** @description Reason code of the stock in/out line behind this row; absent for rows of other documents. */
             stockIoReasonCode?: components["schemas"]["StockIoReasonCode"];
         };
         StockMovementSummary: {
@@ -7439,6 +7465,25 @@ export interface components {
             at: string;
             lines: number;
             netDelta: number;
+        };
+        /** @description What the active outlet already has before a go-live opname. Advisory: it warns, it never blocks. */
+        GoLiveCheck: {
+            /** @description Stock movements of the outlet, counted up to 1000. */
+            movementCount: number;
+            /** @description True when movementCount stopped at the 1000 cap. */
+            movementsCapped: boolean;
+            /** @description ERP documents of the outlet that are not yet delivered or replayed. */
+            undeliveredErpCount: number;
+            /**
+             * Format: uuid
+             * @description The outlet's non-cancelled go-live count, when there is one.
+             */
+            goLiveCountId?: string;
+            /** @description Status of that go-live count. */
+            goLiveCountStatus?: string;
+        };
+        GoLiveCheckResponse: {
+            data: components["schemas"]["GoLiveCheck"];
         };
         ApprovalQueueResponse: {
             data: components["schemas"]["ApprovalQueueItem"][];
@@ -15116,6 +15161,39 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getGoLiveCheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Active outlet override (admin only, or must match token outlet). */
+                "X-Outlet-Id"?: components["parameters"]["OutletHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the movement and undelivered ERP document counts, and the outlet's go-live count if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoLiveCheckResponse"];
+                };
+            };
+            /** @description no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     listInventoryApprovals: {

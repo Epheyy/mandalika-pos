@@ -466,6 +466,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 			r.Group(func(r chi.Router) {
 				r.Use(mw.RequirePermission("manage_stock_count"))
 				r.Post("/stock-counts", h.CreateStockCount)
+				r.Get("/inventory/go-live-check", h.GoLiveCheck)
 				r.Put("/stock-counts/{id}", h.UpdateStockCount)
 				r.Post("/stock-counts/{id}/complete", h.CompleteStockCount)
 				// S3 count approval flow

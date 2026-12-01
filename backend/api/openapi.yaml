@@ -2337,11 +2337,12 @@ components:
         reasonText: { type: string, description: "Per-line reason set at submit; server-recorded." }
     StockCount:
       type: object
-      required: [id, name, status, items, createdBy, createdAt]
+      required: [id, name, status, type, items, createdBy, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         status: { type: string, enum: [planned, in_progress, pending_approval, completed, cancelled] }
+        type: { $ref: '#/components/schemas/StockCountType' }
         outletId: { type: string, format: uuid, nullable: true }
         warehouseId: { type: string, format: uuid, nullable: true }
         plannedDate: { type: string, nullable: true }
@@ -2581,11 +2582,16 @@ components:
       properties:
         name: { type: string }
         permissions: { type: array, items: { type: string } }
+    StockCountType:
+      type: string
+      enum: [regular, go_live]
+      description: "regular: a normal count (ledger kind count). go_live: the outlet's opening stock at go-live (ledger kind opening, sent to the ERP as opening stock); outlet-only, at most one per outlet."
     StockCountCreateInput:
       type: object
       required: [name, items]
       properties:
         name: { type: string }
+        type: { $ref: '#/components/schemas/StockCountType', description: "Defaults to regular; set only at create." }
         warehouseId: { type: string, format: uuid, nullable: true }
         plannedDate: { type: string, nullable: true }
         notes: { type: string, nullable: true }
@@ -3881,14 +3887,14 @@ components:
         actorName: { type: string }
         reasonCode: { $ref: '#/components/schemas/InventoryReasonCode' }
         reasonText: { type: string }
-        approvedByName: { type: string, description: "Display name of the approver of the adjustment request or stock count behind this row; absent for rows without an approval." }
-        docNumber: { type: string, description: "Number (ADJ) of the approved adjustment request behind this row." }
+        approvedByName: { type: string, description: "Display name of the approver of the adjustment request, stock count or stock in/out document behind this row; absent for rows without an approval." }
+        docNumber: { type: string, description: "Number of the document behind this row: the approved adjustment request (ADJ) or the stock in/out document (SMK)." }
         requisitionNumber: { type: string, description: "Number (PB) of the Permintaan Barang the transfer of this row was created from." }
         erpStatus: { type: string, description: "Status of the ERP outbox document that carries this movement, when there is one." }
-        isWarranty: { type: boolean, description: "True for a goods receipt row recorded as a warranty replacement (Garansi)." }
+        isWarranty: { type: boolean, description: "True for a goods receipt row recorded as a warranty replacement (Garansi), or a stock in/out line with the reason Penggantian garansi." }
         requestId: { type: string, format: uuid, description: "Id of the approved adjustment request behind this row (docNumber is its number); absent for direct adjustments and other kinds." }
         refundSeq: { type: integer, description: "Refund ke-N of the order (order_refunds.seq) for a refund row; absent for other kinds. reasonText carries the refund reason." }
-        stockIoReasonCode: { $ref: '#/components/schemas/StockIoReasonCode' }
+        stockIoReasonCode: { $ref: '#/components/schemas/StockIoReasonCode', description: "Reason code of the stock in/out line behind this row; absent for rows of other documents." }
     StockMovementSummary:
       type: object
       required: [opening, totalIn, totalOut, closing]
@@ -4176,6 +4182,21 @@ components:
         at: { type: string, format: date-time }
         lines: { type: integer }
         netDelta: { type: integer }
+    GoLiveCheck:
+      type: object
+      description: "What the active outlet already has before a go-live opname. Advisory: it warns, it never blocks."
+      required: [movementCount, movementsCapped, undeliveredErpCount]
+      properties:
+        movementCount: { type: integer, description: "Stock movements of the outlet, counted up to 1000." }
+        movementsCapped: { type: boolean, description: "True when movementCount stopped at the 1000 cap." }
+        undeliveredErpCount: { type: integer, description: "ERP documents of the outlet that are not yet delivered or replayed." }
+        goLiveCountId: { type: string, format: uuid, description: "The outlet's non-cancelled go-live count, when there is one." }
+        goLiveCountStatus: { type: string, description: "Status of that go-live count." }
+    GoLiveCheckResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/GoLiveCheck' }
     ApprovalQueueResponse:
       type: object
       required: [data, pendingCount]
@@ -8510,6 +8531,21 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/go-live-check:
+    get:
+      operationId: getGoLiveCheck
+      tags: [catalog]
+      summary: What the active outlet already has before a go-live opname (manage_stock_count)
+      parameters:
+        - $ref: '#/components/parameters/OutletHeader'
+      responses:
+        '200':
+          description: the movement and undelivered ERP document counts, and the outlet's go-live count if any
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoLiveCheckResponse' }
+        '400': { description: 'no active outlet', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/inventory/approvals:
     get:
       operationId: listInventoryApprovals

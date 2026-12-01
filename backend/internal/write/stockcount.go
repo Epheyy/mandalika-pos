@@ -104,6 +104,15 @@ var ErrCountRunning = apperr.New(apperr.Conflict, "stock count lain di lokasi in
 // ErrCountPlanned: the location already has a planned count (owner rule: one planned opname per location).
 var ErrCountPlanned = apperr.New(apperr.Conflict, "Sudah ada opname terjadwal untuk lokasi ini. Jadwalkan ulang atau ubah rencana yang ada.")
 
+// ErrGoLiveExists: the outlet already has a non-cancelled go-live opname (stock_counts_one_go_live).
+var ErrGoLiveExists = apperr.New(apperr.Conflict, "Outlet ini sudah punya opname go-live.")
+
+// Stock count types (stock_counts.type). A go-live count posts its deltas as opening stock.
+const (
+	countTypeRegular = "regular"
+	countTypeGoLive  = "go_live"
+)
+
 type StockCountItem struct {
 	ProductID   string `json:"productId"`
 	ProductName string `json:"productName"`
@@ -120,6 +129,7 @@ type StockCountCreate struct {
 	PlannedDate string           `json:"plannedDate"`
 	Notes       string           `json:"notes"`
 	WarehouseID string           `json:"warehouseId"` // set → warehouse count; else outlet count (outletID from caller)
+	Type        string           `json:"type"`        // "" or regular | go_live (outlet-only); set at create, never changed
 	Items       []StockCountItem `json:"items"`
 }
 
@@ -216,8 +226,9 @@ func (l countLoc) liveStockSQL(locExpr, pidExpr, sizeExpr string) string {
 }
 
 type countRow struct {
-	status string
-	loc    countLoc
+	status    string
+	countType string
+	loc       countLoc
 }
 
 // lockCount reads the count under a row lock (every state-changing path starts
@@ -234,7 +245,7 @@ func readCountRow(ctx context.Context, t pgx.Tx, id, outletID, lock string) (cou
 	var c countRow
 	var oid, wid *string
 	e := t.QueryRow(ctx,
-		`SELECT status, outlet_id, warehouse_id FROM stock_counts WHERE id=$1 `+lock, id).Scan(&c.status, &oid, &wid)
+		`SELECT status, type, outlet_id, warehouse_id FROM stock_counts WHERE id=$1 `+lock, id).Scan(&c.status, &c.countType, &oid, &wid)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -270,6 +281,15 @@ func validateCountItems(items []StockCountItem) error {
 	return nil
 }
 
+// goLiveConflict maps the one-go-live-per-outlet unique index.
+func goLiveConflict(e error) error {
+	var pg *pgconn.PgError
+	if errors.As(e, &pg) && pg.Code == "23505" && pg.ConstraintName == "stock_counts_one_go_live" {
+		return ErrGoLiveExists
+	}
+	return e
+}
+
 // runningCountConflict maps the one-running-count-per-location unique indexes.
 func runningCountConflict(e error) error {
 	var pg *pgconn.PgError
@@ -293,6 +313,17 @@ func (r *Repo) CreateStockCount(ctx context.Context, outletID, createdBy string,
 	} else if outletID == "" {
 		return "", fmt.Errorf("outlet atau gudang wajib")
 	}
+	switch s.Type {
+	case "":
+		s.Type = countTypeRegular
+	case countTypeRegular:
+	case countTypeGoLive:
+		if s.WarehouseID != "" {
+			return "", fmt.Errorf("Opname go-live hanya untuk outlet")
+		}
+	default:
+		return "", fmt.Errorf("jenis opname tidak valid")
+	}
 	if e := validateCountItems(s.Items); e != nil {
 		return "", e
 	}
@@ -306,11 +337,11 @@ func (r *Repo) CreateStockCount(ctx context.Context, outletID, createdBy string,
 		return "", e
 	}
 	if e := t.QueryRow(ctx, `
-		INSERT INTO stock_counts (name, status, outlet_id, warehouse_id, planned_date, notes, created_by)
-		VALUES ($1,'planned',$2,$3,$4,$5,$6) RETURNING id`,
+		INSERT INTO stock_counts (name, status, outlet_id, warehouse_id, planned_date, notes, created_by, type)
+		VALUES ($1,'planned',$2,$3,$4,$5,$6,$7) RETURNING id`,
 		s.Name, nullUUID(outletID), nullUUID(s.WarehouseID), nullDate(s.PlannedDate),
-		nullStr(s.Notes), nullUUID(createdBy)).Scan(&id); e != nil {
-		return "", e
+		nullStr(s.Notes), nullUUID(createdBy), s.Type).Scan(&id); e != nil {
+		return "", goLiveConflict(e)
 	}
 	if e := insertStockItems(ctx, t, id, countLoc{outletID: outletID, warehouseID: s.WarehouseID}, s.Items); e != nil {
 		return "", e
@@ -538,7 +569,7 @@ func (r *Repo) completeStockCount(ctx context.Context, t pgx.Tx, id, outletID, a
 // counter. Shared by the direct completion and by an approved submission. The stock counter
 // bump stays the LAST statement; a replayed completion returns before here.
 func finishCount(ctx context.Context, t pgx.Tx, id string, c countRow, actor, approvedBy string) error {
-	if e := applyCountDeltas(ctx, t, id, c.loc, actor); e != nil {
+	if e := applyCountDeltas(ctx, t, id, c.loc, actor, c.countType); e != nil {
 		return e
 	}
 	if _, e := t.Exec(ctx,
@@ -604,8 +635,10 @@ func checkReplayItems(ctx context.Context, t pgx.Tx, id string, items []StockCou
 // applyCountDeltas adds each counted line's delta to live stock, records the stock
 // seen before/after on the line, and writes the ledger rows (kind count, one per
 // non-zero delta, before/after from the RETURNING stock) in the same tx. Lines are visited in (product_id, variant_size) order,
-// the same order transfers lock stock rows in. A negative result is kept.
-func applyCountDeltas(ctx context.Context, t pgx.Tx, id string, loc countLoc, actor string) error {
+// the same order transfers lock stock rows in. A negative result is kept. A go-live count writes
+// kind opening instead and leaves its zero-delta lines out of the ledger document (the stock upsert
+// and the line's before/after still run).
+func applyCountDeltas(ctx context.Context, t pgx.Tx, id string, loc countLoc, actor, countType string) error {
 	type line struct {
 		id, pid, size  string
 		frozen, actual int
@@ -635,7 +668,7 @@ func applyCountDeltas(ctx context.Context, t pgx.Tx, id string, loc countLoc, ac
 	apply := fmt.Sprintf(`INSERT INTO %s (%s, product_id, variant_size, stock) VALUES ($1,$2,$3,$4)
 		ON CONFLICT (%s, product_id, variant_size) DO UPDATE SET stock = %s.stock + $4
 		RETURNING stock`, tbl, col, col, tbl)
-	doc := countLedgerDoc(id, loc, actor, len(lines))
+	doc := countLedgerDoc(id, loc, actor, len(lines), countType)
 	for _, l := range lines {
 		delta := countDelta(l.actual, l.baseline, l.frozen)
 		var after int
@@ -648,6 +681,9 @@ func applyCountDeltas(ctx context.Context, t pgx.Tx, id string, loc countLoc, ac
 			id, l.pid, l.size, delta, after-delta, after); e != nil {
 			return e
 		}
+		if delta == 0 && countType == countTypeGoLive {
+			continue // the ledger keeps zero lines of an opening document; they would hold the ERP document on an unmapped variant
+		}
 		doc.Lines = append(doc.Lines, ledger.Line{
 			ProductID: l.pid, VariantSize: l.size, Qty: delta, QtyBefore: after - delta, QtyAfter: after,
 			RefLine: l.id, DedupeKey: doc.Key + ":" + l.pid + ":" + l.size,
@@ -658,15 +694,20 @@ func applyCountDeltas(ctx context.Context, t pgx.Tx, id string, loc countLoc, ac
 }
 
 // countLedgerDoc is the ledger document of one count's completion at its location
-// (stock_counts has no printed number, so ref_number stays empty).
-func countLedgerDoc(id string, loc countLoc, actor string, n int) ledger.Document {
+// (stock_counts has no printed number, so ref_number stays empty). A go-live count is the outlet's
+// opening stock: kind opening under its own key; every other count is kind count.
+func countLedgerDoc(id string, loc countLoc, actor string, n int, countType string) ledger.Document {
 	_, _, lid := loc.stock()
 	lt := ledger.LocOutlet
 	if loc.isWarehouse() {
 		lt = ledger.LocWarehouse
 	}
+	key, kind := "count:"+id, ledger.KindCount
+	if countType == countTypeGoLive {
+		key, kind = "opening:count:"+id, ledger.KindOpening
+	}
 	return ledger.Document{
-		Key: "count:" + id, Kind: ledger.KindCount, LocationType: lt, LocationID: lid,
+		Key: key, Kind: kind, LocationType: lt, LocationID: lid,
 		RefType: "stock_count", RefID: id, Actor: actor, OccurredAt: time.Now(),
 		Lines: make([]ledger.Line, 0, n),
 	}

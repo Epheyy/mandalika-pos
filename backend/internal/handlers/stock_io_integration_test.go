@@ -901,11 +901,6 @@ func TestStockIOPostgres(t *testing.T) {
 	t.Run("queue_lists_stock_io", func(t *testing.T) {
 		setApproval(true)
 		defer setApproval(false)
-		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 3), ln(p2, "M", "out", "damaged", 1))
-		if err := submit(id, outA, mgrA); err != nil {
-			t.Fatal(err)
-		}
-		number := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id)
 		list := func(tok, q string) api.ApprovalQueueResponse {
 			t.Helper()
 			code, _, body := call(http.MethodGet, "/api/v1/inventory/approvals"+q, tok, "", nil)
@@ -918,6 +913,12 @@ func TestStockIOPostgres(t *testing.T) {
 			}
 			return out
 		}
+		pending0 := list(tokMgrA2, "").PendingCount
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 3), ln(p2, "M", "out", "damaged", 1))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		number := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id)
 		find := func(r api.ApprovalQueueResponse) *api.ApprovalQueueItem {
 			for i := range r.Data {
 				if r.Data[i].Id.String() == id {
@@ -951,8 +952,13 @@ func TestStockIOPostgres(t *testing.T) {
 		if find(list(tokMgrA2, "?kind=count")) != nil {
 			t.Errorf("kind=count returns the stock-io document")
 		}
-		if all := list(tokMgrA2, ""); all.PendingCount < len(narrowed.Data) || all.PendingCount < 1 {
-			t.Errorf("pendingCount %d does not include %d stock-io items", all.PendingCount, len(narrowed.Data))
+		// One submit adds exactly one pending item, and the badge equals the unfiltered list total.
+		all := list(tokMgrA2, "")
+		if all.PendingCount-pending0 != 1 {
+			t.Errorf("pendingCount went %d -> %d across one submit, want +1", pending0, all.PendingCount)
+		}
+		if all.Meta == nil || all.Meta.Total != all.PendingCount {
+			t.Errorf("pendingCount %d != unfiltered meta total %+v", all.PendingCount, all.Meta)
 		}
 	})
 
@@ -1018,6 +1024,310 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		if garansi < 2 {
 			t.Errorf("summary masukGaransi %d want >= 2 (the stock-io warranty line)", garansi)
+		}
+	})
+
+	// ---- go-live stock opname (stock_counts.type = go_live) ----
+	router.With(mw.RequirePermission("manage_stock_count")).Get("/api/v1/inventory/go-live-check", h.GoLiveCheck)
+	router.Post("/api/v1/stock-counts", h.CreateStockCount)
+	gl := 0
+	// newGLOutlet makes an outlet with no history; size M of P1..P3 gets the given stock (a missing value = no row).
+	newGLOutlet := func(stock ...int) string {
+		t.Helper()
+		gl++
+		id := fmt.Sprintf("00000000-0000-4000-8d04-%012d", gl)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,$2)`, id, fmt.Sprintf("SIO GL %d", gl))
+		for i, n := range stock {
+			exec(`INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock) VALUES($1,$2,'M',$3)`,
+				id, []string{p1, p2, p3}[i], n)
+		}
+		return id
+	}
+	glItems := func(counted ...int) []write.StockCountItem {
+		var out []write.StockCountItem
+		for i, c := range counted {
+			c := c
+			out = append(out, write.StockCountItem{
+				ProductID: []string{p1, p2, p3}[i], ProductName: fmt.Sprintf("SIO product %d", i+1), VariantSize: "M",
+				SKU: fmt.Sprintf("SIO-%dM", i+1), ActualQty: &c,
+			})
+		}
+		return out
+	}
+	mkCount := func(outlet, typ string) (string, error) {
+		return wr.CreateStockCount(ctx, outlet, mgrA, write.StockCountCreate{
+			Name: "SIO count", Type: typ,
+			Items: []write.StockCountItem{
+				{ProductID: p1, ProductName: "SIO product 1", VariantSize: "M", SKU: "SIO-1M"},
+				{ProductID: p2, ProductName: "SIO product 2", VariantSize: "M", SKU: "SIO-2M"},
+				{ProductID: p3, ProductName: "SIO product 3", VariantSize: "M", SKU: "SIO-3M"},
+			}})
+	}
+	startCount := func(id, outlet string) {
+		t.Helper()
+		if err := wr.UpdateStockCountBy(ctx, id, outlet, mgrA, write.StockCountUpdate{Status: "in_progress"}); err != nil {
+			t.Fatalf("start count: %v", err)
+		}
+	}
+	glStock := func(outlet, p string) int {
+		return num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size='M'`, outlet, p)
+	}
+	countMov := func(id string) int {
+		return num(`SELECT count(*) FROM stock_movements WHERE ref_type='stock_count' AND ref_id::text=$1`, id)
+	}
+
+	t.Run("go_live_create_rules", func(t *testing.T) {
+		o := newGLOutlet(4, 0, 7)
+		id, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatalf("create go-live: %v", err)
+		}
+		if got := str(`SELECT type FROM stock_counts WHERE id=$1`, id); got != "go_live" {
+			t.Errorf("stored type %q want go_live", got)
+		}
+		got, err := rd.StockCount(ctx, read.Scope{OutletID: o}, id)
+		if err != nil || got.Type != api.StockCountType("go_live") {
+			t.Errorf("read type %v err %v want go_live", got.Type, err)
+		}
+		if reg, err := mkCount(newGLOutlet(1, 1, 1), ""); err != nil {
+			t.Fatalf("regular create: %v", err)
+		} else if g, _ := rd.StockCount(ctx, read.Scope{CrossAll: true}, reg); g.Type != api.StockCountType("regular") {
+			t.Errorf("default type %v want regular", g.Type)
+		}
+		// Planned go-live: a second one hits the one-planned-count rule first.
+		if _, err := mkCount(o, "go_live"); !errors.Is(err, write.ErrCountPlanned) {
+			t.Errorf("second go-live while planned: %v want ErrCountPlanned", err)
+		}
+		// Cancelled: the unique index lets a new go-live through.
+		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, write.StockCountUpdate{Status: "cancelled"}); err != nil {
+			t.Fatalf("cancel: %v", err)
+		}
+		if _, err := mkCount(o, "go_live"); err != nil {
+			t.Errorf("go-live after cancel: %v", err)
+		}
+		// A warehouse go-live and an unknown type are plain 400s (no conflict code).
+		_, err = wr.CreateStockCount(ctx, "", mgrA, write.StockCountCreate{Name: "w", Type: "go_live", WarehouseID: "00000000-0000-4000-8d05-000000000001"})
+		if err == nil || err.Error() != "Opname go-live hanya untuk outlet" {
+			t.Errorf("warehouse go-live: %v", err)
+		} else if _, coded := apperr.CodeOf(err); coded {
+			t.Errorf("warehouse go-live error carries a code")
+		}
+		if _, err := mkCount(o, "bogus"); err == nil || err.Error() != "jenis opname tidak valid" {
+			t.Errorf("unknown type: %v", err)
+		}
+		// The CHECKs and the unique index back the rules up.
+		if st := sqlState(`INSERT INTO stock_counts(name,status,type) VALUES('x','planned','go_live')`); st != "23514" {
+			t.Errorf("go-live without outlet SQLSTATE %q want 23514", st)
+		}
+		if st := sqlState(`INSERT INTO stock_counts(name,status,type) VALUES('x','planned','bogus')`); st != "23514" {
+			t.Errorf("bad type SQLSTATE %q want 23514", st)
+		}
+		if st := sqlState(`INSERT INTO stock_counts(name,status,type,outlet_id) VALUES('x','completed','go_live',$1)`, o); st != "23505" {
+			t.Errorf("second live go-live SQLSTATE %q want 23505", st)
+		}
+	})
+
+	t.Run("go_live_writes_opening_no_zero_lines", func(t *testing.T) {
+		setApproval(false)
+		o := newGLOutlet(4, 0, 7)
+		id, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startCount(id, o)
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(10, 0, 7)); err != nil {
+			t.Fatalf("complete: %v", err)
+		}
+		if n := glStock(o, p1); n != 10 {
+			t.Errorf("P1 stock %d want 10", n)
+		}
+		if a, b := glStock(o, p2), glStock(o, p3); a != 0 || b != 7 {
+			t.Errorf("P2 %d P3 %d want 0 and 7 (untouched)", a, b)
+		}
+		if n := countMov(id); n != 1 {
+			t.Fatalf("count movements %d want exactly 1", n)
+		}
+		kind := str(`SELECT kind FROM stock_movements WHERE ref_id::text=$1`, id)
+		qty := num(`SELECT qty FROM stock_movements WHERE ref_id::text=$1`, id)
+		key := str(`SELECT dedupe_key FROM stock_movements WHERE ref_id::text=$1`, id)
+		if kind != "opening" || qty != 6 || key != "opening:count:"+id+":"+p1+":M" {
+			t.Errorf("movement kind %q qty %d key %q want opening / 6 / opening:count:<id>:<p1>:M", kind, qty, key)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE ref_id::text=$1 AND product_id IN ($2,$3)`, id, p2, p3); n != 0 {
+			t.Errorf("%d movements for the unchanged P2/P3", n)
+		}
+		if n := num(`SELECT count(*) FROM erp_outbox WHERE ref_id::text=$1 AND kind='opening'`, id); n != 1 {
+			t.Errorf("opening outbox rows %d want 1", n)
+		}
+		if n := num(`SELECT count(*) FROM erp_outbox WHERE ref_id::text=$1`, id); n != 1 {
+			t.Errorf("outbox rows %d want 1", n)
+		}
+		// The count still records every line's before/after (the stock upsert is unchanged).
+		if n := num(`SELECT count(*) FROM stock_count_items WHERE stock_count_id=$1 AND stock_after IS NOT NULL`, id); n != 3 {
+			t.Errorf("items with stock_after %d want 3", n)
+		}
+		// A regular count at the same outlet afterwards still writes kind count.
+		reg, err := mkCount(o, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startCount(reg, o)
+		if err := wr.CompleteStockCountBy(ctx, reg, o, mgrA, glItems(12, 0, 7)); err != nil {
+			t.Fatalf("regular complete: %v", err)
+		}
+		if k := str(`SELECT kind FROM stock_movements WHERE ref_id::text=$1`, reg); k != "count" {
+			t.Errorf("regular count movement kind %q want count", k)
+		}
+		if k := str(`SELECT dedupe_key FROM stock_movements WHERE ref_id::text=$1`, reg); !strings.HasPrefix(k, "count:") {
+			t.Errorf("regular count key %q", k)
+		}
+	})
+
+	t.Run("go_live_once", func(t *testing.T) {
+		setApproval(false)
+		o := newGLOutlet(2, 2, 2)
+		id, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startCount(id, o)
+		// While the first runs, the one-go-live index answers.
+		if _, err := mkCount(o, "go_live"); !errors.Is(err, write.ErrGoLiveExists) {
+			t.Errorf("go-live while the first runs: %v want ErrGoLiveExists", err)
+		}
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(3, 2, 2)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := mkCount(o, "go_live"); !errors.Is(err, write.ErrGoLiveExists) {
+			t.Fatalf("go-live after completion: %v want ErrGoLiveExists", err)
+		}
+		tok := issue(mgrA, "manager", o, "manage_stock_count")
+		code, _, body := call(http.MethodPost, "/api/v1/stock-counts", tok, "", map[string]any{
+			"name": "again", "type": "go_live", "items": []any{}})
+		if code != http.StatusConflict || !strings.Contains(body, "Outlet ini sudah punya opname go-live.") {
+			t.Errorf("http second go-live: %d %s", code, body)
+		}
+		code, _, body = call(http.MethodPost, "/api/v1/stock-counts", tok, "", map[string]any{
+			"name": "w", "type": "go_live", "warehouseId": "00000000-0000-4000-8d05-000000000001", "items": []any{}})
+		if code != http.StatusBadRequest || !strings.Contains(body, "Opname go-live hanya untuk outlet") {
+			t.Errorf("http warehouse go-live: %d %s", code, body)
+		}
+		if n := num(`SELECT count(*) FROM stock_movements WHERE kind='opening' AND ref_type='stock_count' AND location_id=$1`, o); n != 1 {
+			t.Errorf("opening movements at the outlet %d want 1 (never a second opening)", n)
+		}
+	})
+
+	t.Run("go_live_approval", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		o := newGLOutlet(4, 0, 7)
+		id, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startCount(id, o)
+		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, write.StockCountUpdate{Items: glItems(10, 0, 7)}); err != nil {
+			t.Fatalf("save lines: %v", err)
+		}
+		if err := tx(func(x pgx.Tx) error {
+			return wr.SubmitStockCountTx(ctx, x, id, o, mgrA, write.CountSubmit{ReasonCode: "count_variance"})
+		}); err != nil {
+			t.Fatalf("submit: %v", err)
+		}
+		if n := countMov(id); n != 0 {
+			t.Fatalf("movements before approval %d", n)
+		}
+		// No PIN: an approver who never set one approves.
+		if err := tx(func(x pgx.Tx) error { return wr.ApproveStockCountTx(ctx, x, id, admin2, "") }); err != nil {
+			t.Fatalf("approve: %v", err)
+		}
+		if k, n := str(`SELECT kind FROM stock_movements WHERE ref_id::text=$1`, id), countMov(id); k != "opening" || n != 1 {
+			t.Errorf("approved go-live movement kind %q (%d rows) want one opening", k, n)
+		}
+		if n := glStock(o, p1); n != 10 {
+			t.Errorf("P1 stock %d want 10", n)
+		}
+		if n := num(`SELECT count(*) FROM erp_outbox WHERE ref_id::text=$1 AND kind='opening'`, id); n != 1 {
+			t.Errorf("opening outbox rows %d want 1", n)
+		}
+	})
+
+	t.Run("go_live_check", func(t *testing.T) {
+		setApproval(false)
+		check := func(tok string) (int, api.GoLiveCheck) {
+			t.Helper()
+			code, _, body := call(http.MethodGet, "/api/v1/inventory/go-live-check", tok, "", nil)
+			var out api.GoLiveCheckResponse
+			if code == http.StatusOK {
+				if err := json.Unmarshal([]byte(body), &out); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return code, out.Data
+		}
+		countTok := func(outlet string) string { return issue(mgrA, "manager", outlet, "manage_stock_count") }
+		o := newGLOutlet()
+		tok := countTok(o)
+		if code, c := check(tok); code != http.StatusOK || c.MovementCount != 0 || c.MovementsCapped || c.UndeliveredErpCount != 0 ||
+			c.GoLiveCountId != nil || c.GoLiveCountStatus != nil {
+			t.Fatalf("fresh outlet: %d %+v", code, c)
+		}
+		if code, _ := check(tokAdmin); code != http.StatusBadRequest {
+			t.Errorf("no active outlet: %d want 400", code)
+		}
+		if code, _ := check(tokClerk); code != http.StatusForbidden {
+			t.Errorf("token without manage_stock_count: %d want 403", code)
+		}
+		// Movements and undelivered ERP documents: a stock-in at the outlet.
+		doc := createDraft(o, mgrA, ln(p1, "M", "in", "found", 5))
+		if err := submit(doc, o, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if _, c := check(tok); c.MovementCount != 1 || c.UndeliveredErpCount != 1 || c.MovementsCapped {
+			t.Errorf("after one stock-in: %+v want 1 movement, 1 undelivered", c)
+		}
+		exec(`UPDATE erp_outbox SET status='delivered' WHERE location_id=$1`, o)
+		if _, c := check(tok); c.UndeliveredErpCount != 0 || c.MovementCount != 1 {
+			t.Errorf("after delivery: %+v want 0 undelivered, 1 movement", c)
+		}
+		exec(`UPDATE erp_outbox SET status='replayed' WHERE location_id=$1`, o)
+		exec(`INSERT INTO erp_outbox(document_id,doc_key,kind,location_type,location_id,ref_type,ref_id,status)
+			VALUES(gen_random_uuid(),'sio-dead','receipt','outlet',$1,'stock_io',gen_random_uuid(),'dead')`, o)
+		if _, c := check(tok); c.UndeliveredErpCount != 1 {
+			t.Errorf("replayed counts as delivered, dead does not: %+v want 1", c)
+		}
+		// Another outlet's history does not show.
+		if _, c := check(countTok(newGLOutlet())); c.MovementCount != 0 || c.UndeliveredErpCount != 0 {
+			t.Errorf("other outlet sees %+v", c)
+		}
+		// A go-live in place: its id and status, until it is cancelled.
+		id, err := mkCount(o, "go_live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, c := check(tok); c.GoLiveCountId == nil || c.GoLiveCountId.String() != id || c.GoLiveCountStatus == nil || *c.GoLiveCountStatus != "planned" {
+			t.Errorf("planned go-live: %+v want %s planned", c, id)
+		}
+		startCount(id, o)
+		if _, c := check(tok); c.GoLiveCountStatus == nil || *c.GoLiveCountStatus != "in_progress" {
+			t.Errorf("running go-live: %+v", c)
+		}
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(9)); err != nil {
+			t.Fatal(err)
+		}
+		if _, c := check(tok); c.GoLiveCountId == nil || c.GoLiveCountStatus == nil || *c.GoLiveCountStatus != "completed" {
+			t.Errorf("completed go-live: %+v", c)
+		}
+		// The cap: 1000 movements read as capped, 999 do not.
+		capOutlet := newGLOutlet()
+		for _, n := range []int{999, 1} {
+			exec(`INSERT INTO stock_movements(document_id,dedupe_key,kind,location_type,location_id,product_id,variant_size,qty,qty_before,qty_after,ref_type,occurred_at)
+				SELECT gen_random_uuid(),'sio-cap-'||$1::text||'-'||$3::text||'-'||g,'receipt','outlet',$1::uuid,$2::uuid,'M',1,0,1,'sio_cap',now() FROM generate_series(1,$3::int) g`,
+				capOutlet, p1, n)
+			_, c := check(countTok(capOutlet))
+			if want := n == 1; c.MovementsCapped != want {
+				t.Errorf("after batch %d: capped %v want %v (count %d)", n, c.MovementsCapped, want, c.MovementCount)
+			}
 		}
 	})
 }

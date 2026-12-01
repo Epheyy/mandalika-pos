@@ -247,6 +247,8 @@ func movementCSVRow(m api.StockMovementRow, zone *time.Location) []string {
 	var reasonCode string
 	if m.ReasonCode != nil {
 		reasonCode = string(*m.ReasonCode)
+	} else if m.StockIoReasonCode != nil {
+		reasonCode = string(*m.StockIoReasonCode) // a stock in/out line's own reason, in the same raw-code style
 	}
 	return []string{m.Id.String(), m.OccurredAt.In(zone).Format(time.RFC3339), m.RecordedAt.In(zone).Format(time.RFC3339),
 		string(m.Kind), m.RefType, g(deref(m.RefNumber)), g(deref(m.LocationName)), g(deref(m.Sku)), g(deref(m.Barcode)),

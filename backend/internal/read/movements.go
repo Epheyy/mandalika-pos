@@ -140,7 +140,7 @@ LEFT JOIN stock_counts sc ON m.ref_type='stock_count' AND sc.id=m.ref_id
 LEFT JOIN stock_count_items sci ON m.ref_type='stock_count' AND sci.stock_count_id=m.ref_id
                                AND sci.product_id=m.product_id AND sci.variant_size=m.variant_size
 LEFT JOIN stock_io_documents sio ON m.ref_type='stock_io' AND sio.id=m.ref_id
-LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.id::text=m.ref_line
+LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.product_id=m.product_id AND sil.variant_size=m.variant_size AND sil.id::text=m.ref_line
 LEFT JOIN users au ON au.id = COALESCE(sar.approved_by, sc.approved_by, sio.decided_by)
 LEFT JOIN LATERAL (SELECT sr.number FROM inventory_doc_events e
                    JOIN stock_requisitions sr ON sr.id = e.doc_id
@@ -306,7 +306,7 @@ WITH rng AS (
          (t.source_warehouse_id IS NOT NULL) AS src_wh
   FROM stock_movements m
   LEFT JOIN goods_receipts gr ON m.kind='receipt' AND m.ref_type='goods_receipt' AND gr.id = m.ref_id
-  LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.id::text=m.ref_line
+  LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.product_id=m.product_id AND sil.variant_size=m.variant_size AND sil.id::text=m.ref_line
   LEFT JOIN transfers t ON m.kind='transfer_in' AND m.ref_type='transfer' AND t.id = m.ref_id
   WHERE %[1]s
 ),

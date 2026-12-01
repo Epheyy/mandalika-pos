@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/httpx"
 	"github.com/mandalika/pos-backend/internal/read"
@@ -33,6 +34,21 @@ func (h *Handlers) CreateStockCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.created(w, r, id, err)
+}
+
+// GoLiveCheck warns what the active outlet already has before a go-live opname. Advisory only.
+func (h *Handlers) GoLiveCheck(w http.ResponseWriter, r *http.Request) {
+	outletID := ctxOutlet(r)
+	if outletID == "" {
+		httpx.Err(w, http.StatusBadRequest, "tidak ada outlet aktif")
+		return
+	}
+	v, err := h.Repo.GoLiveCheck(r.Context(), outletID)
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.GoLiveCheckResponse{Data: v})
 }
 
 func (h *Handlers) UpdateStockCount(w http.ResponseWriter, r *http.Request) {

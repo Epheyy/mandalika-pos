@@ -85,8 +85,8 @@ func lockCountForDecision(ctx context.Context, t pgx.Tx, id string) (countApprov
 	var oid, wid *string
 	var submitter *string
 	err := t.QueryRow(ctx,
-		`SELECT status, outlet_id::text, warehouse_id::text, submitted_by::text FROM stock_counts WHERE id=$1 FOR UPDATE`, id).
-		Scan(&c.status, &oid, &wid, &submitter)
+		`SELECT status, type, outlet_id::text, warehouse_id::text, submitted_by::text FROM stock_counts WHERE id=$1 FOR UPDATE`, id).
+		Scan(&c.status, &c.countType, &oid, &wid, &submitter)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrNotFound
 	}

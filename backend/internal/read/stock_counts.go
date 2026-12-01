@@ -11,7 +11,7 @@ import (
 )
 
 const stockCountObj = `json_build_object('id',sc.id,'name',sc.name,
-  'status',sc.status,'outletId',sc.outlet_id,'warehouseId',sc.warehouse_id,'plannedDate',sc.planned_date,
+  'status',sc.status,'type',sc.type,'outletId',sc.outlet_id,'warehouseId',sc.warehouse_id,'plannedDate',sc.planned_date,
   'startedAt',sc.started_at,'completedAt',sc.completed_at,'notes',sc.notes,
   'createdBy',sc.created_by,'createdAt',sc.created_at,
   'submittedBy',sc.submitted_by,'submittedByName',(SELECT u.display_name FROM users u WHERE u.id=sc.submitted_by),'submittedAt',sc.submitted_at,
