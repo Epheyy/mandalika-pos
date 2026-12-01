@@ -1,7 +1,7 @@
 # Stock In/Out (Stok Masuk/Keluar) at outlets: design spec
 
 Status: DRAFT for owner approval (2026-12-01). Owner picked approach A (one screen) on 2026-12-01.
-Open owner decisions are marked **[OWNER]**; calls Claude made are marked **[CLAUDE]**.
+Owner answers are marked **[OWNER 2026-12-01]**; calls Claude made are marked **[CLAUDE]**.
 
 ## 1. Why
 
@@ -33,6 +33,10 @@ adjust; each outlet goes live with its opening stock from a shelf count, once.
 - 2026-12-01: outlets go live one at a time; each outlet's opening stock is the shelf count from its
   stock opname on its go-live day.
 - 2026-12-01: approach A, one Stok Masuk/Keluar document per outlet.
+- 2026-12-01: factory deliveries to an outlet are recorded ONLY in the POS (no ERP-side transfer into
+  the outlet), so the POS `receipt` is the ERP's only record of them.
+- 2026-12-01: approval for Out lines and corrections only; no PIN on any Backoffice stock approval;
+  backdate window 7 days.
 - Standing: no discount gate, one shared outlet shift, light "Kertas & Emas" theme, no dark theme.
 
 ## 3. Goals, non-goals, anti-goals
@@ -147,17 +151,18 @@ Dokumen baru
 
 ### 5.3 Approval
 
-- **[OWNER, pending]** Which lines need approval when `inventory_approval_required` is on.
-  Claude's recommendation: In lines with reason Kiriman pabrik/gudang or Penggantian garansi post
-  without approval (as Barang Masuk does today); every other line needs approval. A document with any
-  such line waits as a whole. When the setting is off, Kirim posts at once.
+- **[OWNER 2026-12-01]** When `inventory_approval_required` is on, In lines with reason Kiriman
+  pabrik/gudang or Penggantian garansi post without approval (as Barang Masuk does today); every other
+  line needs approval. A document with any such line waits as a whole. When the setting is off, Kirim
+  posts at once.
 - Approver: same rule as adjustment requests (admin, or a role in `receive_approver_roles` that covers
   the outlet); the requester can never approve their own document; reject needs a note; the requester
   can cancel while pending.
-- **[OWNER, pending]** PIN: today the approver of an adjustment request re-enters their own receive PIN.
-  The owner said "keep approvals, no PIN". Claude's reading: Stok Masuk/Keluar approval in the
-  Backoffice needs no PIN (the logged-in approver is the proof). Open: should the PIN also come off the
-  existing adjustment-request and stock-count approvals, for consistency?
+- **[OWNER 2026-12-01]** No PIN on any Backoffice stock approval: Stok Masuk/Keluar, and the existing
+  adjustment-request and stock-count approvals lose their PIN re-entry (`VerifyInventoryApprover`'s PIN
+  step) in phase 1. Being logged in as an approver who covers the outlet is the proof; self-approval
+  stays blocked; the approver re-check (role, coverage, revocation) stays. **[CLAUDE]** Out of scope:
+  the tablet's Terima Transfer supervisor approval (a different flow on a shared device) keeps its PIN.
 - Pending documents appear in Persetujuan Stok next to adjustment requests and counts.
 
 ### 5.4 Posting rules
@@ -171,15 +176,23 @@ Dokumen baru
 - Out lines may take stock below zero (POS stock can lag; the ERP allows negative GOOD stock); the
   screen warns when a line exceeds "Stok kini". **[CLAUDE]**
 - Quantities are applied as deltas with `RecordDeltas` (no absolute set).
-- Permission: `manage_inventory` to create, submit and cancel; approval as 5.3. Outlet scope follows
-  multi-outlet coverage.
+- Phase 1 `occurred_at` = the moment the document posts (on Kirim, or on approval), because that is
+  when stock changes; the requester, submit time, approver and approval time are all kept on the
+  document. Phase 2 adds the transaction date. **[CLAUDE]**
+- The ERP takes `adjust`, `receipt` and `write_off` documents from our client after cutover: the
+  cutover only stops adjustments typed in the ERP's own screens. All kinds are signed deltas.
+- Permission: `manage_inventory` to create, submit and cancel (the "supervisor" in section 1 is anyone
+  with it at that outlet); approval as 5.3, visible in Persetujuan Stok to every approver covering the
+  outlet, as today. Outlet scope follows multi-outlet coverage.
 - Document number: prefix `SMK` (doc sequence), e.g. `SMK.<outlet code>.<n>`. **[CLAUDE]**
 
 ### 5.5 What happens to today's screens
 
 - Outlet: the GoodsIn and Adjust slide-overs on LocationStockView and the Kartu Stok are replaced by
   links into Stok Masuk/Keluar (prefilled with the product). The direct "set to qty" adjust and the
-  single-product adjustment request are no longer offered for outlets.
+  single-product adjustment request are no longer offered for outlets in the UI. **[CLAUDE]** The
+  existing endpoints stay (warehouses use them; removing them is a breaking API change); phase 1 does
+  not add a server-side block for outlets.
 - Warehouse: unchanged.
 - History: existing goods receipts and adjustment requests stay readable; pending adjustment requests
   stay approvable until handled. No data migration of old documents.
@@ -190,10 +203,13 @@ Dokumen baru
   (sheet, CSV import, submit, approval when on) but, when it completes, its deltas are written as ledger
   kind `opening` (ERP `opening`) instead of `count`.
 - One completed go-live count per outlet. Creating a second is refused with a clear message.
-- The delta logic is the existing count logic (counted minus frozen/baseline qty), so the POS stock
-  after completion equals the shelf count.
-- The variance of a go-live count is the whole opening stock, so with approval on, a supervisor always
-  confirms the opening numbers.
+- The delta logic, freeze/baseline handling and sales during the count are exactly the existing count
+  logic (counted minus frozen/baseline qty), so the POS stock after completion equals the shelf count.
+  **[CLAUDE]** No special path for go-live beyond the ledger kind.
+- The variance is counted minus the POS stock at that moment: the whole opening stock on a clean
+  outlet. With approval on, a supervisor confirms it.
+- When a go-live count is created, the screen warns if the outlet already has stock movements or ERP
+  documents not yet delivered, and links to the checklist (section 7). It does not block. **[CLAUDE]**
 - ERP effect: with the outlet zeroed in the ERP before go-live (checklist), every POS movement plus the
   opening document makes ERP stock equal POS stock.
 
@@ -201,7 +217,8 @@ Dokumen baru
 
 1. POS: the outlet has no test sales or stock movements that should not reach the ERP. If it has,
    clear them before step 3 (they are held in the outbox and would be sent once the ERP takes the
-   outlet over). **[OWNER, to confirm]** real go-live starts on a fresh database, or on the current one.
+   outlet over). This holds whether real go-live runs on a fresh database or the current one; the
+   go-live count's warning (section 6) shows what is there.
 2. ERP admin: zero the outlet's FG stock (QTY 0 import) and assign the outlet to the POS client
    ("Outlet stok").
 3. Outlet staff: shelf count -> Stok Opname type Go-live -> submit -> supervisor approves.
@@ -212,7 +229,7 @@ Dokumen baru
 ## 8. Phase 2: backdating
 
 - The document gets a **Tanggal transaksi** (default today). A past date is allowed within a window of
-  **[OWNER, pending] N days** (Claude suggests 7), and never on or before the outlet's last completed
+  **7 days [OWNER 2026-12-01]**, and never on or before the outlet's last completed
   stock count (`stock_counts.completed_at`, go-live included). The server enforces both.
 - A backdated document always needs approval, whatever its lines. **[CLAUDE]**
 - Ledger: the movements carry `occurred_at` = the transaction date (start of day Asia/Jakarta plus the
@@ -224,6 +241,9 @@ Dokumen baru
   stored columns stay as an insert-time audit. A "Dicatat terlambat" badge marks backdated rows.
 - The floor at the last count is what keeps counts right: a count's delta was computed against stock
   at that time, so nothing may be inserted before it.
+- A backdated document the ERP refuses (for example older than its 6-month limit) dies in the outbox
+  and shows in the existing ERP outbox screen like any other dead document; the window keeps this
+  from happening in practice.
 - Opus review required (stock ledger + ERP relay surface).
 
 ## 9. Phase 3: entry helpers and "last counted"
