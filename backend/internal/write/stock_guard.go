@@ -24,8 +24,8 @@ var ErrVariantHasStock = apperr.New(apperr.Conflict, "varian masih punya stok")
 var ErrSizeResidue = apperr.New(apperr.Conflict,
 	"ukuran tujuan masih punya sisa baris stok atau harga (di outlet atau gudang) dari varian lama; kosongkan lewat penyesuaian stok atau pilih ukuran lain")
 
-// ErrProductHasHistory refuses a product delete once a goods receipt, stock adjustment or
-// transfer line names the product. Those documents keep a plain foreign key to products
+// ErrProductHasHistory refuses a product delete once a goods receipt, stock adjustment,
+// transfer or stock in/out line names the product. Those documents keep a plain foreign key to products
 // (0015 goods_receipt_items and warehouse_stock_adjustments, 0016 transfer_items), and
 // deleting them would erase stock history; deactivating the product hides it instead.
 var ErrProductHasHistory = apperr.New(apperr.Conflict,
@@ -43,7 +43,8 @@ func guardProductHistory(ctx context.Context, tx pgx.Tx, id string) error {
 		SELECT EXISTS (SELECT 1 FROM goods_receipt_items WHERE product_id = $1::uuid)
 		    OR EXISTS (SELECT 1 FROM warehouse_stock_adjustments WHERE product_id = $1::uuid)
 		    OR EXISTS (SELECT 1 FROM transfer_items WHERE product_id = $1::uuid)
-		    OR EXISTS (SELECT 1 FROM stock_requisition_items WHERE product_id = $1::uuid)`, id).Scan(&has); err != nil {
+		    OR EXISTS (SELECT 1 FROM stock_requisition_items WHERE product_id = $1::uuid)
+		    OR EXISTS (SELECT 1 FROM stock_io_lines WHERE product_id = $1::uuid)`, id).Scan(&has); err != nil {
 		return err
 	}
 	if has {

@@ -26,7 +26,7 @@ func (r *Repo) GoLiveCheck(ctx context.Context, outletID string) (api.GoLiveChec
 	}
 	out.MovementsCapped = out.MovementCount >= goLiveMovementCap
 	if err := r.Pool.QueryRow(ctx,
-		`SELECT count(*) FROM erp_outbox WHERE location_type='outlet' AND location_id=$1 AND status NOT IN ('delivered','replayed')`,
+		`SELECT count(*) FROM erp_outbox WHERE location_type='outlet' AND location_id=$1 AND status IN ('pending','held','sending','dead')`,
 		outletID).Scan(&out.UndeliveredErpCount); err != nil {
 		return out, fmt.Errorf("go-live erp documents: %w", err)
 	}

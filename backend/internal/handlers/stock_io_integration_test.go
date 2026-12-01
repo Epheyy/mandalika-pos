@@ -1330,4 +1330,23 @@ func TestStockIOPostgres(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("product_delete_refused_with_stock_io_history", func(t *testing.T) {
+		const p4 = "00000000-0000-4000-8d02-000000000004"
+		exec(`INSERT INTO products(id,name) VALUES($1,'SIO history product')`, p4)
+		exec(`INSERT INTO product_variants(product_id,size,price,sku) VALUES($1,'M',1000,'SIO-4M')`, p4)
+		createDraft(outA, mgrA, ln(p4, "M", "in", "found", 1))
+		if err := wr.DeleteProduct(ctx, p4); !write.IsProductHasHistory(err) {
+			t.Fatalf("delete with a stock in/out line: %v want ErrProductHasHistory", err)
+		}
+		if n := num(`SELECT count(*) FROM products WHERE id=$1`, p4); n != 1 {
+			t.Errorf("product gone (%d)", n)
+		}
+		// Without any history the same delete goes through.
+		const p5 = "00000000-0000-4000-8d02-000000000005"
+		exec(`INSERT INTO products(id,name) VALUES($1,'SIO plain product')`, p5)
+		if err := wr.DeleteProduct(ctx, p5); err != nil {
+			t.Errorf("delete without history: %v", err)
+		}
+	})
 }

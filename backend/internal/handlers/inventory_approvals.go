@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -184,7 +185,7 @@ func decodeApprove(w http.ResponseWriter, r *http.Request) (approveBody, bool) {
 	if !ok {
 		return b, false
 	}
-	if len(b.Note) > maxApprovalNoteLen {
+	if noteTooLong(b.Note) {
 		httpx.Err(w, http.StatusBadRequest, "invalid body")
 		return b, false
 	}
@@ -225,13 +226,17 @@ func (h *Handlers) ApproveAdjustmentRequest(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+// noteTooLong reports whether a note exceeds maxApprovalNoteLen characters. It counts runes, not
+// bytes, to match the write layer and the Backoffice (a 500-character non-ASCII note is valid).
+func noteTooLong(note string) bool { return utf8.RuneCountInString(note) > maxApprovalNoteLen }
+
 // decodeRejectNote reads the required note of a rejection.
 func decodeRejectNote(w http.ResponseWriter, r *http.Request) (string, bool) {
 	b, ok := decodeWrite[struct {
 		Note string `json:"note"`
 	}](w, r)
 	note := strings.TrimSpace(b.Note)
-	if !ok || note == "" || len(note) > maxApprovalNoteLen {
+	if !ok || note == "" || noteTooLong(note) {
 		if ok {
 			httpx.Err(w, http.StatusBadRequest, "catatan penolakan wajib diisi")
 		}
@@ -274,7 +279,7 @@ func (h *Handlers) CancelAdjustmentRequest(w http.ResponseWriter, r *http.Reques
 		writeDecodeErr(w, err)
 		return
 	}
-	if len(body.Note) > maxApprovalNoteLen {
+	if noteTooLong(body.Note) {
 		httpx.Err(w, http.StatusBadRequest, "invalid body")
 		return
 	}

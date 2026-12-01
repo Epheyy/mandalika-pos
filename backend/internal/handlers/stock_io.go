@@ -165,7 +165,7 @@ func decodeStockIONote(w http.ResponseWriter, r *http.Request) (string, bool) {
 		writeDecodeErr(w, err)
 		return "", false
 	}
-	if len(body.Note) > maxApprovalNoteLen {
+	if noteTooLong(body.Note) {
 		httpx.Err(w, http.StatusBadRequest, "invalid body")
 		return "", false
 	}

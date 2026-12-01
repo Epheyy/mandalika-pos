@@ -352,7 +352,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				// inventory location stock ops (polymorphic: outlet OR warehouse)
 				r.Post("/inventory/goods-receipt", h.CreateLocationGoodsReceipt)
 				r.Post("/inventory/adjust", h.AdjustLocationStock)
-				// S3 adjustment requests (approval flow). Approve costs an argon2 hash: own bucket.
+				// S3 adjustment requests (approval flow). Approve has its own rate bucket.
 				r.Get("/inventory/adjustment-requests", h.ListAdjustmentRequests)
 				r.Post("/inventory/adjustment-requests", h.CreateAdjustmentRequest)
 				r.Get("/inventory/adjustment-requests/{id}", h.GetAdjustmentRequest)
