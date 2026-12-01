@@ -2,6 +2,7 @@ package write
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -27,7 +28,8 @@ func parseStockIODay(s string) (time.Time, bool) {
 
 // checkStockIODate validates a transaction date: format, then not in the future, then within
 // the backdate window, then (backdated dates only) strictly after the count floor day.
-// floor == "" means no floor. today must be a valid day (from stockIOToday).
+// floor == "" means no floor. A malformed today or non-empty floor is an internal error
+// (not one of the user-facing messages), so the caller answers 500.
 func checkStockIODate(txDate, today, floor string) error {
 	d, ok := parseStockIODay(txDate)
 	if !ok {
@@ -35,7 +37,8 @@ func checkStockIODate(txDate, today, floor string) error {
 	}
 	t, ok := parseStockIODay(today)
 	if !ok {
-		return errors.New("format tanggal transaksi harus YYYY-MM-DD")
+		// a server-side bug, not a client error: callers must answer 500
+		return fmt.Errorf("stockio: malformed today %q", today)
 	}
 	if d.After(t) {
 		return errors.New("tanggal transaksi tidak boleh di masa depan")
@@ -45,7 +48,11 @@ func checkStockIODate(txDate, today, floor string) error {
 	}
 	if floor != "" && txDate < today {
 		f, ok := parseStockIODay(floor)
-		if ok && !d.After(f) {
+		if !ok {
+			// fail closed: a non-empty floor that cannot be read must not let the date through
+			return fmt.Errorf("stockio: malformed floor %q", floor)
+		}
+		if !d.After(f) {
 			return errors.New("tanggal transaksi harus setelah stok opname terakhir outlet ini (" + f.Format("02/01/2006") + ")")
 		}
 	}

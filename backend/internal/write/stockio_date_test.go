@@ -1,6 +1,7 @@
 package write
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,25 @@ func TestCheckStockIODate(t *testing.T) {
 				t.Errorf("checkStockIODate(%q, floor %q) = %q; want %q", c.date, c.floor, got, c.want)
 			}
 		})
+	}
+}
+
+func TestCheckStockIODate_MalformedInputsFailClosed(t *testing.T) {
+	user := map[string]bool{
+		"format tanggal transaksi harus YYYY-MM-DD":      true,
+		"tanggal transaksi tidak boleh di masa depan":    true,
+		"tanggal transaksi paling lama 7 hari yang lalu": true,
+	}
+	for name, args := range map[string][3]string{
+		"bad floor": {"2026-12-08", "2026-12-10", "bogus"},
+		"bad today": {"2026-12-08", "bogus", ""},
+	} {
+		err := checkStockIODate(args[0], args[1], args[2])
+		if err == nil {
+			t.Errorf("%s: want an error", name)
+		} else if user[err.Error()] || strings.HasPrefix(err.Error(), "tanggal transaksi harus setelah") {
+			t.Errorf("%s: got user-facing message %q; want an internal error", name, err)
+		}
 	}
 }
 
