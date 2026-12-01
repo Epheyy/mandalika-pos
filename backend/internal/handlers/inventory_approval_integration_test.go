@@ -39,7 +39,6 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		clerkA  = "00000000-0000-4000-8c00-000000000016" // not an approver role, has a PIN
 		product = "00000000-0000-4000-8c02-000000000001"
 		pin     = "4321"
-		pin2    = "8765"
 	)
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -91,9 +90,6 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		return num(`SELECT stock FROM warehouse_variant_stock WHERE warehouse_id=$1 AND product_id=$2 AND variant_size=$3`, whW, product, sz)
 	}
 	setFlag := func(on bool) { exec(`UPDATE app_settings SET inventory_approval_required=$1 WHERE id=1`, on) }
-	clearLocks := func() {
-		exec(`UPDATE receive_pin_lockouts SET failures=0, lock_cycles=0, locked_until=NULL, hard_locked=false`)
-	}
 
 	rd, wr, svc := read.New(pool), write.New(pool), service.NewOrderService(pool)
 	h := New(rd, nil, auth.NewStore(pool), wr, svc, syncpkg.New(pool, rd, svc, wr), nil)
@@ -106,7 +102,7 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		return tok
 	}
 	both := []string{"manage_inventory", "manage_stock_count"}
-	tokAdmin, tokAdmin2 := issue(adminU, "admin", ""), issue(admin2, "admin", "")
+	tokAdmin := issue(adminU, "admin", "")
 	tokMgrA, tokMgrA2 := issue(mgrA, "manager", outA, both...), issue(mgrA2, "manager", outA, both...)
 	tokMgrB, tokClerk := issue(mgrB, "manager", outB, both...), issue(clerkA, "cashier", outA, both...)
 	tokInvOnly, tokCountOnly := issue(mgrA2, "manager", outA, "manage_inventory"), issue(mgrA2, "manager", outA, "manage_stock_count")
@@ -177,8 +173,8 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		mustCode("create request", 201, code, body)
 		return dataID(body)
 	}
-	approve := func(token, id, key, pinText string) (int, http.Header, string) {
-		return call("POST", "/inventory/adjustment-requests/"+id+"/approve", token, key, map[string]any{"pin": pinText, "note": "ok"})
+	approve := func(token, id, key string) (int, http.Header, string) {
+		return call("POST", "/inventory/adjustment-requests/"+id+"/approve", token, key, map[string]any{"note": "ok"})
 	}
 	status := func(table, id string) string { return str(`SELECT status FROM `+table+` WHERE id=$1`, id) }
 	events := func(docType, id string) string {
@@ -230,11 +226,11 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 			body      any
 		}{
 			{"/inventory/adjustment-requests", tokMgrA, reqBody("outlet", outA, "L", 5, "damaged", "")},
-			{"/inventory/adjustment-requests/" + id + "/approve", tokAdmin, map[string]any{"pin": pin}},
+			{"/inventory/adjustment-requests/" + id + "/approve", tokAdmin, map[string]any{"note": "ok"}},
 			{"/inventory/adjustment-requests/" + id + "/reject", tokAdmin, map[string]any{"note": "no"}},
 			{"/inventory/adjustment-requests/" + id + "/cancel", tokMgrA, map[string]any{}},
 			{"/stock-counts/" + id + "/submit", tokMgrA, map[string]any{"reasonCode": "damaged"}},
-			{"/stock-counts/" + id + "/approve", tokAdmin, map[string]any{"pin": pin}},
+			{"/stock-counts/" + id + "/approve", tokAdmin, map[string]any{"note": "ok"}},
 			{"/stock-counts/" + id + "/reject", tokAdmin, map[string]any{"note": "no"}},
 		} {
 			for _, blank := range []string{"", "   "} {
@@ -288,30 +284,16 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		}
 	})
 
-	t.Run("approve: self refused, PIN lockout persists, replay, drift, delta", func(t *testing.T) {
+	t.Run("approve: self refused, replay, drift, delta", func(t *testing.T) {
 		id := newReq(tokMgrA, "outlet", outA, "M", 7) // 10 -> 7, delta -3
-		code, _, body := approve(tokMgrA, id, nextKey(), pin)
+		code, _, body := approve(tokMgrA, id, nextKey())
 		mustCode("self approval", 409, code, body)
-		if n := num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1`, id); n != 0 {
-			t.Fatalf("self approval checked a PIN (%d attempts)", n)
+		if !strings.Contains(body, "penyetuju tidak boleh") {
+			t.Fatalf("self approval message: %s", body)
 		}
-
-		// a wrong PIN is refused AND its attempt and counters survive the refusal
-		code, _, wrongBody := approve(tokAdmin, id, nextKey(), "0000")
-		mustCode("wrong pin", 403, code, wrongBody)
-		if n := num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1 AND outcome='wrong_pin' AND doc_type='adjustment_request'`, id); n != 1 {
-			t.Fatalf("wrong-PIN attempts persisted=%d want 1", n)
-		}
-		if n := num(`SELECT failures FROM receive_pin_lockouts WHERE subject_kind='approver' AND user_id=$1`, adminU); n != 1 {
-			t.Fatalf("approver failures=%d want 1", n)
-		}
-		// unknown to the role list, wrong PIN and the other outlet's manager all answer the same 403
-		code, _, clerkBody := approve(tokClerk, id, nextKey(), pin)
-		mustCode("non-approver role", 403, code, clerkBody)
-		if clerkBody != wrongBody {
-			t.Fatalf("enumeration: %q vs %q", clerkBody, wrongBody)
-		}
-		code, _, body = approve(tokMgrB, id, nextKey(), pin)
+		code, _, body = approve(tokClerk, id, nextKey())
+		mustCode("non-approver role", 403, code, body)
+		code, _, body = approve(tokMgrB, id, nextKey())
 		mustCode("other outlet's approver cannot see the document", 404, code, body)
 		if status("stock_adjustment_requests", id) != "pending_approval" || stockA("M") != 10 {
 			t.Fatal("a refused approval changed state")
@@ -321,7 +303,7 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		exec(`UPDATE outlet_variant_stock SET stock=12 WHERE outlet_id=$1 AND variant_size='M'`, outA)
 		before := num(`SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1`, outA)
 		key := nextKey()
-		code, _, first := approve(tokAdmin, id, key, pin)
+		code, _, first := approve(tokAdmin, id, key)
 		mustCode("approve", 200, code, first)
 		var res struct {
 			Data struct {
@@ -357,34 +339,45 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		}
 
 		// replay: same key, same answer, nothing applied twice, no new events
-		code, _, again := approve(tokAdmin, id, key, pin)
+		code, _, again := approve(tokAdmin, id, key)
 		mustCode("replay", 200, code, again)
 		if again != first || stockA("M") != 9 || events("adjustment_request", id) != "submitted,approved,applied" {
 			t.Fatalf("replay differs or re-applied: %s", again)
 		}
-		// pin is not in the fingerprint: the approver re-sets their PIN and the same key still
-		// replays (the new PIN is verified first, the stored answer is returned)
-		newHash, _ := rules.HashPassword(pin2)
-		exec(`UPDATE users SET receive_pin_hash=$2, receive_pin_set_at=now() WHERE id=$1`, adminU, newHash)
-		code, _, again = approve(tokAdmin, id, key, pin2)
-		mustCode("replay with another PIN", 200, code, again)
-		if again != first {
-			t.Fatalf("replay with another PIN changed the answer: %s", again)
-		}
-		code, _, body = approve(tokAdmin, id, key, pin) // the old PIN is now wrong, replay or not
-		mustCode("replay with a stale PIN", 403, code, body)
-		exec(`UPDATE users SET receive_pin_hash=$2, receive_pin_set_at=now() WHERE id=$1`, adminU, hash)
-		clearLocks()
 		// a decided request cannot be approved again under a new key
-		code, _, body = approve(tokAdmin, id, nextKey(), pin)
+		code, _, body = approve(tokAdmin, id, nextKey())
 		mustCode("approve a decided request", 409, code, body)
 		ledgerOK()
+	})
+
+	t.Run("approve_refusals", func(t *testing.T) {
+		id := newReq(tokMgrA, "outlet", outA, "L", 8)
+		code, _, body := approve(tokMgrA, id, nextKey())
+		mustCode("requester", 409, code, body)
+		if !strings.Contains(body, "penyetuju tidak boleh") {
+			t.Fatalf("requester message: %s", body)
+		}
+		code, _, body = approve(tokMgrB, id, nextKey())
+		mustCode("outlet B manager", 404, code, body)
+		code, _, body = approve(tokClerk, id, nextKey())
+		mustCode("cashier", 403, code, body)
+
+		// revoked_at_apply: the token still says manager, the database no longer does
+		before := stockA("L")
+		exec(`UPDATE users SET role='cashier' WHERE id=$1`, mgrA2)
+		code, _, body = approve(tokMgrA2, id, nextKey())
+		exec(`UPDATE users SET role='manager' WHERE id=$1`, mgrA2)
+		mustCode("revoked_at_apply", 403, code, body)
+		if status("stock_adjustment_requests", id) != "pending_approval" || stockA("L") != before {
+			t.Fatal("a revoked approver applied or changed the request")
+		}
+		call("POST", "/inventory/adjustment-requests/"+id+"/cancel", tokMgrA, nextKey(), nil)
 	})
 
 	t.Run("approve into negative stock succeeds (the delta applies, as a count approval does)", func(t *testing.T) {
 		neg := newReq(tokMgrA, "outlet", outA, "L", 0) // 10 -> 0, delta -10
 		exec(`UPDATE outlet_variant_stock SET stock=4 WHERE outlet_id=$1 AND variant_size='L'`, outA)
-		code, _, body := approve(tokAdmin, neg, nextKey(), pin)
+		code, _, body := approve(tokAdmin, neg, nextKey())
 		mustCode("negative approve", 200, code, body)
 		if status("stock_adjustment_requests", neg) != "approved" || stockA("L") != -6 {
 			t.Fatalf("status=%s L=%d want approved and -6", status("stock_adjustment_requests", neg), stockA("L"))
@@ -409,40 +402,13 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		call("POST", "/inventory/adjustment-requests/"+cancel+"/cancel", tokMgrA, nextKey(), nil)
 	})
 
-	t.Run("lockout: wrong PINs trip it and a correct PIN is then refused", func(t *testing.T) {
-		id := newReq(tokMgrA, "outlet", outA, "S", 6)
-		for i := 0; i < 5; i++ {
-			code, _, body := approve(tokAdmin2, id, nextKey(), "0000")
-			mustCode("wrong pin", 403, code, body)
-		}
-		code, hdr, body := approve(tokAdmin2, id, nextKey(), pin)
-		mustCode("correct pin while locked", 429, code, body)
-		if hdr.Get("Retry-After") == "" {
-			t.Fatal("429 without Retry-After")
-		}
-		if num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1 AND outcome='locked'`, id) != 1 ||
-			num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1 AND outcome='wrong_pin'`, id) != 5 {
-			t.Fatal("attempts not recorded")
-		}
-		if status("stock_adjustment_requests", id) != "pending_approval" {
-			t.Fatal("locked approver applied it")
-		}
-		clearLocks()
-		code, _, body = approve(tokAdmin2, id, nextKey(), pin)
-		mustCode("approve after unlock", 200, code, body)
-		if stockA("S") != 6 {
-			t.Fatalf("S=%d", stockA("S"))
-		}
-		clearLocks()
-	})
-
 	t.Run("warehouse request is approvable by a non-admin approver-role user", func(t *testing.T) {
 		id := newReq(tokAdmin, "warehouse", whW, "M", 4) // 10 -> 4
-		code, _, body := approve(tokAdmin, id, nextKey(), pin)
+		code, _, body := approve(tokAdmin, id, nextKey())
 		mustCode("requester admin cannot self-approve", 409, code, body)
-		code, _, body = approve(tokClerk, id, nextKey(), pin)
+		code, _, body = approve(tokClerk, id, nextKey())
 		mustCode("non-approver role", 403, code, body)
-		code, _, body = approve(tokMgrB, id, nextKey(), pin)
+		code, _, body = approve(tokMgrB, id, nextKey())
 		mustCode("approver of another outlet covers a warehouse document", 200, code, body)
 		if stockW("M") != 4 {
 			t.Fatalf("W stock=%d", stockW("M"))
@@ -474,6 +440,55 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		return id
 	}
 	newCount := func(name string, qty map[string]int) string { return newCountBy(tokMgrA, tokMgrA, name, qty) }
+	exec(`UPDATE outlet_variant_stock SET stock=10 WHERE outlet_id=$1`, outA)
+	var pinlessDocs []string
+
+	t.Run("approve_without_pin_set", func(t *testing.T) {
+		exec(`UPDATE users SET receive_pin_hash=NULL, receive_pin_set_at=NULL WHERE id=$1`, adminU)
+		id := newReq(tokMgrA, "outlet", outA, "S", 7) // 10 -> 7
+		code, _, body := call("POST", "/inventory/adjustment-requests/"+id+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
+		mustCode("approve adjustment with no PIN set", 200, code, body)
+		if stockA("S") != 7 || str(`SELECT approved_by::text FROM stock_adjustment_requests WHERE id=$1`, id) != adminU {
+			t.Fatalf("not applied or approver missing: S=%d", stockA("S"))
+		}
+		pinlessDocs = append(pinlessDocs, id)
+		cnt := newCount("nopin", map[string]int{"L": 13})
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		mustCode("submit count", 200, code, body)
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
+		mustCode("approve count with no PIN set", 200, code, body)
+		if stockA("L") != 13 || str(`SELECT approved_by::text FROM stock_counts WHERE id=$1`, cnt) != adminU {
+			t.Fatalf("count not applied or approver missing: L=%d", stockA("L"))
+		}
+		pinlessDocs = append(pinlessDocs, cnt)
+	})
+
+	t.Run("approve_ignores_pin_field", func(t *testing.T) {
+		id := newReq(tokMgrA, "outlet", outA, "M", 5)
+		code, _, body := call("POST", "/inventory/adjustment-requests/"+id+"/approve", tokAdmin, nextKey(), map[string]any{"pin": "0000", "note": "ok"})
+		mustCode("approve with a junk pin", 200, code, body)
+		cnt := newCount("junkpin", map[string]int{"M": stockA("M") + 2})
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		mustCode("submit count", 200, code, body)
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/approve", tokAdmin, nextKey(), map[string]any{"pin": "0000", "note": "ok"})
+		mustCode("approve count with a junk pin", 200, code, body)
+		pinlessDocs = append(pinlessDocs, id, cnt)
+		ledgerOK()
+	})
+
+	t.Run("no_pin_attempt_rows", func(t *testing.T) {
+		if len(pinlessDocs) != 4 {
+			t.Fatalf("expected 4 approved docs, have %d", len(pinlessDocs))
+		}
+		for _, id := range pinlessDocs {
+			if n := num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1`, id); n != 0 {
+				t.Fatalf("approve wrote %d receive_pin_attempts rows for %s", n, id)
+			}
+		}
+		if n := num(`SELECT count(*) FROM receive_pin_lockouts WHERE user_id=$1`, adminU); n != 0 {
+			t.Fatalf("approve wrote %d receive_pin_lockouts rows for the approver", n)
+		}
+	})
 	exec(`UPDATE outlet_variant_stock SET stock=10 WHERE outlet_id=$1`, outA)
 
 	t.Run("count: complete under the flag needs approval only when there is a difference", func(t *testing.T) {
@@ -521,16 +536,11 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 			t.Fatalf("second open count started: %d", other)
 		}
 
-		// four-eyes and PIN
-		code, _, body = call("POST", "/stock-counts/"+diff+"/approve", tokMgrA, nextKey(), map[string]any{"pin": pin})
+		// four-eyes
+		code, _, body = call("POST", "/stock-counts/"+diff+"/approve", tokMgrA, nextKey(), map[string]any{"note": "ok"})
 		mustCode("submitter cannot approve", 409, code, body)
-		code, _, body = call("POST", "/stock-counts/"+diff+"/approve", tokAdmin, nextKey(), map[string]any{"pin": "1111"})
-		mustCode("wrong pin", 403, code, body)
-		if num(`SELECT count(*) FROM receive_pin_attempts WHERE doc_id=$1 AND doc_type='stock_count' AND outcome='wrong_pin'`, diff) != 1 {
-			t.Fatal("wrong-PIN attempt did not persist")
-		}
 		key := nextKey()
-		code, _, first := call("POST", "/stock-counts/"+diff+"/approve", tokAdmin, key, map[string]any{"pin": pin, "note": "ok"})
+		code, _, first := call("POST", "/stock-counts/"+diff+"/approve", tokAdmin, key, map[string]any{"note": "ok"})
 		mustCode("approve", 200, code, first)
 		if !strings.Contains(first, `"approvedByName":"AP admin`) || !strings.Contains(first, `"submittedByName":"AP manager`) {
 			t.Fatalf("count answer carries no names: %s", first)
@@ -547,11 +557,10 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		if ev := events("stock_count", diff); ev != "updated,submitted,approved,applied" {
 			t.Fatalf("events=%s", ev)
 		}
-		code, _, again := call("POST", "/stock-counts/"+diff+"/approve", tokAdmin, key, map[string]any{"pin": pin, "note": "ok"})
+		code, _, again := call("POST", "/stock-counts/"+diff+"/approve", tokAdmin, key, map[string]any{"note": "ok"})
 		if code != 200 || again != first || stockA("M") != 14 {
 			t.Fatalf("replay %d %s", code, again)
 		}
-		clearLocks()
 		ledgerOK()
 	})
 
@@ -570,18 +579,17 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		mustCode("reject a count that is not pending", 409, code, body)
 		code, _, body = call("POST", "/stock-counts/"+id+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
 		mustCode("resubmit", 200, code, body)
-		code, _, body = call("POST", "/stock-counts/"+id+"/approve", tokMgrA2, nextKey(), map[string]any{"pin": pin})
+		code, _, body = call("POST", "/stock-counts/"+id+"/approve", tokMgrA2, nextKey(), map[string]any{"note": "ok"})
 		mustCode("a second approver-role user may approve", 200, code, body)
 		if stockA("L") != 13 {
 			t.Fatalf("L=%d", stockA("L"))
 		}
-		clearLocks()
 	})
 
 	t.Run("strict four-eyes: anyone who created, counted or submitted a count can never approve it", func(t *testing.T) {
 		refused := func(label, id, token string) {
 			t.Helper()
-			code, _, body := call("POST", "/stock-counts/"+id+"/approve", token, nextKey(), map[string]any{"pin": pin})
+			code, _, body := call("POST", "/stock-counts/"+id+"/approve", token, nextKey(), map[string]any{"note": "ok"})
 			mustCode(label, 409, code, body)
 			if !strings.Contains(body, "tidak boleh") {
 				t.Fatalf("%s: message is not the Indonesian four-eyes text: %s", label, body)
@@ -597,13 +605,13 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		refused("A approves a count A counted", c1, tokMgrA)
 		refused("B approves the count B submitted", c1, tokMgrA2)
 		if attempts(c1) != 0 {
-			t.Fatalf("a four-eyes refusal must not spend a PIN attempt (%d)", attempts(c1))
+			t.Fatalf("a four-eyes refusal wrote %d receive_pin_attempts rows", attempts(c1))
 		}
 		if !strings.Contains(events("stock_count", c1), "updated") {
 			t.Fatalf("line saves are not recorded: %s", events("stock_count", c1))
 		}
-		// The in-transaction recheck stands on its own: with a proof for a user who took part, the
-		// write refuses before it touches anything (the pre-PIN check above cannot be what catches it).
+		// The in-transaction check stands on its own: called directly for a user who took part, the
+		// write refuses before it touches anything (the handler pre-read is not what catches it).
 		direct := func(label string, fn func(tx pgx.Tx) error) {
 			t.Helper()
 			tx, err := pool.Begin(ctx)
@@ -615,14 +623,11 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 				t.Fatalf("%s: err=%v want ErrApprovalSelf", label, err)
 			}
 		}
-		proofOf := func(user string) write.ApprovalProof {
-			return write.ApprovalProof{ApproverID: user, PinSetAt: time.Now()}
-		}
-		direct("count: counter and creator", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, proofOf(mgrA), "") })
-		direct("count: submitter", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, proofOf(mgrA2), "") })
+		direct("count: counter and creator", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA, "") })
+		direct("count: submitter", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA2, "") })
 		adj := newReq(tokMgrA, "outlet", outA, "S", stockA("S")+1)
 		direct("adjustment: requester", func(tx pgx.Tx) error {
-			_, err := wr.ApproveAdjustmentRequestTx(ctx, tx, adj, proofOf(mgrA), "")
+			_, err := wr.ApproveAdjustmentRequestTx(ctx, tx, adj, mgrA, "")
 			return err
 		})
 		code, _, body = call("POST", "/inventory/adjustment-requests/"+adj+"/cancel", tokMgrA, nextKey(), nil)
@@ -630,9 +635,8 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		if status("stock_adjustment_requests", adj) != "cancelled" {
 			t.Fatal("the probe request was left pending")
 		}
-		code, _, body = call("POST", "/stock-counts/"+c1+"/approve", tokAdmin, nextKey(), map[string]any{"pin": pin})
+		code, _, body = call("POST", "/stock-counts/"+c1+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
 		mustCode("a third person approves", 200, code, body)
-		clearLocks()
 
 		// A submits, A rejects their own, B resubmits: A still may not approve.
 		c2 := newCountBy(tokMgrA, tokMgrA, "fe2", map[string]int{"M": stockA("M") + 3})
@@ -643,18 +647,16 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		code, _, body = call("POST", "/stock-counts/"+c2+"/submit", tokMgrA2, nextKey(), map[string]any{"reasonCode": "count_variance"})
 		mustCode("B resubmits", 200, code, body)
 		refused("A approves after B's resubmission", c2, tokMgrA)
-		code, _, body = call("POST", "/stock-counts/"+c2+"/approve", tokAdmin, nextKey(), map[string]any{"pin": pin})
+		code, _, body = call("POST", "/stock-counts/"+c2+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
 		mustCode("a third person approves the resubmission", 200, code, body)
-		clearLocks()
 
 		// C (here mgrA2) only saved the counted lines; the creator submits. C may not approve.
 		c3 := newCountBy(tokMgrA, tokMgrA2, "fe3", map[string]int{"M": stockA("M") + 1})
 		code, _, body = call("POST", "/stock-counts/"+c3+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
 		mustCode("creator submits", 200, code, body)
 		refused("the person who only saved the lines approves", c3, tokMgrA2)
-		code, _, body = call("POST", "/stock-counts/"+c3+"/approve", tokAdmin, nextKey(), map[string]any{"pin": pin})
+		code, _, body = call("POST", "/stock-counts/"+c3+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
 		mustCode("a person who took no part approves", 200, code, body)
-		clearLocks()
 		ledgerOK()
 	})
 

@@ -148,19 +148,17 @@ func (h *Handlers) ApproveStockCount(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, uid, sc := chi.URLParam(r, "id"), callerUserID(r), scope(r)
-	proof, err := h.Write.VerifyInventoryApprover(r.Context(), write.DocRef{Type: "stock_count", ID: id}, uid, body.Pin, sc.CrossAll, sc.OutletID)
-	if err != nil {
-		approveError(w, r, err)
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	if _, err := h.Repo.StockCount(r.Context(), scope(r), id); err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	h.keyedMutated(w, r, keyedWrite{
-		// pin is deliberately absent from the fingerprint (it is verified above).
 		OpType:  "bo.stock_count.approve",
 		Payload: map[string]any{"countId": id, "note": body.Note},
 		Unkeyed: func() error { return errKeyRequired },
 		Effect: func(ctx context.Context, tx pgx.Tx) error {
-			return h.Write.ApproveStockCountTx(ctx, tx, id, proof, body.Note)
+			return h.Write.ApproveStockCountTx(ctx, tx, id, uid, body.Note)
 		},
 		Outcome: countOutcome(id),
 		OnErr:   inventoryErr(r),

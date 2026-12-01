@@ -34,8 +34,8 @@ const (
 var errKeyRequired = errors.New(msgIdempotencyKeyRequired)
 
 // requireIdempotencyKey answers 400 when the Idempotency-Key header is missing or blank. Every
-// new inventory write requires it, and it is checked BEFORE a PIN is verified, so a keyless call
-// can never burn a PIN attempt.
+// new inventory write requires it, and it is checked before the body is read or any state is
+// touched, so a keyless call never reaches the database.
 func requireIdempotencyKey(w http.ResponseWriter, r *http.Request) bool {
 	if strings.TrimSpace(r.Header.Get("Idempotency-Key")) == "" {
 		httpx.Err(w, http.StatusBadRequest, msgIdempotencyKeyRequired)
@@ -75,16 +75,6 @@ func inventoryErr(r *http.Request) func(http.ResponseWriter, error) bool {
 		}
 		return false
 	}
-}
-
-// approveError answers a failed PIN step of an approval: a missing or invisible document is 404,
-// everything else (locked 429, uniform 403, 409, 503) is the transfer-receive mapping.
-func approveError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, write.ErrNotFound) {
-		httpx.Err(w, http.StatusNotFound, "not found")
-		return
-	}
-	mintError(w, r, err)
 }
 
 // locationInScope is the explicit location check of a request body: admins reach every
@@ -181,21 +171,20 @@ func (h *Handlers) GetAdjustmentRequest(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, api.AdjustmentRequestResponse{Data: v})
 }
 
-// approveBody is the step-up body of an approval. The PIN is verified and never stored, logged,
-// echoed or fingerprinted.
+// approveBody is the body of an approval. Pin is ignored: it is kept only so a Backoffice from
+// before 2026-12 (which still sends it) keeps working, and is never read, stored or logged.
 type approveBody struct {
 	Pin  string `json:"pin"`
 	Note string `json:"note"`
 }
 
-// decodeApprove reads and validates an approve body. A malformed PIN is a 400 that is not
-// counted as an attempt (as in A08).
+// decodeApprove reads and validates an approve body (the note length only).
 func decodeApprove(w http.ResponseWriter, r *http.Request) (approveBody, bool) {
 	b, ok := decodeWrite[approveBody](w, r)
 	if !ok {
 		return b, false
 	}
-	if !validReceivePin(b.Pin) || len(b.Note) > maxApprovalNoteLen {
+	if len(b.Note) > maxApprovalNoteLen {
 		httpx.Err(w, http.StatusBadRequest, "invalid body")
 		return b, false
 	}
@@ -210,21 +199,16 @@ func (h *Handlers) ApproveAdjustmentRequest(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	id, uid, sc := chi.URLParam(r, "id"), callerUserID(r), scope(r)
-	// The PIN and its lockout counters commit in their own transaction BEFORE the keyed claim,
-	// so a refused or replayed claim never rolls a wrong-PIN attempt back.
-	proof, err := h.Write.VerifyInventoryApprover(r.Context(), write.DocRef{Type: "adjustment_request", ID: id}, uid, body.Pin, sc.CrossAll, sc.OutletID)
-	if err != nil {
-		approveError(w, r, err)
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	if !h.visibleAdjustment(w, r, id) {
 		return
 	}
 	var applied write.AdjustmentApplied
 	h.keyedMutated(w, r, keyedWrite{
-		// pin is deliberately absent: the same key replays whatever PIN is sent (it is verified above).
 		OpType: "bo.inventory.adjustment_request.approve", Payload: map[string]any{"id": id, "note": body.Note},
 		Unkeyed: func() error { return errKeyRequired },
 		Effect: func(ctx context.Context, tx pgx.Tx) (err error) {
-			applied, err = h.Write.ApproveAdjustmentRequestTx(ctx, tx, id, proof, body.Note)
+			applied, err = h.Write.ApproveAdjustmentRequestTx(ctx, tx, id, uid, body.Note)
 			return err
 		},
 		Outcome: func(ctx context.Context, q read.RowQuerier) (json.RawMessage, error) {

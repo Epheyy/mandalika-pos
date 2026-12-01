@@ -4033,10 +4033,14 @@ components:
         meta: { $ref: '#/components/schemas/Meta' }
     InventoryApproveInput:
       type: object
-      required: [pin]
-      description: Approver step-up. The approver is the logged-in user, who re-enters their own receive PIN.
+      description: Approval of an adjustment request or a stock count. The approver is the logged-in user; no PIN is asked.
       properties:
-        pin: { type: string, minLength: 4, maxLength: 8 }
+        pin:
+          type: string
+          minLength: 4
+          maxLength: 8
+          deprecated: true
+          description: Ignored. Kept so a Backoffice from before 2026-12 keeps working.
         note: { type: string }
     InventoryRejectInput:
       type: object
@@ -8170,11 +8174,12 @@ paths:
     post:
       operationId: approveAdjustmentRequest
       tags: [catalog]
-      summary: Approve with the approver's PIN; applies the requested delta (manage_inventory and the approver rule)
+      summary: Approve; applies the requested delta (manage_inventory and the approver rule)
       description: >
-        The approver must be an admin or a receive approver role user, never the requester. The
-        applied change is the requested delta (requestedNewQty minus qtyAtRequest), not the absolute value.
-        The PIN is verified and the attempt/lockout counters are committed in their own transaction before the keyed effect runs (as mintReceiveApproval does, receive_approval.go:287-292), so a refused claim never rolls back a wrong-PIN attempt. `pin` is excluded from the idempotency fingerprint.
+        The approver must be an admin or a receive approver role user covering the outlet, never
+        someone who took part in the request. Role, coverage and revocation are checked inside the
+        approve transaction. No PIN is asked; a sent `pin` is ignored. The applied change is the
+        requested delta (requestedNewQty minus qtyAtRequest), not the absolute value.
       parameters:
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
       requestBody:
@@ -8189,16 +8194,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AdjustmentRequestApproveResponse' }
         '400': { description: invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '403': { description: "same body for an ineligible approver, no PIN set and a wrong PIN", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: "the approver is not eligible for this outlet (role, coverage or revoked)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "request is not pending, the approver is the requester, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '429':
-          description: locked out after repeated wrong PINs; see Retry-After (seconds, absent on a hard lock) and the body
-          headers:
-            Retry-After: { schema: { type: integer } }
-          content: { application/json: { schema: { $ref: '#/components/schemas/ReceiveApprovalLocked' } } }
         '503':
-          description: lock wait timed out or the database is busy; nothing was verified, retry after Retry-After
+          description: lock wait timed out or the database is busy; nothing was applied, retry after Retry-After
           headers:
             Retry-After: { schema: { type: integer } }
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -8298,9 +8298,11 @@ paths:
     post:
       operationId: approveStockCount
       tags: [sales]
-      summary: Approve a submitted count with the approver's PIN; applies the deltas (manage_stock_count and the approver rule)
+      summary: Approve a submitted count; applies the deltas (manage_stock_count and the approver rule)
       description: >
-        The PIN is verified and the attempt/lockout counters are committed in their own transaction before the keyed effect runs (as mintReceiveApproval does, receive_approval.go:287-292), so a refused claim never rolls back a wrong-PIN attempt. `pin` is excluded from the idempotency fingerprint.
+        The approver must be an admin or a receive approver role user covering the outlet, never
+        someone who took part in the count. Role, coverage and revocation are checked inside the
+        approve transaction. No PIN is asked; a sent `pin` is ignored.
       parameters:
         - $ref: '#/components/parameters/OutletHeader'
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
@@ -8316,16 +8318,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StockCountResponse' }
         '400': { description: invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '403': { description: "same body for an ineligible approver, no PIN set and a wrong PIN", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: "the approver is not eligible for this outlet (role, coverage or revoked)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "count is not pending approval, the approver is the submitter, lock conflict (retryable), or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '429':
-          description: locked out after repeated wrong PINs; see Retry-After (seconds, absent on a hard lock) and the body
-          headers:
-            Retry-After: { schema: { type: integer } }
-          content: { application/json: { schema: { $ref: '#/components/schemas/ReceiveApprovalLocked' } } }
         '503':
-          description: lock wait timed out or the database is busy; nothing was verified, retry after Retry-After
+          description: lock wait timed out or the database is busy; nothing was applied, retry after Retry-After
           headers:
             Retry-After: { schema: { type: integer } }
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

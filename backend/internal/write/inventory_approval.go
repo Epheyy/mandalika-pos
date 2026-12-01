@@ -19,11 +19,13 @@ import (
 //
 // Policy (owner answers 2 and 3, 2026-10-25): when app_settings.inventory_approval_required is
 // on, every manual adjustment and every count with a difference waits for an approver. The
-// approver is never the requester (admin included), is an admin or a receive_approver_roles
-// user, re-enters their own receive PIN every time, and (for an outlet document) covers that
-// outlet (home or an extra outlet; an all-outlets manager covers every one). A warehouse document
-// accepts an admin or any approver-role user. An approved
-// adjustment applies the requested DELTA, not the absolute quantity.
+// approver is never someone who took part in the document (admin included, see touchedBy), is
+// an admin or a receive_approver_roles user, and (for an outlet document) covers that outlet
+// (home or an extra outlet; an all-outlets manager covers every one). No PIN is asked: role,
+// coverage and revocation are checked inside the approve transaction (requireApprover). A
+// warehouse document accepts an admin or any approver-role user. An approved adjustment applies
+// the requested DELTA, not the absolute quantity. The tablet transfer receive keeps its own PIN
+// (receive_approval.go); nothing here touches it.
 //
 // This file owns no stock SQL: the stock writes stay in warehouse.go (ApplyAdjustmentDeltaTx)
 // and stockcount.go (finishCount), the files the stock guards already classify.
@@ -42,8 +44,6 @@ var (
 	ErrApprovalNotPending = apperr.New(apperr.Conflict, "dokumen tidak sedang menunggu persetujuan")
 	// ErrAdjustmentPending: one pending request per location and SKU.
 	ErrAdjustmentPending = apperr.New(apperr.Conflict, "sudah ada permintaan penyesuaian yang menunggu persetujuan untuk SKU ini")
-	// ErrApproverRevoked: the approver lost the right between the PIN check and the apply.
-	ErrApproverRevoked = apperr.New(apperr.Forbidden, "persetujuan dicabut")
 )
 
 // reasonLabels are the reason codes of a stock change with their Indonesian label (the text a
@@ -145,40 +145,10 @@ func insertDocEvent(ctx context.Context, t pgx.Tx, docType, docID, action, actor
 	return err
 }
 
-// ── approver step-up ──────────────────────────────────────────────
+// ── approver checks ───────────────────────────────────────────────
 
 // DocRef names the document an approval is about.
 type DocRef struct{ Type, ID string }
-
-// ApprovalProof is what a passed PIN check hands to the keyed effect: who approved and which
-// PIN generation was verified (re-setting the PIN revokes it, as in A08).
-type ApprovalProof struct {
-	ApproverID string
-	PinSetAt   time.Time
-}
-
-// docLocation is the part of a document an approval needs before the PIN is checked.
-type docLocation struct {
-	outletID string // "" for a warehouse document
-}
-
-func readDocLocation(ctx context.Context, t pgx.Tx, ref DocRef) (docLocation, error) {
-	var sql string
-	switch ref.Type {
-	case docTypeAdjustment:
-		sql = `SELECT COALESCE(outlet_id::text,'') FROM stock_adjustment_requests WHERE id=$1`
-	case docTypeStockCount:
-		sql = `SELECT COALESCE(outlet_id::text,'') FROM stock_counts WHERE id=$1`
-	default:
-		return docLocation{}, ErrNotFound
-	}
-	var l docLocation
-	err := t.QueryRow(ctx, sql, ref.ID).Scan(&l.outletID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return l, ErrNotFound
-	}
-	return l, err
-}
 
 // touchedBy reports whether the user took part in the document: created it, saved counted lines
 // on it, or submitted it (the document's own columns, plus every 'created', 'submitted' and
@@ -197,133 +167,9 @@ func touchedBy(ctx context.Context, t pgx.Tx, ref DocRef, userID string) (bool, 
 	return touched, err
 }
 
-// insertDocAttempt audits one approval attempt (no PIN). transfer_id stays NULL.
-func insertDocAttempt(ctx context.Context, t pgx.Tx, ref DocRef, docOutlet, userID string, approverKnown bool, outcome string) error {
-	var approver any
-	if approverKnown {
-		approver = userID
-	}
-	_, err := t.Exec(ctx,
-		`INSERT INTO receive_pin_attempts(outlet_id, requester_id, approver_id, doc_type, doc_id, outcome)
-		 VALUES($1,$2,$3,$4,$5,$6)`, nullUUID(docOutlet), userID, approver, ref.Type, ref.ID, outcome)
-	return err
-}
-
-// VerifyInventoryApprover checks the logged-in approver's receive PIN for one document, under
-// the same server-side lockout as the transfer receive. It runs and COMMITS in its own
-// transaction BEFORE the keyed effect, so a wrong PIN (and the counters it moves) survives a
-// refused or replayed claim. Only facts that never change are checked here: the document exists
-// and is visible to the caller (404), and the approver is not the one who submitted it (409).
-// Whether it still waits for a decision is the effect's call, so a replayed key still answers
-// from its stored outcome. Refusals: ErrNotFound, ErrApprovalSelf, ErrApprovalRefused (uniform
-// for unknown, ineligible, out-of-scope, no-PIN and wrong-PIN), *LockedError, ErrBusy.
-//
-// crossAll / visibleOutlet are the caller's read scope: an outlet document of another outlet is
-// not found.
-func (r *Repo) VerifyInventoryApprover(ctx context.Context, ref DocRef, approverID, pin string, crossAll bool, visibleOutlet string) (ApprovalProof, error) {
-	p, err := r.verifyInventoryApprover(ctx, ref, approverID, pin, crossAll, visibleOutlet)
-	return p, mapBusy(err)
-}
-
-func (r *Repo) verifyInventoryApprover(ctx context.Context, ref DocRef, approverID, pin string, crossAll bool, visibleOutlet string) (ApprovalProof, error) {
-	var zero ApprovalProof
-	if !isUUID(ref.ID) {
-		return zero, ErrNotFound
-	}
-	if !isUUID(approverID) {
-		return zero, apperr.New(apperr.Forbidden, "tidak berwenang")
-	}
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return zero, err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '`+mintLockTimeout+`'`); err != nil {
-		return zero, err
-	}
-	loc, err := readDocLocation(ctx, tx, ref)
-	if err != nil {
-		return zero, err
-	}
-	if !crossAll && loc.outletID != "" && !strings.EqualFold(loc.outletID, visibleOutlet) {
-		return zero, ErrNotFound
-	}
-	if took, err := touchedBy(ctx, tx, ref, approverID); err != nil {
-		return zero, err
-	} else if took {
-		return zero, ErrApprovalSelf
-	}
-
-	var (
-		exists   bool
-		role     string
-		apprHome *string
-		apprAll  bool
-		apprExtr []string
-		hash     *string
-		setAt    *time.Time
-	)
-	err = tx.QueryRow(ctx,
-		`SELECT u.role, u.outlet_id::text, `+coverage.SelectCols+`, u.receive_pin_hash, u.receive_pin_set_at FROM users u WHERE u.id=$1`,
-		approverID).Scan(&role, &apprHome, &apprAll, &apprExtr, &hash, &setAt)
-	switch {
-	case err == nil:
-		exists = true
-	case !errors.Is(err, pgx.ErrNoRows):
-		return zero, err
-	}
-	roles, err := approverRoles(ctx, tx)
-	if err != nil {
-		return zero, err
-	}
-	authorized := exists && ApproverCovers(role, approverCoverage(role, apprHome, apprExtr, apprAll), loc.outletID, roles)
-	chk, err := checkApproverPIN(ctx, tx, pinSubject{
-		approverID: approverID, requesterID: approverID,
-		exists: exists, authorized: authorized, hash: hash, setAt: setAt, pin: pin,
-		attempt: func(known bool, outcome string) error {
-			return insertDocAttempt(ctx, tx, ref, loc.outletID, approverID, known, outcome)
-		},
-	})
-	if err != nil {
-		return zero, err
-	}
-	if err := chk.succeed(ctx, tx); err != nil {
-		return zero, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return zero, err
-	}
-	return ApprovalProof{ApproverID: approverID, PinSetAt: *setAt}, nil
-}
-
-// recheckApprover runs inside the keyed effect: the approver must still be allowed to approve
-// this location and must still hold the PIN generation that was verified.
-func recheckApprover(ctx context.Context, t pgx.Tx, p ApprovalProof, docOutlet string) error {
-	var role string
-	var home *string
-	var all, pinOK bool
-	var extras []string
-	err := t.QueryRow(ctx,
-		`SELECT u.role, u.outlet_id::text, `+coverage.SelectCols+`, COALESCE(u.receive_pin_hash IS NOT NULL AND u.receive_pin_set_at = $2, false)
-		   FROM users u WHERE u.id=$1`, p.ApproverID, p.PinSetAt).Scan(&role, &home, &all, &extras, &pinOK)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrApproverRevoked
-	}
-	if err != nil {
-		return err
-	}
-	roles, err := approverRoles(ctx, t)
-	if err != nil {
-		return err
-	}
-	if !pinOK || !ApproverCovers(role, approverCoverage(role, home, extras, all), docOutlet, roles) {
-		return ErrApproverRevoked
-	}
-	return nil
-}
-
-// requireApprover is the PIN-less eligibility check of a rejection: admin or approver role,
-// within the document's outlet scope.
+// requireApprover is the eligibility check of an approval or a rejection: admin or approver
+// role, within the document's outlet scope, read from the database inside the deciding
+// transaction (so a revoked role or coverage is refused at apply time).
 func requireApprover(ctx context.Context, t pgx.Tx, userID, docOutlet string) error {
 	role, _, cov, err := coverage.Load(ctx, t, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -472,28 +318,29 @@ type AdjustmentApplied struct {
 }
 
 // ApproveAdjustmentRequestTx applies the requested DELTA (requested_new_qty - qty_at_request) to
-// live stock, ledger kind adjust, inside the caller's transaction. The proof comes from
-// VerifyInventoryApprover; the approver is re-checked here, and is never the requester.
-func (r *Repo) ApproveAdjustmentRequestTx(ctx context.Context, t pgx.Tx, id string, p ApprovalProof, note string) (AdjustmentApplied, error) {
+// live stock, ledger kind adjust, inside the caller's transaction. Order: row lock, approver
+// eligibility (role, coverage, revocation), pending status, four-eyes (touchedBy), apply.
+func (r *Repo) ApproveAdjustmentRequestTx(ctx context.Context, t pgx.Tx, id, approverID, note string) (AdjustmentApplied, error) {
 	var zero AdjustmentApplied
 	req, err := lockAdjustmentRequest(ctx, t, id)
 	if err != nil {
 		return zero, err
 	}
+	// Eligibility first, so a user who may not decide cannot probe the document's state.
+	if err := requireApprover(ctx, t, approverID, req.outletID); err != nil {
+		return zero, err
+	}
 	if req.status != "pending_approval" {
 		return zero, ErrApprovalNotPending
 	}
-	if took, err := touchedBy(ctx, t, DocRef{Type: docTypeAdjustment, ID: id}, p.ApproverID); err != nil {
+	if took, err := touchedBy(ctx, t, DocRef{Type: docTypeAdjustment, ID: id}, approverID); err != nil {
 		return zero, err
 	} else if took {
 		return zero, ErrApprovalSelf
 	}
-	if err := recheckApprover(ctx, t, p, req.outletID); err != nil {
-		return zero, err
-	}
 	delta := req.newQty - req.qtyAtRequest
 	kind, locID := req.location()
-	if err := insertDocEvent(ctx, t, docTypeAdjustment, id, "approved", p.ApproverID, note, nil); err != nil {
+	if err := insertDocEvent(ctx, t, docTypeAdjustment, id, "approved", approverID, note, nil); err != nil {
 		return zero, err
 	}
 	res, err := ApplyAdjustmentDeltaTx(ctx, t, kind, locID, req.requestedBy,
@@ -507,10 +354,10 @@ func (r *Repo) ApproveAdjustmentRequestTx(ctx context.Context, t pgx.Tx, id stri
 	if _, err := t.Exec(ctx,
 		`UPDATE stock_adjustment_requests SET status='approved', approved_by=$2, approved_at=now(),
 		        decision_note=$3, applied_adjustment_id=$4 WHERE id=$1`,
-		id, p.ApproverID, nullStr(strings.TrimSpace(note)), res.ID); err != nil {
+		id, approverID, nullStr(strings.TrimSpace(note)), res.ID); err != nil {
 		return zero, err
 	}
-	if err := insertDocEvent(ctx, t, docTypeAdjustment, id, "applied", p.ApproverID, "",
+	if err := insertDocEvent(ctx, t, docTypeAdjustment, id, "applied", approverID, "",
 		map[string]any{"adjustmentId": res.ID, "fromQty": res.Before, "toQty": res.After, "delta": delta,
 			"qtyAtRequest": req.qtyAtRequest, "requestedNewQty": req.newQty}); err != nil {
 		return zero, err

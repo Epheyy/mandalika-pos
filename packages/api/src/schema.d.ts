@@ -3072,8 +3072,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve with the approver's PIN; applies the requested delta (manage_inventory and the approver rule)
-         * @description The approver must be an admin or a receive approver role user, never the requester. The applied change is the requested delta (requestedNewQty minus qtyAtRequest), not the absolute value. The PIN is verified and the attempt/lockout counters are committed in their own transaction before the keyed effect runs (as mintReceiveApproval does, receive_approval.go:287-292), so a refused claim never rolls back a wrong-PIN attempt. `pin` is excluded from the idempotency fingerprint.
+         * Approve; applies the requested delta (manage_inventory and the approver rule)
+         * @description The approver must be an admin or a receive approver role user covering the outlet, never someone who took part in the request. Role, coverage and revocation are checked inside the approve transaction. No PIN is asked; a sent `pin` is ignored. The applied change is the requested delta (requestedNewQty minus qtyAtRequest), not the absolute value.
          */
         post: operations["approveAdjustmentRequest"];
         delete?: never;
@@ -3168,8 +3168,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve a submitted count with the approver's PIN; applies the deltas (manage_stock_count and the approver rule)
-         * @description The PIN is verified and the attempt/lockout counters are committed in their own transaction before the keyed effect runs (as mintReceiveApproval does, receive_approval.go:287-292), so a refused claim never rolls back a wrong-PIN attempt. `pin` is excluded from the idempotency fingerprint.
+         * Approve a submitted count; applies the deltas (manage_stock_count and the approver rule)
+         * @description The approver must be an admin or a receive approver role user covering the outlet, never someone who took part in the count. Role, coverage and revocation are checked inside the approve transaction. No PIN is asked; a sent `pin` is ignored.
          */
         post: operations["approveStockCount"];
         delete?: never;
@@ -7173,9 +7173,13 @@ export interface components {
             data: components["schemas"]["AdjustmentRequest"][];
             meta?: components["schemas"]["Meta"];
         };
-        /** @description Approver step-up. The approver is the logged-in user, who re-enters their own receive PIN. */
+        /** @description Approval of an adjustment request or a stock count. The approver is the logged-in user; no PIN is asked. */
         InventoryApproveInput: {
-            pin: string;
+            /**
+             * @deprecated
+             * @description Ignored. Kept so a Backoffice from before 2026-12 keeps working.
+             */
+            pin?: string;
             note?: string;
         };
         InventoryRejectInput: {
@@ -14428,7 +14432,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description same body for an ineligible approver, no PIN set and a wrong PIN */
+            /** @description the approver is not eligible for this outlet (role, coverage or revoked) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14447,17 +14451,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description locked out after repeated wrong PINs; see Retry-After (seconds, absent on a hard lock) and the body */
-            429: {
-                headers: {
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReceiveApprovalLocked"];
-                };
-            };
-            /** @description lock wait timed out or the database is busy; nothing was verified, retry after Retry-After */
+            /** @description lock wait timed out or the database is busy; nothing was applied, retry after Retry-After */
             503: {
                 headers: {
                     "Retry-After"?: number;
@@ -14675,7 +14669,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description same body for an ineligible approver, no PIN set and a wrong PIN */
+            /** @description the approver is not eligible for this outlet (role, coverage or revoked) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14694,17 +14688,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description locked out after repeated wrong PINs; see Retry-After (seconds, absent on a hard lock) and the body */
-            429: {
-                headers: {
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReceiveApprovalLocked"];
-                };
-            };
-            /** @description lock wait timed out or the database is busy; nothing was verified, retry after Retry-After */
+            /** @description lock wait timed out or the database is busy; nothing was applied, retry after Retry-After */
             503: {
                 headers: {
                     "Retry-After"?: number;

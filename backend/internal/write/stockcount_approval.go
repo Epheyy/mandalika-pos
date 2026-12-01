@@ -170,37 +170,37 @@ func (r *Repo) SubmitStockCountTx(ctx context.Context, t pgx.Tx, id, outletID, a
 }
 
 // ApproveStockCountTx applies a submitted count's deltas (ledger kind count) and completes it,
-// inside the caller's transaction. The proof comes from VerifyInventoryApprover; the approver is
-// re-checked here and is never the submitter.
-func (r *Repo) ApproveStockCountTx(ctx context.Context, t pgx.Tx, id string, p ApprovalProof, note string) error {
+// inside the caller's transaction. Order: row lock, approver eligibility (role, coverage,
+// revocation), pending status, four-eyes (touchedBy), apply.
+func (r *Repo) ApproveStockCountTx(ctx context.Context, t pgx.Tx, id, approverID, note string) error {
 	c, err := lockCountForDecision(ctx, t, id)
 	if err != nil {
+		return err
+	}
+	if err := requireApprover(ctx, t, approverID, c.loc.outletID); err != nil {
 		return err
 	}
 	if c.status != "pending_approval" {
 		return ErrApprovalNotPending
 	}
-	if took, err := touchedBy(ctx, t, DocRef{Type: docTypeStockCount, ID: id}, p.ApproverID); err != nil {
+	if took, err := touchedBy(ctx, t, DocRef{Type: docTypeStockCount, ID: id}, approverID); err != nil {
 		return err
 	} else if took {
 		return ErrApprovalSelf
-	}
-	if err := recheckApprover(ctx, t, p, c.loc.outletID); err != nil {
-		return err
 	}
 	nonZero, net, err := countVariance(ctx, t, id)
 	if err != nil {
 		return err
 	}
-	if err := insertDocEvent(ctx, t, docTypeStockCount, id, "approved", p.ApproverID, note, nil); err != nil {
+	if err := insertDocEvent(ctx, t, docTypeStockCount, id, "approved", approverID, note, nil); err != nil {
 		return err
 	}
-	if err := insertDocEvent(ctx, t, docTypeStockCount, id, "applied", p.ApproverID, "",
+	if err := insertDocEvent(ctx, t, docTypeStockCount, id, "applied", approverID, "",
 		map[string]any{"lines": nonZero, "netDelta": net}); err != nil {
 		return err
 	}
 	// The count's stock deltas are attributed to who submitted it; the approver is on the count.
-	return finishCount(ctx, t, id, c.countRow, c.submittedBy, p.ApproverID)
+	return finishCount(ctx, t, id, c.countRow, c.submittedBy, approverID)
 }
 
 // RejectStockCountTx sends a submitted count back to in_progress for a recount. The decider must
