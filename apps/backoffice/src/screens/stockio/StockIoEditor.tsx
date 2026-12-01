@@ -27,6 +27,7 @@ import {
   isGiftHint,
   lineError,
   overStockWarning,
+  resolveOutletZone,
   toInput,
   totals,
   withDirection,
@@ -72,10 +73,13 @@ interface StockIoFormProps {
 export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: StockIoFormProps) {
   const { outlets } = useOutlet()
   const ask = useConfirm()
-  const outlet = outlets.find((o) => o.id === outletId)
-  const outletName = draft?.outletName ?? outlet?.name ?? 'Outlet'
+  const outletName = draft?.outletName ?? outlets.find((o) => o.id === outletId)?.name ?? 'Outlet'
+  // The outlet's zone comes from its own list call: the switcher's outlets are empty for a user who cannot switch.
+  const zoneQ = usePolledQuery(() => api.listOutlets(), [], 600000)
+  const zone = resolveOutletZone(zoneQ.data, outletId, zoneQ.error !== null)
+  const zoneReady = zone !== null
   // "Today" and the allowed window are the outlet's local days, as on the server.
-  const today = dayInZone(new Date().toISOString(), outlet?.timezone ?? DEFAULT_TIMEZONE)
+  const today = dayInZone(new Date().toISOString(), zone ?? DEFAULT_TIMEZONE)
   const earliest = shiftDay(today, -MAX_BACKDATE_DAYS)
   const pq = usePolledQuery<Product[]>(() => fetchAllPages((page, limit) => api.listProducts(page, limit)), [], 600000)
   const stockQ = usePolledQuery(() => api.getTransferLocationStock('outlet', outletId), [outletId], 60000)
@@ -92,7 +96,9 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
   const newKey = () => `n${nextKey.current++}`
   const [lines, setLines] = useState<FormLine[]>(() => (draft ? draftLines(draft) : []))
   const [note, setNote] = useState(draft?.note ?? '')
-  const [transactionDate, setTransactionDate] = useState(draft?.transactionDate ?? today)
+  // Only a date the user picked is state: a draft's own date wins, else today in the outlet zone once it is known.
+  const [pickedDate, setPickedDate] = useState<string | null>(null)
+  const transactionDate = pickedDate ?? draft?.transactionDate ?? today
   const [search, setSearch] = useState('')
   const [pickKey, setPickKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -163,7 +169,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
   const noteTooLong = Array.from(note).length > MAX_NOTE_LEN
   const sums = totals(lines)
   const backdated = isBackdated(transactionDate, today)
-  const blocked = dupError !== null || noteTooLong || lines.length === 0
+  const blocked = dupError !== null || noteTooLong || lines.length === 0 || !zoneReady
 
   /** First problem in the form as a message, or null. The server re-checks all of it. */
   const problem = (): string | null => {
@@ -243,7 +249,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
         <div className="max-w-xs">
           <Input
             type="date" label="Tanggal transaksi" value={transactionDate} min={earliest} max={today}
-            onChange={(e) => setTransactionDate(e.target.value)}
+            onChange={(e) => setPickedDate(e.target.value)} disabled={!zoneReady}
             hint={backdated ? BACKDATED_HINT : undefined}
           />
         </div>

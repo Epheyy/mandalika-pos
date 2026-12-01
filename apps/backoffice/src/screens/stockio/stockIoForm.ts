@@ -1,4 +1,5 @@
-import type { StockIoDirection, StockIoInput, StockIoReasonCode } from '@mandalika/api'
+import type { Outlet, StockIoDirection, StockIoInput, StockIoReasonCode } from '@mandalika/api'
+import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
 
 /** Valid reasons per direction, in the order the dropdown shows them (spec 5.2). */
 export const REASONS_BY_DIRECTION: Readonly<Record<StockIoDirection, readonly StockIoReasonCode[]>> = {
@@ -11,6 +12,15 @@ const MAX_QTY = 1_000_000
 const FREE_REASONS: readonly StockIoReasonCode[] = ['factory_delivery', 'warranty']
 /** Server cap on the document note and each line note, in characters. */
 export const MAX_NOTE_LEN = 500
+
+/**
+ * The outlet's timezone from the outlets list, or null while it is still unknown (list not loaded yet).
+ * A failed load or an outlet missing from the list falls back to Asia/Jakarta, as the server does for a missing zone.
+ */
+export function resolveOutletZone(outlets: readonly Pick<Outlet, 'id' | 'timezone'>[] | undefined, outletId: string, loadFailed: boolean): string | null {
+  if (!outlets) return loadFailed ? DEFAULT_TIMEZONE : null
+  return outlets.find((o) => o.id === outletId)?.timezone ?? DEFAULT_TIMEZONE
+}
 
 /** The document date is before today (outlet zone); both are YYYY-MM-DD, so string order is day order. */
 export function isBackdated(transactionDate: string, today: string): boolean {

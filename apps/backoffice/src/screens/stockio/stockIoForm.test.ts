@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { dayInZone } from '../../lib/businessDay'
 import {
   REASONS_BY_DIRECTION,
   approvalPreview,
@@ -8,6 +9,7 @@ import {
   lineError,
   needsApproval,
   overStockWarning,
+  resolveOutletZone,
   toInput,
   totals,
   withDirection,
@@ -184,5 +186,24 @@ describe('backdated approval', () => {
   it('previews the wait for a backdated document with only factory lines', () => {
     expect(approvalPreview(false, [line({ direction: 'in', reasonCode: 'factory_delivery' })], true)).toBe(true)
     expect(approvalPreview(false, [line({ direction: 'in', reasonCode: 'factory_delivery' })], false)).toBe(false)
+  })
+})
+
+describe('resolveOutletZone', () => {
+  const wita = { id: 'o-wita', timezone: 'Asia/Makassar' as const }
+  it('is unknown until the outlets list has loaded', () => {
+    expect(resolveOutletZone(undefined, 'o-wita', false)).toBeNull()
+  })
+  it('reads the zone from the list, not from any switcher context (one-outlet manager at a WITA outlet)', () => {
+    expect(resolveOutletZone([wita], 'o-wita', false)).toBe('Asia/Makassar')
+  })
+  it('falls back to Asia/Jakarta when the load failed or the outlet is not in the list', () => {
+    expect(resolveOutletZone(undefined, 'o-wita', true)).toBe('Asia/Jakarta')
+    expect(resolveOutletZone([wita], 'other', false)).toBe('Asia/Jakarta')
+  })
+  it('gives the WITA day at 00:30 WITA, which is still yesterday in Jakarta', () => {
+    const now = '2026-12-09T16:30:00Z' // 00:30 on 10 Dec WITA, 23:30 on 9 Dec WIB
+    expect(dayInZone(now, resolveOutletZone([wita], 'o-wita', false)!)).toBe('2026-12-10')
+    expect(dayInZone(now, 'Asia/Jakarta')).toBe('2026-12-09')
   })
 })
