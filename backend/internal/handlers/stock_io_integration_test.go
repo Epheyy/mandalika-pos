@@ -196,6 +196,14 @@ func TestStockIOPostgres(t *testing.T) {
 		if got := sqlState(`INSERT INTO inventory_doc_events(doc_type,doc_id,action) VALUES('bogus',$1,'created')`, doc); got != "23514" {
 			t.Errorf("doc_type bogus: %q want 23514", got)
 		}
+		for _, col := range []string{"transaction_date", "backdated"} {
+			var nullable string
+			if err := pool.QueryRow(ctx, `SELECT is_nullable FROM information_schema.columns WHERE table_name='stock_io_documents' AND column_name=$1`, col).Scan(&nullable); err != nil {
+				t.Errorf("column %s missing: %v", col, err)
+			} else if nullable != "NO" {
+				t.Errorf("column %s should be NOT NULL", col)
+			}
+		}
 		for _, c := range []struct{ dir, reason string }{{"out", "damaged"}, {"out", "data_entry"}, {"in", "data_entry"}} {
 			if got := line(1, c.dir, c.reason, ""); got != "" {
 				t.Errorf("%s/%s rejected: %s", c.dir, c.reason, got)

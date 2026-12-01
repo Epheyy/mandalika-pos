@@ -94,7 +94,7 @@ func (r *Repo) SubmitStockIOTx(ctx context.Context, t pgx.Tx, id, outletID, acto
 	}
 	now := time.Now()
 	status, postedAt := "posted", any(now)
-	if stockIONeedsApproval(on, codes) {
+	if stockIONeedsApproval(on, codes, false) {
 		status, postedAt = "pending_approval", nil
 	}
 	if _, err := t.Exec(ctx,

@@ -67,8 +67,12 @@ func StockIOKind(direction, reasonCode string) (ledger.Kind, int, error) {
 	return r.kind, r.sign, nil
 }
 
-// stockIONeedsApproval is true iff approvalOn and some code is not factory_delivery/warranty.
-func stockIONeedsApproval(approvalOn bool, reasonCodes []string) bool {
+// stockIONeedsApproval is true for a backdated document, else iff approvalOn and some code is not
+// factory_delivery/warranty.
+func stockIONeedsApproval(approvalOn bool, reasonCodes []string, backdated bool) bool {
+	if backdated {
+		return true
+	}
 	if !approvalOn {
 		return false
 	}

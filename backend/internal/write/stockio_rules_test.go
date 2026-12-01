@@ -45,17 +45,24 @@ func TestStockIOKind(t *testing.T) {
 
 func TestStockIONeedsApproval(t *testing.T) {
 	cases := []struct {
-		on    bool
-		codes []string
-		want  bool
+		on        bool
+		codes     []string
+		backdated bool
+		want      bool
 	}{
-		{false, []string{"damaged"}, false},
-		{true, []string{"factory_delivery", "warranty"}, false},
-		{true, []string{"factory_delivery", "found"}, true},
-		{true, []string{"data_entry"}, true},
+		{false, []string{"damaged"}, false, false},
+		{true, []string{"factory_delivery", "warranty"}, false, false},
+		{true, []string{"factory_delivery", "found"}, false, true},
+		{true, []string{"data_entry"}, false, true},
+		{false, []string{"factory_delivery"}, true, true},
+		{true, []string{"factory_delivery"}, true, true},
+		{true, []string{"damaged"}, true, true},
+		{false, []string{"factory_delivery"}, false, false},
+		{true, []string{"factory_delivery"}, false, false},
+		{true, []string{"damaged"}, false, true},
 	}
 	for _, c := range cases {
-		if got := stockIONeedsApproval(c.on, c.codes); got != c.want {
+		if got := stockIONeedsApproval(c.on, c.codes, c.backdated); got != c.want {
 			t.Errorf("%v %v = %v; want %v", c.on, c.codes, got, c.want)
 		}
 	}
