@@ -45,6 +45,7 @@ export function StockIoSection() {
   return (
     <div className="px-6 pb-6 pt-2">
       <StockIoList
+        key={activeOutlet ?? 'all'}
         routeOutletId={view.outletId}
         onCreate={(outletId) => go({ kind: 'create', outletId })}
         onOpen={(id, outletId) => go({ kind: 'detail', id, outletId })}

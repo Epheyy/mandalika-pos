@@ -22,3 +22,20 @@ export function goLiveWarning(c: GoLiveCheck): string | null {
   parts.push('Semua itu akan terkirim ke ERP begitu ERP mengambil alih outlet ini. Cek daftar go-live sebelum lanjut.')
   return parts.join(' ')
 }
+
+/** A loaded go-live check and the outlet it was read for. */
+export interface LoadedGoLive {
+  outletId: string
+  check: GoLiveCheck
+}
+
+/** The warning for the outlet chosen now; a check loaded for another outlet (still in flight after a switch) shows nothing. */
+export function goLiveWarningFor(loaded: LoadedGoLive | null, outletId: string | null): string | null {
+  if (!loaded || loaded.outletId !== outletId) return null
+  return goLiveWarning(loaded.check)
+}
+
+/** Go-live is an outlet-only type: a combined-view location that is not an outlet ("o:<id>") falls back to "regular". */
+export function typeForLocation<T extends string>(type: T, allowCombined: boolean, locationKey: string): T | 'regular' {
+  return allowCombined && !locationKey.startsWith('o:') ? 'regular' : type
+}

@@ -15,6 +15,7 @@ import { IconButton } from '../../ui/IconButton'
 import { Input, Select, Textarea, fieldClass } from '../../ui/Field'
 import { PageHeader } from '../../ui/PageHeader'
 import { encodeSku } from '../inventory/kartuStokUrl'
+import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
 import {
   MAX_NOTE_LEN,
@@ -202,6 +203,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
         if (submitKey.current?.id !== id) submitKey.current = { id, key: newIdempotencyKey() }
         await api.submitStockIo(id, submitKey.current.key, outletOpts(outletId))
         submitKey.current = null
+        notifyApprovalsChanged()
       }
       onSaved(id, outletId)
     } catch (e: unknown) {

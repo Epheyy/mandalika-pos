@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fetchAllPages, type AppSettings, type GoLiveCheck, type StockCountSubmitInput, type StockCount, type StockCountItem, type Outlet, type Warehouse, type ListResult } from '@mandalika/api'
+import { fetchAllPages, type AppSettings, type StockCountSubmitInput, type StockCount, type StockCountItem, type Outlet, type Warehouse, type ListResult } from '@mandalika/api'
 import { format, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import { Plus, Play, CheckCircle, Send, XCircle, ChevronDown, ChevronUp, ClipboardList } from 'lucide-react'
@@ -28,7 +28,7 @@ import { SubmitCountModal } from './approvals/SubmitCountModal'
 import { notifyApprovalsChanged } from './approvals/useApprovalCount'
 import { CountCsvPanel } from './stockcount/CountCsvPanel'
 import { countCreateTarget, countErrorMessage, freezeSummary, newestFirst, withCountScope } from './stockcount/countScope'
-import { GO_LIVE_CHECKLIST, goLiveWarning } from './stockcount/goLive'
+import { GO_LIVE_CHECKLIST, goLiveWarningFor, typeForLocation, type LoadedGoLive } from './stockcount/goLive'
 import { outletOpts } from './stockio/outletOpts'
 import { cancelCountConfirm, completeCountConfirm, lineDifference, startCountConfirm, summarizeCount } from './stockcount/countConfirm'
 
@@ -105,17 +105,22 @@ export default function StockCount() {
   // The go-live check reads the outlet chosen in the form, not the active one.
   const createOutletId = allowCombined ? (form.locationKey.startsWith('o:') ? form.locationKey.slice(2) : null) : outletId
   const wantsGoLive = open && form.type === 'go_live' && !!createOutletId
-  const [goLive, setGoLive] = useState<GoLiveCheck | null>(null)
+  const [goLive, setGoLive] = useState<LoadedGoLive | null>(null)
   const [goLiveErr, setGoLiveErr] = useState(false)
   useEffect(() => {
     setGoLive(null)
     setGoLiveErr(false)
     if (!wantsGoLive || !createOutletId) return
     let live = true
-    api.getGoLiveCheck(outletOpts(createOutletId)).then((c) => { if (live) setGoLive(c) }, () => { if (live) setGoLiveErr(true) })
+    api.getGoLiveCheck(outletOpts(createOutletId)).then((c) => { if (live) setGoLive({ outletId: createOutletId, check: c }) }, () => { if (live) setGoLiveErr(true) })
     return () => { live = false }
   }, [wantsGoLive, createOutletId])
-  const goLiveText = goLive ? goLiveWarning(goLive) : null
+  const goLiveText = goLiveWarningFor(goLive, createOutletId)
+  // Closing the form drops a go-live choice, so the next open starts as a regular count.
+  const closeForm = () => {
+    setOpen(false)
+    setForm((f) => ({ ...f, type: 'regular' }))
+  }
 
   // Local edits only apply to a running count; finished counts show stored values.
   const itemsFor = (sc: StockCount) =>
@@ -532,11 +537,11 @@ export default function StockCount() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeForm}
         title={createTitle}
         footer={
           <>
-            <Button variant="secondary" className="flex-1" onClick={() => setOpen(false)}>Batal</Button>
+            <Button variant="secondary" className="flex-1" onClick={closeForm}>Batal</Button>
             <Button className="flex-1" loading={busy} onClick={createSC}>{busy ? 'Membuat...' : 'Tambah opname'}</Button>
           </>
         }
@@ -544,7 +549,7 @@ export default function StockCount() {
         <div className="space-y-4">
           <Input label="Nama *" type="text" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           {allowCombined && (
-            <Select label="Lokasi *" value={form.locationKey} onChange={(e) => setForm((f) => ({ ...f, locationKey: e.target.value }))}>
+            <Select label="Lokasi *" value={form.locationKey} onChange={(e) => setForm((f) => ({ ...f, locationKey: e.target.value, type: typeForLocation(f.type, allowCombined, e.target.value) }))}>
               <option value="">Pilih lokasi...</option>
               <optgroup label="Outlet">
                 {outlets.map((o) => <option key={o.id} value={`o:${o.id}`}>{o.name}</option>)}

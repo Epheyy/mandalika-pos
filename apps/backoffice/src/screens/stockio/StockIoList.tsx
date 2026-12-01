@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { StockIoSummary } from '@mandalika/api'
+import type { StockIoStatus, StockIoSummary } from '@mandalika/api'
 import { ArrowLeftRight } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
@@ -11,9 +11,19 @@ import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
 import { PageHeader } from '../../ui/PageHeader'
+import { Pagination } from '../../ui/Pagination'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { fmtDate } from '../requisitions/requisitionStatus'
 import { newDocumentOutlet } from './stockIoRoute'
+
+const PAGE_SIZES = [25, 50, 100]
+const STATUS_OPTIONS = Object.entries(STOCK_IO_STATUS) as [StockIoStatus, { label: string }][]
+
+const OUTLET_COLUMN: Column<StockIoSummary> = {
+  id: 'outlet',
+  header: 'Outlet',
+  cell: (r) => <span className="text-sm text-ink-700">{r.outletName ?? '—'}</span>,
+}
 
 const COLUMNS: Column<StockIoSummary>[] = [
   { id: 'number', header: 'No.', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
@@ -44,8 +54,18 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
   const [picked, setPicked] = useState('')
   const target = newDocumentOutlet(routeOutletId, activeOutlet, picked)
 
-  const q = usePolledQuery(() => api.listStockIo({ limit: 100 }), [])
+  // Status and page are screen state; changing either, or the active outlet, goes back to page 1.
+  const [status, setStatus] = useState<StockIoStatus | ''>('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]!)
+  const q = usePolledQuery(
+    () => api.listStockIo({ ...(status ? { status } : {}), page, limit: pageSize }),
+    [activeOutlet, status, page, pageSize],
+  )
   const rows = q.data?.data ?? []
+  const total = q.data?.meta?.total ?? 0
+  // The combined view mixes outlets, so each row names its own.
+  const columns = activeOutlet ? COLUMNS : [COLUMNS[0]!, OUTLET_COLUMN, ...COLUMNS.slice(1)]
 
   return (
     <div className="space-y-5">
@@ -66,16 +86,35 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
           </Select>
         </div>
       )}
+      <div className="max-w-xs">
+        <Select
+          label="Status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as StockIoStatus | '')
+            setPage(1)
+          }}
+        >
+          <option value="">Semua</option>
+          {STATUS_OPTIONS.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </Select>
+      </div>
       <DataTable
         caption="Daftar dokumen stok masuk dan keluar"
-        columns={COLUMNS}
+        columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
         loading={q.loading}
         error={q.error ? `Daftar dokumen gagal dimuat: ${q.error}` : null}
         onRetry={() => void q.refetch()}
         onRowClick={(r) => onOpen(r.id, r.outletId)}
-        empty={<EmptyState icon={<ArrowLeftRight />} title="Belum ada dokumen stok masuk/keluar" />}
+        empty={<EmptyState icon={<ArrowLeftRight />} title={status ? 'Tidak ada dokumen dengan status ini' : 'Belum ada dokumen stok masuk/keluar'} />}
+        footer={
+          <Pagination
+            page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={setPage}
+            pageSize={pageSize} onPageSizeChange={(size) => { setPageSize(size); setPage(1) }} pageSizes={PAGE_SIZES}
+          />
+        }
       />
     </div>
   )

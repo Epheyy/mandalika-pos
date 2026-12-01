@@ -15,6 +15,7 @@ import { useConfirm } from '../../ui/ConfirmDialog'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { EVENT_LABEL, fmtDateTime } from '../requisitions/requisitionStatus'
+import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
 import { LEDGER_KIND } from '../../lib/labels/ledger'
 
@@ -119,6 +120,8 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
     try {
       await fn(keyFor(name), outletOpts(doc.outletId))
       delete keys.current[name]
+      // Submit, cancel, approve and reject all move the Persetujuan Stok queue.
+      notifyApprovalsChanged()
       await q.refetch()
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Aksi gagal.')
