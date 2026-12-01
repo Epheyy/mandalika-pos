@@ -1,5 +1,6 @@
 import { localDay } from '../../lib/businessDay'
 import { LEDGER_BUCKET, LEDGER_KIND } from '../../lib/labels/ledger'
+import { labelOf } from '../../lib/labels/types'
 import { STOCK_IO_REASON } from '../../lib/labels/stockIo'
 import type { StockMovementRow } from '@mandalika/api'
 
@@ -106,6 +107,6 @@ export function daysAgoDay(n: number): string {
 /** The Alasan cell: a stock in/out line shows its reason label (plus the note), every other row its free text. */
 export function movementReason(m: Pick<StockMovementRow, 'stockIoReasonCode' | 'reasonText'>): string {
   if (!m.stockIoReasonCode) return m.reasonText ?? ''
-  const label = STOCK_IO_REASON[m.stockIoReasonCode].label
+  const label = labelOf(STOCK_IO_REASON, m.stockIoReasonCode).label
   return m.reasonText ? `${label}: ${m.reasonText}` : label
 }

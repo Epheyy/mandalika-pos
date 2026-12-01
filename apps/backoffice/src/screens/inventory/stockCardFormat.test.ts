@@ -52,6 +52,7 @@ describe('stock in/out labels', () => {
   it('reads the stock in/out reason label with its note', () => {
     expect(movementReason({ stockIoReasonCode: 'damaged', reasonText: 'botol retak' })).toBe('Rusak: botol retak')
     expect(movementReason({ stockIoReasonCode: 'found' })).toBe('Ditemukan')
+    expect(() => movementReason({ stockIoReasonCode: 'future_code' as never })).not.toThrow()
     expect(movementReason({ reasonText: 'koreksi' })).toBe('koreksi')
     expect(movementReason({})).toBe('')
   })

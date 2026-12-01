@@ -199,6 +199,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
         )}
       </Card>
 
+      {!isOutlet && (
       <GoodsInSlideOver
         open={giOpen}
         location={location}
@@ -206,8 +207,9 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
         onClose={() => setGiOpen(false)}
         onDone={() => sq.refetch()}
       />
+      )}
 
-      {adjRow && (
+      {!isOutlet && adjRow && (
         <AdjustSlideOver
           location={location}
           row={adjRow}

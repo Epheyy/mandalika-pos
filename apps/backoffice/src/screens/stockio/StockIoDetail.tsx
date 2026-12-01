@@ -16,12 +16,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { EVENT_LABEL, fmtDateTime } from '../requisitions/requisitionStatus'
 import { outletOpts } from './outletOpts'
-
-const LEDGER_LABEL: Readonly<Record<StockIoDocument['lines'][number]['ledgerKind'], string>> = {
-  receipt: 'Barang Masuk',
-  adjust: 'Penyesuaian',
-  write_off: 'Barang Keluar',
-}
+import { LEDGER_KIND } from '../../lib/labels/ledger'
 
 /** The presentational part: header fields, lines with their ledger kind, and the events. */
 export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
@@ -58,7 +53,7 @@ export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
                 <td className="px-4 py-2 text-sm"><StatusBadge map={STOCK_IO_DIRECTION} value={l.direction} /></td>
                 <td className="px-4 py-2 text-sm text-ink-700">{l.qty}</td>
                 <td className="px-4 py-2 text-sm text-ink-700">{labelOf(STOCK_IO_REASON, l.reasonCode).label}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{LEDGER_LABEL[l.ledgerKind]}</td>
+                <td className="px-4 py-2 text-sm text-ink-700">{labelOf(LEDGER_KIND, l.ledgerKind).label}</td>
                 <td className="px-4 py-2 text-sm text-ink-700">{l.liveQty}</td>
                 <td className="px-4 py-2 text-sm text-ink-700">{l.note ?? '—'}</td>
               </tr>

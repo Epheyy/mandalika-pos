@@ -128,7 +128,7 @@ export function OverviewMatrix() {
   if (picked && !data && q.loading) return <TableSkeleton />
   if (selectedLoc) {
     const toMatrix = () => void backOrNavigate('#/inventori/stok', (path) => path[0] === 'inventori' && path[1] === 'stok' && locationFromPath(path, ['inventori', 'stok']) === null)
-    return <LocationStockView location={selectedLoc} onBack={toMatrix} />
+    return <LocationStockView key={selectedLoc.id} location={selectedLoc} onBack={toMatrix} />
   }
 
   const handleKindChange = (k: KindFilter) => setState({ jenis: kindFilterCode(k), hal: 1 })

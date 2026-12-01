@@ -1,4 +1,5 @@
 import type { MovementLedgerSummaryRow } from '@mandalika/api'
+import { LEDGER_BUCKET } from '../../lib/labels/ledger'
 
 type MovementBuckets = MovementLedgerSummaryRow['buckets']
 
@@ -8,7 +9,7 @@ export const BUCKET_COLUMNS: ReadonlyArray<{ key: keyof MovementBuckets; label: 
   { key: 'penjualan', label: 'Penjualan', hint: 'Penjualan kasir' },
   { key: 'refund', label: 'Refund', hint: 'Refund pelanggan yang dikembalikan ke stok' },
   { key: 'transfer', label: 'Transfer', hint: 'Antar toko, toko ke gudang, dan barang yang dikirim keluar' },
-  { key: 'penyesuaian', label: 'Penyesuaian', hint: 'Penyesuaian, selisih opname, penghapusan, saldo awal yang diinput' },
+  { key: 'penyesuaian', label: 'Penyesuaian', hint: LEDGER_BUCKET.penyesuaian.hint },
   { key: 'hadiah', label: 'Hadiah', hint: 'Barang hadiah per penjualan' },
 ]
 
