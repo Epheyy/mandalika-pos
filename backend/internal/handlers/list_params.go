@@ -166,6 +166,6 @@ func approvalFilter(w http.ResponseWriter, r *http.Request) (f read.ApprovalFilt
 			return f, false
 		}
 	}
-	f.Kind, ok = enumParam(w, r, "kind", "adjustment", "count")
+	f.Kind, ok = enumParam(w, r, "kind", "adjustment", "count", "stock_io")
 	return f, ok
 }

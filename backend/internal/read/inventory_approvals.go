@@ -70,8 +70,9 @@ func (r *Repo) AdjustmentRequest(ctx context.Context, s Scope, id string) (api.A
 	return AdjustmentRequestOn(ctx, r.Pool, s, id)
 }
 
-// approvalQueueSQL unions the pending adjustment requests and the submitted counts. $1/$2 are the
-// scope, $3 and $4 say whether the caller may see adjustments and counts.
+// approvalQueueSQL unions the pending adjustment requests, the submitted counts and the pending
+// Stok Masuk/Keluar documents. $1/$2 are the scope, $3 says whether the caller may see adjustments
+// and stock in/out (manage_inventory), $4 whether it may see counts.
 const approvalQueueSQL = `WITH q AS (
   SELECT 'adjustment'::text AS type, r.id, r.number AS number,
          CASE WHEN r.warehouse_id IS NOT NULL THEN 'warehouse' ELSE 'outlet' END AS loc_type,
@@ -97,10 +98,20 @@ const approvalQueueSQL = `WITH q AS (
     LEFT JOIN users u ON u.id=sc.submitted_by
    WHERE sc.status='pending_approval' AND $4::boolean
      AND ($1::boolean OR sc.warehouse_id IS NOT NULL OR sc.outlet_id = NULLIF($2,'')::uuid)
+  UNION ALL
+  SELECT 'stock_io'::text, d.id, d.number, 'outlet', d.outlet_id, o.name,
+         d.submitted_by, u.display_name, COALESCE(d.submitted_at, d.created_at),
+         (SELECT count(*) FROM stock_io_lines l WHERE l.document_id=d.id)::int,
+         COALESCE((SELECT sum(CASE l.direction WHEN 'in' THEN l.qty ELSE -l.qty END) FROM stock_io_lines l
+             WHERE l.document_id=d.id),0)::int
+    FROM stock_io_documents d
+    LEFT JOIN outlets o ON o.id=d.outlet_id LEFT JOIN users u ON u.id=d.submitted_by
+   WHERE d.status='pending_approval' AND $3::boolean
+     AND ($1::boolean OR d.outlet_id = NULLIF($2,'')::uuid)
 )`
 
 // ApprovalFilter narrows the Persetujuan Stok list; empty fields match everything. OutletID keeps
-// the documents of that outlet (warehouse documents carry no outlet), Kind is "adjustment" or "count".
+// the documents of that outlet (warehouse documents carry no outlet), Kind is "adjustment", "count" or "stock_io".
 type ApprovalFilter struct {
 	OutletID string
 	Kind     string

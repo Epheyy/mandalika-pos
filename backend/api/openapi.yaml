@@ -3888,6 +3888,7 @@ components:
         isWarranty: { type: boolean, description: "True for a goods receipt row recorded as a warranty replacement (Garansi)." }
         requestId: { type: string, format: uuid, description: "Id of the approved adjustment request behind this row (docNumber is its number); absent for direct adjustments and other kinds." }
         refundSeq: { type: integer, description: "Refund ke-N of the order (order_refunds.seq) for a refund row; absent for other kinds. reasonText carries the refund reason." }
+        stockIoReasonCode: { $ref: '#/components/schemas/StockIoReasonCode' }
     StockMovementSummary:
       type: object
       required: [opening, totalIn, totalOut, closing]
@@ -4164,9 +4165,9 @@ components:
       type: object
       required: [type, id, locationType, locationId, at, lines, netDelta]
       properties:
-        type: { type: string, enum: [count, adjustment] }
+        type: { type: string, enum: [count, adjustment, stock_io] }
         id: { type: string, format: uuid }
-        number: { type: string, description: "Document number (adjustments) or name (counts)." }
+        number: { type: string, description: "Document number (adjustments and Stok Masuk/Keluar) or name (counts)." }
         locationType: { $ref: '#/components/schemas/InventoryLocationType' }
         locationId: { type: string, format: uuid }
         locationName: { type: string }
@@ -8447,7 +8448,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
       requestBody:
-        required: False
+        required: false
         content:
           application/json:
             schema: { $ref: '#/components/schemas/InventoryCancelInput' }
@@ -8471,7 +8472,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
       requestBody:
-        required: True
+        required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/InventoryRejectInput' }
@@ -8495,7 +8496,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
       requestBody:
-        required: False
+        required: false
         content:
           application/json:
             schema: { $ref: '#/components/schemas/InventoryCancelInput' }
@@ -8517,7 +8518,7 @@ paths:
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [pending], default: pending } }
         - { name: outletId, in: query, required: false, description: 'only documents of this outlet (warehouse documents have none)', schema: { type: string, format: uuid } }
-        - { name: kind, in: query, required: false, schema: { type: string, enum: [adjustment, count] } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [adjustment, count, stock_io] } }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:

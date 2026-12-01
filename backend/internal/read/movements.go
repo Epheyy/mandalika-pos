@@ -118,9 +118,9 @@ const movementSelect = `
 SELECT m.id, m.seq, m.occurred_at, m.recorded_at, m.kind, m.location_type, m.location_id,
   COALESCE(lo.name, lw.name), p.name, m.product_id, m.variant_size, NULLIF(v.sku,''), v.barcode,
   m.qty, m.qty_before, m.qty_after, m.ref_type, m.ref_id, m.ref_number, m.flags,
-  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, NULLIF(orf.reason, '')), eo.status,
-  COALESCE(wsa.reason_code, sci.reason_code, sc.reason_code), au.display_name, sar.number, pb.number,
-  COALESCE(gr.source = 'warranty', false), sar.id, orf.seq
+  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, sil.note, NULLIF(orf.reason, '')), eo.status,
+  COALESCE(wsa.reason_code, sci.reason_code, sc.reason_code), au.display_name, COALESCE(sar.number, sio.number), pb.number,
+  COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false), sar.id, orf.seq, sil.reason_code
 FROM stock_movements m
 LEFT JOIN LATERAL (SELECT r.seq, r.reason FROM order_refunds r
                    WHERE m.kind='refund' AND r.order_id = m.ref_id
@@ -139,7 +139,9 @@ LEFT JOIN stock_adjustment_requests sar ON wsa.request_id = sar.id
 LEFT JOIN stock_counts sc ON m.ref_type='stock_count' AND sc.id=m.ref_id
 LEFT JOIN stock_count_items sci ON m.ref_type='stock_count' AND sci.stock_count_id=m.ref_id
                                AND sci.product_id=m.product_id AND sci.variant_size=m.variant_size
-LEFT JOIN users au ON au.id = COALESCE(sar.approved_by, sc.approved_by)
+LEFT JOIN stock_io_documents sio ON m.ref_type='stock_io' AND sio.id=m.ref_id
+LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.id::text=m.ref_line
+LEFT JOIN users au ON au.id = COALESCE(sar.approved_by, sc.approved_by, sio.decided_by)
 LEFT JOIN LATERAL (SELECT sr.number FROM inventory_doc_events e
                    JOIN stock_requisitions sr ON sr.id = e.doc_id
                    WHERE m.ref_type='transfer' AND e.doc_type='requisition'
@@ -189,12 +191,13 @@ func scanMovement(rows pgx.Rows) (api.StockMovementRow, error) {
 		requestID                                 *openapi_types.UUID
 		isWarranty                                bool
 		refundSeq                                 *int
+		stockIoReason                             *string
 	)
 	err := rows.Scan(&m.Id, &m.Seq, &m.OccurredAt, &m.RecordedAt, &kind, &locType, &m.LocationId,
 		&locName, &prodName, &m.ProductId, &m.VariantSize, &sku, &barcode,
 		&m.Qty, &m.QtyBefore, &m.QtyAfter, &m.RefType, &refID, &refNumber, &m.Flags,
 		&m.IsGiveaway, &actor, &actorName, &reason, &erpStatus, &reasonCode, &approver, &docNumber, &pbNumber,
-		&isWarranty, &requestID, &refundSeq)
+		&isWarranty, &requestID, &refundSeq, &stockIoReason)
 	if err != nil {
 		return m, fmt.Errorf("movement scan: %w", err)
 	}
@@ -209,6 +212,10 @@ func scanMovement(rows pgx.Rows) (api.StockMovementRow, error) {
 	m.ApprovedByName, m.DocNumber, m.RequisitionNumber = approver, docNumber, pbNumber
 	m.RequestId = requestID
 	m.RefundSeq = refundSeq
+	if stockIoReason != nil {
+		rc := api.StockIoReasonCode(*stockIoReason)
+		m.StockIoReasonCode = &rc
+	}
 	if isWarranty {
 		m.IsWarranty = &isWarranty
 	}
@@ -295,10 +302,11 @@ func (r *Repo) movementLedgerSummary(ctx context.Context, w SeqWindow, locType, 
 WITH rng AS (
   SELECT m.product_id, m.variant_size, m.kind, m.qty, m.qty_before, m.qty_after, m.seq,
          (m.dedupe_key LIKE 'giveaway:%%' OR m.dedupe_key LIKE 'void:%%:giveaway:%%') AS giveaway,
-         COALESCE(gr.source = 'warranty', false) AS warranty,
+         COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false) AS warranty,
          (t.source_warehouse_id IS NOT NULL) AS src_wh
   FROM stock_movements m
   LEFT JOIN goods_receipts gr ON m.kind='receipt' AND m.ref_type='goods_receipt' AND gr.id = m.ref_id
+  LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.id::text=m.ref_line
   LEFT JOIN transfers t ON m.kind='transfer_in' AND m.ref_type='transfer' AND t.id = m.ref_id
   WHERE %[1]s
 ),

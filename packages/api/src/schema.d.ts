@@ -7137,6 +7137,7 @@ export interface components {
             requestId?: string;
             /** @description Refund ke-N of the order (order_refunds.seq) for a refund row; absent for other kinds. reasonText carries the refund reason. */
             refundSeq?: number;
+            stockIoReasonCode?: components["schemas"]["StockIoReasonCode"];
         };
         StockMovementSummary: {
             /** @description qtyBefore of the first in-range row, or the balance at the last earlier row when the range is empty. */
@@ -7422,10 +7423,10 @@ export interface components {
         };
         ApprovalQueueItem: {
             /** @enum {string} */
-            type: "count" | "adjustment";
+            type: "count" | "adjustment" | "stock_io";
             /** Format: uuid */
             id: string;
-            /** @description Document number (adjustments) or name (counts). */
+            /** @description Document number (adjustments and Stok Masuk/Keluar) or name (counts). */
             number?: string;
             locationType: components["schemas"]["InventoryLocationType"];
             /** Format: uuid */
@@ -15123,7 +15124,7 @@ export interface operations {
                 status?: "pending";
                 /** @description only documents of this outlet (warehouse documents have none) */
                 outletId?: string;
-                kind?: "adjustment" | "count";
+                kind?: "adjustment" | "count" | "stock_io";
                 page?: components["parameters"]["Page"];
                 limit?: components["parameters"]["Limit"];
             };

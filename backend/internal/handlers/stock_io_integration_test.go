@@ -84,6 +84,7 @@ func TestStockIOPostgres(t *testing.T) {
 	tokAdmin, tokAdmin2 := issue(adminU, "admin", ""), issue(admin2, "admin", "")
 	tokMgrA, tokMgrA2 := issue(mgrA, "manager", outA, inv...), issue(mgrA2, "manager", outA, inv...)
 	tokMgrB, tokClerk := issue(mgrB, "manager", outB, inv...), issue(clerkA, "cashier", outA, inv...)
+	tokCountOnly := issue(mgrA, "manager", outA, "manage_stock_count")
 	_, _ = tokAdmin2, tokClerk
 	router := chi.NewRouter()
 	router.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}))
@@ -95,6 +96,7 @@ func TestStockIOPostgres(t *testing.T) {
 	router.Post("/api/v1/inventory/stock-io/{id}/approve", h.ApproveStockIO)
 	router.Post("/api/v1/inventory/stock-io/{id}/reject", h.RejectStockIO)
 	router.Post("/api/v1/inventory/stock-io/{id}/cancel", h.CancelStockIO)
+	router.Get("/api/v1/inventory/approvals", h.ListInventoryApprovals)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -744,6 +746,10 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		return env.Data
 	}
+	withNote := func(l write.StockIOLineInput, note string) write.StockIOLineInput {
+		l.Note = note
+		return l
+	}
 	httpCreate := func(t *testing.T, tok string, in write.StockIOInput) string {
 		t.Helper()
 		code, _, body := call(http.MethodPost, base, tok, key(), in)
@@ -811,11 +817,23 @@ func TestStockIOPostgres(t *testing.T) {
 		if code, _, body := call(http.MethodPost, base+"/"+id+"/cancel", tokMgrB, key(), nil); code != http.StatusNotFound {
 			t.Errorf("manager B cancel: %d %s want 404", code, body)
 		}
+		setApproval(true)
+		defer setApproval(false)
+		pend := httpCreate(t, tokMgrA, httpBody(ln(p3, "L", "in", "found", 1)))
+		if code, _, body := call(http.MethodPost, base+"/"+pend+"/submit", tokMgrA, key(), nil); code != http.StatusOK {
+			t.Fatalf("submit: %d %s", code, body)
+		}
+		if code, _, body := call(http.MethodPost, base+"/"+pend+"/approve", tokMgrB, key(), map[string]any{}); code != http.StatusNotFound {
+			t.Errorf("manager B approve: %d %s want 404", code, body)
+		}
+		if code, _, body := call(http.MethodPost, base+"/"+pend+"/reject", tokMgrB, key(), map[string]any{"note": "x"}); code != http.StatusNotFound {
+			t.Errorf("manager B reject: %d %s want 404", code, body)
+		}
 	})
 
 	t.Run("http_errors_400_404", func(t *testing.T) {
 		code, _, body := call(http.MethodPost, base, tokMgrA, key(), httpBody(ln(p1, "M", "in", "found", 0)))
-		if code != http.StatusBadRequest || strings.Contains(body, "internal error") || !strings.Contains(body, `"error"`) {
+		if code != http.StatusBadRequest || !strings.Contains(body, "jumlah harus bilangan bulat lebih dari 0") {
 			t.Errorf("qty 0: %d %s want 400 with the validation message", code, body)
 		}
 		code, _, body = call(http.MethodPost, base, tokMgrA, key(), httpBody(ln(p1, "XXL", "in", "found", 1)))
@@ -836,7 +854,8 @@ func TestStockIOPostgres(t *testing.T) {
 		before := stockOf(p3, "M")
 		id := httpCreate(t, tokMgrA, httpBody(
 			ln(p3, "M", "in", "factory_delivery", 3), ln(p3, "M", "in", "found", 2), ln(p3, "M", "in", "data_entry", 1),
-			ln(p3, "L", "out", "damaged", 1), ln(p3, "L", "out", "data_entry", 1)))
+			ln(p3, "L", "out", "damaged", 1), ln(p3, "L", "out", "data_entry", 1),
+			withNote(ln(p3, "L", "in", "other", 1), "selisih rak"), withNote(ln(p3, "L", "out", "other", 1), "rusak di display")))
 		code, _, body := call(http.MethodPost, base+"/"+id+"/submit", tokMgrA, key(), nil)
 		if code != http.StatusOK || docOf(t, body).Status != api.StockIoStatusPendingApproval {
 			t.Fatalf("submit: %d %s", code, body)
@@ -846,7 +865,7 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatalf("approve: %d %s", code, body)
 		}
 		d := docOf(t, body)
-		if d.Status != api.StockIoStatusPosted || len(d.Lines) != 5 || d.InQty != 6 || d.OutQty != 2 {
+		if d.Status != api.StockIoStatusPosted || len(d.Lines) != 7 || d.InQty != 7 || d.OutQty != 3 {
 			t.Fatalf("approved document %+v", d)
 		}
 		for _, l := range d.Lines {
@@ -857,6 +876,13 @@ func TestStockIOPostgres(t *testing.T) {
 		}
 		if d.Lines[0].LiveQty != stockOf(p3, "M") {
 			t.Errorf("liveQty %d want %d", d.Lines[0].LiveQty, stockOf(p3, "M"))
+		}
+		kinds := map[string]string{}
+		for _, l := range d.Lines {
+			kinds[string(l.Direction)+"/"+string(l.ReasonCode)] = string(l.LedgerKind)
+		}
+		if kinds["in/other"] != "adjust" || kinds["out/other"] != "write_off" {
+			t.Errorf("other lines ledgerKind %v want in/other=adjust out/other=write_off", kinds)
 		}
 		if got := stockOf(p3, "M") - before; got != 6 {
 			t.Errorf("stock delta %d want 6", got)
@@ -870,6 +896,128 @@ func TestStockIOPostgres(t *testing.T) {
 			if code != http.StatusBadRequest || !strings.Contains(body, "catatan penolakan wajib diisi") {
 				t.Errorf("reject %v: %d %s", b, code, body)
 			}
+		}
+	})
+	t.Run("queue_lists_stock_io", func(t *testing.T) {
+		setApproval(true)
+		defer setApproval(false)
+		id := createDraft(outA, mgrA, ln(p1, "M", "in", "found", 3), ln(p2, "M", "out", "damaged", 1))
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		number := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id)
+		list := func(tok, q string) api.ApprovalQueueResponse {
+			t.Helper()
+			code, _, body := call(http.MethodGet, "/api/v1/inventory/approvals"+q, tok, "", nil)
+			if code != http.StatusOK {
+				t.Fatalf("queue %s: %d %s", q, code, body)
+			}
+			var out api.ApprovalQueueResponse
+			if err := json.Unmarshal([]byte(body), &out); err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		find := func(r api.ApprovalQueueResponse) *api.ApprovalQueueItem {
+			for i := range r.Data {
+				if r.Data[i].Id.String() == id {
+					return &r.Data[i]
+				}
+			}
+			return nil
+		}
+		got := find(list(tokMgrA2, ""))
+		if got == nil {
+			t.Fatalf("pending stock-io document missing from the queue")
+		}
+		if string(got.Type) != "stock_io" || got.Lines != 2 || got.NetDelta != 2 || got.Number == nil || *got.Number != number {
+			t.Errorf("queue item %+v number %v want type stock_io lines 2 netDelta 2 number %s", got, got.Number, number)
+		}
+		if find(list(tokCountOnly, "")) != nil {
+			t.Errorf("count-only token sees the stock-io document")
+		}
+		if find(list(tokMgrB, "")) != nil {
+			t.Errorf("manager B sees outlet A's stock-io document")
+		}
+		narrowed := list(tokMgrA2, "?kind=stock_io")
+		if find(narrowed) == nil {
+			t.Errorf("kind=stock_io drops the document")
+		}
+		for _, it := range narrowed.Data {
+			if string(it.Type) != "stock_io" {
+				t.Errorf("kind=stock_io returned a %s item", it.Type)
+			}
+		}
+		if find(list(tokMgrA2, "?kind=count")) != nil {
+			t.Errorf("kind=count returns the stock-io document")
+		}
+		if all := list(tokMgrA2, ""); all.PendingCount < len(narrowed.Data) || all.PendingCount < 1 {
+			t.Errorf("pendingCount %d does not include %d stock-io items", all.PendingCount, len(narrowed.Data))
+		}
+	})
+
+	t.Run("movements_read_stock_io", func(t *testing.T) {
+		setApproval(false)
+		before := movN()
+		id := createDraft(outA, mgrA,
+			write.StockIOLineInput{ProductID: p1, VariantSize: "L", Direction: "in", ReasonCode: "warranty", Qty: 2},
+			write.StockIOLineInput{ProductID: p1, VariantSize: "L", Direction: "out", ReasonCode: "damaged", Qty: 1, Note: "botol pecah"})
+		if err := submit(id, outA, mgrA); err != nil {
+			t.Fatal(err)
+		}
+		if movN()-before != 2 {
+			t.Fatalf("movements %d want 2", movN()-before)
+		}
+		number := str(`SELECT number FROM stock_io_documents WHERE id=$1`, id)
+		// A direct post records no decider; the read shows the approver when one is set.
+		exec(`UPDATE stock_io_documents SET decided_by=$2 WHERE id=$1`, id, adminU)
+		adminName := str(`SELECT display_name FROM users WHERE id=$1`, adminU)
+		f := read.MovementFilter{LocationType: "outlet", LocationID: outA, ProductID: p1, VariantSize: "L"}
+		rows := map[string]api.StockMovementRow{}
+		if err := rd.ForEachMovement(ctx, f, 0, 0, func(m api.StockMovementRow) error {
+			if m.RefType == "stock_io" && m.RefId != nil && m.RefId.String() == id {
+				rows[string(m.Kind)] = m
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		recv, wo := rows["receipt"], rows["write_off"]
+		if recv.DocNumber == nil || *recv.DocNumber != number || wo.DocNumber == nil || *wo.DocNumber != number {
+			t.Errorf("docNumber receipt %v write_off %v want %s", recv.DocNumber, wo.DocNumber, number)
+		}
+		if recv.StockIoReasonCode == nil || *recv.StockIoReasonCode != api.StockIoReasonCode("warranty") ||
+			wo.StockIoReasonCode == nil || *wo.StockIoReasonCode != api.StockIoReasonCode("damaged") {
+			t.Errorf("stockIoReasonCode receipt %v write_off %v", recv.StockIoReasonCode, wo.StockIoReasonCode)
+		}
+		if wo.ReasonText == nil || *wo.ReasonText != "botol pecah" {
+			t.Errorf("write_off reasonText %v want line note", wo.ReasonText)
+		}
+		if wo.ApprovedByName == nil || *wo.ApprovedByName != adminName {
+			t.Errorf("approvedByName %v want %s", wo.ApprovedByName, adminName)
+		}
+		if recv.IsWarranty == nil || !*recv.IsWarranty {
+			t.Errorf("warranty receipt row isWarranty %v want true", recv.IsWarranty)
+		}
+		if wo.IsWarranty != nil && *wo.IsWarranty {
+			t.Errorf("damaged row marked warranty")
+		}
+		sf := read.MovementFilter{LocationType: "outlet", LocationID: outA}
+		if err := rd.ResolveWindow(ctx, &sf); err != nil {
+			t.Fatal(err)
+		}
+		sum, _, err := rd.MovementLedgerSummary(ctx, sf.Window, "outlet", outA, "", 1, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		garansi := -1
+		for _, r := range sum {
+			if r.ProductId.String() == p1 && r.VariantSize == "L" {
+				garansi = r.MasukGaransi
+			}
+		}
+		if garansi < 2 {
+			t.Errorf("summary masukGaransi %d want >= 2 (the stock-io warranty line)", garansi)
 		}
 	})
 }
