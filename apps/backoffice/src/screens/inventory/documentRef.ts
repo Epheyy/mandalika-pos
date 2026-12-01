@@ -3,6 +3,8 @@ import type { StockMovementRow } from '@mandalika/api'
 /** The document behind a kartu stok row, as the Dokumen cell opens it. */
 export type DocRef =
   | { type: 'adjustment' | 'transfer' | 'count' | 'receipt' | 'order'; id: string; label: string }
+  /** A stock in/out document; outletId (outlet rows only) scopes the read, which the server limits by X-Outlet-Id. */
+  | { type: 'stockIo'; id: string; label: string; outletId?: string }
   /** A refund ledger row: id is the ORDER id; seq picks the refund inside order.refunds. */
   | { type: 'refund'; id: string; seq: number | null; label: string }
 
@@ -28,6 +30,8 @@ export function docRefOf(m: StockMovementRow, canReadOrders: boolean): DocRef | 
       return m.refId ? { type: 'count', id: m.refId, label } : null
     case 'goods_receipt':
       return m.refId ? { type: 'receipt', id: m.refId, label } : null
+    case 'stock_io':
+      return m.refId ? { type: 'stockIo', id: m.refId, label, ...(m.locationType === 'outlet' ? { outletId: m.locationId } : {}) } : null
     case 'order':
       if (m.kind === 'refund') return canReadOrders && m.refId ? { type: 'refund', id: m.refId, seq: m.refundSeq ?? null, label: refundLabel(m) } : null
       return canReadOrders && m.refId ? { type: 'order', id: m.refId, label } : null

@@ -6,6 +6,8 @@ import { Button } from '../../ui/Button'
 import { Modal } from '../../ui/Modal'
 import { formatMovementTime } from './stockCardFormat'
 import type { DocRef } from './documentRef'
+import { StockIoDetailBody } from '../stockio/StockIoDetail'
+import { outletOpts } from '../stockio/outletOpts'
 
 const TITLE: Record<DocRef['type'], string> = {
   adjustment: 'Pengajuan Penyesuaian',
@@ -14,6 +16,7 @@ const TITLE: Record<DocRef['type'], string> = {
   receipt: 'Barang Masuk',
   order: 'Transaksi',
   refund: 'Refund',
+  stockIo: 'Stok Masuk/Keluar',
 }
 
 // A document does not change under the reader: no polling.
@@ -125,6 +128,11 @@ function useDocumentBody(doc: DocRef, zone: string) {
           </div>
         )
       }
+      case 'stockIo': {
+        // A manager viewing another covered outlet's card reads the document under that outlet.
+        const d = await api.getStockIo(doc.id, doc.outletId ? outletOpts(doc.outletId) : undefined)
+        return <StockIoDetailBody doc={d} />
+      }
       case 'refund': {
         const o = await api.getOrder(doc.id)
         const refunds = o.refunds ?? []
@@ -163,7 +171,7 @@ function useDocumentBody(doc: DocRef, zone: string) {
         )
       }
     }
-  }, [doc.type, doc.id, doc.type === 'refund' ? doc.seq : null], NO_POLL_MS)
+  }, [doc.type, doc.id, doc.type === 'refund' ? doc.seq : null, doc.type === 'stockIo' ? doc.outletId : null], NO_POLL_MS)
 }
 
 interface DocumentModalProps {

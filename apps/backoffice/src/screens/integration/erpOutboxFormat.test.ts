@@ -12,7 +12,8 @@ describe('erpOutboxFormat', () => {
     expect(STATUS_LABEL.dead).toBe('Gagal')
     expect(STATUS_LABEL.replayed).toBe('Diulang')
     expect(kindLabel('transfer_cancel')).toBe('Batal transfer')
-    expect(kindLabel('write_off')).toBe('Penghapusan')
+    expect(kindLabel('write_off')).toBe('Barang keluar')
+    expect(kindLabel('opening')).toBe('Stok awal')
   })
   it('formats refs with part suffix only when split', () => {
     const base = { refNumber: 'INV-1', refId: '12345678-aaaa', part: 1, partCount: 1 }

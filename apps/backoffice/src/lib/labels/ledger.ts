@@ -10,8 +10,8 @@ export const LEDGER_KIND = {
   receipt: { label: 'Barang Masuk', tone: 'neutral' },
   adjust: { label: 'Penyesuaian', tone: 'neutral' },
   count: { label: 'Opname', tone: 'neutral' },
-  opening: { label: 'Saldo Awal', tone: 'neutral' },
-  write_off: { label: 'Penghapusan', tone: 'neutral' },
+  opening: { label: 'Stok Awal', tone: 'neutral' },
+  write_off: { label: 'Barang Keluar', tone: 'neutral' },
   void: { label: 'Pembatalan', tone: 'neutral' },
 } as const satisfies LabelMap<string>
 
@@ -21,7 +21,7 @@ export const LEDGER_BUCKET = {
   penjualan: { label: 'Penjualan', tone: 'neutral', hint: 'Penjualan kasir' },
   refund: { label: 'Refund', tone: 'neutral', hint: 'Refund pelanggan yang dikembalikan ke stok' },
   transfer: { label: 'Transfer', tone: 'neutral', hint: 'Antar toko, toko ke gudang, dan barang yang dikirim keluar' },
-  penyesuaian: { label: 'Penyesuaian', tone: 'neutral', hint: 'Penyesuaian, selisih opname, penghapusan, saldo awal yang diinput' },
+  penyesuaian: { label: 'Penyesuaian', tone: 'neutral', hint: 'Penyesuaian, selisih opname, barang keluar, stok awal (opname go-live)' },
   hadiah: { label: 'Hadiah', tone: 'neutral', hint: 'Barang hadiah per penjualan' },
 } as const satisfies LabelMap<string>
 

@@ -1,5 +1,7 @@
 import { localDay } from '../../lib/businessDay'
 import { LEDGER_BUCKET, LEDGER_KIND } from '../../lib/labels/ledger'
+import { STOCK_IO_REASON } from '../../lib/labels/stockIo'
+import type { StockMovementRow } from '@mandalika/api'
 
 export const MOVEMENT_KINDS = [
   'sale', 'refund', 'transfer_out', 'transfer_in', 'transfer_cancel', 'receipt', 'adjust', 'count', 'opening', 'write_off', 'void',
@@ -44,6 +46,7 @@ const REF_TYPE_LABEL: Readonly<Record<string, string>> = {
   stock_adjustment: 'Dokumen penyesuaian',
   transfer: 'Dokumen transfer',
   stock_count: 'Dokumen opname',
+  stock_io: 'Dokumen stok masuk/keluar',
   order: 'Transaksi',
 }
 
@@ -98,4 +101,11 @@ export function daysAgoDay(n: number): string {
   const d = new Date()
   d.setDate(d.getDate() - n)
   return localDay(d)
+}
+
+/** The Alasan cell: a stock in/out line shows its reason label (plus the note), every other row its free text. */
+export function movementReason(m: Pick<StockMovementRow, 'stockIoReasonCode' | 'reasonText'>): string {
+  if (!m.stockIoReasonCode) return m.reasonText ?? ''
+  const label = STOCK_IO_REASON[m.stockIoReasonCode].label
+  return m.reasonText ? `${label}: ${m.reasonText}` : label
 }

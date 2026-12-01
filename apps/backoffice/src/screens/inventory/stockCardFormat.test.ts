@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatMovementTime, KIND_GROUPS, MOVEMENT_KIND_LABEL, movementKindTone, signedQty, skuSearchStart,
+  formatMovementTime, KIND_GROUPS, MOVEMENT_KIND_LABEL, movementKindTone, movementReason, refTypeLabel, signedQty, skuSearchStart,
 } from './stockCardFormat'
 
 describe('formatMovementTime', () => {
@@ -40,5 +40,19 @@ describe('void kind', () => {
   it('reads Pembatalan and sits in the refund (kembali) bucket', () => {
     expect(MOVEMENT_KIND_LABEL.void).toBe('Pembatalan')
     expect(KIND_GROUPS.find((g) => g.bucket === 'refund')?.kinds).toContain('void')
+  })
+})
+
+describe('stock in/out labels', () => {
+  it('names the document and the new ledger kinds', () => {
+    expect(refTypeLabel('stock_io')).toBe('Dokumen stok masuk/keluar')
+    expect(MOVEMENT_KIND_LABEL.write_off).toBe('Barang Keluar')
+    expect(MOVEMENT_KIND_LABEL.opening).toBe('Stok Awal')
+  })
+  it('reads the stock in/out reason label with its note', () => {
+    expect(movementReason({ stockIoReasonCode: 'damaged', reasonText: 'botol retak' })).toBe('Rusak: botol retak')
+    expect(movementReason({ stockIoReasonCode: 'found' })).toBe('Ditemukan')
+    expect(movementReason({ reasonText: 'koreksi' })).toBe('koreksi')
+    expect(movementReason({})).toBe('')
   })
 })

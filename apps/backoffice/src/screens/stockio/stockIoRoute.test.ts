@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
-import { newDocumentOutlet, stockIoHash, stockIoViewFromPath, type StockIoView } from './stockIoRoute'
+import { newDocumentOutlet, stockIoHash, stockIoLinkFor, stockIoViewFromPath, type StockIoView } from './stockIoRoute'
 
 const ID = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d'
 const OUTLET = '11111111-1111-4111-8111-111111111111'
@@ -90,5 +90,23 @@ describe('newDocumentOutlet', () => {
     expect(newDocumentOutlet(undefined, 'a', 'p')).toBe('a')
     expect(newDocumentOutlet(undefined, null, 'p')).toBe('p')
     expect(newDocumentOutlet(undefined, null, '')).toBeNull()
+  })
+})
+
+describe('stockIoLinkFor', () => {
+  it('links an outlet row to a prefilled create view for that outlet', () => {
+    const hash = stockIoLinkFor({ kind: 'outlet', id: OUTLET }, { productId: PRODUCT, variantSize: '50ml' })
+    expect(hash).toContain(`lokasi=outlet%3A${OUTLET}`)
+    expect(view(hash as string)).toEqual({ kind: 'create', outletId: OUTLET, prefill: { productId: PRODUCT, variantSize: '50ml' } })
+  })
+  it('carries the direction', () => {
+    const hash = stockIoLinkFor({ kind: 'outlet', id: OUTLET }, { productId: PRODUCT, variantSize: '50ml' }, 'in')
+    expect(view(hash as string)).toMatchObject({ kind: 'create', prefill: { direction: 'in' } })
+  })
+  it('links an outlet without a row to a blank create view', () => {
+    expect(view(stockIoLinkFor({ kind: 'outlet', id: OUTLET }) as string)).toEqual({ kind: 'create', outletId: OUTLET })
+  })
+  it('has no link for a warehouse', () => {
+    expect(stockIoLinkFor({ kind: 'warehouse', id: OUTLET }, { productId: PRODUCT, variantSize: '50ml' })).toBeNull()
   })
 })

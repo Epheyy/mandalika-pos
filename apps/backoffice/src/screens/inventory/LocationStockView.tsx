@@ -13,6 +13,8 @@ import { PageHeader } from '../../ui/PageHeader'
 import { useToast } from '../../ui/Toast'
 import { GoodsInSlideOver } from '../warehouses/GoodsInSlideOver'
 import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
+import { navigate } from '../../lib/router/navigate'
+import { stockIoLinkFor } from '../stockio/stockIoRoute'
 import { parChanged, parseParInput } from './parLevel'
 
 const rowKey = (productId: string, variantSize: string) => `${productId}|${variantSize}`
@@ -47,6 +49,12 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   const toast = useToast()
 
   const isOutlet = location.kind === 'outlet'
+
+  // An outlet enters stock through Stok Masuk/Keluar (prefilled with the row); only a warehouse keeps the slide-overs.
+  const goStockIo = (row?: WarehouseStockRow) => {
+    const link = stockIoLinkFor(location, row)
+    if (link) void navigate(link)
+  }
 
   // Saves a PAR only when the box holds a different, valid value than what is stored; anything else puts the
   // stored value back so the box never shows something that was not saved.
@@ -97,9 +105,15 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>
               Kembali
             </Button>
-            <Button icon={<PackagePlus className="w-4 h-4" />} onClick={() => setGiOpen(true)}>
-              Tambah barang masuk
-            </Button>
+            {isOutlet ? (
+              <Button icon={<PackagePlus className="w-4 h-4" />} onClick={() => goStockIo()}>
+                Stok Masuk/Keluar
+              </Button>
+            ) : (
+              <Button icon={<PackagePlus className="w-4 h-4" />} onClick={() => setGiOpen(true)}>
+                Tambah barang masuk
+              </Button>
+            )}
           </>
         }
       />
@@ -171,9 +185,9 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                           variant="ghost"
                           size="sm"
                           icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
-                          onClick={() => setAdjRow(r)}
+                          onClick={() => (isOutlet ? goStockIo(r) : setAdjRow(r))}
                         >
-                          Penyesuaian
+                          {isOutlet ? 'Stok masuk/keluar' : 'Penyesuaian'}
                         </Button>
                       </div>
                     </td>

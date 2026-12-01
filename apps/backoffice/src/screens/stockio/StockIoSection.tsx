@@ -37,10 +37,10 @@ export function StockIoSection() {
     )
   }
   if (view.kind === 'edit') {
-    return <div className="px-6 pb-6 pt-2"><StockIoEdit id={view.id} outletId={view.outletId} onBack={() => leaveEdit(view.id, view.outletId)} onSaved={leaveEdit} /></div>
+    return <div className="px-6 pb-6 pt-2"><StockIoEdit key={view.id} id={view.id} outletId={view.outletId} onBack={() => leaveEdit(view.id, view.outletId)} onSaved={leaveEdit} /></div>
   }
   if (view.kind === 'detail') {
-    return <div className="px-6 pb-6 pt-2"><StockIoDetail id={view.id} outletId={view.outletId} onBack={toList} onEdit={(id, outletId) => go({ kind: 'edit', id, outletId })} /></div>
+    return <div className="px-6 pb-6 pt-2"><StockIoDetail key={view.id} id={view.id} outletId={view.outletId} onBack={toList} onEdit={(id, outletId) => go({ kind: 'edit', id, outletId })} /></div>
   }
   return (
     <div className="px-6 pb-6 pt-2">

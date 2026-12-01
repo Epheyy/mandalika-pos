@@ -23,6 +23,14 @@ describe('docRefOf', () => {
     expect(docRefOf(row({ refType: 'order', refId: 'o', refNumber: 'INV-1' }), true)).toEqual({ type: 'order', id: 'o', label: 'INV-1' })
   })
 
+  it('opens a stock in/out document with the outlet of the row', () => {
+    expect(docRefOf(row({ refType: 'stock_io', refId: 's', docNumber: 'SMK-2026-00001', locationType: 'outlet', locationId: 'o1' }), false))
+      .toEqual({ type: 'stockIo', id: 's', label: 'SMK-2026-00001', outletId: 'o1' })
+    expect(docRefOf(row({ refType: 'stock_io', refId: 's', docNumber: 'SMK-1', locationType: 'warehouse', locationId: 'w1' }), false))
+      .toEqual({ type: 'stockIo', id: 's', label: 'SMK-1' })
+    expect(docRefOf(row({ refType: 'stock_io', docNumber: 'SMK-1' }), false)).toBeNull()
+  })
+
   it('leaves backfill and unknown types as text', () => {
     expect(docRefOf(row({ refType: 'backfill' }), true)).toBeNull()
     expect(docRefOf(row({ refType: 'transfer' }), true)).toBeNull()

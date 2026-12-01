@@ -27,6 +27,7 @@ export const EVENT_LABEL: Record<string, string> = {
   cancelled: 'Dibatalkan',
   fulfilled: 'Transfer dibuat',
   refulfilled: 'Transfer dibuat ulang',
+  applied: 'Diposting',
 }
 
 export const fmtDateTime = (s?: string | null) =>

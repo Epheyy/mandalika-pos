@@ -71,3 +71,17 @@ export function stockIoHash(view: StockIoView): string {
 export function newDocumentOutlet(routeOutletId: string | undefined, activeOutletId: string | null, picked: string): string | null {
   return routeOutletId ?? activeOutletId ?? (picked || null)
 }
+
+/** The hash that starts a Stok Masuk/Keluar document for an outlet, optionally prefilled with a stock row. A warehouse has no stock in/out: null. */
+export function stockIoLinkFor(
+  location: { kind: 'outlet' | 'warehouse'; id: string },
+  row?: { productId: string; variantSize: string },
+  direction?: StockIoDirection,
+): string | null {
+  if (location.kind !== 'outlet') return null
+  return stockIoHash({
+    kind: 'create',
+    outletId: location.id,
+    ...(row ? { prefill: { productId: row.productId, variantSize: row.variantSize, ...(direction ? { direction } : {}) } } : {}),
+  })
+}

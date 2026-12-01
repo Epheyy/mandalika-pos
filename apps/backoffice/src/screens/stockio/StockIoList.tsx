@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { StockIoSummary } from '@mandalika/api'
-import { ArrowLeftRight, Plus } from 'lucide-react'
+import { ArrowLeftRight } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { useActiveOutletId, useOutlet } from '../../outlet'
@@ -53,7 +53,7 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
         title="Stok Masuk/Keluar"
         subtitle="Catat barang yang masuk atau keluar dari outlet, lengkap dengan alasannya."
         actions={canWrite ? (
-          <Button onClick={() => target && onCreate(target)} disabled={!target} title={!target ? 'Pilih outlet dulu' : undefined} icon={<Plus className="w-4 h-4" />}>
+          <Button onClick={() => target && onCreate(target)} disabled={!target} title={!target ? 'Pilih outlet dulu' : undefined}>
             + Dokumen baru
           </Button>
         ) : undefined}

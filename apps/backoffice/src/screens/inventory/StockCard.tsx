@@ -8,6 +8,8 @@ import { localDay } from '../../lib/businessDay'
 import { downloadCsvText } from '../../lib/csvUtils'
 import { LEDGER_BUCKET, LEDGER_ERP_STATUS, LEDGER_KIND } from '../../lib/labels/ledger'
 import { labelOf } from '../../lib/labels/types'
+import { navigate } from '../../lib/router/navigate'
+import { stockIoLinkFor } from '../stockio/stockIoRoute'
 import { useListState } from '../../lib/router/useListState'
 import { useDismiss } from '../../shell/useDismiss'
 import { Button } from '../../ui/Button'
@@ -18,7 +20,7 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { StatusBadge } from '../../ui/StatusBadge'
-import { KIND_GROUPS, daysAgoDay, formatMovementTime, isRecordedLate, movementKindTone, refTypeLabel, signedQty, skuSearchStart } from './stockCardFormat'
+import { KIND_GROUPS, daysAgoDay, formatMovementTime, isRecordedLate, movementKindTone, movementReason, refTypeLabel, signedQty, skuSearchStart } from './stockCardFormat'
 import {
   KARTU_SCHEMA,
   decodeSku,
@@ -127,6 +129,12 @@ export function StockCard({ exportSlot }: { exportSlot?: HTMLElement | null }) {
 
   const openShortcut = async (kind: 'adjust' | 'receive') => {
     if (!loc.location || !sku) return
+    // An outlet enters stock through Stok Masuk/Keluar: the link carries the SKU (and Masuk for a receipt).
+    const link = stockIoLinkFor({ kind: loc.location.type, id: loc.location.id }, sku, kind === 'receive' ? 'in' : undefined)
+    if (link) {
+      void navigate(link)
+      return
+    }
     setShortcutBusy(true)
     setShortcutError(null)
     const where: PanelLocation = { kind: loc.location.type, id: loc.location.id, name: locName }
@@ -378,7 +386,7 @@ function movementColumns({ zone, showProduct, canReadOrders, onOpenDoc }: Moveme
     { id: 'saldo', header: 'Saldo', align: 'right', cell: (m) => <span className="font-black">{m.qtyAfter}</span> },
     { id: 'oleh', header: 'Oleh', cell: (m) => <span className={nowrap}>{m.actorName ?? ''}</span> },
     { id: 'penyetuju', header: 'Penyetuju', cell: (m) => <span className={nowrap}>{m.approvedByName ?? ''}</span> },
-    { id: 'alasan', header: 'Alasan', cell: (m) => m.reasonText ?? '' },
+    { id: 'alasan', header: 'Alasan', cell: (m) => movementReason(m) },
     {
       id: 'tanda',
       header: 'Tanda',

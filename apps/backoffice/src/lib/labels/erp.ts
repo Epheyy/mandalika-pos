@@ -19,7 +19,7 @@ export const ERP_KIND = {
   receipt: { label: 'Barang Masuk', tone: 'neutral' },
   adjust: { label: 'Penyesuaian', tone: 'neutral' },
   count: { label: 'Stok opname', tone: 'neutral' },
-  opening: { label: 'Saldo awal', tone: 'neutral' },
-  write_off: { label: 'Penghapusan', tone: 'neutral' },
+  opening: { label: 'Stok awal', tone: 'neutral' },
+  write_off: { label: 'Barang keluar', tone: 'neutral' },
   void: { label: 'Pembatalan', tone: 'neutral' },
 } as const satisfies LabelMap<ErpOutboxItem['kind']>
