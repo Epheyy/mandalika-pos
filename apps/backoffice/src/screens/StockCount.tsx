@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { fetchAllPages, type AppSettings, type StockCountSubmitInput, type StockCount, type StockCountItem, type Outlet, type Warehouse, type ListResult } from '@mandalika/api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchAllPages, type AppSettings, type GoLiveCheck, type StockCountSubmitInput, type StockCount, type StockCountItem, type Outlet, type Warehouse, type ListResult } from '@mandalika/api'
 import { format, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import { Plus, Play, CheckCircle, Send, XCircle, ChevronDown, ChevronUp, ClipboardList } from 'lucide-react'
@@ -28,6 +28,8 @@ import { SubmitCountModal } from './approvals/SubmitCountModal'
 import { notifyApprovalsChanged } from './approvals/useApprovalCount'
 import { CountCsvPanel } from './stockcount/CountCsvPanel'
 import { countCreateTarget, countErrorMessage, freezeSummary, newestFirst, withCountScope } from './stockcount/countScope'
+import { GO_LIVE_CHECKLIST, goLiveWarning } from './stockcount/goLive'
+import { outletOpts } from './stockio/outletOpts'
 import { cancelCountConfirm, completeCountConfirm, lineDifference, startCountConfirm, summarizeCount } from './stockcount/countConfirm'
 
 
@@ -98,7 +100,22 @@ export default function StockCount() {
     locationKey: '',
     plannedDate: localDay(),
     notes: '',
+    type: 'regular' as 'regular' | 'go_live',
   })
+  // The go-live check reads the outlet chosen in the form, not the active one.
+  const createOutletId = allowCombined ? (form.locationKey.startsWith('o:') ? form.locationKey.slice(2) : null) : outletId
+  const wantsGoLive = open && form.type === 'go_live' && !!createOutletId
+  const [goLive, setGoLive] = useState<GoLiveCheck | null>(null)
+  const [goLiveErr, setGoLiveErr] = useState(false)
+  useEffect(() => {
+    setGoLive(null)
+    setGoLiveErr(false)
+    if (!wantsGoLive || !createOutletId) return
+    let live = true
+    api.getGoLiveCheck(outletOpts(createOutletId)).then((c) => { if (live) setGoLive(c) }, () => { if (live) setGoLiveErr(true) })
+    return () => { live = false }
+  }, [wantsGoLive, createOutletId])
+  const goLiveText = goLive ? goLiveWarning(goLive) : null
 
   // Local edits only apply to a running count; finished counts show stored values.
   const itemsFor = (sc: StockCount) =>
@@ -170,13 +187,14 @@ export default function StockCount() {
         await api.createStockCount({
           name: form.name.trim(),
           outletId: allowCombined ? locId ?? '' : '',
+          type: form.type,
           plannedDate: form.plannedDate,
           notes: form.notes.trim(),
           items,
         })
       }
       setOpen(false)
-      setForm({ name: '', locationKey: '', plannedDate: localDay(), notes: '' })
+      setForm({ name: '', locationKey: '', plannedDate: localDay(), notes: '', type: 'regular' })
       await scq.refetch()
     } catch (e: unknown) {
       setErr(countErrorMessage(e, 'Gagal membuat opname.'))
@@ -375,7 +393,7 @@ export default function StockCount() {
                       <ClipboardList className="w-5 h-5 text-gold-600" />
                     </div>
                     <div>
-                      <p className="font-bold text-gray-900">{sc.name}</p>
+                      <p className="font-bold text-gray-900">{sc.name} {sc.type === 'go_live' && <Badge tone="gold">Opname go-live</Badge>}</p>
                       <p className="text-xs text-gray-400">
                         <span className="font-bold text-gray-500">{locKind(sc)}</span> {locName(sc)} · {sc.plannedDate ? format(parseISO(sc.plannedDate), 'dd MMM yyyy', { locale: idLocale }) : '—'} · {items.length} item
                         {sc.status === 'in_progress' && ` · ${items.filter((i) => i.actualQty != null).length}/${items.length} dihitung`}
@@ -535,6 +553,24 @@ export default function StockCount() {
                 {warehouses.map((w) => <option key={w.id} value={`w:${w.id}`}>{w.name}</option>)}
               </optgroup>
             </Select>
+          )}
+          {(allowCombined ? form.locationKey.startsWith('o:') : true) && (
+            <Select label="Jenis opname" value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as 'regular' | 'go_live' }))}>
+              <option value="regular">Biasa</option>
+              <option value="go_live">Go-live</option>
+            </Select>
+          )}
+          {wantsGoLive && (
+            <div className="space-y-2">
+              {goLiveText && <p role="alert" className="rounded-xl bg-warn-bg px-3 py-2 text-xs text-warn-strong">{goLiveText}</p>}
+              {goLiveErr && <p className="text-xs text-gray-500">Pengecekan go-live gagal dimuat. Cek daftar go-live sebelum lanjut.</p>}
+              <details className="rounded-xl border border-gray-200 p-3 text-xs text-ink-700">
+                <summary className="cursor-pointer font-bold">Daftar go-live</summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-4">
+                  {GO_LIVE_CHECKLIST.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+              </details>
+            </div>
           )}
           <Input label="Tanggal Rencana" type="date" value={form.plannedDate} onChange={(e) => setForm((f) => ({ ...f, plannedDate: e.target.value }))} />
           <Textarea label="Catatan" rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
