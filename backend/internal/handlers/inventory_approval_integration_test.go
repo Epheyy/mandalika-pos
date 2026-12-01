@@ -361,6 +361,9 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		mustCode("outlet B manager", 404, code, body)
 		code, _, body = approve(tokClerk, id, nextKey())
 		mustCode("cashier", 403, code, body)
+		if !strings.Contains(body, "tidak berwenang") {
+			t.Fatalf("cashier 403 is not the eligibility refusal: %s", body)
+		}
 
 		// revoked_at_apply: the token still says manager, the database no longer does
 		before := stockA("L")
@@ -368,6 +371,9 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		code, _, body = approve(tokMgrA2, id, nextKey())
 		exec(`UPDATE users SET role='manager' WHERE id=$1`, mgrA2)
 		mustCode("revoked_at_apply", 403, code, body)
+		if !strings.Contains(body, "tidak berwenang") {
+			t.Fatalf("revoked 403 is not the eligibility refusal: %s", body)
+		}
 		if status("stock_adjustment_requests", id) != "pending_approval" || stockA("L") != before {
 			t.Fatal("a revoked approver applied or changed the request")
 		}
@@ -488,6 +494,37 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		if n := num(`SELECT count(*) FROM receive_pin_lockouts WHERE user_id=$1`, adminU); n != 0 {
 			t.Fatalf("approve wrote %d receive_pin_lockouts rows for the approver", n)
 		}
+	})
+
+	t.Run("count_approve_eligibility", func(t *testing.T) {
+		cnt := newCount("elig", map[string]int{"S": stockA("S") + 3})
+		code, _, body := call("POST", "/stock-counts/"+cnt+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		mustCode("submit count", 200, code, body)
+		before := stockA("S")
+		notApplied := func(label string) {
+			t.Helper()
+			if status("stock_counts", cnt) != "pending_approval" || stockA("S") != before {
+				t.Fatalf("%s changed the count or stock", label)
+			}
+		}
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/approve", tokClerk, nextKey(), map[string]any{"note": "ok"})
+		mustCode("cashier approves a count", 403, code, body)
+		if !strings.Contains(body, "tidak berwenang") {
+			t.Fatalf("cashier 403 is not the eligibility refusal: %s", body)
+		}
+		notApplied("cashier approve")
+		// revoked_at_apply: the token still says manager, the database no longer does
+		exec(`UPDATE users SET role='cashier' WHERE id=$1`, mgrA2)
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/approve", tokMgrA2, nextKey(), map[string]any{"note": "ok"})
+		exec(`UPDATE users SET role='manager' WHERE id=$1`, mgrA2)
+		mustCode("count revoked_at_apply", 403, code, body)
+		if !strings.Contains(body, "tidak berwenang") {
+			t.Fatalf("revoked 403 is not the eligibility refusal: %s", body)
+		}
+		notApplied("revoked approver")
+		// an eligible approver then finishes it, so no pending count is left behind
+		code, _, body = call("POST", "/stock-counts/"+cnt+"/approve", tokAdmin, nextKey(), map[string]any{"note": "ok"})
+		mustCode("admin approves", 200, code, body)
 	})
 	exec(`UPDATE outlet_variant_stock SET stock=10 WHERE outlet_id=$1`, outA)
 
