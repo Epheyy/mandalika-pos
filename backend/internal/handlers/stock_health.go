@@ -105,8 +105,10 @@ func (h *Handlers) stockHealthRows(r *http.Request, locType, locID string, days 
 }
 
 // deadStockQuery resolves the filters shared by the dead-stock list and its CSV. The outlet comes
-// from scope(r): an all-outlets caller may name "all" or one outlet, anyone else is clamped to the
-// active outlet, and a caller with none is refused (403) before any read. It writes the error
+// from scope(r): an admin or all-outlets manager may name "all" or any outlet; a restricted manager
+// may name any covered outlet (the auth layer answers 403 for an uncovered uuid; "all" is ignored);
+// with no outlet named the active outlet is used, and a caller with none is refused (403) before
+// any read. A malformed id answers 400. It writes the error
 // response itself and returns ok=false.
 func (h *Handlers) deadStockQuery(w http.ResponseWriter, r *http.Request) (q read.HealthQuery, days, saved int, ok bool) {
 	if raw := r.URL.Query().Get("outletId"); raw != "" && raw != "all" {

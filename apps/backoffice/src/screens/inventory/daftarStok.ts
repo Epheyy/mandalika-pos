@@ -24,6 +24,12 @@ export function scopeOutletId(outletId: string | null, allowCombined: boolean, h
   return outletId ?? (allowCombined ? '' : (homeOutletId ?? ''))
 }
 
+/** What the Outlet select shows: exactly the scope the query loads. A user who may view the combined scope sees
+ *  "Semua outlet" ('') until an outlet is picked, whatever the switcher holds; anyone else sees the picked or scope outlet. */
+export function outletSelectValue(state: DaftarState, allowCombined: boolean, scope: string): string {
+  return state.outlet || (allowCombined ? '' : scope)
+}
+
 /**
  * The dead-stock read for a screen state. A user who may view the combined scope gets `all` until an outlet is
  * chosen; anyone else gets the chosen or the active outlet, never `all`; a user with neither sends no outlet.

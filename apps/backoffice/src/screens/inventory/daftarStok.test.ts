@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
-import { cardLinkFor, deadStockQuery, scopeOutletId, lastSoldListLabel, summaryLine } from './daftarStok'
+import { cardLinkFor, deadStockQuery, outletSelectValue, scopeOutletId, lastSoldListLabel, summaryLine } from './daftarStok'
 
 const base = { outlet: '', batas: '', q: '', hal: 1, per: 25 }
 const OUTLET = '11111111-1111-1111-1111-111111111111'
+const OTHER = '22222222-2222-2222-2222-222222222222'
 
 describe('deadStockQuery', () => {
   it('asks for all outlets when combined is allowed and none is chosen', () => {
@@ -45,6 +46,32 @@ describe('scopeOutletId', () => {
   })
   it('feeds deadStockQuery so the query names the home outlet, never all', () => {
     expect(deadStockQuery(base, false, scopeOutletId(null, false, 'home-1') || null).outletId).toBe('home-1')
+  })
+})
+
+describe('outletSelectValue agrees with the query', () => {
+  // The screen builds the query exactly as DaftarStokList does: the scope outlet only for a user who can switch.
+  const both = (state: typeof base, allowCombined: boolean, switcher: string | null, home: string | null) => {
+    const scope = scopeOutletId(switcher, allowCombined, home)
+    return { select: outletSelectValue(state, allowCombined, scope), query: deadStockQuery(state, allowCombined, scope || null) }
+  }
+  it('combined view allowed and the switcher on X: both show all outlets', () => {
+    const { select, query } = both(base, true, OUTLET, null)
+    expect(select).toBe('')
+    expect(query.outletId).toBe('all')
+  })
+  it('combined view allowed and outlet Y picked: both name Y', () => {
+    const { select, query } = both({ ...base, outlet: OTHER }, true, OUTLET, null)
+    expect(select).toBe(OTHER)
+    expect(query.outletId).toBe(OTHER)
+  })
+  it('restricted manager: the active outlet by default, the picked one otherwise, never all', () => {
+    const dflt = both(base, false, OUTLET, null)
+    expect(dflt.select).toBe(OUTLET)
+    expect(dflt.query.outletId).toBe(OUTLET)
+    const picked = both({ ...base, outlet: OTHER }, false, OUTLET, null)
+    expect(picked.select).toBe(OTHER)
+    expect(picked.query.outletId).toBe(OTHER)
   })
 })
 

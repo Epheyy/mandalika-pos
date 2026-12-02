@@ -193,6 +193,11 @@ func irDeadStockSubtests(t *testing.T, e *irEnv, rd *read.Repo) {
 		if m := outlets(list(t, restricted, "outletId=all&q=IR3P")); len(m) != 1 || !m[x] {
 			t.Fatalf("restricted manager all = %v, want only X", m)
 		}
+		// A covered outlet that is not the active one: the manager reads that outlet's rows.
+		coversXY := token("manager", x, coverage.Coverage{OutletIDs: []string{x, y}}, "manage_inventory")
+		if m := outlets(list(t, coversXY, "outletId="+y+"&q=IR3P")); len(m) != 1 || !m[y] {
+			t.Fatalf("manager active X covering X,Y naming Y = %v, want only Y", m)
+		}
 		if w := get(restricted, "/inventory/dead-stock?q=IR3P&outletId="+y); w.Code != 403 {
 			t.Fatalf("restricted manager naming uncovered Y: %d %s, want 403 from the auth layer", w.Code, w.Body.String())
 		}

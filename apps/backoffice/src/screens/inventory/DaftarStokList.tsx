@@ -15,7 +15,7 @@ import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { resolveOutletZone } from '../stockio/stockIoForm'
-import { DAFTAR_SCHEMA, cardLinkFor, deadStockQuery, lastSoldListLabel, scopeOutletId, summaryLine } from './daftarStok'
+import { DAFTAR_SCHEMA, cardLinkFor, deadStockQuery, lastSoldListLabel, outletSelectValue, scopeOutletId, summaryLine } from './daftarStok'
 import { lastCountedLabel } from './lastCounted'
 import { deadDayOptions, inTransitLabel } from './stockHealth'
 
@@ -73,7 +73,7 @@ export function DaftarStok() {
   }
 
   const outletName = (id: string) => outlets.find((o) => o.id === id)?.name ?? 'Outlet terpilih'
-  const outletValue = state.outlet || scope
+  const outletValue = outletSelectValue(state, allowCombined, scope)
   const activeCount = [state.outlet, state.batas, state.q].filter((v) => v !== '').length
 
   return (

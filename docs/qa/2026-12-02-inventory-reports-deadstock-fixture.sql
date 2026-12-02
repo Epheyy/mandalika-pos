@@ -1,7 +1,14 @@
--- Local-only fixture for the dead-stock proof (roletest DB, never run on a deployed DB).
+-- Local-only fixture for the dead-stock proof. LOCALHOST ONLY: it refuses to run unless the database is the local
+-- roletest one (mandalika_pos); never run it on a deployed or load database.
 -- One outlet "QA Stok Mati" (QADEAD) with 8 product variants whose ledger rows are backdated
 -- relative to now(). Run once: order_voids is append-only, so a second run fails at the first DELETE of it
 -- (the transaction rolls back and nothing changes). Re-anchoring the dates means recreating the roletest DB.
+\set ON_ERROR_STOP on
+DO $$ BEGIN
+  IF current_database() <> 'mandalika_pos' THEN
+    RAISE EXCEPTION 'dead-stock fixture refused: database is %, expected the local mandalika_pos', current_database();
+  END IF;
+END $$;
 BEGIN;
 DELETE FROM transfer_items WHERE transfer_id IN (SELECT id FROM transfers WHERE id::text LIKE 'a0000000-0000-4000-8000-0000000000b%');
 DELETE FROM transfers WHERE id::text LIKE 'a0000000-0000-4000-8000-0000000000b%';
@@ -36,9 +43,9 @@ INSERT INTO product_variants (product_id, size, price, sku)
 -- the order that gets voided (case 5)
 INSERT INTO orders (id, order_number, order_uuid, idempotency_key, outlet_id, cashier_id, cashier_name,
                     subtotal, total, payment_method, status, business_date)
-VALUES ('a0000000-0000-4000-8000-0000000000a1', 'QA-VOID-0001', gen_random_uuid(), 'qa-void-0001',
-        'a0000000-0000-4000-8000-000000000001', '425ac37d-e371-4146-b8a6-8fd1a7944ae8', 'QA', 100000, 100000, 'cash',
-        'completed', current_date - 5);
+SELECT 'a0000000-0000-4000-8000-0000000000a1', 'QA-VOID-0001', gen_random_uuid(), 'qa-void-0001',
+       'a0000000-0000-4000-8000-000000000001', u.id, 'QA', 100000, 100000, 'cash', 'completed', current_date - 5
+  FROM (SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1) u;
 INSERT INTO order_voids (order_id, outlet_id, business_date, after_close, counted_in_close, source, authority, mode,
                          reason_code, original_total, original_payment_method, original_tenders, visit_reversed, erp_document_key)
 VALUES ('a0000000-0000-4000-8000-0000000000a1', 'a0000000-0000-4000-8000-000000000001', current_date - 5, false, false,

@@ -15443,7 +15443,7 @@ export interface operations {
     exportDeadStock: {
         parameters: {
             query?: {
-                /** @description An outlet id, or all. Everyone but an all-outlets caller is clamped to the active outlet; a caller with no active outlet gets 403. */
+                /** @description An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; a caller with none gets 403. */
                 outletId?: string;
                 /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
                 deadDays?: number;
@@ -15489,7 +15489,7 @@ export interface operations {
     listDeadStock: {
         parameters: {
             query?: {
-                /** @description An outlet id, or all. Everyone but an all-outlets caller is clamped to the active outlet; a caller with no active outlet gets 403. */
+                /** @description An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; a caller with none gets 403. */
                 outletId?: string;
                 /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
                 deadDays?: number;

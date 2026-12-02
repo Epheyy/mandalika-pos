@@ -18,6 +18,11 @@
 -- Then ANALYZE.
 
 \set ON_ERROR_STOP on
+DO $$ BEGIN
+  IF current_database() <> 'mandalika_load' THEN
+    RAISE EXCEPTION 'load ledger refused: database is %, expected mandalika_load', current_database();
+  END IF;
+END $$;
 SET work_mem = '512MB';
 SET maintenance_work_mem = '1GB';
 SET synchronous_commit = off;
