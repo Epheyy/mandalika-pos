@@ -82,6 +82,13 @@ func TestTrimUserAgent(t *testing.T) {
 	if got := TrimUserAgent(chrome); got != chrome {
 		t.Fatalf("normal UA changed: %q", got)
 	}
+	exact := strings.Repeat("é", 256)
+	if got := TrimUserAgent(exact); got != exact {
+		t.Fatalf("256-rune input changed: %d runes", utf8.RuneCountInString(got))
+	}
+	if got := TrimUserAgent(strings.Repeat("é", 300)); utf8.RuneCountInString(got) != 256 {
+		t.Fatalf("300-rune input: rune count = %d, want 256", utf8.RuneCountInString(got))
+	}
 	if got := TrimUserAgent("bad\xffbytes"); !utf8.ValidString(got) {
 		t.Fatalf("invalid UTF-8 kept: %q", got)
 	}
