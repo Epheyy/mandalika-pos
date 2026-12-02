@@ -15,7 +15,8 @@ const rootRequire = createRequire(path.join(root, 'package.json'));
 // Known limit: minimatch 11 has no default export, so ESM imports of @eslint/eslintrc / config-array
 // would fail; eslint 9 loads their CJS builds (named Minimatch only). Revisit on an eslint upgrade.
 // The old --baseline before mode was removed with the 1.x/2.x/10.x lines it compared.
-const versions = { '11.0.4': '5.0.12' };
+// 2026-12-02: the single line moved 11.0.4 -> 11.0.7 (GHSA-cf2h-pxjq-68xw).
+const versions = { '11.0.7': '5.0.12' };
 const modern = v => Number(v.split('.')[0]) >= 10; // named-export API, CJS + ESM
 const limits = { timeoutMs: 5000, heapMiB: 96, stackKiB: 512, outputBytes: 65536, fixtureBytes: 65536 };
 const kinds = ['benign', 'matching', 'count-budget', 'length-budget', 'intermediate-budget', 'repeated-literal'];
@@ -71,7 +72,7 @@ async function worker(name, dir) {
     assert.equal(bytesUnder(dir), before, 'selection cannot mutate fixtures');
     detail = { selected, bytesBefore: before, bytesAfter: bytesUnder(dir) };
   } else if (name === 'esm') {
-    const c = consumer('11.0.4');
+    const c = consumer('11.0.7');
     const module = await import(pathToFileURL(path.resolve(path.dirname(c.file), c.parent.exports['.'].import.default)).href);
     const brace = await import(pathToFileURL(path.resolve(path.dirname(c.braceFile), c.brace.exports['.'].import.default)).href);
     assert.deepEqual(module.braceExpand('{a,b}'), ['a', 'b']);

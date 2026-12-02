@@ -131,9 +131,18 @@ async function main() {
     lockedTar: Object.keys(lock.packages).filter(k => k.startsWith('tar@')),
     limits, cases: [], cleanup: [],
   };
-  let passed = manifest.name === 'tar' && manifest.version === '7.5.21'
-    && report.lockedTar.length === 1 && report.lockedTar[0] === 'tar@7.5.21'
-    && workspaceRequire('semver').satisfies(manifest.version, parent.dependencies.tar);
+  // 2026-12-02 (owner: "Update guard in #188"): tar 7.x has high advisories fixed only in 8.0.x, so the
+  // override deliberately leaves Capacitor's declared range. That is accepted ONLY for the exact reviewed
+  // parent range below; if Capacitor changes its tar range, this fails until the override is re-reviewed.
+  // tar 8 needs Node >= 22 (every workflow pins 22).
+  const EXPECTED_TAR = '8.0.2';
+  const REVIEWED_OUT_OF_RANGE_PARENT = '^7.5.3';
+  const inRange = workspaceRequire('semver').satisfies(manifest.version, parent.dependencies.tar);
+  report.overrideOutOfParentRange = !inRange;
+  let passed = manifest.name === 'tar' && manifest.version === EXPECTED_TAR
+    && report.lockedTar.length === 1 && report.lockedTar[0] === `tar@${EXPECTED_TAR}`
+    && (inRange || parent.dependencies.tar === REVIEWED_OUT_OF_RANGE_PARENT)
+    && Number(process.versions.node.split('.')[0]) >= 22;
   for (const name of ['parent-extract', 'round-trip', 'negative-replace', 'negative-list', 'long-path-selection', 'small-ratio-limit']) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandalika-tar-'));
     assert(path.dirname(dir) === path.resolve(os.tmpdir()) && path.basename(dir).startsWith('mandalika-tar-'));
