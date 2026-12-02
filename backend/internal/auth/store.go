@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,6 +39,11 @@ func (u *User) Coverage() coverage.Coverage {
 }
 
 var ErrNotFound = errors.New("user not found")
+
+// ErrWrongPassword is ErrNotFound for a known email with a wrong password, so
+// existing errors.Is(err, ErrNotFound) callers behave as before while the login
+// history can tell it apart from an unknown email.
+var ErrWrongPassword = fmt.Errorf("%w: wrong password", ErrNotFound)
 
 // Open-shift refusals (409). "Open shift" is a server-side proxy: a shifts row with
 // status 'open' for the user. The check is atomic with a shift opening: the callers hold
@@ -290,7 +296,10 @@ func (s *Store) Authenticate(ctx context.Context, email, password string) (*User
 	}
 	ok, err := rules.VerifyPassword(password, u.passwordHash)
 	if err != nil || !ok {
-		return nil, "", ErrNotFound
+		// A copy without the hash, for logging only: never issue a session from it.
+		cp := *u
+		cp.passwordHash = ""
+		return &cp, "", ErrWrongPassword
 	}
 	return u, u.passwordHash, nil
 }
