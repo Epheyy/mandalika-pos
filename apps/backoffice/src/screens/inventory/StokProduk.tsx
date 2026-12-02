@@ -2,16 +2,18 @@ import { useState } from 'react'
 import { useRouteTab } from '../../lib/router/useRouteTab'
 import { PageHeader } from '../../ui/PageHeader'
 import { Tabs } from '../../ui/Tabs'
+import { DaftarStok } from './DaftarStokList'
 import { MovementSummary } from './MovementSummary'
 import { OverviewMatrix } from './OverviewMatrix'
 import { StockCard } from './StockCard'
 
-type SubTab = 'overview' | 'pergerakan' | 'kartu'
+type SubTab = 'overview' | 'pergerakan' | 'kartu' | 'daftar'
 
 const SUB_TABS: ReadonlyArray<{ id: SubTab; label: string }> = [
   { id: 'overview', label: 'Ikhtisar' },
   { id: 'pergerakan', label: 'Pergerakan' },
   { id: 'kartu', label: 'Kartu Stok' },
+  { id: 'daftar', label: 'Daftar Stok' },
 ]
 
 // #/inventori/stok/<slug>; a bare #/inventori/stok is Ikhtisar.
@@ -20,6 +22,7 @@ const PATH_TABS: ReadonlyArray<{ key: SubTab; slug: string }> = [
   { key: 'overview', slug: 'ikhtisar' },
   { key: 'pergerakan', slug: 'pergerakan' },
   { key: 'kartu', slug: 'kartu-stok' },
+  { key: 'daftar', slug: 'daftar-stok' },
 ]
 
 export default function StokProduk() {
@@ -42,6 +45,8 @@ export default function StokProduk() {
       {subTab === 'pergerakan' && <MovementSummary />}
 
       {subTab === 'kartu' && <StockCard exportSlot={exportSlot} />}
+
+      {subTab === 'daftar' && <DaftarStok />}
     </div>
   )
 }

@@ -602,14 +602,14 @@ export interface Api {
   getMovementSummary: (params: { kind: 'outlet' | 'warehouse'; id: string; from: string; to: string; page?: number; limit?: number }) => Promise<MovementSummaryResponse>
 
   // inventory controls: kartu stok, giveaway, adjustment requests, approvals queue, requisitions
-  listStockMovements: (params: StockMovementParams) => Promise<StockMovementPage>
+  listStockMovements: (params: StockMovementParams, opts?: RequestOptions) => Promise<StockMovementPage>
   /** The kartu stok as CSV text, same filters as the list. */
-  exportStockMovements: (params: StockMovementExportParams) => Promise<string>
+  exportStockMovements: (params: StockMovementExportParams, opts?: RequestOptions) => Promise<string>
   getMovementLedgerSummary: (params: MovementLedgerSummaryParams) => Promise<MovementLedgerSummaryResponse>
   /** Pergerakan (per-SKU summary with the six buckets) as CSV text, same filters as the summary. */
   exportMovementLedgerSummary: (params: MovementLedgerSummaryExportParams) => Promise<string>
   /** The kartu stok SKU picker: variants matching q that have a ledger row at the location. */
-  listMovementSkus: (params: MovementSkuParams) => Promise<MovementSkuResponse>
+  listMovementSkus: (params: MovementSkuParams, opts?: RequestOptions) => Promise<MovementSkuResponse>
   /** One goods receipt with its lines, read-only (opened from a kartu stok row). */
   listGoodsReceipts: (params?: ListGoodsReceiptsParams) => Promise<ListResult<GoodsReceiptListItem>>
   getGoodsReceipt: (id: string) => Promise<GoodsReceiptDetail>
@@ -1236,17 +1236,17 @@ export function createClient(opts: ClientOptions): Api {
       request<IngredientOverviewResponse>('GET', `${API}/inventory/ingredient-overview`),
     getMovementSummary: (params) =>
       request<MovementSummaryResponse>('GET', `${API}/inventory/movement-summary${qs(params as Record<string, string | number>)}`),
-    listStockMovements: (params) =>
-      request<StockMovementPage>('GET', `${API}/inventory/movements${qsMulti(params)}`),
-    exportStockMovements: (params) => requestCsv(`${API}/inventory/movements/export${qsMulti(params)}`),
+    listStockMovements: (params, reqOpts) =>
+      request<StockMovementPage>('GET', `${API}/inventory/movements${qsMulti(params)}`, undefined, reqOpts),
+    exportStockMovements: (params, reqOpts) => requestCsv(`${API}/inventory/movements/export${qsMulti(params)}`, reqOpts),
     getMovementLedgerSummary: (params) =>
       request<MovementLedgerSummaryResponse>('GET', `${API}/inventory/movements/summary${qsMulti(params)}`),
     exportMovementLedgerSummary: (params) => requestCsv(`${API}/inventory/movements/summary/export${qsMulti(params)}`),
     listGoodsReceipts: (params) =>
       request<ListResult<GoodsReceiptListItem>>('GET', `${API}/inventory/goods-receipts${qsMulti(params ?? {})}`),
     getGoodsReceipt: (id) => request<GoodsReceiptDetail>('GET', `${API}/inventory/goods-receipts/${id}`),
-    listMovementSkus: (params) =>
-      request<MovementSkuResponse>('GET', `${API}/inventory/movements/skus${qsMulti(params)}`),
+    listMovementSkus: (params, reqOpts) =>
+      request<MovementSkuResponse>('GET', `${API}/inventory/movements/skus${qsMulti(params)}`, undefined, reqOpts),
     getOutletGiveaway: (outletId) => data<OutletGiveaway>('GET', `${API}/outlets/${outletId}/giveaway`),
     setOutletGiveaway: (outletId, input, idempotencyKey) =>
       data<OutletGiveaway>('PUT', `${API}/outlets/${outletId}/giveaway`, input, idemRequired(idempotencyKey)),
