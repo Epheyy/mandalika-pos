@@ -293,7 +293,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
           <div role="group" aria-label="Arah scan" className="flex items-center gap-2 pb-1.5">
             <span className="text-[13px] font-bold text-ink-700">Scan:</span>
             {(['in', 'out'] as const).map((d) => (
-              <Button key={d} size="sm" variant={scanDir === d ? 'primary' : 'secondary'} aria-pressed={scanDir === d} onClick={() => setScanDir(d)}>
+              <Button key={d} size="sm" variant={scanDir === d ? 'primary' : 'secondary'} aria-pressed={scanDir === d} onClick={() => { setScanDir(d); searchRef.current?.focus() }}>
                 {STOCK_IO_DIRECTION[d].label}
               </Button>
             ))}
