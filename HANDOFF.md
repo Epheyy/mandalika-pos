@@ -8,9 +8,9 @@ Last updated: 2026-12-01 by Claude (Opus 5.5) - Stock-io reason code to the ERP 
 
 ## Progress board (update when a slice moves; show it at the end of every reply)
 
-> 2026-12-01: **STOCK IN/OUT PHASE 2 (BACKDATING) - BUILT, NOT RELEASED** (owner: "Yes, build it"; plan docs/plans/2026-12-01-stock-in-out-phase2-backdating-plan.md; owner kept H2: Kartu Stok stays by time recorded).
+> 2026-12-01: **STOCK IN/OUT PHASE 2 (BACKDATING) - RELEASING** (owner: "Yes, build it", then "Yes, release it"; plan docs/plans/2026-12-01-stock-in-out-phase2-backdating-plan.md; owner kept H2: Kartu Stok stays by time recorded).
 > - **What:** Tanggal transaksi on Stok Masuk/Keluar; window today-7..today in the outlet zone; floor = last completed count, or an open count's start day; a past date always waits for approval; ledger and ERP `occurred_at` = transaction date at the submit clock time; migration 0108 adds transaction_date + backdated.
-> - **Branch:** `claude/stock-io-backdating`; PR and gates pending.
+> - **Branch:** `claude/stock-io-backdating`, PR #187. All five gates green on `gate/stock-io-backdating` at `21d6d41a`: dependency-security 46669120985, JS/TS 46669121335, backend 46669121205, PostgreSQL 46669120738, Chromium 46669121054.
 > - **Release:** backend first (migration 0108 is additive; the default keeps an older backend inserting), then Backoffice. Needs the owner's go-ahead.
 
 > 2026-12-01: **STOCK IN/OUT PHASE 1 - LIVE** (owner: "Yes, after green") (owner: approach A "one screen", spec approved; spec `docs/plans/2026-12-01-stock-in-out-spec.md`, plan `...-plan.md`; branch `claude/stock-in-out-backoffice` = backend slice `claude/stock-in-out-backend` + Backoffice slice; 13 tasks, Sonnet implementer, Opus review per task, Opus final whole-branch review + one fix wave).
