@@ -8707,7 +8707,7 @@ paths:
         UTF-8 CSV (stok-mati.csv) with a header row; dates are YYYY-MM-DD in the outlet's timezone; cells starting
         with = + - @ are guarded. More than 100000 rows answers 413.
       parameters:
-        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; a caller with none gets 403.", schema: { type: string } }
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403.", schema: { type: string } }
         - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
         - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
       responses:
@@ -8726,7 +8726,7 @@ paths:
       summary: Dead stock across outlets - never-sold first by stocked-since, then by days since the last sale (manage_inventory)
       description: Read-only. Counts and dates only, no cost or stock value.
       parameters:
-        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; a caller with none gets 403.", schema: { type: string } }
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403.", schema: { type: string } }
         - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
         - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
