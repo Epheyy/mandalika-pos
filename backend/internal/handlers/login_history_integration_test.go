@@ -398,17 +398,24 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		record(seed{email: "nouser@lh.test", ip: "10.1.0.1", reason: "unknown_email", outlet: lBSD, device: lDev1, terminal: auth.TerminalVerified, age: time.Minute})
 		record(seed{email: "unver@lh.test", name: "Unver", ip: "10.1.0.2", userID: lCash1, outlet: lBSD, device: lDev1, terminal: auth.TerminalUnverified, age: 2 * time.Minute})
 		record(seed{email: "ok@lh.test", name: "Ok", ip: "10.1.0.3", userID: lCash1, outlet: lBSD, device: lDev1, terminal: auth.TerminalVerified, age: 3 * time.Minute})
+		// A web sign-in (no native Origin => app=other) that still carries a registered device/outlet pair
+		// is stored verified with a user and outlet; managers must not see it (POS-only rule).
+		record(seed{email: "web@lh.test", name: "W", ip: "10.1.0.4", app: auth.AppOther, userID: lCash1, outlet: lBSD, device: lDev1, terminal: auth.TerminalVerified, age: 4 * time.Minute})
 		h := newH()
 		_, _, rows, _ := call(h, tok{role: "manager", perms: viewer, cov: coverage.Coverage{All: true}}, "")
 		if got := strings.Join(emails(rows), ","); got != "ok@lh.test" {
-			t.Fatalf("all-outlets manager = %s, want only the verified row with a user", got)
+			t.Fatalf("all-outlets manager = %s, want only the verified POS row with a user", got)
+		}
+		_, _, rows, _ = call(h, tok{role: "manager", perms: viewer, cov: coverage.Coverage{OutletIDs: []string{lBSD}}}, "")
+		if got := strings.Join(emails(rows), ","); got != "ok@lh.test" {
+			t.Fatalf("BSD manager = %s, want only the verified POS row with a user", got)
 		}
 		_, _, rows, _ = call(h, admin, "")
-		if len(rows) != 3 {
-			t.Fatalf("admin = %v, want 3", emails(rows))
+		if len(rows) != 4 {
+			t.Fatalf("admin = %v, want 4", emails(rows))
 		}
-		if _, _, rows, _ = call(h, admin, "?outletId="+lBSD); len(rows) != 2 {
-			t.Fatalf("admin outletId=BSD = %v, want the 2 verified rows", emails(rows))
+		if _, _, rows, _ = call(h, admin, "?outletId="+lBSD); len(rows) != 3 {
+			t.Fatalf("admin outletId=BSD = %v, want the 3 verified rows", emails(rows))
 		}
 	})
 
