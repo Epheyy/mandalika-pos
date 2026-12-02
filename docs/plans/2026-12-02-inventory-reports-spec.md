@@ -1,0 +1,196 @@
+# Inventory reports without cost (slice 1 of the post-Stock-In/Out order): design spec
+
+Status: DRAFT, waiting for the owner's approval.
+Owner answers are marked **[OWNER 2026-12-02]**; calls Claude made are marked **[CLAUDE]**.
+
+## 1. Why
+
+On 2026-11-30 the owner compared the POS with an auditor's full-ERP mock-up and agreed a POS-side order
+(gap report, local branch `docs/auditor-mockup-gap`, `docs/plans/2026-11-30-auditor-mockup-gap.md`).
+Item 1 (Stock In/Out) is live. This is item 2: inventory reports **without cost**: in-transit stock, dead
+stock, days of inventory, last counted, and the opening + in - out = closing reconciliation, all from the
+stock ledger (`stock_movements`), on-hand stock and sales.
+
+Who it serves:
+- the **outlet manager** looking at one outlet: what do I have, what is on its way, how long will it last;
+- **head office** looking across outlets: which stock is not selling where, so it can be moved before it
+  is written off.
+
+Success: from the Backoffice, an outlet's stock table shows what is on the road to it and how many days
+its stock lasts; a cross-outlet list shows every outlet+variant with stock that has not sold for the
+dead-stock cut-off; Pergerakan shows an outlet total that adds up.
+
+Slice 2 (min/max: max level, low/overstock lists, suggested quantity) reuses the in-transit and average
+daily sales figures built here, and its low/overstock lists live in the new list tab built here.
+
+## 2. Decisions
+
+- **[OWNER 2026-11-30]** No cost, stock value, margin or profit anywhere: cost belongs to the upcoming
+  ERP accounting module. Light "Kertas & Emas" theme only. No PIN anywhere.
+- **[OWNER 2026-12-02]** Dead-stock cut-off: **90 days by default, and adjustable**.
+- **[OWNER 2026-12-02]** Approach **A + B** (section 4): a slim addition to the per-outlet stock view
+  (A) plus a cross-outlet problem-list tab (B), one calculation behind both.
+- Already live, reused, not rebuilt: "Terakhir dihitung" (`GET /inventory/last-counted`, phase 3 of Stock
+  In/Out), and Pergerakan's per-SKU Saldo Awal + buckets = Saldo Akhir check.
+
+## 3. Goals, non-goals, anti-goals
+
+Goals
+1. **Dalam perjalanan** (in transit) per location+variant: the quantity on `in_transit` transfers whose
+   destination is that location.
+2. **Average daily sales**, **last sold** and **days of inventory** per outlet+variant.
+3. **Dead stock**: outlet+variants with stock on hand and no sale within the cut-off.
+4. **Dead-stock cut-off setting** (company-wide, default 90) plus an on-screen picker.
+5. **Pergerakan outlet total**: one line summing Saldo Awal, every bucket and Saldo Akhir over all SKUs
+   of the location and period, with the same "adds up" check as the rows.
+
+Non-goals
+- Cost, value, margin, profit (ERP). Any stock value column.
+- Min/max, low/overstock lists, suggested quantity (slice 2).
+- "Create a request / transfer" from any list (the logistics app will plan deliveries).
+- Warehouse sales figures (warehouses do not sell). Warehouses get the in-transit column only.
+- A new chart or dashboard tile. Ikhtisar (the all-locations matrix) is unchanged.
+- POS tablet changes. No OTA, no APK.
+
+Anti-goals (would make this a failure even if it works)
+- The two screens (A and B) showing different numbers for the same outlet+variant.
+- Flagging stock as dead the week it was delivered (a newly listed product or a new outlet).
+- Making the outlet table too wide to read on a laptop.
+- A slow page: the cross-outlet list must stay fast at the 4.5x load-test volume.
+
+## 4. Approaches considered
+
+- **A. Columns on the per-outlet stock view only.** Least work, where staff already look and set PAR;
+  one outlet at a time, no cross-outlet view.
+- **B. A new tab of cross-outlet problem lists only.** Good for head office; a second stock screen,
+  in-transit and PAR apart from the stock table.
+- **C. New tabs under Laporan.** Splits inventory across two menus; the report date filters do not fit
+  "as of now" figures. Rejected.
+- **Chosen: A + B [OWNER 2026-12-02]**, split by job so they do not repeat each other: A is one outlet's
+  full picture (every product, two new columns); B shows only the rows that need action, across outlets
+  (dead stock now, low/overstock in slice 2). Both read the same server calculation.
+
+## 5. Definitions (the one calculation behind A and B)
+
+All per location + product + variant size.
+
+- **Dalam perjalanan [CLAUDE]:** sum of `transfer_items.sent_qty` over transfers with `status =
+  'in_transit'` and destination = the location (outlet or warehouse). Stock has already left the source
+  (`transfer_out` at send) and arrives at receive (`transfer_in`, the received qty), so this is exactly
+  the quantity on the road. Requisitions not yet shipped are not in transit (slice 2 may count them as
+  "outstanding").
+- **Till outflow [CLAUDE]:** units that left through the till: ledger kind `sale` (giveaway rows
+  included, since they deplete stock the same way) minus kind `refund` and kind `void` rows, by the
+  movement's `occurred_at` (the sale time, not the sync time).
+- **Average daily sales (Rata-rata jual/hari) [CLAUDE]:** till outflow over the last 30 days, divided by
+  the number of days the outlet has been selling within those 30 days (from its first `sale` row or its
+  go-live `opening`, whichever is earlier, capped at 30, at least 1). Days are outlet business days in the
+  outlet's timezone (`outlets.timezone`, `bizday.Zone`). So an outlet live for 10 days divides by 10, not
+  30. Shown with one decimal ("1,2/hari"). Negative net (more refunds than sales) shows 0.
+- **Terakhir terjual (last sold) [CLAUDE]:** `occurred_at` of the latest `sale` row that is not a giveaway
+  (dedupe key not `giveaway:%`) and has not been voided. "Belum pernah terjual" when none.
+- **Hari persediaan (days of inventory) [CLAUDE]:** on hand / average daily sales, rounded down to whole
+  days; "-" when the average is 0; "0" when on hand is 0 or below. On hand excludes in transit.
+- **Stok mati (dead stock):** on hand > 0 **and** no sale (as in Terakhir terjual) within the last N days
+  **and** the variant has been at the outlet at least N days, i.e. its first ledger row at that outlet is
+  N or more days old **[CLAUDE]** (stops a fresh delivery of a new product, or a new outlet, from being
+  flagged). N = the cut-off.
+- **Cut-off N:** `app_settings.dead_stock_days`, default 90 **[OWNER]**, editable by whoever can change
+  Pengaturan (`manage_settings`), allowed 7 to 365 **[CLAUDE]**. On screen, a picker 30 / 60 / 90 / 180 /
+  365 plus the saved value if it is not one of those; the picker changes the current view only and starts
+  at the saved value **[CLAUDE]**.
+
+## 6. What the user sees
+
+### A. Stok Produk > outlet stock table (LocationStockView)
+
+Outlet table today: Produk, Ukuran, SKU, Stok, Terakhir dihitung, PAR, Aksi (7 columns).
+After **[CLAUDE]**: Produk, Ukuran, SKU, Stok, **Dalam perjalanan**, **Hari persediaan**, Terakhir
+dihitung, PAR, Aksi (9). Average and last sold sit as a small second line under Hari persediaan (no hover,
+so it works on touch screens too). A row that is dead stock carries a small "Stok mati" chip after the
+product name. Above the table, next to search: a toggle "Hanya stok mati" with the day picker.
+
+```
+Stok outlet · 312 varian           [Cari produk / SKU...]  [ ] Hanya stok mati  [90 hari v]
+Produk               Ukuran SKU        Stok  Dalam perj.  Hari persediaan        Terakhir dihitung  PAR
+Amber Oud            30ml   AO-30        14        6      12 hari                3 hr lalu          5
+                                                          1,2/hari · terjual kemarin
+Tester Musk [Stok mati] 5ml TM-5         20        -      -                      2 bln lalu         -
+                                                          0/hari · terjual 4 bln lalu
+```
+
+Warehouse table: gains only the **Dalam perjalanan** column (5 -> 6 columns).
+
+### B. Stok Produk > new sub-tab "Daftar Stok"
+
+Sub-tabs become: Ikhtisar, Pergerakan, Kartu Stok, **Daftar Stok**. Slice 1 has one list, **Stok mati**
+(slice 2 adds Stok rendah and Stok berlebih as list choices on the same tab).
+
+```
+Daftar Stok
+[Stok mati]                    Outlet [Semua outlet v]  Batas [90 hari v]  [Cari...]  [Ekspor CSV]
+128 varian · 1.240 unit · 23 outlet
+Outlet   Produk        Ukuran SKU    Stok  Dalam perj.  Terakhir terjual          Terakhir dihitung
+BSD      Tester Musk   5ml    TM-5     20      -        4 bln lalu (126 hari)     2 bln lalu
+LWB      Amber Oud     100ml  AO-100    6      -        Belum pernah terjual      1 bln lalu
+```
+
+- Rows: dead-stock outlet+variants, sorted by days since last sale, longest first ("never sold" before
+  everything, ordered by how long the variant has been at the outlet), then by stock, highest first
+  **[CLAUDE]**. Paged like the other inventory lists.
+- Outlet filter: "Semua outlet" or one outlet, **limited to the outlets the user covers** (multi-outlet
+  coverage: a Manajer sees ticked outlets or all if "Semua Outlet"; the list never shows an uncovered
+  outlet) **[CLAUDE]**.
+- Clicking a row opens Kartu Stok for that outlet and SKU (existing `kartuStokUrl`).
+- Ekspor CSV: the same rows and columns plus days since last sale, all pages, with the same row cap as the
+  movement exports **[CLAUDE]**.
+- Summary line counts variants, units and outlets of the filtered list (no value).
+
+### Pergerakan total line
+
+A bold last row "Total" under the table: Saldo Awal, each bucket and Saldo Akhir summed over **all** SKUs
+of the location, period and search (not just the page), with the same mismatch flag the rows carry. The
+CSV export gets the same total row **[CLAUDE]**.
+
+### Pengaturan
+
+In the settings section that holds "Persetujuan stok" (`inventory_approval_required`): a number field
+"Batas stok mati (hari)", 7-365, default 90, hint "Stok yang tidak terjual selama ini dianggap stok mati
+di Daftar Stok dan di tabel stok outlet."
+
+## 7. Constraints
+
+- Backend Go (read repo `backend/internal/read`, handlers, routes in `server/server.go`); OpenAPI in
+  `backend/api/openapi.yaml` with generated Go and TS types (`corepack pnpm gen:check`; codegen gate test
+  lists in `scripts/ci/codegen_gate.py` if a new top-level test lands in `internal/api` or
+  `internal/codegen`).
+- Permission: the reads need `manage_inventory` like the other inventory reads; the setting needs
+  `manage_settings`. Outlet scope follows the caller's coverage (`X-Outlet-Id` / scope helpers).
+- One migration: `app_settings.dead_stock_days integer NOT NULL DEFAULT 90 CHECK (between 7 and 365)`.
+  Number assigned at build time; check the latest number on origin right before merge (0108 is the latest
+  today).
+- Read-only feature: no stock write, no ledger write, no ERP relay change, no POS change.
+- Indexes available: `stock_movements (location_type, location_id, product_id, variant_size, seq)`,
+  `(location_type, location_id, recorded_at, seq)`, `(occurred_at)`; `transfers(status)`.
+- Volume: ~40 outlets, ~375 variants, ~600 sales/day today; the load test is ~4.5x. The cross-outlet list
+  must be paged and its query checked with `EXPLAIN ANALYZE` on load-test-sized data.
+- UI: match the live Backoffice Kertas & Emas inventory screens and compare side by side before review
+  (design-fidelity rule).
+
+## 8. Left to the builder
+
+- Endpoint shapes and names (one per-location "stock health" read merged into the table like
+  last-counted; one cross-outlet dead-stock list + export; a `totals` object on the Pergerakan summary
+  response). The two screens must use one shared server function for the definitions in section 5.
+- Whether a new index is needed, after measuring.
+- Exact copy of hints and empty states, in the existing Backoffice voice.
+- Tests: backend unit + PostgreSQL integration (the definitions in section 5 each need a case: refund and
+  void netting, giveaway counted in outflow but not in last sold, new-outlet day divisor, newly listed
+  variant not dead, coverage limits the list, in-transit sums only `in_transit` to that destination),
+  Backoffice unit tests for formatting, and a Chromium scenario if an existing inventory scenario touches
+  the changed table.
+
+## 9. Release shape
+
+Backend first (migration + new read endpoints; the old Backoffice ignores them), then Backoffice. No POS,
+no OTA. Rollback: the previous backend revision (the migration only adds a defaulted column).
