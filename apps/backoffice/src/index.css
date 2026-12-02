@@ -56,3 +56,22 @@ body {
   --color-gray-900: #1a1008;
   --color-gray-950: #100b05;
 }
+
+/* ── Print sheets (PrintSheet): screen hides the portal, print shows only it ── */
+.print-root { display: none }
+.print-sheet { color: #000; background: #fff; font-size: 10.5pt }
+.print-sheet h1 { font-size: 14pt; font-weight: 700; margin: 0 0 4pt }
+.print-sheet .sheet-subtitle { margin: 0 0 8pt }
+.print-sheet .sheet-table { width: 100%; border-collapse: collapse }
+.print-sheet .sheet-table th,
+.print-sheet .sheet-table td { border: 1px solid #000; padding: 4pt 6pt; text-align: left; vertical-align: top }
+.print-sheet .sheet-table thead { display: table-header-group }
+.print-sheet .sheet-table tr { break-inside: avoid }
+.print-sheet .sheet-table .sheet-wide { width: 22% }
+.print-sheet .sheet-table td.sheet-wide,
+.print-sheet .sheet-table td.sheet-check { height: 20pt }
+.print-sheet .sheet-footer { margin-top: 24pt; white-space: pre }
+@media print {
+  body > *:not(.print-root) { display: none !important }
+  .print-root { display: block }
+}

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { RequestOptions, StockIoDocument } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
-import { ArrowLeft, Ban, Pencil, Send } from 'lucide-react'
+import { ArrowLeft, Ban, Pencil, Printer, Send } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -19,6 +19,9 @@ import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
 import { BACKDATED_HINT, isDraftBackdated, resolveOutletZone } from './stockIoForm'
 import { LEDGER_KIND } from '../../lib/labels/ledger'
+import { PrintSheet } from '../../ui/PrintSheet'
+import { DocumentSheetTable, SheetFooter } from './SheetTables'
+import { documentSheetRows } from './stockSheets'
 
 /** The presentational part: header fields, lines with their ledger kind, and the events. */
 export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
@@ -101,6 +104,7 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
     outletRef.current = doc.outletId
     return doc
   }, [id])
+  const [printing, setPrinting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   // One key per user action, kept across retries until it succeeds.
@@ -171,6 +175,7 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
         actions={
           <>
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>
+            <Button variant="secondary" icon={<Printer className="w-4 h-4" />} onClick={() => setPrinting(true)}>Cetak</Button>
             {doc.status === 'draft' && (
               <>
                 <Button variant="secondary" icon={<Pencil className="w-4 h-4" />} onClick={() => onEdit(doc.id, doc.outletId)}>Ubah</Button>
@@ -187,6 +192,22 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
       {err && <p className="text-sm text-danger">{err}</p>}
       {draftBackdated && <p className="text-sm font-bold text-warn-strong">{BACKDATED_HINT}</p>}
       <StockIoDetailBody doc={doc} />
+      {printing && (
+        <PrintSheet
+          open
+          title={`Stok Masuk/Keluar ${doc.number}`}
+          subtitle={[
+            doc.outletName ?? 'Outlet',
+            `Tanggal transaksi: ${fmtDate(doc.transactionDate)}`,
+            `Status: ${labelOf(STOCK_IO_STATUS, doc.status).label}`,
+            doc.note ? `Catatan: ${doc.note}` : '',
+          ].filter(Boolean).join(' · ')}
+          onDone={() => setPrinting(false)}
+        >
+          <DocumentSheetTable rows={documentSheetRows(doc)} />
+          <SheetFooter />
+        </PrintSheet>
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { LastCountedRow, WarehouseStockRow } from '@mandalika/api'
-import { ArrowLeft, Package, PackagePlus, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Package, PackagePlus, Printer, Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { TableSkeleton } from '../../components/Skeleton'
@@ -21,6 +21,9 @@ import { lastCountedIndex, lastCountedLabel } from './lastCounted'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
 import { outletOpts } from '../stockio/outletOpts'
 import { resolveOutletZone } from '../stockio/stockIoForm'
+import { PrintSheet } from '../../ui/PrintSheet'
+import { SheetFooter, StockSheetTable } from '../stockio/SheetTables'
+import { printedAtLabel, stockSheetRows } from '../stockio/stockSheets'
 
 const rowKey = (productId: string, variantSize: string) => `${productId}|${variantSize}`
 
@@ -61,6 +64,8 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
     return r.productName.toLowerCase().includes(q) || (r.sku ?? '').toLowerCase().includes(q)
   })
 
+  // The instant of the print request; set while the count sheet is open.
+  const [printAt, setPrintAt] = useState<string | null>(null)
   const [giOpen, setGiOpen] = useState(false)
   const [adjRow, setAdjRow] = useState<WarehouseStockRow | null>(null)
   const [parErr, setParErr] = useState<string | null>(null)
@@ -121,6 +126,16 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>
               Kembali
             </Button>
+            {isOutlet && (
+              <Button
+                variant="secondary"
+                icon={<Printer className="w-4 h-4" />}
+                disabled={filtered.length === 0}
+                onClick={() => setPrintAt(new Date().toISOString())}
+              >
+                Cetak lembar hitung
+              </Button>
+            )}
             {isOutlet ? (
               <Button icon={<PackagePlus className="w-4 h-4" />} onClick={() => goStockIo()}>
                 Stok Masuk/Keluar
@@ -221,6 +236,18 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
           </div>
         )}
       </Card>
+
+      {isOutlet && printAt && (
+        <PrintSheet
+          open
+          title="Lembar Hitung Stok"
+          subtitle={`${location.name} · Dicetak ${printedAtLabel(printAt, zone)}`}
+          onDone={() => setPrintAt(null)}
+        >
+          <StockSheetTable rows={stockSheetRows(filtered, lastIdx, zone, printAt)} />
+          <SheetFooter />
+        </PrintSheet>
+      )}
 
       {!isOutlet && (
       <GoodsInSlideOver
