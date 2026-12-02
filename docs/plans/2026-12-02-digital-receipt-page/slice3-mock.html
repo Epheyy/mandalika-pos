@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock - Halaman Struk Digital</title>
+<style>
+:root{--paper-0:#fbf9f5;--paper-1:#f3efe7;--paper-2:#e9e3d8;--ink-900:#1a1008;--ink-700:#4a3f33;--ink-500:#7a6f62;
+--brand:#b07d18;--brand-strong:#8f6412;--gold-50:#fdf8ee;--warn-bg:#fdf0df;--warn:#a14a06;
+--font:'Roboto Variable',Roboto,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper-0);color:var(--ink-900);font:400 14px/1.45 var(--font)}
+.top{padding:20px 28px 0}
+h1{font-size:22px;font-weight:900;margin:0 0 12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--paper-2)}
+.tabs span{padding:8px 14px;font-weight:600;color:var(--ink-500)}
+.tabs .on{color:var(--brand-strong);border-bottom:2px solid var(--brand-strong)}
+main{padding:20px 28px 40px;max-width:1240px}
+.card{background:#fffdf9;border-radius:20px;box-shadow:0 0 0 .5px rgba(26,16,8,.08),0 14px 36px -14px rgba(70,46,10,.28);padding:20px 22px}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.head h2{margin:0;font-size:17px;font-weight:800}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--warn-bg);color:var(--warn)}
+.sub{margin:0 0 16px;color:var(--ink-500);font-size:13px}
+.sub a{color:var(--brand-strong);font-weight:600}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px;align-items:start}
+.group{border-top:1px solid var(--paper-2);padding:12px 0 6px}
+.group h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-500)}
+.row{display:grid;grid-template-columns:150px 1fr auto;gap:10px;align-items:center;margin:0 0 8px}
+.row label{font-size:13px;font-weight:600;color:var(--ink-700)}
+.row input{width:100%;min-height:36px;border:1px solid var(--paper-2);border-radius:10px;padding:0 10px;font:inherit;background:#fff}
+.row input.off{opacity:.45}
+.row .n{font-size:11px;color:var(--ink-500);min-width:44px;text-align:right}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--paper-2);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--brand-strong)}.sw.on::after{left:16px}
+.cell{display:flex;gap:8px;align-items:center}
+.note{font-size:12px;color:var(--ink-500);margin:2px 0 8px 160px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px 160px}
+.chips span{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--paper-1);color:var(--ink-700);font-family:ui-monospace,monospace}
+.tags{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.tags input{width:100%;min-height:32px;border:1px solid var(--paper-2);border-radius:8px;padding:0 8px;font:inherit;font-size:13px;background:#fff}
+.tags b{font-size:12px;color:var(--ink-500);font-weight:700}
+.prev{position:sticky;top:12px}
+.prevbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink-700)}
+.prevbar .cell{font-weight:600;font-size:12px;color:var(--ink-500)}
+.phone{margin:0 auto;width:384px;border-radius:28px;background:#1a1008;padding:12px}
+.phone iframe{display:block;width:360px;height:720px;border:0;border-radius:18px;background:var(--paper-0)}
+.cap{text-align:center;color:var(--ink-500);font-size:12px;margin:8px 0 0}
+.actions{display:flex;gap:10px;margin-top:16px}
+.btn{min-height:40px;padding:0 18px;border-radius:12px;border:0;font:inherit;font-weight:700}
+.primary{background:var(--brand-strong);color:#fff}.ghost{background:transparent;color:var(--ink-700)}
+</style>
+</head>
+<body>
+<div class="top"><h1>Pengaturan</h1>
+<div class="tabs"><span>Lokasi</span><span>Transaksi</span><span class="on">Struk</span><span>Operasional</span><span>Resep</span></div></div>
+<main>
+<p class="sub" style="margin:0 0 12px">... Desain struk cetak, Template WhatsApp Struk (kartu yang sudah ada) ...</p>
+<section class="card">
+<div class="head"><h2>Halaman Struk Digital</h2><span class="tag">Belum disimpan</span></div>
+<p class="sub">Isi halaman yang dibuka pelanggan dari tautan WhatsApp. Logo dan nama brand diatur di <a href="#">Pengaturan &rsaquo; Dokumen</a>. Teks tampil apa adanya (bukan HTML).</p>
+<div class="grid">
+<div>
+<div class="group"><h3>Struk</h3>
+<div class="row"><label>Judul struk</label><input value="Struk digital"><span class="n">13/40</span></div>
+<div class="row"><label>Sapaan</label><input value="Halo, {pelanggan}"><span class="cell"><span class="sw on"></span></span></div>
+<div class="chips"><span>{pelanggan}</span></div>
+<div class="row"><label>Baris Sales</label><span></span><span class="sw on"></span></div>
+<div class="row"><label>Baris Pembayaran</label><span></span><span class="sw on"></span></div>
+</div>
+<div class="group"><h3>Penilaian</h3>
+<div class="row"><label>Pertanyaan</label><input value="Bagaimana pelayanan {sales}?"><span class="n">27/80</span></div>
+<div class="chips"><span>{sales}</span></div>
+<div class="row"><label>Tanpa sales</label><input value="Bagaimana pelayanan kami?"><span class="n">25/80</span></div>
+<div class="row"><label>Judul bintang</label><input value="Beri bintang"><span class="n">12/40</span></div>
+<div class="row"><label>Tag 4-5 bintang</label><input value="Apa yang berkesan?"><span class="cell"><span class="sw on"></span></span></div>
+<div class="row"><label>Tag 1-3 bintang</label><input value="Apa yang kurang?"><span class="n">16/60</span></div>
+<div class="row"><label>Komentar</label><input value="Komentar"><span class="cell"><span class="sw on"></span></span></div>
+<div class="row"><label>Petunjuk opsional</label><input class="off" value="(boleh dikosongkan)"><span class="cell"><span class="sw"></span></span></div>
+<p class="note">Mati: "(boleh dikosongkan)" tidak tampil di judul tag dan komentar.</p>
+<div class="row"><label>Tombol kirim</label><input value="Kirim penilaian"><span class="n">15/30</span></div>
+<div class="row"><label>Terima kasih</label><input value="Terima kasih, penilaian sudah diterima"><span class="n">38/80</span></div>
+</div>
+<div class="group"><h3>Label tag</h3>
+<p class="sub" style="margin:0 0 8px">Mengubah label hanya mengganti kata; arti tag tetap sama dan laporan Performa Sales ikut label baru.</p>
+<div class="tags">
+<b>4-5 bintang</b><b>1-3 bintang</b>
+<input value="Ramah"><input value="Kurang ramah">
+<input value="Membantu"><input value="Kurang membantu">
+<input value="Paham produk"><input value="Kurang paham produk">
+<input value="Cepat"><input value="Lama menunggu">
+<span></span><input value="Produk tidak sesuai">
+</div></div>
+<div class="group"><h3>Kaki</h3>
+<div class="row"><label>Teks kaki</label><input value="Tautan ini khusus untuk pesanan Anda."><span class="cell"><span class="sw on"></span></span></div>
+</div>
+<div class="actions"><button class="btn primary">Simpan</button><button class="btn ghost">Kembalikan default</button></div>
+</div>
+<div class="prev">
+<div class="prevbar"><span>Pratinjau (halaman asli, data contoh)</span><span class="cell">Sudah dinilai <span class="sw"></span></span></div>
+<div class="phone"><iframe sandbox="" srcdoc="&lt;!doctype html&gt;
+&lt;html lang=&quot;id&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;meta name=&quot;robots&quot; content=&quot;noindex, nofollow&quot;&gt;
+&lt;title&gt;Struk digital MANDALIKA AEON BSD&lt;/title&gt;
+&lt;style&gt;
+:root{
+--color-paper-0:#fbf9f5;--color-paper-1:#f3efe7;--color-paper-2:#e9e3d8;
+--color-ink-900:#1a1008;--color-ink-700:#4a3f33;--color-ink-500:#7a6f62;
+--color-brand:#b07d18;--color-brand-strong:#8f6412;--color-brand-strong-hover:#7a550f;--color-on-brand:#ffffff;
+--color-ok:#1f7a4d;--color-ok-bg:#e3f3ea;--color-danger:#b42318;--color-danger-bg:#fbe4e1;
+--color-warn-strong:#a14a06;--color-warn-bg:#fdf0df;
+--color-gold-50:#fdf8ee;--color-gray-300:#d7cfc0;
+--radius-control:12px;--radius-sheet:16px;--radius-panel:24px;--radius-tag:6px;
+--text-caption:12px;--text-secondary:13px;--text-button:14px;--text-body:15px;--text-bar:20px;--text-amount:26px;
+--font-sans:&#x27;Roboto Variable&#x27;, Roboto, system-ui, -apple-system, &#x27;Segoe UI&#x27;, sans-serif;
+--surface-solid-bg:#fffdf9;--surface-border:rgba(255, 255, 255, 0.7);
+--surface-shadow:inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(26, 16, 8, 0.08), 0 14px 36px -14px rgba(70, 46, 10, 0.28);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--color-paper-0)}
+body{margin:0;min-height:100vh;color:var(--color-ink-900);font:400 var(--text-body)/1.5 var(--font-sans);
+background:var(--color-paper-0);
+background-image:radial-gradient(520px 420px at 6% 2%, rgba(214, 162, 58, 0.3), transparent 70%),
+radial-gradient(560px 460px at 70% 14%, rgba(236, 176, 124, 0.24), transparent 70%),
+radial-gradient(700px 520px at 36% 104%, rgba(176, 125, 24, 0.18), transparent 70%);
+background-repeat:no-repeat}
+.wrap{max-width:30rem;margin:0 auto;padding:1.75rem 1rem 2.5rem}
+.mast{text-align:center;padding:.5rem 0 0}
+.cut{height:0;border:0;border-top:1.5px dashed var(--color-paper-2);margin:1.1rem -1.25rem 1.1rem}
+.logo{display:block;margin:0 auto .75rem;max-height:56px;max-width:180px;width:auto;height:auto}
+.brand{margin:0;font-size:var(--text-bar);line-height:1.2;font-weight:900;letter-spacing:.01em}
+.hello{margin:.35rem 0 0;color:var(--color-ink-700);font-size:var(--text-body)}
+.panel{background:var(--surface-solid-bg);border:1px solid var(--surface-border);box-shadow:var(--surface-shadow);
+border-radius:var(--radius-panel);padding:1.25rem;margin:0 0 1rem}
+h2{margin:0 0 .75rem;font-size:17px;line-height:1.3;font-weight:800}
+.rate h2{font-size:var(--text-bar);font-weight:900}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:.2rem .75rem;margin:0 0 1rem;font-size:var(--text-secondary)}
+.meta dt{color:var(--color-ink-500)}
+.meta dd{margin:0;text-align:right;font-weight:600;color:var(--color-ink-900);overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td{padding:.5rem 0;vertical-align:top}
+tbody tr.line td{border-top:1px solid var(--color-paper-2)}
+td.n{width:2.75rem}
+.qty{display:inline-block;min-width:2rem;padding:.05rem .4rem;border-radius:var(--radius-tag);background:var(--color-paper-1);
+color:var(--color-ink-700);font-size:var(--text-caption);font-weight:700;text-align:center}
+.name{font-weight:600}
+.var{display:block;color:var(--color-ink-500);font-size:var(--text-secondary)}
+td.p{text-align:right;white-space:nowrap;padding-left:.75rem;font-weight:600}
+tr.sum td{padding:.2rem 0;color:var(--color-ink-700);font-size:var(--text-button)}
+tr.sum td.p{font-weight:500}
+tr.first td{border-top:1px solid var(--color-paper-2);padding-top:.65rem}
+.total{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;margin:.75rem 0 0;padding:.75rem 1rem;
+border-radius:var(--radius-sheet);background:var(--color-paper-1)}
+.total span{font-size:var(--text-secondary);font-weight:700;color:var(--color-ink-700)}
+.total strong{font-size:var(--text-amount);line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums}
+.pay{margin:.75rem 0 0;font-size:var(--text-secondary);color:var(--color-ink-500)}
+.pay b{color:var(--color-ink-900)}
+.err{display:flex;gap:.6rem;align-items:flex-start;background:var(--color-danger-bg);color:var(--color-danger);
+border-radius:var(--radius-control);padding:.7rem .9rem;margin:0 0 1rem;font-size:var(--text-button);font-weight:600}
+.err i{flex:none;font-style:normal;width:1.25rem;height:1.25rem;border-radius:50%;background:var(--color-danger);color:#fff;
+display:flex;align-items:center;justify-content:center;font-size:var(--text-caption);font-weight:900;margin-top:.1rem}
+fieldset{border:0;margin:0 0 1.1rem;padding:0;min-width:0}
+legend,.field&gt;span{display:block;padding:0;margin:0 0 .5rem;font-size:var(--text-secondary);font-weight:700;color:var(--color-ink-700)}
+.rg{position:relative;margin:0}
+.stars{display:flex;flex-direction:row-reverse;justify-content:space-between;gap:.4rem;position:relative;margin:0 0 1.1rem}
+.rg&gt;input,.tagrow input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.tg{display:none}
+.stars label{flex:1 1 0;max-width:3.6rem;height:3.4rem;display:flex;align-items:center;justify-content:center;cursor:pointer;
+font-size:2.1rem;line-height:1;color:var(--color-gray-300);background:#fff;border:1px solid var(--color-paper-2);
+border-radius:var(--radius-control);-webkit-tap-highlight-color:transparent}
+.stars label i{font-style:normal}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#s1:checked~.stars label[for=s1],#s2:checked~.stars label[for=s1],#s3:checked~.stars label[for=s1],#s4:checked~.stars label[for=s1],#s5:checked~.stars label[for=s1],#s2:checked~.stars label[for=s2],#s3:checked~.stars label[for=s2],#s4:checked~.stars label[for=s2],#s5:checked~.stars label[for=s2],#s3:checked~.stars label[for=s3],#s4:checked~.stars label[for=s3],#s5:checked~.stars label[for=s3],#s4:checked~.stars label[for=s4],#s5:checked~.stars label[for=s4],#s5:checked~.stars label[for=s5],.stars label:hover,.stars label:hover~label{color:var(--color-brand);background:var(--color-gold-50)}
+#s1:focus-visible~.stars label[for=s1],#s2:focus-visible~.stars label[for=s2],#s3:focus-visible~.stars label[for=s3],#s4:focus-visible~.stars label[for=s4],#s5:focus-visible~.stars label[for=s5],.tagrow input:focus-visible+label{outline:3px solid var(--color-brand-strong);outline-offset:2px}
+#s4:checked~.tg-good,#s5:checked~.tg-good,#s1:checked~.tg-bad,#s2:checked~.tg-bad,#s3:checked~.tg-bad{display:block}
+.tags{display:flex;flex-wrap:wrap;gap:.5rem}
+.tagrow{position:relative}
+.tagrow label{display:inline-flex;align-items:center;gap:.35rem;min-height:2.75rem;padding:0 1rem;border-radius:var(--radius-control);
+background:var(--color-paper-1);box-shadow:inset 0 0 0 1px rgba(26, 16, 8, 0.1);color:var(--color-ink-700);
+font-size:var(--text-button);font-weight:600;cursor:pointer}
+.tagrow input:checked+label{background:var(--color-brand-strong);box-shadow:none;color:var(--color-on-brand);font-weight:700}
+.tagrow input:checked+label::before{content:&quot;\2713&quot;}
+.field{display:block;margin:0 0 1.1rem}
+textarea{display:block;width:100%;min-height:6rem;padding:.7rem .8rem;border:1px solid var(--color-paper-2);border-radius:var(--radius-control);
+background:#fff;color:var(--color-ink-900);font:inherit;resize:vertical}
+textarea:focus{outline:none;border-color:var(--color-brand-strong);box-shadow:0 0 0 3px rgba(143, 100, 18, 0.4)}
+button,.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:3.25rem;border:0;border-radius:var(--radius-sheet);
+background:var(--color-brand-strong);color:var(--color-on-brand);font:inherit;font-size:var(--text-body);font-weight:700;
+cursor:pointer;text-decoration:none}
+button:hover,.btn:hover{background:var(--color-brand-strong-hover)}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--color-ink-900);outline-offset:2px}
+.thanks{display:flex;gap:.75rem;align-items:center;margin:0 0 .9rem}
+.thanks strong{font-size:17px;line-height:1.3;font-weight:900}
+.check{flex:none;width:2.5rem;height:2.5rem;border-radius:50%;background:var(--color-ok-bg);color:var(--color-ok);
+display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.2rem}
+.static{font-size:1.9rem;line-height:1;letter-spacing:.15rem;color:var(--color-gray-300)}
+.static .on{color:var(--color-brand)}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0 0;padding:0;list-style:none}
+.chips li{padding:.3rem .7rem;border-radius:8px;background:var(--color-paper-1);color:var(--color-ink-700);font-size:var(--text-caption);font-weight:700}
+.quote{margin:.75rem 0 0;padding:.7rem .9rem;border-radius:var(--radius-control);background:var(--color-paper-0);color:var(--color-ink-700);
+white-space:pre-wrap;overflow-wrap:anywhere}
+.foot{text-align:center;color:var(--color-ink-500);font-size:var(--text-secondary);margin:1.25rem 0 0}
+.state{text-align:center;padding:2rem 1.25rem 1.5rem;margin-top:9vh}
+.state .logo{margin-bottom:1rem}
+.badge{width:3rem;height:3rem;margin:0 auto 1rem;border-radius:50%;display:flex;align-items:center;justify-content:center;
+font-size:1.35rem;font-weight:900;background:var(--color-warn-bg);color:var(--color-warn-strong)}
+.state h1{margin:0 0 .5rem;font-size:var(--text-bar);line-height:1.25;font-weight:900}
+.state p{margin:0 0 1.25rem;color:var(--color-ink-700)}
+.state p:last-child{margin-bottom:0}
+@media (max-width:340px){.stars label{height:3rem;font-size:1.8rem}}
+@media (prefers-reduced-motion:no-preference){button,.btn,.tagrow label,.stars label{transition:background-color .16s,color .16s}}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;main class=&quot;wrap&quot;&gt;
+&lt;section class=&quot;panel receipt&quot; aria-labelledby=&quot;struk-h&quot;&gt;
+&lt;header class=&quot;mast&quot;&gt;
+&lt;img class=&quot;logo&quot; src=&quot;data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGNgYGD4z8DAwMDEAAUAGgcBAj6s1WQAAAAASUVORK5CYII=&quot; alt=&quot;&quot;&gt;
+&lt;h1 class=&quot;brand&quot;&gt;MANDALIKA AEON BSD&lt;/h1&gt;
+&lt;p class=&quot;hello&quot;&gt;Halo, Rina&lt;/p&gt;
+&lt;/header&gt;
+&lt;hr class=&quot;cut&quot;&gt;
+&lt;h2 id=&quot;struk-h&quot;&gt;Struk digital&lt;/h2&gt;
+&lt;dl class=&quot;meta&quot;&gt;&lt;dt&gt;Outlet&lt;/dt&gt;&lt;dd&gt;MANDALIKA AEON BSD&lt;/dd&gt;&lt;dt&gt;Waktu&lt;/dt&gt;&lt;dd&gt;27 Nov 2026, 12:17&lt;/dd&gt;&lt;dt&gt;Pesanan&lt;/dt&gt;&lt;dd&gt;BSD-AA0004&lt;/dd&gt;&lt;dt&gt;Sales&lt;/dt&gt;&lt;dd&gt;Anggun&lt;/dd&gt;&lt;/dl&gt;
+&lt;table&gt;
+&lt;tbody&gt;
+&lt;tr class=&quot;line&quot;&gt;&lt;td class=&quot;n&quot;&gt;&lt;span class=&quot;qty&quot;&gt;1&amp;times;&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;name&quot;&gt;Aurora Eau de Parfum&lt;/span&gt;&lt;span class=&quot;var&quot;&gt;50 ml&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;p&quot;&gt;Rp 285.000&lt;/td&gt;&lt;/tr&gt;
+&lt;tr class=&quot;line&quot;&gt;&lt;td class=&quot;n&quot;&gt;&lt;span class=&quot;qty&quot;&gt;2&amp;times;&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;name&quot;&gt;Sakura Body Mist&lt;/span&gt;&lt;span class=&quot;var&quot;&gt;100 ml&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;p&quot;&gt;Rp 150.000&lt;/td&gt;&lt;/tr&gt;
+
+&lt;tr class=&quot;sum first&quot;&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;Subtotal&lt;/td&gt;&lt;td class=&quot;p&quot;&gt;Rp 435.000&lt;/td&gt;&lt;/tr&gt;
+&lt;tr class=&quot;sum&quot;&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;Diskon&lt;/td&gt;&lt;td class=&quot;p&quot;&gt;-Rp 43.500&lt;/td&gt;&lt;/tr&gt;
+
+
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;div class=&quot;total&quot;&gt;&lt;span&gt;Total&lt;/span&gt;&lt;strong&gt;Rp 391.500&lt;/strong&gt;&lt;/div&gt;
+&lt;p class=&quot;pay&quot;&gt;Pembayaran: &lt;b&gt;QRIS&lt;/b&gt;&lt;/p&gt;
+&lt;/section&gt;
+
+
+&lt;section class=&quot;panel rate&quot; aria-labelledby=&quot;nilai-h&quot;&gt;
+&lt;h2 id=&quot;nilai-h&quot;&gt;Bagaimana pelayanan Anggun?&lt;/h2&gt;
+
+&lt;form method=&quot;post&quot; autocomplete=&quot;off&quot;&gt;
+&lt;fieldset class=&quot;rg&quot;&gt;
+&lt;legend&gt;Beri bintang&lt;/legend&gt;
+&lt;input type=&quot;radio&quot; name=&quot;stars&quot; id=&quot;s5&quot; value=&quot;5&quot; required&gt;
+&lt;input type=&quot;radio&quot; name=&quot;stars&quot; id=&quot;s4&quot; value=&quot;4&quot; required&gt;
+&lt;input type=&quot;radio&quot; name=&quot;stars&quot; id=&quot;s3&quot; value=&quot;3&quot; required&gt;
+&lt;input type=&quot;radio&quot; name=&quot;stars&quot; id=&quot;s2&quot; value=&quot;2&quot; required&gt;
+&lt;input type=&quot;radio&quot; name=&quot;stars&quot; id=&quot;s1&quot; value=&quot;1&quot; required&gt;
+&lt;div class=&quot;stars&quot;&gt;
+&lt;label for=&quot;s5&quot;&gt;&lt;span class=&quot;sr&quot;&gt;5 bintang&lt;/span&gt;&lt;i aria-hidden=&quot;true&quot;&gt;&amp;#9733;&lt;/i&gt;&lt;/label&gt;
+&lt;label for=&quot;s4&quot;&gt;&lt;span class=&quot;sr&quot;&gt;4 bintang&lt;/span&gt;&lt;i aria-hidden=&quot;true&quot;&gt;&amp;#9733;&lt;/i&gt;&lt;/label&gt;
+&lt;label for=&quot;s3&quot;&gt;&lt;span class=&quot;sr&quot;&gt;3 bintang&lt;/span&gt;&lt;i aria-hidden=&quot;true&quot;&gt;&amp;#9733;&lt;/i&gt;&lt;/label&gt;
+&lt;label for=&quot;s2&quot;&gt;&lt;span class=&quot;sr&quot;&gt;2 bintang&lt;/span&gt;&lt;i aria-hidden=&quot;true&quot;&gt;&amp;#9733;&lt;/i&gt;&lt;/label&gt;
+&lt;label for=&quot;s1&quot;&gt;&lt;span class=&quot;sr&quot;&gt;1 bintang&lt;/span&gt;&lt;i aria-hidden=&quot;true&quot;&gt;&amp;#9733;&lt;/i&gt;&lt;/label&gt;
+&lt;/div&gt;
+&lt;fieldset class=&quot;tg tg-good&quot;&gt;
+&lt;legend&gt;Apa yang berkesan?&lt;/legend&gt;
+&lt;div class=&quot;tags&quot;&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-ramah&quot; value=&quot;ramah&quot;&gt;&lt;label for=&quot;t-ramah&quot;&gt;Ramah&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-membantu&quot; value=&quot;membantu&quot;&gt;&lt;label for=&quot;t-membantu&quot;&gt;Membantu&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-paham_produk&quot; value=&quot;paham_produk&quot;&gt;&lt;label for=&quot;t-paham_produk&quot;&gt;Paham produk&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-cepat&quot; value=&quot;cepat&quot;&gt;&lt;label for=&quot;t-cepat&quot;&gt;Cepat&lt;/label&gt;&lt;/span&gt;
+
+&lt;/div&gt;
+&lt;/fieldset&gt;
+&lt;fieldset class=&quot;tg tg-bad&quot;&gt;
+&lt;legend&gt;Apa yang kurang?&lt;/legend&gt;
+&lt;div class=&quot;tags&quot;&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-kurang_ramah&quot; value=&quot;kurang_ramah&quot;&gt;&lt;label for=&quot;t-kurang_ramah&quot;&gt;Kurang ramah&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-kurang_membantu&quot; value=&quot;kurang_membantu&quot;&gt;&lt;label for=&quot;t-kurang_membantu&quot;&gt;Kurang membantu&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-kurang_paham_produk&quot; value=&quot;kurang_paham_produk&quot;&gt;&lt;label for=&quot;t-kurang_paham_produk&quot;&gt;Kurang paham produk&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-lama_menunggu&quot; value=&quot;lama_menunggu&quot;&gt;&lt;label for=&quot;t-lama_menunggu&quot;&gt;Lama menunggu&lt;/label&gt;&lt;/span&gt;
+&lt;span class=&quot;tagrow&quot;&gt;&lt;input type=&quot;checkbox&quot; name=&quot;tags&quot; id=&quot;t-produk_tidak_sesuai&quot; value=&quot;produk_tidak_sesuai&quot;&gt;&lt;label for=&quot;t-produk_tidak_sesuai&quot;&gt;Produk tidak sesuai&lt;/label&gt;&lt;/span&gt;
+
+&lt;/div&gt;
+&lt;/fieldset&gt;
+&lt;/fieldset&gt;
+&lt;label class=&quot;field&quot;&gt;&lt;span&gt;Komentar&lt;/span&gt;
+&lt;textarea name=&quot;comment&quot; maxlength=&quot;500&quot; rows=&quot;4&quot;&gt;&lt;/textarea&gt;&lt;/label&gt;
+&lt;button type=&quot;submit&quot;&gt;Kirim penilaian&lt;/button&gt;
+&lt;/form&gt;
+&lt;/section&gt;
+
+
+&lt;p class=&quot;foot&quot;&gt;Tautan ini khusus untuk pesanan Anda.&lt;/p&gt;
+&lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+" title="Pratinjau halaman struk digital"></iframe></div>
+<p class="cap">Ketuk bintang di pratinjau untuk melihat tag 1-3 / 4-5 bintang.</p>
+</div>
+</div>
+</section>
+</main>
+</body>
+</html>
