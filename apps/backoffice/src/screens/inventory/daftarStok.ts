@@ -18,6 +18,12 @@ export const DAFTAR_SCHEMA: ListSchema<DaftarState> = {
   per: { key: 'per', default: DAFTAR_PAGE_SIZE },
 }
 
+/** The outlet the screen is scoped to when the Outlet filter holds no override: the switcher choice, else (as
+ *  OutletSwitcher does) '' for the combined scope or the home outlet. One value for the select and the query. */
+export function scopeOutletId(outletId: string | null, allowCombined: boolean, homeOutletId: string | null): string {
+  return outletId ?? (allowCombined ? '' : (homeOutletId ?? ''))
+}
+
 /**
  * The dead-stock read for a screen state. A user who may view the combined scope gets `all` until an outlet is
  * chosen; anyone else gets the chosen or the active outlet, never `all`; a user with neither sends no outlet.

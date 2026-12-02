@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
-import { cardLinkFor, deadStockQuery, lastSoldListLabel, summaryLine } from './daftarStok'
+import { cardLinkFor, deadStockQuery, scopeOutletId, lastSoldListLabel, summaryLine } from './daftarStok'
 
 const base = { outlet: '', batas: '', q: '', hal: 1, per: 25 }
 const OUTLET = '11111111-1111-1111-1111-111111111111'
@@ -28,6 +28,23 @@ describe('deadStockQuery', () => {
     expect(p.q).toBeUndefined()
     expect(p).toMatchObject({ page: 3, limit: 50 })
     expect(deadStockQuery({ ...base, q: ' musk ' }, true, null).q).toBe('musk')
+  })
+})
+
+describe('scopeOutletId', () => {
+  it('falls back to the home outlet for a restricted manager with no switcher choice', () => {
+    expect(scopeOutletId(null, false, 'home-1')).toBe('home-1')
+  })
+  it('keeps the switcher choice', () => {
+    expect(scopeOutletId('chosen', false, 'home-1')).toBe('chosen')
+    expect(scopeOutletId('chosen', true, 'home-1')).toBe('chosen')
+  })
+  it('is empty for the combined scope and for a user with nothing', () => {
+    expect(scopeOutletId(null, true, 'home-1')).toBe('')
+    expect(scopeOutletId(null, false, null)).toBe('')
+  })
+  it('feeds deadStockQuery so the query names the home outlet, never all', () => {
+    expect(deadStockQuery(base, false, scopeOutletId(null, false, 'home-1') || null).outletId).toBe('home-1')
   })
 })
 

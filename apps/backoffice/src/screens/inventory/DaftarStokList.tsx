@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { DeadStockResponse, DeadStockRow, Outlet } from '@mandalika/api'
 import { PackageX } from 'lucide-react'
 import { api } from '../../api'
+import { useAuth } from '../../auth'
 import { useOutlet } from '../../outlet'
 import { downloadCsvText } from '../../lib/csvUtils'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
@@ -14,7 +15,7 @@ import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { resolveOutletZone } from '../stockio/stockIoForm'
-import { DAFTAR_SCHEMA, cardLinkFor, deadStockQuery, lastSoldListLabel, summaryLine } from './daftarStok'
+import { DAFTAR_SCHEMA, cardLinkFor, deadStockQuery, lastSoldListLabel, scopeOutletId, summaryLine } from './daftarStok'
 import { lastCountedLabel } from './lastCounted'
 import { deadDayOptions, inTransitLabel } from './stockHealth'
 
@@ -29,10 +30,12 @@ const rowKey = (r: DeadStockRow) => `${r.outletId}|${r.productId}|${r.variantSiz
 export function DaftarStok() {
   const [state, setState] = useListState(DAFTAR_SCHEMA)
   const { outlets, outletId, allowCombined, canSwitch } = useOutlet()
+  const { user } = useAuth()
   const page = Math.max(1, state.hal)
 
-  // A user with no switch has one outlet: the server clamps to it, so no outlet is sent.
-  const query = deadStockQuery(state, allowCombined, canSwitch ? outletId : null)
+  // The select and the query share this scope. A user with no switch has one outlet: the server clamps to it, so no outlet is sent.
+  const scope = scopeOutletId(outletId, allowCombined, user?.outletId ?? null)
+  const query = deadStockQuery(state, allowCombined, canSwitch && scope ? scope : null)
   const q = usePolledQuery<DeadStockResponse>(
     () => api.listDeadStock(query),
     [query.outletId, query.deadDays, query.q, query.page, query.limit],
@@ -70,7 +73,7 @@ export function DaftarStok() {
   }
 
   const outletName = (id: string) => outlets.find((o) => o.id === id)?.name ?? 'Outlet terpilih'
-  const outletValue = state.outlet || (allowCombined ? '' : (outletId ?? ''))
+  const outletValue = state.outlet || scope
   const activeCount = [state.outlet, state.batas, state.q].filter((v) => v !== '').length
 
   return (
