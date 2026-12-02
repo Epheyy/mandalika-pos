@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { WarehouseStockRow } from '@mandalika/api'
+import type { LastCountedRow, WarehouseStockRow } from '@mandalika/api'
 import { ArrowLeft, Package, PackagePlus, Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -16,6 +16,11 @@ import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
 import { navigate } from '../../lib/router/navigate'
 import { stockIoLinkFor } from '../stockio/stockIoRoute'
 import { parChanged, parseParInput } from './parLevel'
+import { encodeSku } from './kartuStokUrl'
+import { lastCountedIndex, lastCountedLabel } from './lastCounted'
+import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
+import { outletOpts } from '../stockio/outletOpts'
+import { resolveOutletZone } from '../stockio/stockIoForm'
 
 const rowKey = (productId: string, variantSize: string) => `${productId}|${variantSize}`
 
@@ -37,6 +42,19 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   )
   const rows = sq.data ?? []
 
+  const isOutlet = location.kind === 'outlet'
+
+  // Outlet only: a warehouse makes no request. A failed load leaves the column showing — instead of an error page.
+  const lastQ = usePolledQuery<LastCountedRow[]>(
+    () => (isOutlet ? api.getLastCounted(outletOpts(location.id)) : Promise.resolve([])),
+    [isOutlet, location.id],
+    600000,
+  )
+  const zoneQ = usePolledQuery(() => (isOutlet ? api.listOutlets() : Promise.resolve([])), [isOutlet], 600000)
+  const zone = resolveOutletZone(zoneQ.data, location.id, zoneQ.error !== null) ?? DEFAULT_TIMEZONE
+  const lastIdx = lastCountedIndex(lastQ.data ?? [])
+  const nowIso = new Date().toISOString()
+
   const [search, setSearch] = useState('')
   const filtered = rows.filter((r) => {
     const q = search.toLowerCase()
@@ -47,8 +65,6 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   const [adjRow, setAdjRow] = useState<WarehouseStockRow | null>(null)
   const [parErr, setParErr] = useState<string | null>(null)
   const toast = useToast()
-
-  const isOutlet = location.kind === 'outlet'
 
   // An outlet enters stock through Stok Masuk/Keluar (prefilled with the row); only a warehouse keeps the slide-overs.
   const goStockIo = (row?: WarehouseStockRow) => {
@@ -88,7 +104,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   }
 
   const columnHeaders = isOutlet
-    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'PAR', 'Aksi']
+    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Terakhir dihitung', 'PAR', 'Aksi']
     : ['Produk', 'Ukuran', 'SKU', 'Stok', 'Aksi']
 
   const subtitle = isOutlet
@@ -164,6 +180,13 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                     <td className="px-5 py-3">
                       <Badge tone={stockBadgeTone(r)}>{r.stock}</Badge>
                     </td>
+                    {isOutlet && (
+                      <td className="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">
+                        {lastQ.error !== null || lastQ.data === undefined
+                          ? '—'
+                          : lastCountedLabel(lastIdx.get(encodeSku(r)), zone, nowIso)}
+                      </td>
+                    )}
                     {isOutlet && (
                       <td className="px-5 py-3">
                         <input
