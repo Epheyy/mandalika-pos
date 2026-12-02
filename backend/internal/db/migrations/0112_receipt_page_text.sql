@@ -1,4 +1,4 @@
--- 0111: admin-editable texts of the public digital receipt page (Halaman Struk Digital).
+-- 0112: admin-editable texts of the public digital receipt page (Halaman Struk Digital).
 -- receipt_page NULL = every text is the built-in default; keys missing from the object fall back to
 -- the defaults too, so fields added later need no migration. receipt_page_version is the optimistic
 -- lock of the Backoffice editor.

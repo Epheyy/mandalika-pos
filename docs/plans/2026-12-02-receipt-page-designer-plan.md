@@ -4,7 +4,7 @@ Spec: `2026-12-02-receipt-page-designer-spec.md` (owner approved 2026-12-02: "Ye
 Mock: `2026-12-02-digital-receipt-page/slice3-mock.html`. Three tasks, in order (each: Sonnet
 implementer, then Opus review); a whole-slice Opus security review before the gates.
 
-Migration number: **0111** for now (origin is at 0109; the inventory-track worktree holds an unpushed
+Migration number: **0112** (renumbered: 0110 inventory-track, 0111 reports/login-history, both unpushed) (origin is at 0109; the inventory-track worktree holds an unpushed
 0110). Recheck origin right before merge and renumber if taken. The runner sorts by file name and
 records applied names (`db.go:95-130`: any unrecorded name is applied, in name order), so a gap,
 or 0110 arriving after 0111, is harmless.
@@ -45,7 +45,7 @@ switch off, escaping (`<b>`, `"`, `{sales}` = `<script>` name), CSP test still g
 
 ## T2 backend: storage, API, preview, report labels
 
-- Migration 0111: `app_settings.receipt_page jsonb NULL` (NULL = defaults; CHECK
+- Migration 0112: `app_settings.receipt_page jsonb NULL` (NULL = defaults; CHECK
   `jsonb_typeof = 'object'`), `receipt_page_version int NOT NULL DEFAULT 0`. Lock timeout as usual.
 - Read: the public page query (`read/receipt_links.go` ReceiptPage, already joins `app_settings`)
   also selects `a.receipt_page`; a bad stored value falls back to defaults (logged once), never a
