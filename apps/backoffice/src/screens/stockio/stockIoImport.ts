@@ -5,6 +5,8 @@ import { MAX_SCAN_LINES, resolveCode, type ScanCatalog, type ScanResolution, typ
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const MAX_QTY = 1_000_000
+const MAX_DATA_ROWS = 5000
+const MAX_COLS = 40
 const DELIMITERS = [',', ';', '\t'] as const
 
 /** Header only: the template has no data rows. */
@@ -47,24 +49,40 @@ export async function readSheetFile(file: File): Promise<string[][]> {
   let wb
   if (isCsv) {
     const text = (await file.text()).replace(/^﻿/, '')
-    wb = XLSX.read(text, { type: 'string', raw: true, FS: detectDelimiter(text) })
+    wb = XLSX.read(text, { type: 'string', raw: true, FS: detectDelimiter(text), sheetRows: MAX_DATA_ROWS + 2 })
   } else {
-    wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+    wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheetRows: MAX_DATA_ROWS + 2 })
   }
   const ws = wb.Sheets[wb.SheetNames[0]]
   if (!ws || !ws['!ref']) return []
   const range = XLSX.utils.decode_range(ws['!ref'])
-  const rows: string[][] = []
-  for (let r = range.s.r; r <= range.e.r; r++) {
+  // A file can declare a huge range (A1:XFD1048576): read only the header width (max 40) and at most
+  // header + 5,000 data rows. One extra row is parsed (sheetRows) only to tell "exactly 5,000" from "more".
+  let width = 0
+  for (let c = range.s.c; c <= range.e.c && c < range.s.c + MAX_COLS; c++) {
+    if (ws[XLSX.utils.encode_cell({ r: range.s.r, c })]) width = c - range.s.c + 1
+  }
+  const readRow = (r: number): string[] => {
     const row: string[] = []
-    for (let c = range.s.c; c <= range.e.c; c++) {
+    for (let c = range.s.c; c < range.s.c + width; c++) {
       const cell = ws[XLSX.utils.encode_cell({ r, c })]
       if (!cell) row.push('')
       else if (cell.t === 'n' && Number.isInteger(cell.v)) row.push(String(cell.v))
       else row.push(String(cell.w ?? cell.v ?? ''))
     }
+    return row
+  }
+  const rows: string[][] = []
+  const last = Math.min(range.e.r, range.s.r + MAX_DATA_ROWS + 1)
+  for (let r = range.s.r; r <= last; r++) {
+    const row = readRow(r)
+    if (r === range.s.r + MAX_DATA_ROWS + 1) {
+      if (row.some((v) => v.trim() !== '')) throw new Error('Maksimal 5.000 baris data per file.')
+      break
+    }
     rows.push(row)
   }
+  while (rows.length > 1 && rows[rows.length - 1].every((v) => v.trim() === '')) rows.pop() // declared-but-empty tail
   return rows
 }
 

@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as XLSX from 'xlsx'
+
+// Writing a sheet that really declares A1:XFD1048576 would itself take forever, so the huge declared
+// range is injected on read (what a hostile file's <dimension> does).
+const hugeRef = vi.hoisted(() => ({ on: false }))
+vi.mock('xlsx', async (orig) => {
+  const m = await orig<typeof import('xlsx')>()
+  return {
+    ...m,
+    read: (...a: Parameters<typeof m.read>) => {
+      const wb = m.read(...a)
+      if (hugeRef.on) wb.Sheets[wb.SheetNames[0]]['!ref'] = 'A1:XFD1048576'
+      return wb
+    },
+  }
+})
 import type { Product } from '@mandalika/api'
 import { buildScanCatalog, type LineFactory } from './stockIoScan'
 import type { FormLine } from './stockIoForm'
@@ -39,6 +54,28 @@ describe('readSheetFile', () => {
     const t = await readSheetFile(new File([bytes], 'a.xlsx'))
     expect(t[1][0]).toBe('8991234567890')
     expect(t[1][3]).toBe('2')
+  })
+  it('reads only the real rows of a sheet that declares a huge range', async () => {
+    const ws = XLSX.utils.aoa_to_sheet([H, ['8991234567890', '', 'masuk', 2, '', '']])
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'S')
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+    hugeRef.on = true
+    const t0 = Date.now()
+    const t = await readSheetFile(new File([bytes], 'huge.xlsx')).finally(() => { hugeRef.on = false })
+    expect(Date.now() - t0).toBeLessThan(3000)
+    expect(t).toHaveLength(2)
+    expect(t[1]).toEqual(['8991234567890', '', 'masuk', '2', '', ''])
+  })
+  it('refuses more than 5,000 data rows but accepts exactly 5,000', async () => {
+    const mk = (n: number) => 'barcode,sku,arah,qty\n' + Array.from({ length: n }, (_, i) => `${i + 1},,masuk,1`).join('\n') + '\n'
+    await expect(readSheetFile(new File([mk(5001)], 'big.csv'))).rejects.toThrow('Maksimal 5.000 baris data per file.')
+    expect(await readSheetFile(new File([mk(5000)], 'ok.csv'))).toHaveLength(5001)
+    const rows = [H, ...Array.from({ length: 5001 }, (_, i) => [String(i + 1), '', 'masuk', 1, '', ''])]
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'S')
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+    await expect(readSheetFile(new File([bytes], 'big.xlsx'))).rejects.toThrow('Maksimal 5.000 baris data per file.')
   })
   it('refuses files over 5 MiB', async () => {
     const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.csv')

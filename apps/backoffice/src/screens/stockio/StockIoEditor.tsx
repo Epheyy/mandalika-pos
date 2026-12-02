@@ -129,7 +129,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
     return out.slice(0, 200)
   }, [pq.data, search])
 
-  // One place that builds a fresh line: the picker, the scanner and the route prefill all use it.
+  // One place that builds a fresh line: the picker, the scanner and the import all use it.
   const lineFor: LineFactory = (sku: ScanVariant, direction) => ({
     key: newKey(),
     ...sku,
@@ -162,6 +162,8 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
     scanTimer.current = setTimeout(() => setScanMsg(null), SCAN_MESSAGE_MS)
     // The search input stays mounted and no new row grabs focus, so the next scan lands here too.
     searchRef.current?.focus()
+    // A failed scan keeps its text visible but selected: the scanner's next code replaces it.
+    if (r.selectSearch) searchRef.current?.select()
   }
 
   // A route prefill adds its line once, when the product list and the outlet's stock are in.

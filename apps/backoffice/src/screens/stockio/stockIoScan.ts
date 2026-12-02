@@ -81,6 +81,8 @@ export interface ScanEnterResult {
   message: string | null
   /** True when the code matched and the search box should be emptied. */
   clearSearch: boolean
+  /** True when the text stays but should be selected, so the next scan replaces it instead of appending. */
+  selectSearch: boolean
 }
 
 /** What Enter in the search box does: resolve the text as a scanned code and apply it. */
@@ -92,14 +94,14 @@ export function handleScanEnter(
   newLine: LineFactory,
 ): ScanEnterResult {
   const code = text.trim()
-  if (code === '') return { lines: lines as FormLine[], message: null, clearSearch: false }
+  if (code === '') return { lines: lines as FormLine[], message: null, clearSearch: false, selectSearch: false }
   const r = resolveCode(cat, code)
-  if (r.kind === 'unknown') return { lines: lines as FormLine[], message: `Kode tidak dikenal: ${code}`, clearSearch: false }
-  if (r.kind === 'ambiguous') return { lines: lines as FormLine[], message: 'SKU dipakai beberapa varian. Scan barcode-nya.', clearSearch: false }
+  if (r.kind === 'unknown') return { lines: lines as FormLine[], message: `Kode tidak dikenal: ${code}`, clearSearch: false, selectSearch: true }
+  if (r.kind === 'ambiguous') return { lines: lines as FormLine[], message: 'SKU dipakai beberapa varian. Scan barcode-nya.', clearSearch: false, selectSearch: true }
   const a = applyScan(lines, r.v, direction, newLine)
-  if (a.result === 'limit') return { lines: a.lines, message: `Maksimal ${MAX_SCAN_LINES} baris per dokumen.`, clearSearch: false }
+  if (a.result === 'limit') return { lines: a.lines, message: `Maksimal ${MAX_SCAN_LINES} baris per dokumen.`, clearSearch: false, selectSearch: true }
   const label = `${r.v.productName} · ${variantLabel(r.v.variantSize)}`
-  if (a.result === 'added') return { lines: a.lines, message: `Ditambahkan: ${label}`, clearSearch: true }
+  if (a.result === 'added') return { lines: a.lines, message: `Ditambahkan: ${label}`, clearSearch: true, selectSearch: false }
   const hit = [...a.lines].reverse().find((l) => l.productId === r.v.productId && l.variantSize === r.v.variantSize && l.direction === direction)
-  return { lines: a.lines, message: `+1: ${label} (${hit?.qty ?? ''})`, clearSearch: true }
+  return { lines: a.lines, message: `+1: ${label} (${hit?.qty ?? ''})`, clearSearch: true, selectSearch: false }
 }

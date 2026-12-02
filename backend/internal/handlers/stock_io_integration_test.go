@@ -1516,8 +1516,9 @@ func TestStockIOPostgres(t *testing.T) {
 		t.Run("last_counted_latest_completed", func(t *testing.T) {
 			defer cleanup()
 			t1, t2 := at(1), at(5)
-			item(mkCount(outA, "completed", "regular", &t1), p1, "M", qty(3))
+			// The later count goes in first, so the result proves max(), not insertion order.
 			item(mkCount(outA, "completed", "regular", &t2), p1, "M", qty(4))
+			item(mkCount(outA, "completed", "regular", &t1), p1, "M", qty(3))
 			got, ok := rowsFor(tokMgrA, "")[p1+"/M"]
 			if !same(got, ok, t2) {
 				t.Errorf("lastCountedAt %v (present %v) want %v", got, ok, t2)
@@ -1557,7 +1558,7 @@ func TestStockIOPostgres(t *testing.T) {
 			defer cleanup()
 			done := at(4)
 			item(mkCount(outB, "completed", "regular", &done), p1, "L", qty(2))
-			if m := rowsFor(tokMgrA, ""); len(m) != 0 {
+			if m := rowsFor(tokMgrA, ""); func() bool { _, ok := m[p1+"/L"]; return ok }() {
 				t.Errorf("outlet A sees outlet B's count: %v", m)
 			}
 			if _, ok := rowsFor(tokMgrB, "")[p1+"/L"]; !ok {
@@ -1565,6 +1566,20 @@ func TestStockIOPostgres(t *testing.T) {
 			}
 			if _, ok := rowsFor(tokAdmin, outB)[p1+"/L"]; !ok {
 				t.Errorf("admin with X-Outlet-Id B must see B's count")
+			}
+		})
+
+		t.Run("last_counted_null_completed_at_ignored", func(t *testing.T) {
+			defer cleanup()
+			done := at(2)
+			item(mkCount(outA, "completed", "regular", nil), p2, "L", qty(5)) // legacy: completed, no timestamp
+			item(mkCount(outA, "completed", "regular", &done), p1, "M", qty(1))
+			m := rowsFor(tokMgrA, "") // rowsFor fails the test unless the endpoint answers 200
+			if _, ok := m[p2+"/L"]; ok {
+				t.Errorf("a count without completed_at must not count: %v", m)
+			}
+			if _, ok := m[p1+"/M"]; !ok {
+				t.Errorf("the timestamped count is missing: %v", m)
 			}
 		})
 

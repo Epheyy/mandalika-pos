@@ -16,7 +16,7 @@ func (r *Repo) LastCounted(ctx context.Context, outletID string) ([]api.LastCoun
 	rows, err := r.Pool.Query(ctx, `
 		SELECT i.product_id, i.variant_size, max(c.completed_at)
 		FROM stock_count_items i JOIN stock_counts c ON c.id = i.stock_count_id
-		WHERE c.outlet_id = $1 AND c.status = 'completed' AND i.actual_qty IS NOT NULL
+		WHERE c.outlet_id = $1 AND c.status = 'completed' AND c.completed_at IS NOT NULL AND i.actual_qty IS NOT NULL
 		GROUP BY i.product_id, i.variant_size
 		ORDER BY i.product_id, i.variant_size`, outletID)
 	if err != nil {
