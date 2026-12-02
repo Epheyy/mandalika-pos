@@ -186,3 +186,18 @@ export function planImport(table: string[][], cat: ScanCatalog, existing: readon
   const errors = issues.filter((i) => i.level === 'error').length
   return { lines, issues, summary: { rows, added, merged, errors, warnings: issues.length - errors } }
 }
+
+/** "Tambahkan ke dokumen" is allowed only when the file has no error (R2). */
+export function canApply(plan: ImportPlan): boolean {
+  return plan.summary.errors === 0
+}
+
+export function importChips(s: ImportPlan['summary']): Array<{ key: string; label: string; bad: boolean }> {
+  return [
+    { key: 'rows', label: `${s.rows} baris`, bad: false },
+    { key: 'added', label: `${s.added} baru`, bad: false },
+    { key: 'merged', label: `${s.merged} digabung`, bad: false },
+    { key: 'errors', label: `${s.errors} galat`, bad: s.errors > 0 },
+    { key: 'warnings', label: `${s.warnings} peringatan`, bad: false },
+  ]
+}

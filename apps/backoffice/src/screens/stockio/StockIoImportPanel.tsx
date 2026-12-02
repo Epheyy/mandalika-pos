@@ -5,7 +5,7 @@ import { downloadCsvText } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { Modal } from '../../ui/Modal'
 import type { FormLine } from './stockIoForm'
-import { IMPORT_TEMPLATE_CSV, IMPORT_TEMPLATE_NAME, planImport, readSheetFile, type ImportPlan } from './stockIoImport'
+import { IMPORT_TEMPLATE_CSV, IMPORT_TEMPLATE_NAME, canApply, importChips, planImport, readSheetFile, type ImportPlan } from './stockIoImport'
 import type { LineFactory, ScanCatalog } from './stockIoScan'
 
 interface StockIoImportPanelProps {
@@ -20,25 +20,22 @@ interface StockIoImportPanelProps {
 
 const ROWS_SHOWN = 200
 
-export function importChips(s: ImportPlan['summary']): Array<{ key: string; label: string; bad: boolean }> {
-  return [
-    { key: 'rows', label: `${s.rows} baris`, bad: false },
-    { key: 'added', label: `${s.added} baru`, bad: false },
-    { key: 'merged', label: `${s.merged} digabung`, bad: false },
-    { key: 'errors', label: `${s.errors} galat`, bad: s.errors > 0 },
-    { key: 'warnings', label: `${s.warnings} peringatan`, bad: false },
-  ]
-}
-
 /** Excel/CSV lines for the open draft: pick a file, review, then replace the editor's unsaved lines. All client-side. */
 export function StockIoImportPanel({ open, onClose, cat, lines, newLine, onApply }: StockIoImportPanelProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState<string | null>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
+  // The parsed file, kept so apply can re-plan against the editor's lines as they are at that moment.
+  const table = useRef<string[][] | null>(null)
+  // Bumped by close() and every pick: a read that finishes after either is dropped.
+  const readToken = useRef(0)
   const [message, setMessage] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
 
   const close = () => {
+    readToken.current++
+    table.current = null
+    setReading(false)
     setFileName(null)
     setPlan(null)
     setMessage(null)
@@ -49,22 +46,33 @@ export function StockIoImportPanel({ open, onClose, cat, lines, newLine, onApply
     const chosen = e.target.files?.[0]
     e.target.value = ''
     if (!chosen) return
+    const token = ++readToken.current
+    table.current = null
     setFileName(chosen.name)
     setPlan(null)
     setMessage(null)
     setReading(true)
     try {
-      setPlan(planImport(await readSheetFile(chosen), cat, lines, newLine))
+      const read = await readSheetFile(chosen)
+      if (token !== readToken.current) return
+      table.current = read
+      setPlan(planImport(read, cat, lines, newLine))
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'File tidak bisa dibaca.')
+      if (token === readToken.current) setMessage(err instanceof Error ? err.message : 'File tidak bisa dibaca.')
     } finally {
-      setReading(false)
+      if (token === readToken.current) setReading(false)
     }
   }
 
   const apply = () => {
-    if (!plan || plan.summary.errors > 0) return
-    onApply(plan.lines)
+    if (!plan || !table.current || !canApply(plan)) return
+    // Re-plan against the lines as they are now, so edits made since the pick are kept.
+    const fresh = planImport(table.current, cat, lines, newLine)
+    if (!canApply(fresh)) {
+      setPlan(fresh)
+      return
+    }
+    onApply(fresh.lines)
     close()
   }
 
@@ -89,7 +97,7 @@ export function StockIoImportPanel({ open, onClose, cat, lines, newLine, onApply
               <Button variant="secondary" icon={<FileUp className="w-4 h-4" />} disabled={reading} onClick={() => fileInput.current?.click()}>
                 {plan ? 'Pilih file lain' : 'Pilih file'}
               </Button>
-              <Button className="ml-auto" onClick={apply} disabled={!plan || plan.summary.errors > 0 || reading}>
+              <Button className="ml-auto" onClick={apply} disabled={!plan || !canApply(plan) || reading}>
                 Tambahkan ke dokumen
               </Button>
             </>
@@ -142,7 +150,7 @@ export function StockIoImportPanel({ open, onClose, cat, lines, newLine, onApply
                     {plan.lines.length > ROWS_SHOWN && <p className="px-3 py-2 text-xs text-ink-500">…dan {plan.lines.length - ROWS_SHOWN} baris lagi</p>}
                   </div>
                 )}
-                {plan.summary.errors > 0 && <p className="text-xs text-ink-500">Perbaiki file lalu pilih file lagi. Tambahkan baru aktif jika tidak ada galat.</p>}
+                {!canApply(plan) && <p className="text-xs text-ink-500">Perbaiki file lalu pilih file lagi. Tambahkan baru aktif jika tidak ada galat.</p>}
               </>
             )}
           </div>

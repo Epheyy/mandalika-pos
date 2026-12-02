@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx'
 import type { Product } from '@mandalika/api'
 import { buildScanCatalog, type LineFactory } from './stockIoScan'
 import type { FormLine } from './stockIoForm'
-import { IMPORT_TEMPLATE_CSV, planImport, readSheetFile } from './stockIoImport'
+import { IMPORT_TEMPLATE_CSV, canApply, importChips, planImport, readSheetFile } from './stockIoImport'
 
 const prod = (id: string, name: string, variants: Array<{ size: string; sku?: string; barcode?: string }>) =>
   ({ id, name, isActive: true, variants }) as unknown as Product
@@ -141,5 +141,33 @@ describe('planImport', () => {
     expect(msgs(p)).toContain('0:error:Maksimal 500 baris per dokumen.')
     expect(p.lines).toHaveLength(499)
     expect(p.summary.errors).toBeGreaterThan(0)
+  })
+})
+
+describe('canApply and importChips', () => {
+  it('blocks apply on any error (R2) and allows warnings only', () => {
+    expect(canApply(plan([['nope', '', 'in', '1', '', '']]))).toBe(false)
+    expect(canApply(plan([['8991234567890', '', 'in', '1', '', '']]))).toBe(true)
+    const warn = plan([['8991234567890', '', 'in', '1', 'found', 'a'], ['8991234567890', '', 'in', '1', 'found', 'b']])
+    expect(warn.summary.warnings).toBe(1)
+    expect(canApply(warn)).toBe(true)
+  })
+  it('lists the five chips and marks errors', () => {
+    const chips = importChips({ rows: 3, added: 2, merged: 1, errors: 1, warnings: 0 })
+    expect(chips.map((c) => c.label)).toEqual(['3 baris', '2 baru', '1 digabung', '1 galat', '0 peringatan'])
+    expect(chips.filter((c) => c.bad).map((c) => c.key)).toEqual(['errors'])
+  })
+})
+
+describe('re-planning against current lines', () => {
+  it('keeps edits made after the first plan', () => {
+    const table = [H, ['8991234567890', '', 'in', '2', 'found', '']]
+    const first = planImport(table, cat, [], factory)
+    expect(first.lines).toHaveLength(1)
+    const edited: FormLine[] = [{ ...factory({ productId: 'p2', variantSize: '50ml', productName: 'Musk' }, 'out'), qty: '9', reasonCode: 'lost' }]
+    const fresh = planImport(table, cat, edited, factory)
+    expect(fresh.lines).toHaveLength(2)
+    expect(fresh.lines[0]).toMatchObject({ productId: 'p2', qty: '9' })
+    expect(fresh.lines[1]).toMatchObject({ productId: 'p1', qty: '2' })
   })
 })
