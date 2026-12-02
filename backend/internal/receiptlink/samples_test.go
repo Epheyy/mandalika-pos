@@ -12,7 +12,7 @@ import (
 const samplePNG = template.URL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGNgYGD4z8DAwMDEAAUAGgcBAj6s1WQAAAAASUVORK5CYII=")
 
 func mockData(logo template.URL) PageData {
-	stars, tags := FormChoices(0, nil)
+	stars, praise, problem := FormChoices(0, nil)
 	return PageData{
 		Logo: logo, Brand: "MANDALIKA AEON BSD", Outlet: "MANDALIKA AEON BSD", FirstName: "Rina",
 		OrderNumber: "BSD-AA0004", Salesman: "Anggun", When: "27 Nov 2026, 12:17",
@@ -21,7 +21,8 @@ func mockData(logo template.URL) PageData {
 			{Name: "Sakura Body Mist", Variant: "100 ml", Qty: 2, Subtotal: "Rp 150.000"},
 		},
 		Subtotal: "Rp 435.000", Discount: "-Rp 43.500", Total: "Rp 391.500", Payment: "QRIS",
-		PromptTitle: PromptTitle("Anggun"), Stars: stars, TagChoices: tags,
+		PromptTitle: PromptTitle("Anggun"), Stars: stars, PraiseChoices: praise, ProblemChoices: problem,
+		PraiseHeading: PraiseHeading, ProblemHeading: ProblemHeading,
 	}
 }
 
@@ -49,7 +50,7 @@ func TestWriteSamplePages(t *testing.T) {
 	write("1c-form-nosales.html", receipt(200, noSales))
 
 	bad := mockData(samplePNG)
-	bad.Stars, bad.TagChoices = FormChoices(0, []string{"ramah", "paham_produk"})
+	bad.Stars, bad.PraiseChoices, bad.ProblemChoices = FormChoices(0, []string{"ramah", "paham_produk"})
 	bad.Comment, bad.Error = "Wanginya pas.", "Pilih jumlah bintang terlebih dahulu."
 	write("2-error.html", receipt(400, bad))
 

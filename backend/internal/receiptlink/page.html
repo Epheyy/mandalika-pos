@@ -44,19 +44,26 @@
 <h2 id="nilai-h">{{.PromptTitle}}</h2>
 {{if .Error}}<p class="err" role="alert"><i aria-hidden="true">!</i>{{.Error}}</p>{{end}}
 <form method="post" autocomplete="off">
-<fieldset>
+<fieldset class="rg">
 <legend>Beri bintang</legend>
-<div class="stars">
-{{range .Stars}}<input type="radio" name="stars" id="s{{.Value}}" value="{{.Value}}" required{{if .Checked}} checked{{end}}><label for="s{{.Value}}"><span class="sr">{{.Value}} bintang</span><i aria-hidden="true">&#9733;</i></label>
+{{range .Stars}}<input type="radio" name="stars" id="s{{.Value}}" value="{{.Value}}" required{{if .Checked}} checked{{end}}>
+{{end}}<div class="stars">
+{{range .Stars}}<label for="s{{.Value}}"><span class="sr">{{.Value}} bintang</span><i aria-hidden="true">&#9733;</i></label>
+{{end}}</div>
+<fieldset class="tg tg-good">
+<legend>{{.PraiseHeading}}</legend>
+<div class="tags">
+{{range .PraiseChoices}}<span class="tagrow"><input type="checkbox" name="tags" id="t-{{.Code}}" value="{{.Code}}"{{if .Checked}} checked{{end}}><label for="t-{{.Code}}">{{.Label}}</label></span>
 {{end}}
 </div>
 </fieldset>
-<fieldset>
-<legend>Apa yang berkesan? (boleh dikosongkan)</legend>
+<fieldset class="tg tg-bad">
+<legend>{{.ProblemHeading}}</legend>
 <div class="tags">
-{{range .TagChoices}}<span class="tagrow"><input type="checkbox" name="tags" id="t-{{.Code}}" value="{{.Code}}"{{if .Checked}} checked{{end}}><label for="t-{{.Code}}">{{.Label}}</label></span>
+{{range .ProblemChoices}}<span class="tagrow"><input type="checkbox" name="tags" id="t-{{.Code}}" value="{{.Code}}"{{if .Checked}} checked{{end}}><label for="t-{{.Code}}">{{.Label}}</label></span>
 {{end}}
 </div>
+</fieldset>
 </fieldset>
 <label class="field"><span>Komentar (boleh dikosongkan)</span>
 <textarea name="comment" maxlength="500" rows="4">{{.Comment}}</textarea></label>

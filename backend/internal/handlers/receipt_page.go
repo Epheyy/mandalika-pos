@@ -83,9 +83,12 @@ func (h *Handlers) SubmitReceiptRating(w http.ResponseWriter, r *http.Request) {
 		h.writeReceiptPage(w, r, link, http.StatusBadRequest, ratingForm{err: msgRatingBadRequest})
 		return
 	}
-	form := ratingForm{tags: cleanRatingTags(r.PostForm["tags"]), comment: cleanRatingComment(r.PostFormValue("comment"))}
 	stars, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("stars")))
 	if err != nil || stars < 1 || stars > 5 {
+		stars = 0
+	}
+	form := ratingForm{tags: cleanRatingTags(r.PostForm["tags"], stars), comment: cleanRatingComment(r.PostFormValue("comment"))}
+	if stars == 0 {
 		form.err = msgRatingPickStars
 		h.writeReceiptPage(w, r, link, http.StatusBadRequest, form)
 		return
@@ -109,12 +112,22 @@ func redirectToReceipt(w http.ResponseWriter, token string) {
 	w.WriteHeader(http.StatusSeeOther)
 }
 
-// cleanRatingTags keeps the allowed tag codes, once each, in form order.
-func cleanRatingTags(in []string) []string {
+// cleanRatingTags keeps the tag codes the stars allow (problem set for 1-3, praise for 4-5), once
+// each, in form order. With no valid star (the form is shown again) it keeps the valid codes of both
+// sets, so the ticks survive.
+func cleanRatingTags(in []string, stars int) []string {
+	allowed := func(code string) bool { return receiptlink.TagLabel(code) != "" }
+	if stars >= 1 && stars <= 5 {
+		set := map[string]bool{}
+		for _, t := range receiptlink.TagsFor(stars) {
+			set[t.Code] = true
+		}
+		allowed = func(code string) bool { return set[code] }
+	}
 	out := []string{}
 	seen := map[string]bool{}
 	for _, t := range in {
-		if receiptlink.TagLabel(t) != "" && !seen[t] {
+		if allowed(t) && !seen[t] {
 			seen[t] = true
 			out = append(out, t)
 		}
@@ -202,7 +215,8 @@ func buildReceiptPage(d read.ReceiptPageData, link read.ReceiptLinkInfo, form ra
 		}
 		return p
 	}
-	p.Stars, p.TagChoices = receiptlink.FormChoices(form.stars, form.tags)
+	p.Stars, p.PraiseChoices, p.ProblemChoices = receiptlink.FormChoices(form.stars, form.tags)
+	p.PraiseHeading, p.ProblemHeading = receiptlink.PraiseHeading, receiptlink.ProblemHeading
 	return p
 }
 

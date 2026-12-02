@@ -11,22 +11,64 @@ import (
 //go:embed page.html state.html style.html
 var pageFS embed.FS
 
-// Tags are the rating tags, in display order: stored code and label.
-var Tags = []struct{ Code, Label string }{
+// Tag is one rating tag: stored code and label.
+type Tag struct{ Code, Label string }
+
+// LowStarMax is the highest star count that shows the problem set; above it the praise set.
+const LowStarMax = 3
+
+// Headings of the two tag groups of the form.
+const (
+	PraiseHeading  = "Apa yang berkesan? (boleh dikosongkan)"
+	ProblemHeading = "Apa yang kurang? (boleh dikosongkan)"
+)
+
+// PraiseTags are the tags of a 4-5 star rating, in display order.
+var PraiseTags = []Tag{
 	{"ramah", "Ramah"},
 	{"membantu", "Membantu"},
 	{"paham_produk", "Paham produk"},
 	{"cepat", "Cepat"},
 }
 
-// TagLabel is the label of a stored tag code ("" when unknown).
+// ProblemTags are the tags of a 1-3 star rating, in display order.
+var ProblemTags = []Tag{
+	{"kurang_ramah", "Kurang ramah"},
+	{"kurang_membantu", "Kurang membantu"},
+	{"kurang_paham_produk", "Kurang paham produk"},
+	{"lama_menunggu", "Lama menunggu"},
+	{"produk_tidak_sesuai", "Produk tidak sesuai"},
+}
+
+// TagLabel is the label of a stored tag code of either set ("" when unknown).
 func TagLabel(code string) string {
-	for _, t := range Tags {
-		if t.Code == code {
-			return t.Label
+	for _, set := range [][]Tag{PraiseTags, ProblemTags} {
+		for _, t := range set {
+			if t.Code == code {
+				return t.Label
+			}
 		}
 	}
 	return ""
+}
+
+// TagsFor is the tag set a rating of the given stars may carry: the problem set for 1..LowStarMax,
+// the praise set otherwise.
+func TagsFor(stars int) []Tag {
+	if stars >= 1 && stars <= LowStarMax {
+		return ProblemTags
+	}
+	return PraiseTags
+}
+
+// IsProblemTag reports whether the code belongs to the problem set.
+func IsProblemTag(code string) bool {
+	for _, t := range ProblemTags {
+		if t.Code == code {
+			return true
+		}
+	}
+	return false
 }
 
 // Line is one receipt line, already formatted.
@@ -73,11 +115,14 @@ type PageData struct {
 	RatedTags    []string
 	RatedComment string
 
-	Error       string
-	PromptTitle string // "Bagaimana pelayanan Rina?" / "Bagaimana pelayanan kami?"
-	Stars       []StarChoice
-	TagChoices  []TagChoice
-	Comment     string
+	Error          string
+	PromptTitle    string // "Bagaimana pelayanan Rina?" / "Bagaimana pelayanan kami?"
+	Stars          []StarChoice
+	PraiseChoices  []TagChoice
+	ProblemChoices []TagChoice
+	PraiseHeading  string
+	ProblemHeading string
+	Comment        string
 }
 
 var tmpl = template.Must(template.ParseFS(pageFS, "page.html", "state.html", "style.html"))
@@ -101,8 +146,9 @@ func PromptTitle(salesman string) string {
 	return "Bagaimana pelayanan " + salesman + "?"
 }
 
-// FormChoices builds the form state: the selected star (0 = none) and the checked tag codes.
-func FormChoices(star int, checked []string) (stars []StarChoice, tags []TagChoice) {
+// FormChoices builds the form state: the selected star (0 = none) and the checked tag codes of
+// both sets (CSS shows the group that matches the picked star).
+func FormChoices(star int, checked []string) (stars []StarChoice, praise, problem []TagChoice) {
 	for v := 5; v >= 1; v-- {
 		stars = append(stars, StarChoice{Value: v, Checked: v == star})
 	}
@@ -110,10 +156,13 @@ func FormChoices(star int, checked []string) (stars []StarChoice, tags []TagChoi
 	for _, c := range checked {
 		on[c] = true
 	}
-	for _, t := range Tags {
-		tags = append(tags, TagChoice{Code: t.Code, Label: t.Label, Checked: on[t.Code]})
+	choices := func(set []Tag) (out []TagChoice) {
+		for _, t := range set {
+			out = append(out, TagChoice{Code: t.Code, Label: t.Label, Checked: on[t.Code]})
+		}
+		return out
 	}
-	return stars, tags
+	return stars, choices(PraiseTags), choices(ProblemTags)
 }
 
 // StarRow is the 5 filled/empty flags of a rating.

@@ -57,15 +57,18 @@ border-radius:var(--radius-control);padding:.7rem .9rem;margin:0 0 1rem;font-siz
 display:flex;align-items:center;justify-content:center;font-size:var(--text-caption);font-weight:900;margin-top:.1rem}
 fieldset{border:0;margin:0 0 1.1rem;padding:0;min-width:0}
 legend,.field>span{display:block;padding:0;margin:0 0 .5rem;font-size:var(--text-secondary);font-weight:700;color:var(--color-ink-700)}
-.stars{display:flex;flex-direction:row-reverse;justify-content:space-between;gap:.4rem;position:relative}
-.stars input,.tagrow input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.rg{position:relative;margin:0}
+.stars{display:flex;flex-direction:row-reverse;justify-content:space-between;gap:.4rem;position:relative;margin:0 0 1.1rem}
+.rg>input,.tagrow input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.tg{display:none}
 .stars label{flex:1 1 0;max-width:3.6rem;height:3.4rem;display:flex;align-items:center;justify-content:center;cursor:pointer;
 font-size:2.1rem;line-height:1;color:var(--color-gray-300);background:#fff;border:1px solid var(--color-paper-2);
 border-radius:var(--radius-control);-webkit-tap-highlight-color:transparent}
 .stars label i{font-style:normal}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.stars input:checked~label,.stars label:hover,.stars label:hover~label{color:var(--color-brand);background:var(--color-gold-50)}
-.stars input:focus-visible+label,.tagrow input:focus-visible+label{outline:3px solid var(--color-brand-strong);outline-offset:2px}
+#s1:checked~.stars label[for=s1],#s2:checked~.stars label[for=s1],#s3:checked~.stars label[for=s1],#s4:checked~.stars label[for=s1],#s5:checked~.stars label[for=s1],#s2:checked~.stars label[for=s2],#s3:checked~.stars label[for=s2],#s4:checked~.stars label[for=s2],#s5:checked~.stars label[for=s2],#s3:checked~.stars label[for=s3],#s4:checked~.stars label[for=s3],#s5:checked~.stars label[for=s3],#s4:checked~.stars label[for=s4],#s5:checked~.stars label[for=s4],#s5:checked~.stars label[for=s5],.stars label:hover,.stars label:hover~label{color:var(--color-brand);background:var(--color-gold-50)}
+#s1:focus-visible~.stars label[for=s1],#s2:focus-visible~.stars label[for=s2],#s3:focus-visible~.stars label[for=s3],#s4:focus-visible~.stars label[for=s4],#s5:focus-visible~.stars label[for=s5],.tagrow input:focus-visible+label{outline:3px solid var(--color-brand-strong);outline-offset:2px}
+#s4:checked~.tg-good,#s5:checked~.tg-good,#s1:checked~.tg-bad,#s2:checked~.tg-bad,#s3:checked~.tg-bad{display:block}
 .tags{display:flex;flex-wrap:wrap;gap:.5rem}
 .tagrow{position:relative}
 .tagrow label{display:inline-flex;align-items:center;gap:.35rem;min-height:2.75rem;padding:0 1rem;border-radius:var(--radius-control);

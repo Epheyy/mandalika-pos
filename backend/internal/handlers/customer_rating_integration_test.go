@@ -289,6 +289,24 @@ func TestCustomerRatingPostgres(t *testing.T) {
 		t.Fatal("an invalid rating was stored")
 	}
 
+	// 5b. Problem tags: 2 stars keeps the problem code and drops the praise code; the CHECK refuses
+	// an unknown code on a direct insert.
+	_, link3 := create(kasirX, `{"orderUuid":"`+orders[2].id+`","phone":"0812 9999 0002"}`)
+	if w = do(http.MethodPost, "/r/"+tokenOf(link3), "", url.Values{"stars": {"2"}, "tags": {"kurang_ramah", "ramah"}}.Encode(), "192.0.2.10", nil); w.Code != 303 {
+		t.Fatalf("low-star rating = %d %s", w.Code, w.Body)
+	}
+	var lowTags []string
+	if err := pool.QueryRow(ctx, `SELECT tags FROM order_ratings WHERE order_id = $1`, orders[2].id).Scan(&lowTags); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(lowTags, ",") != "kurang_ramah" {
+		t.Fatalf("2-star tags = %v, want [kurang_ramah]", lowTags)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE order_ratings SET tags = ARRAY['bogus']::text[] WHERE order_id = $1`, orders[2].id); err == nil {
+		t.Fatal("an unknown tag code must be refused by the CHECK")
+	}
+	exec(`DELETE FROM order_ratings WHERE order_id = $1`, orders[2].id)
+
 	// 6. Unknown, bad-shape and expired links share one 404 body.
 	unknown := do(http.MethodGet, "/r/AAAAAAAAAAAAAAAAAAAAAA", "", "", "", nil)
 	exec(`UPDATE receipt_links SET expires_at = now() - interval '1 second' WHERE order_id = $1`, orders[1].id)

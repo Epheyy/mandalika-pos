@@ -109,3 +109,62 @@ func TestSalesRow(t *testing.T) {
 		t.Error("no salesperson, no Sales row")
 	}
 }
+
+func TestTagsForBoundaries(t *testing.T) {
+	for stars, wantProblem := range map[int]bool{0: false, 1: true, 2: true, 3: true, 4: false, 5: false} {
+		got := TagsFor(stars)
+		if (len(got) == len(ProblemTags) && got[0].Code == ProblemTags[0].Code) != wantProblem {
+			t.Errorf("TagsFor(%d) problem=%v, want %v", stars, !wantProblem, wantProblem)
+		}
+	}
+	for _, c := range []string{"kurang_ramah", "kurang_membantu", "kurang_paham_produk", "lama_menunggu", "produk_tidak_sesuai"} {
+		if !IsProblemTag(c) || TagLabel(c) == "" {
+			t.Errorf("%s must be a labelled problem tag", c)
+		}
+	}
+	if IsProblemTag("ramah") || TagLabel("ramah") != "Ramah" || TagLabel("bogus") != "" {
+		t.Error("praise tag classification")
+	}
+}
+
+func TestRateFormGroupsAndOrder(t *testing.T) {
+	d := sampleData()
+	d.Stars, d.PraiseChoices, d.ProblemChoices = FormChoices(2, []string{"kurang_ramah"})
+	rec := httptest.NewRecorder()
+	RenderReceipt(rec, 200, d)
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Beri bintang", "Apa yang berkesan? (boleh dikosongkan)", "Apa yang kurang? (boleh dikosongkan)",
+		`class="tg tg-good"`, `class="tg tg-bad"`, `value="kurang_ramah" checked`, `id="s2" value="2" required checked`,
+		"Kurang ramah", "Kurang membantu", "Kurang paham produk", "Lama menunggu", "Produk tidak sesuai",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, c := range []string{"ramah", "membantu", "paham_produk", "cepat", "kurang_ramah", "kurang_membantu", "kurang_paham_produk", "lama_menunggu", "produk_tidak_sesuai"} {
+		if !strings.Contains(body, `id="t-`+c+`"`) {
+			t.Errorf("missing checkbox t-%s", c)
+		}
+	}
+	// The general sibling combinator needs the radios before .stars and both groups in the markup.
+	radio, stars, good, bad := strings.Index(body, `id="s1"`), strings.Index(body, `class="stars"`), strings.Index(body, `class="tg tg-good"`), strings.Index(body, `class="tg tg-bad"`)
+	if !(radio >= 0 && radio < stars && stars < good && good < bad) {
+		t.Errorf("order radios %d, stars %d, good %d, bad %d", radio, stars, good, bad)
+	}
+	if strings.Contains(strings.ToLower(body), "<script") || strings.Contains(body, " onclick") || strings.Contains(body, ":has(") {
+		t.Error("no script, no inline handler, no :has()")
+	}
+	if !strings.Contains(body, "#s3:checked~.tg-bad") || !strings.Contains(body, "#s4:checked~.tg-good") {
+		t.Error("group switch CSS missing")
+	}
+}
+
+func TestPublicCSPUnchanged(t *testing.T) {
+	rec := httptest.NewRecorder()
+	SetPublicHeaders(rec)
+	const want = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	if got := rec.Header().Get("Content-Security-Policy"); got != want {
+		t.Errorf("CSP changed: %q", got)
+	}
+}

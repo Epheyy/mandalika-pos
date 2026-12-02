@@ -152,13 +152,14 @@ func TestNetHash(t *testing.T) {
 }
 
 func sampleData() PageData {
-	stars, tags := FormChoices(0, nil)
+	stars, praise, problem := FormChoices(0, nil)
 	return PageData{
 		Brand: "Mandalika <b>BSD</b>", Outlet: "Mandalika BSD", FirstName: "Budi",
 		OrderNumber: "BSD-00412", When: FormatWhen(time.Date(2026, 11, 27, 7, 5, 0, 0, time.UTC), time.FixedZone("WIB", 7*3600)),
 		Lines:    []Line{{Name: "Oud Royal", Variant: "30 ml", Qty: 1, Subtotal: "Rp 250.000"}, {Name: "Rose Mist", Variant: "10 ml", Qty: 2, Subtotal: "Rp 100.000"}},
 		Subtotal: "Rp 350.000", Discount: "-Rp 35.000", Total: "Rp 315.000", Payment: "QRIS",
-		PromptTitle: PromptTitle("Rina"), Stars: stars, TagChoices: tags,
+		PromptTitle: PromptTitle("Rina"), Stars: stars, PraiseChoices: praise, ProblemChoices: problem,
+		PraiseHeading: PraiseHeading, ProblemHeading: ProblemHeading,
 	}
 }
 
