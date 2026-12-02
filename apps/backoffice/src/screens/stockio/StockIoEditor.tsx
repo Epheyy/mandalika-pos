@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { fetchAllPages, type Product, type StockIoDirection, type StockIoDocument, type StockIoReasonCode } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
-import { ArrowLeft, Plus, Save, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, FileUp, Plus, Save, Send, Trash2 } from 'lucide-react'
 import { api } from '../../api'
 import { useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -18,6 +18,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { encodeSku } from '../inventory/kartuStokUrl'
 import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
+import { StockIoImportPanel } from './StockIoImportPanel'
 import { buildScanCatalog, handleScanEnter, type LineFactory, type ScanVariant } from './stockIoScan'
 import {
   MAX_NOTE_LEN,
@@ -145,6 +146,7 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
   const scanCat = useMemo(() => buildScanCatalog(pq.data ?? []), [pq.data])
   const [scanDir, setScanDir] = useState<StockIoDirection>('in')
   const [scanMsg, setScanMsg] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => () => { if (scanTimer.current) clearTimeout(scanTimer.current) }, [])
@@ -315,9 +317,11 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
           >
             Tambah
           </Button>
+          <Button variant="secondary" icon={<FileUp className="w-4 h-4" />} onClick={() => setImportOpen(true)}>Impor baris</Button>
         </div>
 
         <p aria-live="polite" className="min-h-5 text-sm font-bold text-ink-700">{scanMsg}</p>
+        <StockIoImportPanel open={importOpen} onClose={() => setImportOpen(false)} cat={scanCat} lines={lines} newLine={lineFor} onApply={setLines} />
 
         {lines.length === 0 ? (
           pq.loading && prefill ? <TableSkeleton /> : <p className="text-sm text-ink-500">Belum ada barang.</p>
