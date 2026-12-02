@@ -30,8 +30,8 @@ export function DaysOfInventoryCell({ health, loaded }: HealthCellProps) {
       <div className="text-sm text-gray-900 whitespace-nowrap">
         {daysOfInventoryLabel(health?.daysOfInventory)}
       </div>
-      <div className="text-xs text-gray-500">{avgDailyLabel(health?.soldLast30 ?? 0, health?.sellingDays ?? 1)}</div>
-      <div className="text-xs text-gray-500">{lastSoldLine(health?.daysSinceSale)}</div>
+      <div className="text-xs text-gray-500 whitespace-nowrap">{avgDailyLabel(health?.soldLast30 ?? 0, health?.sellingDays ?? 1)}</div>
+      <div className="text-xs text-gray-500 whitespace-nowrap">{lastSoldLine(health?.daysSinceSale)}</div>
     </td>
   )
 }

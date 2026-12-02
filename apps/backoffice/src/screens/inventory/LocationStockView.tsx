@@ -243,7 +243,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                       </div>
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-500">{r.variantSize}</td>
-                    <td className="px-3 py-3 text-sm text-gray-500 font-mono">{r.sku || '—'}</td>
+                    <td className="px-3 py-3 text-sm text-gray-500 font-mono whitespace-nowrap">{r.sku || '—'}</td>
                     <td className="px-3 py-3">
                       <Badge tone={stockBadgeTone(r)}>{r.stock}</Badge>
                     </td>
@@ -278,8 +278,10 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                           size="sm"
                           icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
                           onClick={() => (isOutlet ? goStockIo(r) : setAdjRow(r))}
+                          aria-label={isOutlet ? 'Stok masuk/keluar' : undefined}
+                          title={isOutlet ? 'Stok masuk/keluar' : undefined}
                         >
-                          {isOutlet ? 'Stok masuk/keluar' : 'Penyesuaian'}
+                          {isOutlet ? <span className="hidden min-[1440px]:inline">Stok masuk/keluar</span> : 'Penyesuaian'}
                         </Button>
                       </div>
                     </td>
