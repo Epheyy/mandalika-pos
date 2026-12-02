@@ -4303,6 +4303,32 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/LastCountedRow' }
+    StockHealthRow:
+      type: object
+      description: >
+        Stock health of one variant at one location. An outlet row always carries soldLast30, sellingDays and
+        dead; a warehouse row carries only productId, variantSize and inTransit.
+      required: [productId, variantSize, inTransit]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        inTransit: { type: integer, description: "Units on transfers that are in transit to this location." }
+        soldLast30: { type: integer, minimum: 0, description: "Outlet only. Net units sold in the 30 outlet days ending today (sales and giveaways, minus refunds, voided sales excluded), never below 0." }
+        sellingDays: { type: integer, minimum: 1, maximum: 30, description: "Outlet only. Days the outlet has been selling inside that 30-day window, the divisor of the daily average." }
+        daysOfInventory: { type: integer, minimum: 0, description: "Outlet only. On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold." }
+        lastSoldAt: { type: string, format: date-time, description: "Outlet only. When the variant last sold (a giveaway does not count). Absent when it never sold." }
+        daysSinceSale: { type: integer, minimum: 0, description: "Outlet only. Outlet days from lastSoldAt to today. Absent with lastSoldAt." }
+        dead: { type: boolean, description: "Outlet only. On hand, no sale or giveaway inside the dead-stock cut-off, and the current stocked spell is at least that old." }
+    StockHealthResponse:
+      type: object
+      required: [data, deadDays, savedDeadDays, windowDays]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/StockHealthRow' }
+        deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
+        savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
+        windowDays: { type: integer, description: "Length of the sales window in outlet days (30)." }
     GoLiveCheckResponse:
       type: object
       required: [data]
@@ -8606,6 +8632,27 @@ paths:
               schema: { $ref: '#/components/schemas/LastCountedResponse' }
         '400': { description: 'no active outlet', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/inventory/stock-health:
+    get:
+      operationId: getStockHealth
+      tags: [catalog]
+      summary: Stock health of one location, per variant - in transit, 30-day sales, days of inventory, dead stock (manage_inventory)
+      description: >
+        An outlet answers every variant it holds plus the variants in transit to it. A warehouse answers the
+        variants in transit to it, with inTransit only. Read-only; an outlet reaches only its own location unless admin.
+      parameters:
+        - { name: locationType, in: query, required: true, schema: { $ref: '#/components/schemas/InventoryLocationType' } }
+        - { name: locationId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+      responses:
+        '200':
+          description: stock health rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockHealthResponse' }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/inventory/stock-io/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

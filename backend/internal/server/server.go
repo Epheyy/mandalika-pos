@@ -372,6 +372,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Post("/inventory/stock-io/{id}/reject", h.RejectStockIO)
 				r.Post("/inventory/stock-io/{id}/cancel", h.CancelStockIO)
 				r.Get("/inventory/last-counted", h.GetLastCounted)
+				r.Get("/inventory/stock-health", h.GetStockHealth)
 				r.Put("/inventory/outlet-par", h.SetOutletPar)
 				r.Get("/inventory/overview", h.InventoryOverview)
 				r.Get("/inventory/ingredient-overview", h.IngredientOverview)

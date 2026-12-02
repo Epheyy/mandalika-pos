@@ -3207,6 +3207,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock health of one location, per variant - in transit, 30-day sales, days of inventory, dead stock (manage_inventory)
+         * @description An outlet answers every variant it holds plus the variants in transit to it. A warehouse answers the variants in transit to it, with inTransit only. Read-only; an outlet reaches only its own location unless admin.
+         */
+        get: operations["getStockHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-io/{id}": {
         parameters: {
             query?: never;
@@ -7655,6 +7675,38 @@ export interface components {
         };
         LastCountedResponse: {
             data: components["schemas"]["LastCountedRow"][];
+        };
+        /** @description Stock health of one variant at one location. An outlet row always carries soldLast30, sellingDays and dead; a warehouse row carries only productId, variantSize and inTransit. */
+        StockHealthRow: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            /** @description Units on transfers that are in transit to this location. */
+            inTransit: number;
+            /** @description Outlet only. Net units sold in the 30 outlet days ending today (sales and giveaways, minus refunds, voided sales excluded), never below 0. */
+            soldLast30?: number;
+            /** @description Outlet only. Days the outlet has been selling inside that 30-day window, the divisor of the daily average. */
+            sellingDays?: number;
+            /** @description Outlet only. On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold. */
+            daysOfInventory?: number;
+            /**
+             * Format: date-time
+             * @description Outlet only. When the variant last sold (a giveaway does not count). Absent when it never sold.
+             */
+            lastSoldAt?: string;
+            /** @description Outlet only. Outlet days from lastSoldAt to today. Absent with lastSoldAt. */
+            daysSinceSale?: number;
+            /** @description Outlet only. On hand, no sale or giveaway inside the dead-stock cut-off, and the current stocked spell is at least that old. */
+            dead?: boolean;
+        };
+        StockHealthResponse: {
+            data: components["schemas"]["StockHealthRow"][];
+            /** @description The dead-stock cut-off used for this answer (the request's, else the saved one). */
+            deadDays: number;
+            /** @description The saved dead-stock cut-off (Pengaturan). */
+            savedDeadDays: number;
+            /** @description Length of the sales window in outlet days (30). */
+            windowDays: number;
         };
         GoLiveCheckResponse: {
             data: components["schemas"]["GoLiveCheck"];
@@ -15251,6 +15303,42 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getStockHealth: {
+        parameters: {
+            query: {
+                locationType: components["schemas"]["InventoryLocationType"];
+                locationId: string;
+                /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
+                deadDays?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description stock health rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockHealthResponse"];
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getStockIo: {

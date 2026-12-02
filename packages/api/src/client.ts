@@ -53,6 +53,8 @@ export type StockIoDirection = S['StockIoDirection']
 export type StockIoStatus = S['StockIoStatus']
 export type GoLiveCheck = S['GoLiveCheck']
 export type LastCountedRow = S['LastCountedRow']
+export type StockHealthRow = S['StockHealthRow']
+export type StockHealthResponse = S['StockHealthResponse']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -234,6 +236,7 @@ export type StockMovementExportParams = Query<'exportStockMovements'>
 export type MovementLedgerSummaryParams = Query<'getMovementLedgerSummary'>
 export type MovementLedgerSummaryExportParams = Query<'exportMovementLedgerSummary'>
 export type MovementSkuParams = Query<'listMovementSkus'>
+export type StockHealthParams = Query<'getStockHealth'>
 export type ListAdjustmentRequestsParams = Query<'listAdjustmentRequests'>
 export type ListRequisitionsParams = Query<'listRequisitions'>
 export interface OversellReportParams {
@@ -624,6 +627,8 @@ export interface Api {
   rejectStockIo: (id: string, input: { note: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
   getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
+  /** Stock health of one location: in transit, 30-day sales, days of inventory, dead stock. */
+  getStockHealth: (params: StockHealthParams, opts?: RequestOptions) => Promise<StockHealthResponse>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1264,6 +1269,8 @@ export function createClient(opts: ClientOptions): Api {
       data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
     getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
     getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
+    getStockHealth: (params, reqOpts) =>
+      request<StockHealthResponse>('GET', `${API}/inventory/stock-health${qsMulti(params)}`, undefined, reqOpts),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),
