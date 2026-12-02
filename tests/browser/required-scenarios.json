@@ -242,6 +242,12 @@
       "source": "tests/browser/backoffice-stockcard-scenarios.ts"
     },
     {
+      "id": "BO-LOGIN-HISTORY",
+      "finding": "login-history-T8",
+      "description": "Sistem > Riwayat Login: rows render with Berhasil / Gagal - alasan, outlet/terminal (tidak terverifikasi muted) and device summary, no Outlet filter for a single-outlet user, Hasil Gagal sends result=failure, retention and blind-spot notes under the table, Unduh CSV pages at limit=200 and saves a file whose header row is the export column order",
+      "source": "tests/browser/backoffice-loginhistory-scenarios.ts"
+    },
+    {
       "id": "BO-REFUND-LIST",
       "finding": "C4c",
       "description": "Laporan > Refund: one row per refund with Refund ke-N, amount of record, claimed amount and warning badge; flag select sends flag to the API, paging sends page/limit, Unduh CSV refund pages at limit=200 and downloads the per-refund CSV",

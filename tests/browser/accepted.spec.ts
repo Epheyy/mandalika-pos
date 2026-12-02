@@ -4,6 +4,7 @@ import { setupBackoffice, backofficeChecks, transactionsChecks, qualifyBackoffic
 import { reviewResolveFlow } from './backoffice-review-scenarios'
 import { csvImportFlow } from './backoffice-import-scenarios'
 import { stockCardFlow } from './backoffice-stockcard-scenarios'
+import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
 import { settingsGuardFlow } from './backoffice-settings-scenarios'
@@ -162,6 +163,12 @@ test('BO-CSV-IMPORT preview errors block apply, a clean preview applies with an 
 test('BO-STOCK-CARD summary row opens the kartu stok, rows page, Hadiah chip filters, CSV downloads', async ({ page }, info) => {
   const result = await stockCardFlow(page as ScenarioPage)
   expect(result).toHaveLength(10)
+  await evidence(info, result)
+})
+
+test('BO-LOGIN-HISTORY Riwayat Login shows labelled rows, Hasil filter reaches the API, CSV header matches the export columns', async ({ page }, info) => {
+  const result = await loginHistoryFlow(page as ScenarioPage)
+  expect(result).toHaveLength(4)
   await evidence(info, result)
 })
 

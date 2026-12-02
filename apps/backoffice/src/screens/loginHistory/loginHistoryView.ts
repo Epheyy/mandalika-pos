@@ -1,0 +1,107 @@
+import type { LoginEvent } from '@mandalika/api'
+import { dayInZone, shiftDay } from '../../lib/businessDay'
+import { dayOf } from '../reports/reportFilters'
+
+const REASON_LABEL: Record<string, string> = {
+  wrong_password: 'Password salah',
+  unknown_email: 'Email tidak terdaftar',
+  rate_limited: 'Terlalu banyak percobaan',
+  account_locked: 'Akun dikunci sementara',
+  password_changed: 'Password baru saja diubah',
+  server_error: 'Gangguan server',
+}
+
+const APP_LABEL: Record<string, string> = { backoffice: 'Backoffice', pos: 'POS', other: 'Lainnya' }
+
+/** The failure reason in words; an unknown code is shown as it is, no reason is empty. */
+export function reasonLabel(code: string | null | undefined): string {
+  if (!code) return ''
+  return REASON_LABEL[code] ?? code
+}
+
+export function appLabel(code: string): string {
+  return APP_LABEL[code] ?? code
+}
+
+export const UNVERIFIED_TERMINAL = 'tidak terverifikasi'
+
+/** "BSD / BSD-02" when the server verified the tablet, "tidak terverifikasi" when it could not, else a dash. */
+export function terminalLabel(ev: Pick<LoginEvent, 'terminalStatus' | 'outletName' | 'terminalCode'>): string {
+  if (ev.terminalStatus === 'unverified') return UNVERIFIED_TERMINAL
+  if (ev.terminalStatus === 'verified') return [ev.outletName, ev.terminalCode].filter(Boolean).join(' / ') || '-'
+  return '-'
+}
+
+const ANDROID_MODEL = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?\s*[;)]/
+
+function browserOf(ua: string): string {
+  if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge'
+  if (/OPR\//.test(ua)) return 'Opera'
+  if (/Firefox\//.test(ua)) return 'Firefox'
+  if (/(Chrome|CriOS)\//.test(ua)) return 'Chrome'
+  if (/Safari\//.test(ua)) return 'Safari'
+  return ''
+}
+
+function osOf(ua: string): string {
+  if (/Windows/.test(ua)) return 'Windows'
+  if (/Android/.test(ua)) return 'Android'
+  if (/iPhone|iPad|iPod/.test(ua)) return 'iOS'
+  if (/Mac OS X|Macintosh/.test(ua)) return 'macOS'
+  if (/Linux|X11/.test(ua)) return 'Linux'
+  return ''
+}
+
+/** A short device summary from the User-Agent: the Android model, else "browser · OS". */
+export function uaSummary(ua: string): string {
+  if (ua.trim() === '') return '-'
+  const model = /Android/.test(ua) ? ANDROID_MODEL.exec(ua)?.[1]?.trim() : undefined
+  if (model && model.length <= 40) return `Android · ${model}`
+  const browser = browserOf(ua)
+  const os = osOf(ua)
+  if (browser && os) return `${browser} · ${os}`
+  return browser || os || 'Lainnya'
+}
+
+const WIB_PARTS = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+/** "02 Des 14:05:11 WIB", whatever the browser's own zone is. */
+export function fmtLoginTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = Object.fromEntries(WIB_PARTS.formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.day} ${p.month} ${p.hour}:${p.minute}:${p.second} WIB`
+}
+
+export const DEFAULT_RETENTION_DAYS = 180
+
+/** The note under the table; an older server that does not send the setting reads as the default. */
+export function retentionNote(days: number | undefined): string {
+  return `Riwayat disimpan ${days ?? DEFAULT_RETENTION_DAYS} hari.`
+}
+
+export const PERIODS = ['hari-ini', '7-hari', '30-hari', 'sendiri'] as const
+export type Period = (typeof PERIODS)[number]
+export const DEFAULT_PERIOD: Period = '7-hari'
+
+export const PERIOD_OPTIONS: ReadonlyArray<{ value: Period; label: string }> = [
+  { value: 'hari-ini', label: 'Hari ini' },
+  { value: '7-hari', label: '7 hari terakhir' },
+  { value: '30-hari', label: '30 hari terakhir' },
+  { value: 'sendiri', label: 'Pilih sendiri' },
+]
+
+/** The from/to days (YYYY-MM-DD, Jakarta) of a period; junk or an unknown period is the default 7 days. */
+export function periodRange(period: string, dari: string, sampai: string, now: Date = new Date()): { from: string; to: string } {
+  const today = dayInZone(now.toISOString(), 'Asia/Jakarta')
+  const lastWeek = { from: shiftDay(today, -6), to: today }
+  switch (period) {
+    case 'hari-ini': return { from: today, to: today }
+    case '30-hari': return { from: shiftDay(today, -29), to: today }
+    case 'sendiri': return { from: dayOf(dari, lastWeek.from), to: dayOf(sampai, lastWeek.to) }
+    default: return lastWeek
+  }
+}
