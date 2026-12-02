@@ -120,3 +120,29 @@ docker exec -i roletest-postgres-1 psql -U mandalika -d mandalika_load -v ON_ERR
 
 then capture each statement with a pgx `QueryTracer` around `read.New(pool)` and `EXPLAIN (ANALYZE, BUFFERS)` it with
 `max_parallel_workers_per_gather = 0` and `jit` off/on (the throwaway harness is not committed).
+
+## Fix round 1: after the change (same data, same harness)
+
+`stock_health.go`: the `sales` and `refunds` CTEs are skipped for dead-only reads (`NOT $5::bool`), and the refund join
+is bounded by `r.refunded_at >= $3 - interval '31 days'` and goes through `orders.outlet_id`.
+
+Why this changes no result:
+- Dead-only readers (the list, the CSV, the OpenAPI `DeadStockRow`) show no sold-last-30, selling-days, average or days-of-inventory;
+  the dead flag and the last sale come from the per-key probes, not from the two CTEs.
+- Refunds feed only `sold30`, from `w30` (outlet-zone start of the day 29 days before today). `w30` is at most 24 h (plus one DST
+  hour) before `$3`, so a 31-day static bound never drops a refund the window counts. Nothing else reads refunds, so 365 days is not needed.
+- A sale ledger row is written at the order's outlet (`ledger_hooks.go`), so `orders.outlet_id = sm.location_id` for every `sale:<item>` row.
+
+| Statement | Target | Before (min / median) | After, jit off (min / median) | After, jit on |
+|---|---|---|---|---|
+| list, all outlets, N=90, p1/50 | <= 1,000 ms | 7,074 / 7,512 ms | 483 / 490 ms | 471 / 776 ms |
+| list, N=365 | <= 1,000 ms | 5,825 / 10,221 ms | 565 / 697 ms | 450 / 452 ms |
+| list, N=90 + search | <= 1,000 ms | 8,090 / 19,790 ms | 279 / 281 ms | 251 / 257 ms |
+| export N=90 | none | 5,923 / 7,666 ms | 570 / 624 ms | 832 / 861 ms |
+| export N=365 | none | 6,011 / 6,424 ms | 689 / 740 ms | 512 / 518 ms |
+| `stock-health`, busiest outlet | <= 300 ms | 408 / 469 ms | 284 / 287 ms | 86 / 94 ms |
+| `stock-health`, never-sold only | <= 300 ms | 290 / 382 ms | 116 / 122 ms | 80 / 81 ms |
+
+The totals and summary statements are unchanged code (their rows in this run: totals 699 / 1,061 ms jit off, 403 ms jit on; the
+machine was again noisy). `stock-health` with JIT off is under 300 ms with little margin; with JIT on, 90 ms.
+Gates after the change: IR and MV Postgres gates pass, `go vet ./...` clean, `go test ./internal/read/... ./internal/handlers/...` ok.
