@@ -215,6 +215,28 @@ di Daftar Stok dan di tabel stok outlet."
   Backoffice unit tests for formatting, and a Chromium scenario if an existing inventory scenario touches
   the changed table.
 
+### What was chosen (built 2026-12-03)
+
+- Endpoints:
+  - `GET /api/v1/inventory/stock-health`: per location, merged into the outlet table like last-counted, with optional `deadDays`.
+  - `GET /api/v1/inventory/dead-stock` and `GET /api/v1/inventory/dead-stock/export` (`stok-mati.csv`), cross-outlet, with `outletId` (one outlet, or `all` for admins and "Semua Outlet" managers), `deadDays`, paging and search.
+  - A `totals` object on the Pergerakan summary response, plus a Total row in its CSV.
+  - Both screens share one server function, `read.StockHealth`.
+- Setting: `app_settings.dead_stock_days`, migration 0110, default 90, range 7–365. Pengaturan card "Stok mati". The on-screen picker offers 30/60/90/180/365.
+- Index: none added. The partial index on sales was measured and did not help; see `docs/qa/2026-12-02-inventory-reports-explain.md`. Speed instead comes from:
+  - skipping the sales/refunds aggregation on dead-stock-only reads (that list does not show sold-30);
+  - a 31-day bound on the refund lookup;
+  - forcing custom query plans (the same prelude as order search), because pgx's cached generic plan took 1.2 s.
+  Measured on the load DB: list about 0.3–0.7 s (target 1 s), stock-health about 0.11 s (target 0.3 s).
+- Kartu Stok click-through from Daftar Stok sends that row's outlet id (`X-Outlet-Id`) the way `stockio/outletOpts.ts` does.
+- Layout at 1366 px:
+  - SKU and the "Hari persediaan" sub-lines never wrap.
+  - The "Stok mati" chip moves whole below the name when it does not fit.
+  - The PAR input keeps 80 px.
+  - The row "Stok masuk/keluar" action is icon-only (with an aria-label and title) below 1440 px, with its text label at 1440 px and wider.
+  - "Hanya stok mati" uses the shared `ui/Switch`.
+- Local proof: `docs/qa/2026-12-02-inventory-reports-local.md` (8 fixture variants at N=30 and N=90, screenshots side by side with the existing screens).
+
 ## 9. Release shape
 
 Backend first (migration + new read endpoints; the old Backoffice ignores them), then Backoffice. No POS,

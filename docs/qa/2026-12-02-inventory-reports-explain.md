@@ -171,8 +171,8 @@ same reason). `PREPARE` + 7 `EXECUTE` with `plan_cache_mode` forced, EXPLAIN ANA
 
 The list is fine either way. **The generic plan of `stock-health` misses the 300 ms target by 4x**: with `$1`/`$2` unknown the planner assumes
 15 outlets and seq-scans all 2.6M sale rows for the `sales` CTE (`Filter: CASE WHEN $1 THEN is_active ELSE (id = $2) END`). Smallest fix
-(not applied, awaiting the coordinator): run the `StockHealth` query with the existing prelude pattern (`set_config('plan_cache_mode',
-'force_custom_plan', true)` in a transaction, as `pagedBatchPrelude` does for the order search), or only when `AllOutlets` is false.
+run the `StockHealth` query with the existing prelude pattern (`set_config('plan_cache_mode',
+'force_custom_plan', true)` in a transaction, as `pagedBatchPrelude` does for the order search), or only when `AllOutlets` is false. **Superseded by Fix round 3 below: applied.**
 
 ### Seed re-run
 
