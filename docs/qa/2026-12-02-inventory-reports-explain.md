@@ -78,10 +78,10 @@ cost on the busiest outlet (about 1.2 s of database time per refresh at 4.5x the
 | **skip `sales` and `refunds` when `$5` (dead only) is true**, by adding `NOT $5::bool AND` to both WHERE clauses | **316 ms, 285 ms, 298 ms, 556 ms (noisy)** |
 
 The last one meets the 1,000 ms target with room to spare, for the list, the page, the search and the export, because
-the dead-only rows never use `sold30`. It changes `HealthRow.SoldLast30`/`SellingDays` for `DeadOnly` reads from real
-values to 0 (the handler of Daftar Stok does not read them); the integration tests that read `SoldLast30` use the
+the dead-only rows never use `sold30`. It changes `HealthRow.SoldLast30` for `DeadOnly` reads from the real value
+to 0 (`SellingDays` is unaffected: it comes from `ow.start_at`) (the handler of Daftar Stok does not read them); the integration tests that read `SoldLast30` use the
 non-dead-only reads, but `health(..., deadOnly)` at `inventory_reports_integration_test.go:94` takes the flag, so the IR
-gate must be re-run with the change. **Not applied here: the brief allows only an index migration; the controller decides.**
+gate must be re-run with the change. **Superseded by Fix round 1 below: applied after the controller approved it.**
 
 For `stock-health` (not dead only) the cost is the refund join (the 10,104 refund items of all outlets in the window
 are looked up by `dedupe_key` before the join to the one requested outlet, about 170 to 250 ms):
@@ -127,10 +127,10 @@ then capture each statement with a pgx `QueryTracer` around `read.New(pool)` and
 is bounded by `r.refunded_at >= $3 - interval '31 days'` and goes through `orders.outlet_id`.
 
 Why this changes no result:
-- Dead-only readers (the list, the CSV, the OpenAPI `DeadStockRow`) show no sold-last-30, selling-days, average or days-of-inventory;
+- Dead-only readers (the list, the CSV, the OpenAPI `DeadStockRow`) show no sold-last-30, selling-days, average or days-of-inventory (the guard only zeroes `SoldLast30`);
   the dead flag and the last sale come from the per-key probes, not from the two CTEs.
-- Refunds feed only `sold30`, from `w30` (outlet-zone start of the day 29 days before today). `w30` is at most 24 h (plus one DST
-  hour) before `$3`, so a 31-day static bound never drops a refund the window counts. Nothing else reads refunds, so 365 days is not needed.
+- Refunds feed only `sold30`, from `w30` (outlet-zone start of the day 29 days before today). `w30` is 29 to 30 days
+  before `$3`, so the 31-day static bound is always looser than the `w30` test and never drops a refund the window counts. Nothing else reads refunds, so 365 days is not needed.
 - A sale ledger row is written at the order's outlet (`ledger_hooks.go`), so `orders.outlet_id = sm.location_id` for every `sale:<item>` row.
 
 | Statement | Target | Before (min / median) | After, jit off (min / median) | After, jit on |
@@ -146,3 +146,41 @@ Why this changes no result:
 The totals and summary statements are unchanged code (their rows in this run: totals 699 / 1,061 ms jit off, 403 ms jit on; the
 machine was again noisy). `stock-health` with JIT off is under 300 ms with little margin; with JIT on, 90 ms.
 Gates after the change: IR and MV Postgres gates pass, `go vet ./...` clean, `go test ./internal/read/... ./internal/handlers/...` ok.
+
+## Fix round 2
+
+- The 483 / 490 ms list timing of Fix round 1 was measured on the SQL of commit 455ed676: `sales` skipped, the `refunds` CTE bounded
+  and joined through `orders.outlet_id` but **not** guarded (the "both CTEs are skipped" wording above was wrong at that commit).
+  Round 2 adds `NOT $5::bool AND` to `refunds` too.
+- Re-measured on the round 2 SQL (jit off, min / median of 3): list N=90 288 / 390 ms, list N=365 676 / 738 ms, list N=90 + search 43 / 44 ms,
+  export N=90 341 / 357 ms, export N=365 340 / 501 ms, `stock-health` busiest outlet 135 / 140 ms, never-sold only 104 / 105 ms
+  (jit on: list N=90 346 / 380 ms, `stock-health` 98 / 99 ms). All inside the targets.
+- `SellingDays` is not affected by the dead-only guard (it comes from `ow.start_at`); only `SoldLast30` is zeroed. `w30` is 29 to 30 days before
+  `$3`, so the 31-day refund bound is always looser than the `w30` test.
+
+### Generic plan check
+
+pgx caches prepared statements, so after five executions Postgres may switch to a generic plan (`order_search.go` forces custom plans for the
+same reason). `PREPARE` + 7 `EXECUTE` with `plan_cache_mode` forced, EXPLAIN ANALYZE execution time per run, jit off:
+
+| Statement | force_custom_plan (ms) | force_generic_plan (ms) |
+|---|---|---|
+| list N=90, p1/50 | 566, 484, 494, 700, 475, 496, 494 | 536, 599, 420, 452, 404, 431, 422 |
+| list N=365, p1/50 | 478, 394, 337, 340, 367, 386, 362 | 471, 480, 452, 405, 409, 397, 438 |
+| `stock-health`, busiest outlet | 226, 128, 108, 105, 112, 97, 114 | **1,262, 1,206, 1,226, 1,230, 1,203, 1,224, 1,222** |
+
+The list is fine either way. **The generic plan of `stock-health` misses the 300 ms target by 4x**: with `$1`/`$2` unknown the planner assumes
+15 outlets and seq-scans all 2.6M sale rows for the `sales` CTE (`Filter: CASE WHEN $1 THEN is_active ELSE (id = $2) END`). Smallest fix
+(not applied, awaiting the coordinator): run the `StockHealth` query with the existing prelude pattern (`set_config('plan_cache_mode',
+'force_custom_plan', true)` in a transaction, as `pagedBatchPrelude` does for the order search), or only when `AllOutlets` is false.
+
+### Seed re-run
+
+`02_stock_ledger.sql` reset `outlet_variant_stock` by product, which deleted the stock rows of the 80 seeded variants on a second run (the extra
+variants sit on the seeded products). It now deletes by variant (`USING product_variants v ... s.variant_size = v.size`). The final file was run end to end twice
+on `mandalika_load`; counts after each run (outlet stock rows / of them on the 80 seeded variants / sale rows / ledger rows / variants / voids / in-transit transfers):
+
+| Run | Counts |
+|---|---|
+| 1 | 11,250 / 2,400 / 2,602,212 / 2,661,837 / 375 / 19,778 / 200 |
+| 2 | 11,250 / 2,400 / 2,602,212 / 2,661,837 / 375 / 19,778 / 200 |

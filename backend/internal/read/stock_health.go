@@ -36,6 +36,7 @@ type HealthQuery struct {
 }
 
 // HealthRow is one variant of one outlet. StockedSince and LastCountedAt are filled only for DeadOnly.
+// SoldLast30 is 0 on DeadOnly reads (the sales and refunds CTEs are skipped) and must not be displayed.
 type HealthRow struct {
 	OutletID, OutletName, ProductID, ProductName, VariantSize, Sku string
 	Timezone                                                       string // the outlet's zone name
@@ -123,8 +124,8 @@ WITH o AS (
   LEFT JOIN product_variants pv ON pv.product_id = k.product_id AND pv.size = k.variant_size
   WHERE $6::text = '' OR p.name ILIKE $6 OR pv.sku ILIKE $6 OR pv.barcode ILIKE $6
 ), sales AS (
-  -- NOT $5 (dead only): only sold30 and selling_days read this CTE and refunds, and the dead-stock list and its CSV
-  -- never show them (the dead flag and the last sale come from the per-key probes). Without the guard the planner
+  -- NOT $5 (dead only): only sold30 reads this CTE and refunds (selling_days comes from ow.start_at), and the dead-stock
+  -- list and its CSV never show sold30 (the dead flag and the last sale come from the per-key probes). Without the guard the planner
   -- scans the whole ledger twice (load test, 2.6M rows: 7.5 s against 0.3 s).
   SELECT m.location_id AS outlet_id, m.product_id, m.variant_size, sum(-m.qty)::int AS qty
   FROM ow
@@ -133,6 +134,7 @@ WITH o AS (
   WHERE NOT $5::bool AND m.occurred_at >= ow.w30 AND ` + saleRowSQL + `
   GROUP BY 1, 2, 3
 ), refunds AS (
+  -- NOT $5 (dead only): same guard as sales.
   SELECT sm.location_id AS outlet_id, sm.product_id, sm.variant_size, sum(ri.quantity)::int AS qty
   FROM order_refunds r
   JOIN order_refund_items ri ON ri.refund_id = r.id
@@ -140,11 +142,10 @@ WITH o AS (
   JOIN ow ON ro.outlet_id = ow.outlet_id
   JOIN stock_movements sm ON sm.dedupe_key = 'sale:' || ri.order_item_id::text
                          AND sm.location_type = 'outlet' AND sm.location_id = ow.outlet_id
-  -- The only window refunds feed is sold30, from w30 (the start of the outlet day 29 days before today). w30 is at
-  -- most 24 h (plus a DST hour) before $3, so the static bound of 31 days never drops a refund the window counts; it
-  -- lets the planner pick the few recent refunds before the ledger lookups. The join through orders.outlet_id reaches
-  -- only the requested outlets' refunds: a sale row sits at the order's outlet (ledger_hooks.go), the same row sm.location_id named.
-  WHERE r.refunded_at >= $3::timestamptz - interval '31 days' AND r.refunded_at >= ow.w30 AND sm.kind = 'sale'
+  -- The only window refunds feed is sold30, from w30 (the start of the outlet day 29 days before today). w30 is 29 to
+  -- 30 days before $3, so the 31-day static bound is always looser than the w30 test and drops nothing; it lets the planner pick the few recent
+  -- refunds before the ledger lookups. The join through orders.outlet_id reaches only the requested outlets' refunds: a sale row sits at the order's outlet (ledger_hooks.go), the same row sm.location_id named.
+  WHERE NOT $5::bool AND r.refunded_at >= $3::timestamptz - interval '31 days' AND r.refunded_at >= ow.w30 AND sm.kind = 'sale'
     AND NOT EXISTS (SELECT 1 FROM order_voids v WHERE v.order_id = r.order_id)
   GROUP BY 1, 2, 3
 ), h AS (

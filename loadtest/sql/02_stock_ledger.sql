@@ -28,7 +28,9 @@ CREATE TEMP TABLE ref AS SELECT max(created_at) AS now_ref FROM orders;
 TRUNCATE stock_movements;
 DELETE FROM warehouses WHERE code = 'LT-WH';
 DELETE FROM transfers WHERE note = 'load-test in transit';
-DELETE FROM outlet_variant_stock WHERE product_id IN (SELECT product_id FROM product_variants WHERE sku LIKE 'LT-DEAD-%');
+-- by variant (product + size): the extra variants sit on the seeded products, whose 80 sold variants must keep their stock rows
+DELETE FROM outlet_variant_stock s USING product_variants v
+WHERE v.sku LIKE 'LT-DEAD-%' AND s.product_id = v.product_id AND s.variant_size = v.size;
 DELETE FROM product_variants WHERE sku LIKE 'LT-DEAD-%';
 ALTER TABLE order_voids DISABLE TRIGGER order_voids_append_only;
 DELETE FROM order_voids WHERE erp_document_key LIKE 'load-void:%';
