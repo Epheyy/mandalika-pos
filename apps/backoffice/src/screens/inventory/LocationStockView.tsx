@@ -237,8 +237,10 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                 {shown.map((r) => (
                   <tr key={rowKey(r.productId, r.variantSize)} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-bold text-gray-900 text-sm">
-                      {r.productName}
-                      {isOutlet && healthLoaded && <StokMatiChip dead={healthIdx.get(encodeSku(r))?.dead} />}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>{r.productName}</span>
+                        {isOutlet && healthLoaded && <StokMatiChip dead={healthIdx.get(encodeSku(r))?.dead} />}
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-sm text-gray-500">{r.variantSize}</td>
                     <td className="px-3 py-3 text-sm text-gray-500 font-mono">{r.sku || '—'}</td>
