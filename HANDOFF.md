@@ -8,9 +8,9 @@ Last updated: 2026-12-02 by Claude (Opus 5.5) - Stock In/Out phase 2 backdating 
 
 ## Progress board (update when a slice moves; show it at the end of every reply)
 
-> 2026-12-02: **STOCK IN/OUT PHASE 3 (ENTRY HELPERS + TERAKHIR DIHITUNG) - PLANNED, NOT BUILT** (owner: "Plan phase 3"; plan `docs/plans/2026-12-02-stock-in-out-phase3-plan.md`, spec 9).
+> 2026-12-02: **STOCK IN/OUT PHASE 3 (ENTRY HELPERS + TERAKHIR DIHITUNG) - BUILT, NOT RELEASED** (owner: "Plan phase 3", then "Yes, build it"; plan `docs/plans/2026-12-02-stock-in-out-phase3-plan.md`, spec 9).
 > - **What:** Excel/CSV line import into the draft (browser-side, fills the unsaved draft only), barcode scan in the editor search (Enter adds or +1, "Scan: Masuk/Keluar"), print sheets (outlet stock list with an empty Fisik column; any document), "Terakhir dihitung" per outlet+variant via new `GET /inventory/last-counted`. No migration, no write-path change, no POS/OTA.
-> - **Branch:** `claude/stock-io-phase3`. Rulings R1-R9 in the plan. Release: backend first (new endpoint), then Backoffice.
+> - **Branch:** `claude/stock-io-phase3`; PR and gates pending. Built with Sonnet implementer + Opus review per task; local walk passed (last-counted column, print sheets, scan focus, 3-row xlsx import → draft saved). Release: backend first (new read endpoint `GET /inventory/last-counted`), then Backoffice; no migration, no POS/OTA.
 
 > 2026-12-01: **STOCK IN/OUT PHASE 2 (BACKDATING) - LIVE 2026-12-02** (owner: "Yes, build it", then "Yes, release it"; plan docs/plans/2026-12-01-stock-in-out-phase2-backdating-plan.md; owner kept H2: Kartu Stok stays by time recorded).
 > - **What:** Tanggal transaksi on Stok Masuk/Keluar; window today-7..today in the outlet zone; floor = last completed count, or an open count's start day; a past date always waits for approval; ledger and ERP `occurred_at` = transaction date at the submit clock time; migration 0108 adds transaction_date + backdated.

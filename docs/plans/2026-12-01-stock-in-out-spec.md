@@ -253,6 +253,8 @@ Dokumen baru
 
 ## 9. Phase 3: entry helpers and "last counted"
 
+Built 2026-12-02 on branch claude/stock-io-phase3 (plan docs/plans/2026-12-02-stock-in-out-phase3-plan.md); not released yet.
+
 - Excel/CSV line import into a draft (columns: SKU or barcode, arah, qty, alasan, catatan), with a
   review step before saving, reusing the Stok Opname CSV pattern.
 - Barcode scan: the product search accepts a scanner's keyboard input (scan + Enter adds or increments
