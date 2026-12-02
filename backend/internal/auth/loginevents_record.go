@@ -44,15 +44,13 @@ func (h *Handler) ev() loginEventSink {
 
 // Caps on failure rows, so a flood of bad logins cannot flood the table. Successes are never capped.
 const (
-	loginEventTimeout   = 2 * time.Second
-	loginFailRowWindow  = 15 * time.Minute
-	loginRefusalRowCap  = 5   // rate_limited rows per IP+email key and window
-	loginLockedRowCap   = 5   // account_locked rows per email per window
-	loginIPFailRowCap   = 30  // failure rows per IP bucket per window
-	loginGlobalFailCap  = 500 // failure rows across all IPs per window
-	loginLockedKeyPfx   = "lh:locked:"
-	loginPurgeInterval  = time.Hour
-	loginPurgeBatchSize = 1000
+	loginEventTimeout  = 2 * time.Second
+	loginFailRowWindow = 15 * time.Minute
+	loginRefusalRowCap = 5   // rate_limited rows per IP+email key and window
+	loginLockedRowCap  = 5   // account_locked rows per email per window
+	loginIPFailRowCap  = 30  // failure rows per IP bucket per window
+	loginGlobalFailCap = 500 // failure rows across all IPs per window
+	loginLockedKeyPfx  = "lh:locked:"
 )
 
 // loginOutcome is what one Login branch tells recordLogin.
@@ -73,10 +71,6 @@ func (h *Handler) recordLogin(r *http.Request, req loginReq, o loginOutcome) {
 	}()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), loginEventTimeout)
 	defer cancel()
-	if !o.success && !h.failureAllowed(ctx, r, req.Email, o) {
-		slog.Warn("login_event_capped", "reason", string(o.reason))
-		return
-	}
 	ev := LoginEvent{
 		Success:   o.success,
 		Reason:    o.reason,
@@ -90,28 +84,54 @@ func (h *Handler) recordLogin(r *http.Request, req loginReq, o loginOutcome) {
 		ev.Email = EmailSnapshot(req.Email)
 	}
 	ev.TerminalStatus, ev.DeviceID, ev.OutletID, ev.TerminalCode = h.loginTerminal(ctx, req, o.user)
+	// The terminal lookup above runs for capped rows too, so capping adds no
+	// timing difference between known and unknown accounts.
+	if !o.success && o.user == nil && !h.failureAllowed(ctx, r, req.Email, o) {
+		return
+	}
 	if err := h.ev().RecordLoginEvent(ctx, ev); err != nil {
 		slog.Warn("login_event_write_failed", "err", err)
 	}
 }
 
-// failureAllowed applies the per-reason, per-IP and global caps to a failure row.
+// failureAllowed applies the per-reason, per-IP and global caps to a failure row
+// that matched no account. (Rows with a matched account are never capped: the
+// per-account lock bounds them.) Each cap logs once per key and window, when its
+// counter first exceeds the cap.
 func (h *Handler) failureAllowed(ctx context.Context, r *http.Request, email string, o loginOutcome) bool {
+	bucket := strconv.FormatInt(h.clock().Unix()/int64(loginFailRowWindow.Seconds()), 10)
 	switch o.reason {
 	case ReasonRateLimited:
 		if o.refusals > loginRefusalRowCap {
+			if o.refusals == loginRefusalRowCap+1 {
+				warnCapped(o.reason, "key")
+			}
 			return false
 		}
 	case ReasonAccountLocked:
-		if h.Cache.IncrWindow(ctx, loginLockedKeyPfx+emailDigest(email), loginFailRowWindow) > loginLockedRowCap {
+		if !h.underCap(ctx, loginLockedKeyPfx+emailDigest(email)+":"+bucket, loginLockedRowCap, o.reason, "account") {
 			return false
 		}
 	}
-	bucket := strconv.FormatInt(h.clock().Unix()/int64(loginFailRowWindow.Seconds()), 10)
-	if h.Cache.IncrWindow(ctx, "lh:fail:"+clientip.ClientIPBucket(r)+":"+bucket, loginFailRowWindow) > loginIPFailRowCap {
+	if !h.underCap(ctx, "lh:fail:"+clientip.ClientIPBucket(r)+":"+bucket, loginIPFailRowCap, o.reason, "ip") {
 		return false
 	}
-	return h.Cache.IncrWindow(ctx, "lh:fail:all:"+bucket, loginFailRowWindow) <= loginGlobalFailCap
+	return h.underCap(ctx, "lh:fail:all:"+bucket, loginGlobalFailCap, o.reason, "global")
+}
+
+func (h *Handler) underCap(ctx context.Context, key string, limit int64, reason LoginReason, name string) bool {
+	n := h.Cache.IncrWindow(ctx, key, loginFailRowWindow)
+	if n <= limit {
+		return true
+	}
+	if n == limit+1 {
+		warnCapped(reason, name)
+	}
+	return false
+}
+
+func warnCapped(reason LoginReason, name string) {
+	slog.Warn("login_event_capped", "reason", string(reason), "cap", name)
 }
 
 // loginTerminal decides the terminal fields. verified only when both ids are
@@ -148,27 +168,4 @@ func userCoversOutlet(u *User, outletID string) bool {
 		}
 	}
 	return false
-}
-
-// purgeLoginEvents trims old login history at most once an hour per Handler. It
-// runs after the response is written and flushed, on its own bounded context.
-func (h *Handler) purgeLoginEvents(w http.ResponseWriter) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			slog.Error("login_event_panic", "type", fmt.Sprintf("%T", rec))
-		}
-	}()
-	now := h.clock().Unix()
-	last := h.lastPurge.Load()
-	if now-last < int64(loginPurgeInterval.Seconds()) || !h.lastPurge.CompareAndSwap(last, now) {
-		return
-	}
-	if f, ok := w.(http.Flusher); ok {
-		f.Flush()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), loginEventTimeout)
-	defer cancel()
-	if _, err := h.ev().PurgeLoginEvents(ctx, loginPurgeBatchSize); err != nil {
-		slog.Warn("login_event_purge_failed", "err", err)
-	}
 }

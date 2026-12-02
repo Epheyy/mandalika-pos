@@ -59,6 +59,16 @@ func main() {
 		slog.Info("refresh_sweep", "deleted", n)
 	}
 
+	// Login history past its retention: bounded, non-fatal, never on the sign-in path.
+	lhCtx, cancelLH := context.WithTimeout(ctx, 30*time.Second)
+	lhN, lhErr := auth.NewStore(database.Pool).PurgeLoginEvents(lhCtx, 5000)
+	cancelLH()
+	if lhErr != nil {
+		slog.Warn("login_events_purge_failed", "err", lhErr)
+	} else if lhN > 0 {
+		slog.Info("login_events_purge", "deleted", lhN)
+	}
+
 	// Error-log retention (60 days): bounded, advisory-locked, non-fatal.
 	elCtx, cancelEL := context.WithTimeout(ctx, 30*time.Second)
 	deleted, _, elErr := write.New(database.Pool).SweepErrorLogs(elCtx, 1000, 20)

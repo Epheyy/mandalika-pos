@@ -161,7 +161,10 @@ Failure rows are capped **[CALL]**, the way the 0102 lookup log caps its rate-li
   cap are both keyed on the IP, and an attacker can rotate addresses cheaply (a proxy pool, IPv6), so only
   a global cap bounds the table: at most 48,000 failure rows a day in the worst case. During such a flood
   later failures are counted in the server log instead of the table.
-- Successful sign-ins are always written.
+- Successful sign-ins are always written. Failure rows that matched a real account (wrong password,
+  password changed, server error with a known user) are never capped: they are bounded by the per-account
+  lock (30 failures per 15 minutes per account). Only rows without a matched account are capped as above
+  (changed during build 2026-12-02, ruling R3/R5).
 (Corrected after the Opus plan review 2026-12-02: an earlier draft claimed the per-IP limits bounded the
 total, which is false under address rotation.)
 
@@ -217,11 +220,10 @@ with a note when capped). Retention note under the table: "Riwayat disimpan 180 
 - `app_settings.login_history_days`, default **180** days, allowed 30-730, edited in
   Pengaturan > Operasional by an **admin only** (others see it read-only) **[CALL: 180 days covers a
   half-year audit look-back; admin-only so nobody else can shorten the trail]**.
-- Old rows are deleted from the sign-in path at most once an hour per server instance, one bounded batch
-  (at most 1,000 rows, 2-second timeout, errors only logged) **[CALL]**. It runs in the request because
-  Cloud Run throttles background CPU after the response (the refresh-token sweep comment says the same);
-  a backlog (e.g. after lowering the setting) drains over the following hours instead of delaying a
-  sign-in. The list never shows rows older than the setting even before they are deleted.
+- Old rows are deleted at server start (one bounded batch of at most 5,000 rows, 30-second timeout, errors
+  only logged) and at most once an hour when the list is opened, never on the sign-in path (changed
+  during build 2026-12-02, ruling R3/R5). A backlog drains over the following runs. The list never shows
+  rows older than the setting even before they are deleted.
 
 ### Release order (the one sharp edge)
 

@@ -41,10 +41,7 @@ type fakeSink struct {
 	verifyErr   error
 	verifyCalls [][2]string
 
-	purges     int
-	purgeLimit int
-	purgeErr   error
-	onPurge    func()
+	purges int
 }
 
 func (f *fakeSink) RecordLoginEvent(ctx context.Context, ev LoginEvent) error {
@@ -70,16 +67,11 @@ func (f *fakeSink) VerifyLoginTerminal(_ context.Context, deviceID, outletID str
 	return f.verifyCode, f.verifyOK, f.verifyErr
 }
 
-func (f *fakeSink) PurgeLoginEvents(_ context.Context, limit int) (int64, error) {
+func (f *fakeSink) PurgeLoginEvents(context.Context, int) (int64, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.purges++
-	f.purgeLimit = limit
-	cb := f.onPurge
-	f.mu.Unlock()
-	if cb != nil {
-		cb()
-	}
-	return 0, f.purgeErr
+	return 0, nil
 }
 
 func (f *fakeSink) only(t *testing.T) LoginEvent {
@@ -483,43 +475,120 @@ func TestLoginStrictBodyStillRejectsUnknownFields(t *testing.T) {
 	}
 }
 
-func TestLoginPurgeAtMostHourly(t *testing.T) {
+func TestLoginNeverPurges(t *testing.T) {
 	sink := &fakeSink{}
 	clock := lhNow
 	h := lhHandler(t, newFake(), sink)
 	h.now = func() time.Time { return clock }
-
-	var rec *httptest.ResponseRecorder
-	var completeAtPurge, flushedAtPurge bool
-	sink.onPurge = func() {
-		completeAtPurge = rec.Code == 200 && strings.Contains(rec.Body.String(), `"access"`)
-		flushedAtPurge = rec.Flushed
-	}
-	run := func(ip string) {
-		rec = httptest.NewRecorder()
-		h.Login(rec, lhReq(ip, lhBody("ani@b.com")))
-	}
-	run("198.51.100.50")
-	run("198.51.100.51")
-	if sink.purges != 1 || sink.purgeLimit != 1000 {
-		t.Fatalf("purges %d limit %d, want 1 and 1000", sink.purges, sink.purgeLimit)
-	}
-	if !completeAtPurge || !flushedAtPurge {
-		t.Fatalf("response must be written and flushed before the purge (complete=%v flushed=%v)", completeAtPurge, flushedAtPurge)
-	}
-	clock = clock.Add(61 * time.Minute)
-	run("198.51.100.52")
-	if sink.purges != 2 {
-		t.Fatalf("purges %d, want 2 after 61 minutes", sink.purges)
+	lhDo(h, lhReq("198.51.100.50", lhBody("ani@b.com")))
+	clock = clock.Add(5 * time.Hour)
+	lhDo(h, lhReq("198.51.100.51", lhBody("ani@b.com")))
+	if sink.purges != 0 {
+		t.Fatalf("Login called PurgeLoginEvents %d times", sink.purges)
 	}
 }
 
-func TestLoginPurgeFailureAndPanicContained(t *testing.T) {
-	sink := &fakeSink{purgeErr: errors.New("db down"), onPurge: func() { panic("purge exploded") }}
-	h := lhHandler(t, newFake(), sink)
-	rec := lhDo(h, lhReq("198.51.100.60", lhBody("ani@b.com")))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"access"`) {
-		t.Fatalf("purge panic broke the sign-in: %d %s", rec.Code, rec.Body)
+type panicAuthBackend struct{ *fakeBackend }
+
+func (panicAuthBackend) Authenticate(context.Context, string, string) (*User, string, error) {
+	panic("auth exploded")
+}
+
+func TestLoginPanicStillAnswers500(t *testing.T) {
+	h := lhHandler(t, newFake(), &fakeSink{})
+	h.backend = panicAuthBackend{newFake()}
+	recoverer := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if recover() != nil {
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+	rec := httptest.NewRecorder()
+	recoverer(http.HandlerFunc(h.Login)).ServeHTTP(rec, lhReq("198.51.100.61", lhBody("ani@b.com")))
+	if rec.Code != 500 || rec.Flushed {
+		t.Fatalf("panic path: status %d flushed %v, want 500 and no flush", rec.Code, rec.Flushed)
+	}
+}
+
+func TestLoginEventMatchedAccountFailuresBypassCaps(t *testing.T) {
+	fb := newFake()
+	fb.user, fb.authErr = nil, ErrNotFound
+	sink := &fakeSink{}
+	h := lhHandler(t, fb, sink)
+	for i := 0; i < 600; i++ {
+		ip := "10.0." + strconv.Itoa(i/250) + "." + strconv.Itoa(i%250+1)
+		lhDo(h, lhReq(ip, lhBody("u"+strconv.Itoa(i)+"@b.com")))
+	}
+	if len(sink.events) != 500 {
+		t.Fatalf("rows %d want 500", len(sink.events))
+	}
+	// Global cap is exhausted; an IP is also past its own 30.
+	for i := 0; i < 31; i++ {
+		lhDo(h, lhReq("198.51.100.99", lhBody("x"+strconv.Itoa(i)+"@b.com")))
+	}
+	wp := wrongPasswordFake()
+	h.backend = wp
+	for i := 0; i < 2; i++ {
+		if rec := lhDo(h, lhReq("198.51.100.99", lhBody("ani@b.com"))); rec.Code != 401 {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+	if n := sink.count(ReasonWrongPassword); n != 2 {
+		t.Fatalf("wrong_password rows %d want 2 (matched accounts are never capped)", n)
+	}
+}
+
+func TestLoginEventCappedTerminalLookupStillRuns(t *testing.T) {
+	fb := newFake()
+	fb.user, fb.authErr = nil, ErrNotFound
+	sink := &fakeSink{}
+	h := lhHandler(t, fb, sink)
+	pair := `,"deviceId":"` + lhDevice + `","outletId":"` + lhOutlet + `"`
+	for i := 0; i < 31; i++ {
+		lhDo(h, lhReq("198.51.100.70", `{"email":"u`+strconv.Itoa(i)+`@b.com","password":"x"`+pair+`}`))
+	}
+	if len(sink.events) != 30 || len(sink.verifyCalls) != 31 {
+		t.Fatalf("rows %d verify calls %d, want 30 and 31", len(sink.events), len(sink.verifyCalls))
+	}
+}
+
+func TestLoginEventCappedLogsOncePerKey(t *testing.T) {
+	logs := captureLogs(t)
+	fb := newFake()
+	fb.user, fb.authErr = nil, ErrNotFound
+	h := lhHandler(t, fb, &fakeSink{})
+	for i := 0; i < 35; i++ {
+		lhDo(h, lhReq("198.51.100.80", lhBody("u"+strconv.Itoa(i)+"@b.com")))
+	}
+	if n := strings.Count(logs.String(), "login_event_capped"); n != 1 {
+		t.Fatalf("capped logged %d times, want once: %s", n, logs)
+	}
+	if !strings.Contains(logs.String(), "cap=ip") {
+		t.Fatalf("log must name the cap: %s", logs)
+	}
+}
+
+func TestLoginEventLockedCapIsPerWindow(t *testing.T) {
+	fb := newFake()
+	fb.user, fb.authErr = nil, ErrNotFound
+	sink := &fakeSink{}
+	clock := lhNow
+	h := lhHandler(t, fb, sink)
+	h.now = func() time.Time { return clock }
+	for i := 0; i < loginEmailFailLimit; i++ {
+		h.Cache.Incr(context.Background(), loginEmailKey("victim@b.com"), loginEmailFailWindow)
+	}
+	for i := 1; i <= 7; i++ {
+		lhDo(h, lhReq("203.0.113."+strconv.Itoa(i), lhBody("victim@b.com")))
+	}
+	clock = clock.Add(16 * time.Minute)
+	lhDo(h, lhReq("203.0.113.50", lhBody("victim@b.com")))
+	if n := sink.count(ReasonAccountLocked); n != 6 {
+		t.Fatalf("account_locked rows %d want 6 (5 + 1 in the next window)", n)
 	}
 }
 

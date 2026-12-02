@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -44,8 +43,6 @@ type Handler struct {
 	now func() time.Time
 	// events overrides Store for the login history (tests); see ev().
 	events loginEventSink
-	// lastPurge is the unix time of the last login-history purge (at most hourly).
-	lastPurge atomic.Int64
 }
 
 func NewHandler(cfg *config.Config, store *Store, c *cache.Cache) *Handler {
@@ -190,8 +187,6 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	// After the response is written: the hourly history purge never delays a sign-in.
-	defer h.purgeLoginEvents(w)
 	if limited, refusals := h.loginRateCount(ctx, loginRateKey(clientip.ClientIPBucket(r), req.Email)); limited {
 		h.recordLogin(r, req, loginOutcome{reason: ReasonRateLimited, refusals: refusals})
 		w.Header().Set("Retry-After", strconv.Itoa(int(loginRateWindow.Seconds())))
