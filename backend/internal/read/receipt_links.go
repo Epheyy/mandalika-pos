@@ -122,6 +122,8 @@ type ReceiptPageData struct {
 	CustomerFirstName, SalesmanName string
 	// LogoURL is the brand logo source (Pengaturan > Dokumen); "" = none.
 	LogoURL string
+	// PageTextRaw is the stored page text JSON (app_settings.receipt_page); nil = defaults.
+	PageTextRaw []byte
 }
 
 // ReceiptPage reads what the public receipt page shows for an order.
@@ -136,7 +138,7 @@ func (r *Repo) ReceiptPage(ctx context.Context, orderID string) (ReceiptPageData
 		        o.surcharge_amount::float8, COALESCE(o.points_redemption_amount,0)::float8,
 		        o.payment_method, COALESCE(a.payment_methods,'[]'::jsonb),
 		        COALESCE(NULLIF(btrim(COALESCE(o.customer_name,'')),''), c.name, ''), COALESCE(o.salesman_name,''),
-		        COALESCE(btrim(a.documents_logo_url),'')
+		        COALESCE(btrim(a.documents_logo_url),''), a.receipt_page
 		   FROM orders o
 		   JOIN outlets ou ON ou.id = o.outlet_id
 		   LEFT JOIN app_settings a ON a.id = 1
@@ -144,7 +146,7 @@ func (r *Repo) ReceiptPage(ctx context.Context, orderID string) (ReceiptPageData
 		  WHERE o.id = $1::uuid`, orderID).
 		Scan(&brand, &d.OutletName, &d.OrderNumber, &d.CreatedAt, &d.Zone,
 			&d.Subtotal, &d.Discount, &d.Tax, &d.Total, &d.Surcharge, &d.PointsRedeemed,
-			&method, &pm, &customer, &d.SalesmanName, &d.LogoURL)
+			&method, &pm, &customer, &d.SalesmanName, &d.LogoURL, &d.PageTextRaw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -244,4 +246,18 @@ func (r *Repo) WaReceiptTemplate(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("wa receipt template: %w", err)
 	}
 	return *tpl, nil
+}
+
+// ReceiptPageSettings returns the stored page text JSON (nil = defaults) and its edit version.
+func (r *Repo) ReceiptPageSettings(ctx context.Context) ([]byte, int, error) {
+	var raw []byte
+	var version int
+	err := r.Pool.QueryRow(ctx, `SELECT receipt_page, receipt_page_version FROM app_settings WHERE id = 1`).Scan(&raw, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("receipt page settings: %w", err)
+	}
+	return raw, version, nil
 }

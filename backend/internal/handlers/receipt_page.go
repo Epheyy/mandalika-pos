@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
@@ -165,14 +164,9 @@ func (h *Handlers) writeReceiptPage(w http.ResponseWriter, r *http.Request, link
 		receiptlink.RenderUnavailable(w, h.receiptLogo.Peek())
 		return
 	}
-	page := buildReceiptPage(d, link, form, h.receiptPageText(r.Context()))
+	page := buildReceiptPage(d, link, form, pageTextOrDefault(d.PageTextRaw))
 	page.Logo = h.receiptLogo.DataURI(r.Context(), d.LogoURL)
 	receiptlink.RenderReceipt(w, status, page)
-}
-
-// receiptPageText is the seam for the admin-edited page texts: today always the defaults.
-func (h *Handlers) receiptPageText(_ context.Context) receiptlink.PageText {
-	return receiptlink.DefaultPageText()
 }
 
 // ReceiptRateLimited is the 429 refusal of the public receipt routes. No database, no fetch.

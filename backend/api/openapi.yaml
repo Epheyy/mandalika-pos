@@ -2972,6 +2972,60 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/WaReceiptTemplate' }
+    ReceiptPageText:
+      type: object
+      description: Every editable text and switch of the public digital receipt page. Plain text, one line each.
+      required: [receiptTitle, greeting, showGreeting, showSalesRow, showPayment, promptSales, promptNoSales, starsLegend, praiseHeading, problemHeading, showTags, commentLabel, showComment, optionalHint, showOptionalHint, submitLabel, thanksText, footerText, showFooter, tagLabels]
+      properties:
+        receiptTitle: { type: string }
+        greeting: { type: string }
+        showGreeting: { type: boolean }
+        showSalesRow: { type: boolean }
+        showPayment: { type: boolean }
+        promptSales: { type: string }
+        promptNoSales: { type: string }
+        starsLegend: { type: string }
+        praiseHeading: { type: string }
+        problemHeading: { type: string }
+        showTags: { type: boolean }
+        commentLabel: { type: string }
+        showComment: { type: boolean }
+        optionalHint: { type: string }
+        showOptionalHint: { type: boolean }
+        submitLabel: { type: string }
+        thanksText: { type: string }
+        footerText: { type: string }
+        showFooter: { type: boolean }
+        tagLabels:
+          type: object
+          description: Tag code to label, all nine codes.
+          additionalProperties: { type: string }
+    ReceiptPageSettings:
+      type: object
+      required: [text, defaults, version, isDefault, placeholders]
+      properties:
+        text: { $ref: '#/components/schemas/ReceiptPageText' }
+        defaults: { $ref: '#/components/schemas/ReceiptPageText' }
+        version: { type: integer }
+        isDefault: { type: boolean }
+        placeholders: { type: array, items: { type: string } }
+    ReceiptPageSaveRequest:
+      type: object
+      required: [text, version]
+      properties:
+        text: { $ref: '#/components/schemas/ReceiptPageText' }
+        version: { type: integer, description: "The version the editor loaded; a stale one is refused with 409." }
+    ReceiptPagePreviewRequest:
+      type: object
+      required: [text, rated]
+      properties:
+        text: { $ref: '#/components/schemas/ReceiptPageText' }
+        rated: { type: boolean, description: "Show the already-rated (thank-you) state." }
+    ReceiptPagePreview:
+      type: object
+      required: [html]
+      properties:
+        html: { type: string, description: "The real page rendered with fixed sample data; show it in a sandboxed frame." }
     SalesPerformanceComment:
       type: object
       required: [stars, comment, createdAt]
@@ -3032,10 +3086,14 @@ components:
         createdAt: { type: string, format: date-time }
     SalesRatingList:
       type: object
-      required: [data, meta]
+      required: [data, meta, tagLabels]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/SalesRating' } }
         meta: { $ref: '#/components/schemas/Meta' }
+        tagLabels:
+          type: object
+          description: Current tag code to label (Halaman Struk Digital setting), all nine codes.
+          additionalProperties: { type: string }
     # C4a: documented shape of SyncBatchItem.payload for type "refund" (the payload itself stays
     # free-form, so this schema is reference-only and not wired into any operation).
     SyncRefundPayload:
@@ -7427,6 +7485,58 @@ paths:
         '400': { description: "missing the link placeholder, unknown placeholder, or longer than 1000 characters" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/settings/receipt-page:
+    get:
+      operationId: getReceiptPageSettings
+      tags: [settings]
+      summary: Digital receipt page texts, resolved against the defaults (manage_settings)
+      responses:
+        '200':
+          description: the texts in effect, the defaults, the version and the placeholders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiptPageSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: updateReceiptPageSettings
+      tags: [settings]
+      summary: Save the digital receipt page texts; saving the defaults stores NULL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReceiptPageSaveRequest' }
+      responses:
+        '200':
+          description: the texts now in effect (GET shape, new version)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiptPageSettings' }
+        '400': { description: "a text is empty, too long, not one line, or holds an unknown placeholder; the message names the field" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: "Pengaturan diubah orang lain. Muat ulang." }
+  /api/v1/settings/receipt-page/preview:
+    post:
+      operationId: previewReceiptPage
+      tags: [settings]
+      summary: Render the real public page from an unsaved draft with fixed sample data (manage_settings; no-store, 16 KiB body, own rate limit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReceiptPagePreviewRequest' }
+      responses:
+        '200':
+          description: the rendered page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReceiptPagePreview' }
+        '400': { description: "as PUT, or the body is unreadable or over 16 KiB" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { description: rate limited }
   /api/v1/reports/sales-performance:
     get:
       operationId: getSalesPerformance

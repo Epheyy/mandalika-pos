@@ -2372,6 +2372,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/receipt-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Digital receipt page texts, resolved against the defaults (manage_settings) */
+        get: operations["getReceiptPageSettings"];
+        /** Save the digital receipt page texts; saving the defaults stores NULL */
+        put: operations["updateReceiptPageSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/receipt-page/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render the real public page from an unsaved draft with fixed sample data (manage_settings; no-store, 16 KiB body, own rate limit) */
+        post: operations["previewReceiptPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sales-performance": {
         parameters: {
             query?: never;
@@ -6359,6 +6394,53 @@ export interface components {
         WaReceiptTemplateResponse: {
             data: components["schemas"]["WaReceiptTemplate"];
         };
+        /** @description Every editable text and switch of the public digital receipt page. Plain text, one line each. */
+        ReceiptPageText: {
+            receiptTitle: string;
+            greeting: string;
+            showGreeting: boolean;
+            showSalesRow: boolean;
+            showPayment: boolean;
+            promptSales: string;
+            promptNoSales: string;
+            starsLegend: string;
+            praiseHeading: string;
+            problemHeading: string;
+            showTags: boolean;
+            commentLabel: string;
+            showComment: boolean;
+            optionalHint: string;
+            showOptionalHint: boolean;
+            submitLabel: string;
+            thanksText: string;
+            footerText: string;
+            showFooter: boolean;
+            /** @description Tag code to label, all nine codes. */
+            tagLabels: {
+                [key: string]: string;
+            };
+        };
+        ReceiptPageSettings: {
+            text: components["schemas"]["ReceiptPageText"];
+            defaults: components["schemas"]["ReceiptPageText"];
+            version: number;
+            isDefault: boolean;
+            placeholders: string[];
+        };
+        ReceiptPageSaveRequest: {
+            text: components["schemas"]["ReceiptPageText"];
+            /** @description The version the editor loaded; a stale one is refused with 409. */
+            version: number;
+        };
+        ReceiptPagePreviewRequest: {
+            text: components["schemas"]["ReceiptPageText"];
+            /** @description Show the already-rated (thank-you) state. */
+            rated: boolean;
+        };
+        ReceiptPagePreview: {
+            /** @description The real page rendered with fixed sample data; show it in a sandboxed frame. */
+            html: string;
+        };
         SalesPerformanceComment: {
             stars: number;
             comment: string;
@@ -6435,6 +6517,10 @@ export interface components {
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
             meta: components["schemas"]["Meta"];
+            /** @description Current tag code to label (Halaman Struk Digital setting), all nine codes. */
+            tagLabels: {
+                [key: string]: string;
+            };
         };
         /** @description One of orderId or saleOrderUuid is required (the server resolves the sale by saleOrderUuid alone when orderId is empty). Legacy shape = {orderId, reason, deviceId, ...}: refunds the whole order and is refused (conflict) on a partially_refunded order. Per-line shape adds items (required, non-empty) and optionally refundAmount and reasonCode. Unknown keys (the tablet's display snapshot) are ignored. */
         SyncRefundPayload: {
@@ -13198,6 +13284,108 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getReceiptPageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the texts in effect, the defaults, the version and the placeholders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPageSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateReceiptPageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptPageSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description the texts now in effect (GET shape, new version) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPageSettings"];
+                };
+            };
+            /** @description a text is empty, too long, not one line, or holds an unknown placeholder; the message names the field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Pengaturan diubah orang lain. Muat ulang. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    previewReceiptPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptPagePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description the rendered page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPagePreview"];
+                };
+            };
+            /** @description as PUT, or the body is unreadable or over 16 KiB */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getSalesPerformance: {

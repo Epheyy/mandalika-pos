@@ -2,8 +2,11 @@ package write
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ReceiptLinkRow is one receipt_links insert. The token itself is never stored: TokenHash is its
@@ -80,4 +83,24 @@ func (r *Repo) SetWaReceiptTemplate(ctx context.Context, tpl *string) error {
 		return fmt.Errorf("set wa receipt template: %w", err)
 	}
 	return nil
+}
+
+// ErrReceiptPageStale means the page texts were saved by someone else after the editor loaded them.
+var ErrReceiptPageStale = errors.New("receipt page settings changed")
+
+// UpdateReceiptPageSettings stores the digital receipt page texts (nil = defaults, stored as NULL)
+// only while receipt_page_version still equals expect, and returns the new version. A stale expect
+// is ErrReceiptPageStale.
+func (r *Repo) UpdateReceiptPageSettings(ctx context.Context, stored []byte, expect int) (int, error) {
+	var v int
+	err := r.Pool.QueryRow(ctx,
+		`UPDATE app_settings SET receipt_page = $1::jsonb, receipt_page_version = receipt_page_version + 1
+		  WHERE id = 1 AND receipt_page_version = $2 RETURNING receipt_page_version`, stored, expect).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrReceiptPageStale
+	}
+	if err != nil {
+		return 0, fmt.Errorf("update receipt page settings: %w", err)
+	}
+	return v, nil
 }

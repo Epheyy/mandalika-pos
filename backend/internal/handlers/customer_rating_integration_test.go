@@ -105,6 +105,9 @@ func TestCustomerRatingPostgres(t *testing.T) {
 	router.With(authWrap).Post("/receipt-links", h.CreateReceiptLink)
 	router.With(authWrap, mw.RequirePermission("manage_settings")).Get("/settings/wa-receipt-template", h.GetWaReceiptTemplate)
 	router.With(authWrap, mw.RequirePermission("manage_settings")).Put("/settings/wa-receipt-template", h.UpdateWaReceiptTemplate)
+	router.With(authWrap, mw.RequirePermission("manage_settings")).Get("/settings/receipt-page", h.GetReceiptPageSettings)
+	router.With(authWrap, mw.RequirePermission("manage_settings")).Put("/settings/receipt-page", h.UpdateReceiptPageSettings)
+	router.With(authWrap, mw.RequirePermission("manage_settings")).Post("/settings/receipt-page/preview", h.PreviewReceiptPage)
 	router.With(authWrap, mw.RequirePermission("view_reports")).Get("/reports/sales-performance", h.SalesPerformance)
 	router.With(authWrap, mw.RequirePermission("view_reports")).Get("/reports/sales-ratings", h.SalesRatings)
 
@@ -486,5 +489,82 @@ func TestCustomerRatingPostgres(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM receipt_links WHERE order_id = $1 AND recipient_source = 'customer' AND created_by = $2`, recent, kX); n != 1 {
 		t.Fatalf("audit row (created_by) for the stored-phone send = %d", n)
+	}
+
+	// 11. Halaman Struk Digital: save, public page, stale version, NULL for defaults, tagLabels.
+	pageOrder := "00000000-0000-4000-8f88-0000000001c1"
+	exec(`INSERT INTO orders(id,order_uuid,order_number,idempotency_key,outlet_id,cashier_id,cashier_name,salesman_id,salesman_name,
+	        customer_id,customer_name,subtotal,discount_amount,total,payment_method,status,created_at)
+	      VALUES($1,$1,'CR-P1','CR-P1',$2,$3,'CR cashier',$4,'Rina',$5,'Budi Santoso',60000,0,60000,'cash','completed',now())`,
+		pageOrder, outX, kX, sRina, cust)
+	_, pl := create(kasirX, `{"orderUuid":"`+pageOrder+`","phone":"0812 5555 6666"}`)
+	pagePath := "/r/" + tokenOf(pl)
+	getSettings := func() api.ReceiptPageSettings {
+		t.Helper()
+		w := do(http.MethodGet, "/settings/receipt-page", adm, "", "", nil)
+		var v api.ReceiptPageSettings
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil {
+			t.Fatalf("get receipt page settings = %d %s", w.Code, w.Body)
+		}
+		return v
+	}
+	savePage := func(version int, mutate func(*api.ReceiptPageText)) *httptest.ResponseRecorder {
+		t.Helper()
+		text := getSettings().Defaults
+		if mutate != nil {
+			mutate(&text)
+		}
+		b, _ := json.Marshal(api.ReceiptPageSaveRequest{Text: text, Version: version})
+		return do(http.MethodPut, "/settings/receipt-page", adm, string(b), "", nil)
+	}
+	cur := getSettings()
+	if cur.Version != 0 || !cur.IsDefault {
+		t.Fatalf("fresh settings = %+v", cur)
+	}
+	if w := do(http.MethodPut, "/settings/receipt-page", kasirX, `{}`, "", nil); w.Code != 403 {
+		t.Fatalf("cashier receipt page write = %d", w.Code)
+	}
+	if w := do(http.MethodGet, pagePath, "", "", "", nil); !strings.Contains(w.Body.String(), "boleh dikosongkan") || !strings.Contains(w.Body.String(), "Struk digital") {
+		t.Fatalf("default page misses its defaults")
+	}
+	w = savePage(0, func(a *api.ReceiptPageText) {
+		a.ReceiptTitle = "Struk <Kita>"
+		a.ShowOptionalHint = false
+		a.ShowFooter = false
+		a.TagLabels["ramah"] = "Ramah & sopan"
+	})
+	var saved api.ReceiptPageSettings
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.Version != 1 || saved.IsDefault || saved.Text.TagLabels["ramah"] != "Ramah & sopan" {
+		t.Fatalf("save = %d %s", w.Code, w.Body)
+	}
+	if n := count(`SELECT count(*) FROM app_settings WHERE id = 1 AND receipt_page IS NOT NULL AND receipt_page_version = 1`); n != 1 {
+		t.Fatal("save must store the text and bump the version")
+	}
+	body := do(http.MethodGet, pagePath, "", "", "", nil).Body.String()
+	if !strings.Contains(body, "Struk &lt;Kita&gt;") || strings.Contains(body, "boleh dikosongkan") || strings.Contains(body, "Tautan ini khusus") || !strings.Contains(body, "Ramah &amp; sopan") {
+		t.Fatalf("public page must show the edited text and hide the switched-off sections")
+	}
+	if w := savePage(0, nil); w.Code != 409 || !strings.Contains(w.Body.String(), "Pengaturan diubah orang lain. Muat ulang.") {
+		t.Fatalf("stale save = %d %s", w.Code, w.Body)
+	}
+	if w := savePage(1, func(a *api.ReceiptPageText) { a.ReceiptTitle = "" }); w.Code != 400 || !strings.Contains(w.Body.String(), "Judul struk tidak boleh kosong") {
+		t.Fatalf("empty title = %d %s", w.Code, w.Body)
+	}
+	var list api.SalesRatingList
+	if w := do(http.MethodGet, "/reports/sales-ratings?dateFrom=2026-11-10&dateTo=2026-11-12", adm, "", "", nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil ||
+		len(list.TagLabels) != 9 || list.TagLabels["ramah"] != "Ramah & sopan" || list.TagLabels["cepat"] != "Cepat" {
+		t.Fatalf("sales-ratings tagLabels = %d %v", w.Code, list.TagLabels)
+	}
+	// A stored value that no longer validates renders the defaults, never a 500.
+	exec(`UPDATE app_settings SET receipt_page = ('{"receiptTitle":"'||repeat('x',99)||'"}')::jsonb WHERE id = 1`)
+	if w := do(http.MethodGet, pagePath, "", "", "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Struk digital") {
+		t.Fatalf("bad stored text = %d", w.Code)
+	}
+	exec(`UPDATE app_settings SET receipt_page = '{}'::jsonb WHERE id = 1`)
+	if w := savePage(1, nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &saved) != nil || saved.Version != 2 || !saved.IsDefault {
+		t.Fatalf("save defaults = %d %s", w.Code, w.Body)
+	}
+	if n := count(`SELECT count(*) FROM app_settings WHERE id = 1 AND receipt_page IS NULL AND receipt_page_version = 2`); n != 1 {
+		t.Fatal("saving the defaults must store NULL")
 	}
 }

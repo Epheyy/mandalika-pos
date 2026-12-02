@@ -58,5 +58,5 @@ func (h *Handlers) SalesRatings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.SalesRatingList{Data: rows, Meta: *meta(total, p, l)})
+	writeJSON(w, http.StatusOK, api.SalesRatingList{Data: rows, Meta: *meta(total, p, l), TagLabels: h.currentPageText(r.Context()).TagLabels})
 }
