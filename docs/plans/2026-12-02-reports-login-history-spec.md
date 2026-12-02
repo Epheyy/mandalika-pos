@@ -34,7 +34,11 @@ Three slices, each its own branch, PR, gates and release go-ahead:
   `partially_refunded`, `refunded`; voids are `cancelled` and excluded), each at `total` minus all of its
   refunds. So a later refund lowers the period it was sold in, exactly like Ringkasan today.
 - **Transactions:** sales with status `completed` or `partially_refunded` (a fully refunded sale is not
-  counted, as in Performa Sales). **Rata-rata keranjang** = net sales / transactions (blank when 0).
+  counted). This is exactly Ringkasan's "Transaksi" (`total_orders` in `read/reports.go`) and Performa
+  Sales' count (checked in source 2026-12-02). **Rata-rata keranjang** = net sales / transactions
+  (blank when 0).
+- **Totals must equal Ringkasan** for the same period and outlet; a test pins net sales and transactions
+  of both new reports against `ReportSummary` on the same fixture.
 - **Outlets:** the app's existing outlet switcher (one outlet or Semua Outlet) and the existing server
   `scope()` rules (coverage, `?outletId=all`). No new multi-outlet picker **[CALL]**.
 - **Permission:** `view_reports`, like the other Laporan tabs.
@@ -61,12 +65,21 @@ Per hari:  Hari | Transaksi | Penjualan bersih | Rata-rata keranjang | % penjual
 ```
 
 - **Hour:** the sale's capture time in its outlet's time zone, using the same clock rule as
-  `order_business_date` (device time if within [server time - 7 days, + 5 minutes], else server time).
-- **Day:** the weekday of the business day. A sale at 00:30 in Friday's late shift is Friday, hour 00
-  (footnote under the grid). Columns show only hours that had any sale in the period (no empty night).
+  `order_business_date`: `orders.client_created_at` if it lies within [`created_at` - 7 days,
+  `created_at` + 5 minutes], else `created_at`. The zone is the outlet's current `outlets.timezone`
+  **[CALL]**: zones almost never change; if one does, older hours shift by the zone difference while
+  their business day (frozen at write time) stays. No stored hour column, no migration.
+- **Day:** the weekday of the business day. A sale after midnight in a late shift stays on its business
+  day and sits after 23, not before 08: a sale at 00:30 in Friday's shift is Friday, column "24"
+  (hour = 24 + h when the capture's calendar day in the outlet zone is after the business day; footnote
+  "24 = lewat tengah malam, masih shift hari itu"). Columns run continuously from the first to the last
+  hour with any sale in the period (no gaps inside, no empty night around it).
 - **Rata-rata per hari** (default) **[CALL]**: each cell's total divided by how many times that weekday
-  occurs in the period, so a month with five Fridays does not inflate Friday. "Total" shows raw sums.
-  Rata-rata keranjang is a ratio and is the same in both views.
+  occurs in the period (calendar days, not "days with sales"), so a month with five Fridays does not
+  inflate Friday. Under Semua Outlet it is the chain's average per calendar day; an outlet opened
+  mid-period lowers the averages of the days before it opened (pick a period after opening to avoid
+  that). "Total" shows raw sums. Rata-rata keranjang is a ratio and is the same in both views. The
+  Total row/column follow the same view.
 - **Periode presets [CALL]:** 7 hari terakhir, 4 minggu terakhir (default, every weekday 4 times),
   Bulan ini, Bulan lalu, Pilih sendiri. Max 366 days.
 - **Server:** one endpoint returns (weekday, hour) cells with transactions and net sales for the scope,
@@ -98,9 +111,18 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
   "Pilih sendiri". Both periods max 366 days.
 - **Change:** Selisih = A - B; % = (A - B) / B, shown as "baru" when B is 0 and A is not, blank when
   both are 0. Up is green, down is red (semantic colours from the theme).
-- **Per produk:** follows Ringkasan's top-products rule exactly: grouped by product, quantity net of
-  refunded units, revenue = line subtotal pro-rated for refunded units (line amounts, not allocated
-  across order-level discounts, documented on screen as "nilai baris"). All products that sold in A or B.
+- **Any two ranges are computed [CALL]:** each period shows its length in days; when the lengths differ
+  a note says so ("Periode A 2 hari, Periode B 7 hari"); overlapping ranges are allowed with a note.
+  Presets resolve in the browser to business-day dates like the other report pickers; the server
+  takes plain dates.
+- **Item terjual:** the sum of the per-product quantities (same rule as below), so the KPI and the
+  product table agree.
+- **Per produk:** follows Ringkasan's top-products rule (`prod` in `read/reports.go`): only sales with
+  status `completed` / `partially_refunded` (fully refunded sales drop out, like the transaction count),
+  grouped by product, quantity net of refunded units, revenue = line subtotal pro-rated for refunded
+  units, a fully returned line of a part-refunded sale left out. Line amounts are not allocated across
+  order-level discounts, so the product column can add up to more than net sales; the screen says
+  "nilai baris, sebelum diskon transaksi". All products that sold in A or B, not only a top 10.
 - **Per outlet:** every outlet in scope that sold in A or B; hidden when one outlet is selected.
 - **Server:** one endpoint taking both ranges and the scope; returns totals, per-outlet and per-product
   rows for A and B. The A totals equal Ringkasan's for the same period and outlet (tested).
@@ -120,7 +142,7 @@ the POS both use it):
 | account | user id + display name and email snapshots (no foreign keys, like the 0102 lookup log, so rows outlive a deleted user) |
 | typed email | for `unknown_email` only, and only if it looks like an email (one `@`, no spaces, at most 254 chars); otherwise "(bukan format email)", because people sometimes type their password in the email box **[CALL]** |
 | app | Backoffice / POS / Lainnya, from the request's `Origin` header: the Capacitor origins (`https://localhost`, `capacitor://localhost`) are POS, the configured `CORS_ORIGINS` are Backoffice, anything else (scripts, tools) is Lainnya **[CALL]**. Works for old tablets too, no OTA needed. |
-| terminal + outlet | POS only, after the OTA: the tablet sends its device id and bound outlet; the server keeps them only if that pair is registered in `pos_devices`, and then shows the device code (e.g. the receipt-number code) and the outlet. Unregistered or unverified pairs are stored as "tidak terverifikasi" with no outlet, so nobody can plant rows in another outlet's view. |
+| terminal + outlet | POS only, after the OTA: the tablet sends its device id and bound outlet. The server keeps the outlet and shows the device code (the receipt-number code) only if that pair is registered in `pos_devices` **and** the account is known and covers that outlet **[CALL]**. Otherwise the row is "tidak terverifikasi" with no outlet. Device ids are not secrets, so to plant a row in an outlet's view someone would need a registered device id plus the email of a person covering that outlet; such a row is then a real attempt on that person's account, which that outlet's manager should see. |
 | device | User-Agent, cut to 256 characters, shown as a short summary (browser + OS, or the Android model) |
 | IP | `clientip.ClientIP(r)` only (never chi RealIP / raw headers) |
 
@@ -128,6 +150,29 @@ Never stored: passwords, password hashes, access or refresh tokens, refresh ids,
 Not recorded **[CALL]**: requests the outer 10-per-minute-per-IP limiter blocks before the login code
 (logging them would let an attacker fill the table), malformed bodies (no identity), token refreshes and
 sign-outs (non-goal for now).
+
+Failure rows are capped **[CALL]**, the way the 0102 lookup log caps its rate-limited rows:
+- `rate_limited` / `account_locked`: the first 5 refusals per limiter key and window are written, the
+  rest are not.
+- All failure rows from one IP bucket: at most 30 per 15 minutes are written (unknown emails each get
+  their own limiter key, so the per-key cap alone would not stop one IP cycling through made-up emails);
+  beyond that a counter goes to the server log, not the table.
+- Successful sign-ins are always written.
+Worst case per IP: 30 rows / 15 minutes = 2,880 a day; the outer limiter (10 a minute per IP) bounds the
+rest. The purge and the time index keep the table small at the real scale (~40 outlets).
+
+The Aplikasi label comes from the `Origin` header, which a script can fake. It is a hint, not proof;
+access to rows never depends on it (managers' rows depend on the verified device + outlet pair).
+
+**What the history cannot see** (shown as a note on the screen):
+- Reopening the POS or the Backoffice with a saved session. A tablet stays signed in until someone taps
+  sign out; app start renews the session with the refresh token, which is not a sign-in. The history
+  has only sign-ins that typed a password and reached the server.
+- A tablet that signs in while offline cannot sign in at all (sign-in needs the server), so there is
+  nothing to miss there.
+- A sign-in the server accepted but the tablet then refused (another account's sales still waiting to
+  sync on that tablet, or the terminal setting failed to save) shows as Berhasil; the tablet signs that
+  session straight out. Recording the tablet's refusal is a non-goal for now.
 
 ### Behaviour of the sign-in itself
 
@@ -168,17 +213,22 @@ with a note when capped). Retention note under the table: "Riwayat disimpan 180 
 - `app_settings.login_history_days`, default **180** days, allowed 30-730, edited in
   Pengaturan > Operasional by an **admin only** (others see it read-only) **[CALL: 180 days covers a
   half-year audit look-back; admin-only so nobody else can shorten the trail]**.
-- Old rows are deleted in small batches from the sign-in path at most once an hour per server instance
-  (Cloud Run has no reliable background ticker; the refresh-token sweep set that precedent). The list
-  never shows rows older than the setting even before they are deleted.
+- Old rows are deleted from the sign-in path at most once an hour per server instance, one bounded batch
+  (at most 1,000 rows, 2-second timeout, errors only logged) **[CALL]**. It runs in the request because
+  Cloud Run throttles background CPU after the response (the refresh-token sweep comment says the same);
+  a backlog (e.g. after lowering the setting) drains over the following hours instead of delaying a
+  sign-in. The list never shows rows older than the setting even before they are deleted.
 
 ### Release order (the one sharp edge)
 
 The login endpoint rejects unknown body fields (`httpx.Decode` uses `DisallowUnknownFields`). A POS that
 sends its device id to an older backend would get "invalid body" and could not sign in.
 - Order: backend (migration + recording + list endpoint) -> Backoffice (screen + setting) -> POS OTA.
-- The POS sends the device fields and, if the answer is exactly 400 "invalid body", retries once without
-  them, so a later backend rollback can never lock cashiers out **[CALL]**.
+- The POS sends the device fields and, if the login answers 400 (the only 400 the login gives is the
+  body check), retries once without them, so a later backend rollback can never lock cashiers out
+  **[CALL]**. POS sign-in is online-only today, so there is no offline path to handle.
+- The permission grants in the migration are idempotent (`ON CONFLICT DO NOTHING`, like 0104), so a
+  renumbered migration is safe.
 - The backend alone already records app, account, result, reason, device summary and IP for every
   tablet and browser; the OTA only adds terminal + outlet.
 
@@ -211,7 +261,10 @@ sends its device id to an older backend would get "invalid body" and could not s
 - The auth slice needs an Opus review (auth + client-IP trust), per AGENTS.md.
 - One migration (slice 1): `login_events` table + indexes on time and (outlet, time), the
   `app_settings.login_history_days` column, the permission grants. The inventory-reports session is also
-  adding a migration: take the next free number on `origin/prod-hardening` right before merging.
+  adding a migration and an `app_settings` column with a Pengaturan field (`dead_stock_days`): take the
+  next free migration number on `origin/prod-hardening` right before merging, and expect overlapping
+  edits in the settings handler/read, the OpenAPI settings schema, generated types and the Pengaturan
+  screen. Rebase onto whichever lands first and keep both fields.
 - New top-level tests in `internal/api` / `internal/codegen` must be listed in
   `scripts/ci/codegen_gate.py`.
 - Any `package.json` change ships with `pnpm-lock.yaml`.
