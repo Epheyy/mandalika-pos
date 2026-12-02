@@ -16,19 +16,21 @@ const PERMS: Record<string, { label: string; desc: string }> = {
   resolve_sync_review: { label: 'Tinjauan Sinkron', desc: 'Melihat dan menyelesaikan item sinkron yang ditolak tablet (semua outlet)' },
   void_own_shift: { label: 'Batalkan Transaksi Shift Sendiri', desc: 'Membatalkan transaksi di shift yang sedang buka (POS)' },
   manage_sales_staff: { label: 'Kelola Sales', desc: 'Tambah dan atur tim sales outlet' },
+  view_login_history: { label: 'Lihat Riwayat Login', desc: 'Lihat percobaan masuk di tablet outlet yang Anda pegang' },
   void_any: { label: 'Batalkan Transaksi', desc: 'Membatalkan transaksi outlet dalam batas waktu (Backoffice) dan membuat pengganti di POS' },
 }
 
-const ROLE_DEFAULT_PERMS: Record<string, string> = { cashier: 'void_own_shift', manager: 'manage_sales_staff' }
+const ROLE_DEFAULT_PERMS: Record<string, readonly string[]> = { cashier: ['void_own_shift'], manager: ['manage_sales_staff', 'view_login_history'] }
 
-/** Permissions a role starts with: an empty selection gets that role's default (cashier: own-shift void, manager: Kelola Sales).
+/** Permissions a role starts with: an empty selection gets that role's default (cashier: own-shift void, manager: Kelola Sales and Riwayat Login).
  *  Switching role first strips the previous role's default, only while it is exactly that auto default, then applies the new role's default;
  *  a deliberate selection is never changed. */
 export function permissionsForRole(role: string, current: readonly string[], prevRole?: string): string[] {
   const prevDefault = prevRole ? ROLE_DEFAULT_PERMS[prevRole] : undefined
-  const kept = prevDefault && current.length === 1 && current[0] === prevDefault ? [] : [...current]
+  const isPrevDefault = prevDefault !== undefined && current.length === prevDefault.length && prevDefault.every((p) => current.includes(p))
+  const kept = isPrevDefault ? [] : [...current]
   const roleDefault = ROLE_DEFAULT_PERMS[role]
-  return kept.length === 0 && roleDefault ? [roleDefault] : kept
+  return kept.length === 0 && roleDefault ? [...roleDefault] : kept
 }
 
 interface PermissionPickerProps {

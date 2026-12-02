@@ -57,6 +57,7 @@ export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
 export type CrossOutletLookupLog = S['CrossOutletLookupLog']
+export type LoginEvent = S['LoginEvent']
 export type ErpOutboxItem = S['ErpOutboxItem']
 export type ErpOutboxDetail = S['ErpOutboxDetail']
 export type ErpOutboxCounts = S['ErpOutboxCounts']
@@ -508,6 +509,8 @@ export interface Api {
   crossOutletLookup: (q: ({ orderNumber: string } | { phone: string }) & { deviceId?: string }) => Promise<CrossOutletOrder[]>
   /** A18: head-office log of every cross-outlet lookup, rate-limited ones included (admin). `from`/`to` are YYYY-MM-DD (WIB) or RFC 3339. */
   listCrossOutletLookups: (params?: Record<string, string | number>) => Promise<ListResult<CrossOutletLookupLog>>
+  /** Riwayat Login: sign-in attempts, scoped by the server to the caller's outlets (view_login_history). */
+  listLoginEvents: (params?: Record<string, string | number>) => Promise<ListResult<LoginEvent>>
   /** Customer rating: WhatsApp receipt link for a completed sale (online only). Exactly one of orderUuid / orderId. */
   createReceiptLink: (b: { orderUuid?: string; orderId?: string; phone?: string; deviceId?: string }) => Promise<ReceiptLink>
   /** WhatsApp receipt message template (manage_settings). */
@@ -1119,6 +1122,7 @@ export function createClient(opts: ClientOptions): Api {
       data<Order>('POST', `${API}/orders/${id}/refund`, { reason, ...(opts?.reasonCode ? { reasonCode: opts.reasonCode } : {}), ...(opts?.items ? { items: opts.items } : {}), ...(opts?.clientRefundUuid ? { clientRefundUuid: opts.clientRefundUuid } : {}), ...(opts?.payoutMethod ? { payoutMethod: opts.payoutMethod } : {}) }),
     crossOutletLookup: (q) => data<CrossOutletOrder[]>('GET', `${API}/cross-outlet-returns/lookup` + qs(q)),
     listCrossOutletLookups: (params) => list<CrossOutletLookupLog>(`${API}/cross-outlet-returns/lookups`, params),
+    listLoginEvents: (params) => list<LoginEvent>(`${API}/login-events`, params),
     createReceiptLink: (b) => data<ReceiptLink>('POST', `${API}/receipt-links`, b),
     getWaReceiptTemplate: () => data<WaReceiptTemplate>('GET', `${API}/settings/wa-receipt-template`),
     updateWaReceiptTemplate: (template) => data<WaReceiptTemplate>('PUT', `${API}/settings/wa-receipt-template`, { template }),

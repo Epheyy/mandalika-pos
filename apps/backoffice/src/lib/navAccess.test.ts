@@ -38,6 +38,13 @@ describe('canSeeNav', () => {
     expect(canSeeNav('salesStaff', 'manage_sales_staff', { role: 'manager', permissions: ['view_reports'] })).toBe(false)
   })
 
+  it('shows Riwayat Login to the admin and to a manager only with view_login_history', () => {
+    expect(canSeeNav('loginHistory', 'view_login_history', { role: 'admin', permissions: [] })).toBe(true)
+    expect(canSeeNav('loginHistory', 'view_login_history', { role: 'manager', permissions: ['view_login_history'] })).toBe(true)
+    expect(canSeeNav('loginHistory', 'view_login_history', { role: 'manager', permissions: ['view_reports'] })).toBe(false)
+    expect(canSeeNav('loginHistory', 'view_login_history', null)).toBe(false)
+  })
+
   it('lets only the admin, or the outlet owner, edit an outlet', () => {
     expect(canEditOutlet({ role: 'admin', outletId: null }, 'o-b')).toBe(true)
     expect(canEditOutlet({ role: 'admin', outletId: 'o-a' }, 'o-b')).toBe(true)

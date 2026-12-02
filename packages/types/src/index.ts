@@ -57,6 +57,7 @@ export const UserPermission = {
   REQUEST_STOCK: 'request_stock',
   VOID_OWN_SHIFT: 'void_own_shift',
   VOID_ANY: 'void_any',
+  VIEW_LOGIN_HISTORY: 'view_login_history',
 } as const
 export type UserPermission = typeof UserPermission[keyof typeof UserPermission]
 

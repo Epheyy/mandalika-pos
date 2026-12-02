@@ -8,6 +8,7 @@ import {
   SearchCheck,
   BarChart3,
   Cable,
+  KeyRound,
   ClipboardCheck,
   RefreshCw,
   ClipboardList,
@@ -39,6 +40,7 @@ export type NavId =
   | 'erpOutbox'
   | 'errors'
   | 'crossLookups'
+  | 'loginHistory'
 
 export type SectionId = 'penjualan' | 'pelanggan' | 'produk-stok' | 'operasional' | 'sistem'
 
@@ -146,6 +148,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'errors', path: 'log-kesalahan', label: 'Log Kesalahan', section: 'sistem', icon: AlertTriangle, perm: 'view_error_logs', load: () => import('../../screens/ErrorLogs') },
   // Admin-only like the error logs: the endpoint is admin-gated server-side (A18 lookup log).
   { id: 'crossLookups', path: 'log-pencarian-outlet-lain', label: 'Log Pencarian Outlet Lain', section: 'sistem', icon: SearchCheck, perm: 'view_error_logs', load: () => import('../../screens/CrossOutletLookups') },
+  { id: 'loginHistory', path: 'riwayat-login', label: 'Riwayat Login', section: 'sistem', icon: KeyRound, perm: 'view_login_history', load: () => import('../../screens/LoginHistory') },
 ]
 
 /** The top-level tabs of a screen, typed with the screen's own tab ids. */
