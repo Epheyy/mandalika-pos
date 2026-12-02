@@ -202,7 +202,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
               aria-label="Batas stok mati"
               value={deadDays}
               onChange={(e) => setPicked(Number(e.target.value))}
-              className="px-2 py-1.5 border border-paper-2 rounded-lg text-sm"
+              className={`${fieldClass} w-28!`}
             >
               {deadDayOptions(knownSaved ?? deadDays).map((d) => (
                 <option key={d} value={d}>{d} hari</option>
