@@ -17,6 +17,7 @@ import { SettingRow } from './settings/SettingRow'
 import { TransaksiSection } from './settings/TransaksiSection'
 import { StrukSection } from './settings/struk/StrukSection'
 import { WaTemplateCard } from './settings/WaTemplateCard'
+import { ReceiptPageCard } from './settings/receiptPage/ReceiptPageCard'
 import { Switch } from '../ui/Switch'
 import { SAVED_MESSAGE, useSettingsDraft } from './settings/useSettingsDraft'
 import { CARD_TITLE, changeAt, type TabId } from './settings/settingsDiff'
@@ -112,6 +113,7 @@ export default function SettingsScreen() {
         <>
           <StrukSection receiptSettings={s.receipt} brandLogoUrl={s.documents?.logoUrl || undefined} />
           <WaTemplateCard />
+          <ReceiptPageCard onOpenDocuments={() => setSection('operasional')} />
         </>
       )}
 

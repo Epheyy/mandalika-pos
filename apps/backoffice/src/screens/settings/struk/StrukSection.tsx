@@ -17,7 +17,8 @@ import { useReceiptTemplates } from './useReceiptTemplates'
 type ReceiptSettings = components['schemas']['ReceiptSettings']
 
 // A move inside Pengaturan › Struk is not a leave; moving to another tab or screen is (the draft would be lost).
-const STRUK_SCOPE = [routeById('settings')?.path ?? 'pengaturan', 'struk'] as const
+/** Unsaved-changes scope of the Struk tab (shared by the editors on it). */
+export const STRUK_SCOPE = [routeById('settings')?.path ?? 'pengaturan', 'struk'] as const
 
 type Dialog = null | 'new' | 'duplicate' | 'rename' | 'delete' | 'assign' | 'test'
 type Pending = null | { run: () => void }

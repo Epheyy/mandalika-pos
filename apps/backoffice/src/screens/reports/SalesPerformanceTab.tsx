@@ -118,12 +118,14 @@ export function SalesPerformanceView({ report, loading, error, onRetry, onOpen }
 
 interface RatingsListProps {
   rows: readonly SalesRating[]
+  /** Current tag labels from the ratings response (code -> label); absent falls back to the built-in map. */
+  tagLabels?: Readonly<Record<string, string>>
   loading: boolean
   error: string | null
 }
 
 /** The drill-down's rating cards (presentational). */
-export function RatingsList({ rows, loading, error }: RatingsListProps) {
+export function RatingsList({ rows, tagLabels, loading, error }: RatingsListProps) {
   if (error) return <p role="alert" className="text-sm font-bold text-danger">Gagal memuat penilaian. {error}</p>
   if (loading && rows.length === 0) return <p className="text-sm text-ink-700">Memuat penilaian…</p>
   if (rows.length === 0) return <EmptyState icon={<Star />} title="Belum ada penilaian pada rentang ini." />
@@ -138,7 +140,7 @@ export function RatingsList({ rows, loading, error }: RatingsListProps) {
           </div>
           {r.tags.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {r.tags.map((tag) => <Badge key={tag} tone={isProblemTag(tag) ? 'danger' : 'neutral'}>{ratingTagLabel(tag)}</Badge>)}
+              {r.tags.map((tag) => <Badge key={tag} tone={isProblemTag(tag) ? 'danger' : 'neutral'}>{ratingTagLabel(tag, tagLabels)}</Badge>)}
             </div>
           )}
           {r.comment && <p className="mt-2 text-sm text-ink-900">{r.comment}</p>}
@@ -184,7 +186,7 @@ function RatingsDrillDown({ row, dateFrom, dateTo, outletId, onClose }: DrillPro
           <input type="checkbox" checked={flaggedOnly} onChange={(e) => { setFlaggedOnly(e.target.checked); setPage(1) }} />
           Hanya yang ditandai
         </label>
-        <RatingsList rows={q.data?.data ?? []} loading={q.loading} error={q.error} />
+        <RatingsList rows={q.data?.data ?? []} tagLabels={q.data?.tagLabels} loading={q.loading} error={q.error} />
         <ReportPager page={page} total={q.data?.meta?.total ?? 0} limit={RATINGS_PAGE_SIZE} onChange={setPage} />
       </div>
     </SlideOver>

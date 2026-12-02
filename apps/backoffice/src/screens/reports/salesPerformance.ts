@@ -22,8 +22,9 @@ const PROBLEM_TAGS: ReadonlySet<string> = new Set([
 
 export const isProblemTag = (code: string): boolean => PROBLEM_TAGS.has(code)
 
-/** Label of a tag code; an unknown code is shown as it came. */
-export const ratingTagLabel = (code: string): string => RATING_TAG_LABELS[code] ?? code
+/** Label of a tag code: the server's current label when sent (Halaman Struk Digital), else the built-in map; an unknown code is shown as it came. */
+export const ratingTagLabel = (code: string, labels?: Readonly<Record<string, string>>): string =>
+  labels?.[code] || RATING_TAG_LABELS[code] || code
 
 export const FLAG_HINT =
   'Dinilai < 60 detik setelah dikirim atau dari jaringan yang sama dengan tablet - periksa kemungkinan penilaian oleh staf sendiri'

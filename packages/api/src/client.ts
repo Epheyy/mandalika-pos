@@ -172,6 +172,10 @@ export type VoidReport = S['VoidReport']
 export type VoidReportRow = S['VoidReportRow']
 export type ReceiptLink = S['ReceiptLink']
 export type WaReceiptTemplate = S['WaReceiptTemplate']
+export type ReceiptPageText = S['ReceiptPageText']
+export type ReceiptPageSettings = S['ReceiptPageSettings']
+/** Ratings page plus the current tag labels (code -> label) of the Halaman Struk Digital setting. */
+export type SalesRatingListResult = ListResult<SalesRating> & { tagLabels?: S['SalesRatingList']['tagLabels'] }
 export type SalesPerformanceReport = S['SalesPerformanceReport']
 export type SalesPerformanceRow = S['SalesPerformanceRow']
 export type SalesRating = S['SalesRating']
@@ -513,7 +517,13 @@ export interface Api {
   /** Performa Sales report (view_reports). */
   getSalesPerformance: (o: { dateFrom: string; dateTo: string; outletId?: string }) => Promise<SalesPerformanceReport>
   /** Ratings behind Performa Sales (view_reports); `salesmanId` is a sales staff id (also matches its linked user's orders), a user id, or `none`. */
-  listSalesRatings: (p?: Record<string, string | number | boolean>) => Promise<ListResult<SalesRating>>
+  listSalesRatings: (p?: Record<string, string | number | boolean>) => Promise<SalesRatingListResult>
+  /** Digital receipt page texts (manage_settings). Plain responses, not wrapped in {data}. */
+  getReceiptPageSettings: () => Promise<ReceiptPageSettings>
+  /** 400 names the field; 409 when `version` is stale. */
+  updateReceiptPageSettings: (text: ReceiptPageText, version: number) => Promise<ReceiptPageSettings>
+  /** The real page rendered from an unsaved draft with sample data; show it only in a sandboxed iframe. */
+  previewReceiptPage: (text: ReceiptPageText, rated: boolean) => Promise<S['ReceiptPagePreview']>
   /** Tim Sales: per-outlet sales staff list (manage_sales_staff). */
   listSalesStaff: (params?: { outletId?: string; active?: boolean; q?: string }) => Promise<SalesStaff[]>
   createSalesStaff: (input: SalesStaffInput, idempotencyKey: string) => Promise<SalesStaff>
@@ -1114,6 +1124,9 @@ export function createClient(opts: ClientOptions): Api {
     updateWaReceiptTemplate: (template) => data<WaReceiptTemplate>('PUT', `${API}/settings/wa-receipt-template`, { template }),
     // qsMulti drops an undefined outletId ("Semua outlet"); qs would send the text "undefined".
     getSalesPerformance: (o) => request<SalesPerformanceReport>('GET', `${API}/reports/sales-performance` + qsMulti(o)),
+    getReceiptPageSettings: () => request<ReceiptPageSettings>('GET', `${API}/settings/receipt-page`),
+    updateReceiptPageSettings: (text, version) => request<ReceiptPageSettings>('PUT', `${API}/settings/receipt-page`, { text, version }),
+    previewReceiptPage: (text, rated) => request<S['ReceiptPagePreview']>('POST', `${API}/settings/receipt-page/preview`, { text, rated }),
     listSalesRatings: (p) =>
       list<SalesRating>(
         `${API}/reports/sales-ratings`,
