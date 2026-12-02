@@ -8,7 +8,8 @@ Sistem > Riwayat Login, with a 180-day adjustable retention and a small POS chan
 **Architecture:** The auth `Login` handler builds one `LoginEvent` per attempt and writes it through a small sink
 interface (the `Store` in production, a fake in unit tests), never changing the response. A new read endpoint
 lists events with server-side scoping (admin: all; others: POS rows of outlets they cover). Retention lives in
-`app_settings.login_history_days`; old rows are purged in one bounded batch at most hourly from the sign-in path.
+`app_settings.login_history_days`; old rows are purged in bounded batches at server start and at most hourly
+from the list endpoint (changed during build, ruling R5; never on the sign-in path).
 
 **Tech Stack:** Go 1.26 (chi, pgx), PostgreSQL 18, OpenAPI codegen (`make gen`), React + TypeScript (vitest),
 Capacitor POS, Playwright browser gate.
@@ -201,10 +202,12 @@ Rules the tests pin (all from spec §6):
   outlet/device/code. An invalid deviceId never changes the response.
 - Write context: `context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)`; an error is logged
   as `slog.Warn("login_event_write_failed", ...)` and otherwise ignored.
-- Purge: at most once per hour per `Handler` (an `atomic.Int64` unix time compared-and-swapped),
-  **after the response has been written and flushed** (`http.Flusher` when available), so no sign-in waits
-  for it; `PurgeLoginEvents(ctx, 1000)` with its own 2-second timeout on a `WithoutCancel` context; errors
-  logged only.
+- ~~Purge from the sign-in path~~ **Superseded during build (ruling R5, 2026-12-02):** the deferred
+  flush-and-purge turned a panic's 500 into a 200 and still delayed the body. Built instead: no purge on
+  the sign-in path; a bounded purge at server start (`cmd/server/main.go`, 5000 rows) and at most hourly
+  from the list endpoint (Task 5). `TestLoginPurgeAtMostHourly` became `TestLoginNeverPurges` +
+  `TestLoginPanicStillAnswers500`. Also changed during build: matched-account failure rows are never
+  capped (R3); the lock-row cap key is bucketed (R6); the capped log fires once per key and window (R7).
 
 - [ ] **Step 1: Write the failing tests** with the fake (record events into a slice; switchable errors; its
   `RecordLoginEvent` returns `ctx.Err()` without storing when the ctx is done, so a cancelled context is visible):
