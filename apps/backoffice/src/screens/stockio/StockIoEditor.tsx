@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { fetchAllPages, type Product, type StockIoDirection, type StockIoDocument, type StockIoReasonCode } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
 import { ArrowLeft, Plus, Save, Send, Trash2 } from 'lucide-react'
@@ -18,6 +18,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { encodeSku } from '../inventory/kartuStokUrl'
 import { notifyApprovalsChanged } from '../approvals/useApprovalCount'
 import { outletOpts } from './outletOpts'
+import { buildScanCatalog, handleScanEnter, type LineFactory, type ScanVariant } from './stockIoScan'
 import {
   MAX_NOTE_LEN,
   REASONS_BY_DIRECTION,
@@ -38,6 +39,8 @@ import type { StockIoPrefill } from './stockIoRoute'
 
 const MAX_LINES = 500
 const GIFT_HINT = 'Barang yang diberikan bersama penjualan sudah dikurangi otomatis (hadiah per penjualan). Jangan dicatat lagi di sini.'
+/** How long a scan message stays on screen. */
+const SCAN_MESSAGE_MS = 3000
 const APPROVAL_NOTICE = 'Dokumen ini akan menunggu persetujuan.'
 /** The server accepts today minus this many days. */
 const MAX_BACKDATE_DAYS = 7
@@ -125,19 +128,38 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
     return out.slice(0, 200)
   }, [pq.data, search])
 
-  const addLine = (sku: { productId: string; variantSize: string; productName: string }, direction: StockIoDirection = 'in') => {
-    setLines((ls) => [
-      ...ls,
-      {
-        key: newKey(),
-        ...sku,
-        stockNow: stockBySku.get(encodeSku(sku)) ?? 0,
-        direction,
-        qty: '1',
-        reasonCode: '',
-        note: '',
-      },
-    ])
+  // One place that builds a fresh line: the picker, the scanner and the route prefill all use it.
+  const lineFor: LineFactory = (sku: ScanVariant, direction) => ({
+    key: newKey(),
+    ...sku,
+    stockNow: stockBySku.get(encodeSku(sku)) ?? 0,
+    direction,
+    qty: '1',
+    reasonCode: '',
+    note: '',
+  })
+
+  const addLine = (sku: ScanVariant, direction: StockIoDirection = 'in') => setLines((ls) => [...ls, lineFor(sku, direction)])
+
+  // Scanner: a keyboard-wedge scanner types the code and presses Enter in the search box.
+  const scanCat = useMemo(() => buildScanCatalog(pq.data ?? []), [pq.data])
+  const [scanDir, setScanDir] = useState<StockIoDirection>('in')
+  const [scanMsg, setScanMsg] = useState<string | null>(null)
+  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => () => { if (scanTimer.current) clearTimeout(scanTimer.current) }, [])
+  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const r = handleScanEnter(search, scanCat, lines, scanDir, lineFor)
+    if (r.message === null) return
+    setLines(r.lines)
+    if (r.clearSearch) setSearch('')
+    setScanMsg(r.message)
+    if (scanTimer.current) clearTimeout(scanTimer.current)
+    scanTimer.current = setTimeout(() => setScanMsg(null), SCAN_MESSAGE_MS)
+    // The search input stays mounted and no new row grabs focus, so the next scan lands here too.
+    searchRef.current?.focus()
   }
 
   // A route prefill adds its line once, when the product list and the outlet's stock are in.
@@ -263,7 +285,18 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
-            <Input label="Cari produk / SKU" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ketik nama atau SKU" />
+            <Input
+              ref={searchRef} label="Cari produk / SKU" value={search} onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={onSearchKey} placeholder="Ketik nama atau SKU, atau scan barcode"
+            />
+          </div>
+          <div role="group" aria-label="Arah scan" className="flex items-center gap-2 pb-1.5">
+            <span className="text-[13px] font-bold text-ink-700">Scan:</span>
+            {(['in', 'out'] as const).map((d) => (
+              <Button key={d} size="sm" variant={scanDir === d ? 'primary' : 'secondary'} aria-pressed={scanDir === d} onClick={() => setScanDir(d)}>
+                {STOCK_IO_DIRECTION[d].label}
+              </Button>
+            ))}
           </div>
           <div className="min-w-[260px] flex-[2]">
             <Select label="Barang" value={pickKey} onChange={(e) => setPickKey(e.target.value)}>
@@ -283,6 +316,8 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
             Tambah
           </Button>
         </div>
+
+        <p aria-live="polite" className="min-h-5 text-sm font-bold text-ink-700">{scanMsg}</p>
 
         {lines.length === 0 ? (
           pq.loading && prefill ? <TableSkeleton /> : <p className="text-sm text-ink-500">Belum ada barang.</p>

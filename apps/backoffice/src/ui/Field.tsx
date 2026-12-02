@@ -74,7 +74,7 @@ export function Input({
   error,
   className,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & FieldExtras) {
+}: InputHTMLAttributes<HTMLInputElement> & FieldExtras & { ref?: Ref<HTMLInputElement> }) {
   const { controlId, attrs } = useControlA11y(rest.id, error, hint, rest['aria-describedby'], rest['aria-invalid'])
   return (
     <Field htmlFor={controlId} label={label} hint={hint} error={error}>
