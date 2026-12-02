@@ -55,6 +55,9 @@ export type GoLiveCheck = S['GoLiveCheck']
 export type LastCountedRow = S['LastCountedRow']
 export type StockHealthRow = S['StockHealthRow']
 export type StockHealthResponse = S['StockHealthResponse']
+export type DeadStockRow = S['DeadStockRow']
+export type DeadStockSummary = S['DeadStockSummary']
+export type DeadStockResponse = S['DeadStockResponse']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -237,6 +240,8 @@ export type MovementLedgerSummaryParams = Query<'getMovementLedgerSummary'>
 export type MovementLedgerSummaryExportParams = Query<'exportMovementLedgerSummary'>
 export type MovementSkuParams = Query<'listMovementSkus'>
 export type StockHealthParams = Query<'getStockHealth'>
+export type DeadStockParams = Query<'listDeadStock'>
+export type DeadStockExportParams = Query<'exportDeadStock'>
 export type ListAdjustmentRequestsParams = Query<'listAdjustmentRequests'>
 export type ListRequisitionsParams = Query<'listRequisitions'>
 export interface OversellReportParams {
@@ -629,6 +634,10 @@ export interface Api {
   getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
   /** Stock health of one location: in transit, 30-day sales, days of inventory, dead stock. */
   getStockHealth: (params: StockHealthParams, opts?: RequestOptions) => Promise<StockHealthResponse>
+  /** Dead stock across outlets (or one), a page at a time, with totals over all pages. */
+  listDeadStock: (params: DeadStockParams, opts?: RequestOptions) => Promise<DeadStockResponse>
+  /** The dead-stock list as CSV text, same filters, no paging. */
+  exportDeadStock: (params: DeadStockExportParams) => Promise<string>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1271,6 +1280,9 @@ export function createClient(opts: ClientOptions): Api {
     getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
     getStockHealth: (params, reqOpts) =>
       request<StockHealthResponse>('GET', `${API}/inventory/stock-health${qsMulti(params)}`, undefined, reqOpts),
+    listDeadStock: (params, reqOpts) =>
+      request<DeadStockResponse>('GET', `${API}/inventory/dead-stock${qsMulti(params)}`, undefined, reqOpts),
+    exportDeadStock: (params) => requestCsv(`${API}/inventory/dead-stock/export${qsMulti(params)}`),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),

@@ -4329,6 +4329,41 @@ components:
         deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
         savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
         windowDays: { type: integer, description: "Length of the sales window in outlet days (30)." }
+    DeadStockRow:
+      type: object
+      description: One variant at one outlet that counts as dead stock. No cost or value fields.
+      required: [outletId, outletName, productId, productName, variantSize, sku, stock, inTransit, stockedSince]
+      properties:
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        variantSize: { type: string }
+        sku: { type: string }
+        barcode: { type: string }
+        stock: { type: integer, description: "Units on hand at the outlet." }
+        inTransit: { type: integer, description: "Units on transfers in transit to the outlet." }
+        stockedSince: { type: string, format: date-time, description: "Start of the current stocked spell." }
+        lastSoldAt: { type: string, format: date-time, description: "When the variant last sold (a giveaway does not count). Absent when it never sold." }
+        daysSinceSale: { type: integer, minimum: 0, description: "Outlet days from lastSoldAt to today. Absent with lastSoldAt." }
+        lastCountedAt: { type: string, format: date-time, description: "Completion time of the newest completed stock count of this outlet that counted the variant. Absent when never counted." }
+    DeadStockSummary:
+      type: object
+      description: Totals over the whole filtered list, every page.
+      required: [variants, units, outlets]
+      properties:
+        variants: { type: integer }
+        units: { type: integer, description: "Sum of stock." }
+        outlets: { type: integer, description: "Distinct outlets in the list." }
+    DeadStockResponse:
+      type: object
+      required: [data, meta, summary, deadDays, savedDeadDays]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DeadStockRow' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+        summary: { $ref: '#/components/schemas/DeadStockSummary' }
+        deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
+        savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
     GoLiveCheckResponse:
       type: object
       required: [data]
@@ -8653,6 +8688,47 @@ paths:
         '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/inventory/dead-stock/export:
+    get:
+      operationId: exportDeadStock
+      tags: [catalog]
+      summary: Dead stock across outlets as CSV, same filters as the list, no paging (manage_inventory)
+      description: >
+        UTF-8 CSV (stok-mati.csv) with a header row; dates are YYYY-MM-DD in the outlet's timezone; cells starting
+        with = + - @ are guarded. More than 100000 rows answers 413.
+      parameters:
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Everyone but an all-outlets caller is clamped to the active outlet; a caller with no active outlet gets 403.", schema: { type: string } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+      responses:
+        '200':
+          description: CSV file (UTF-8, header row)
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: over 100000 rows, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/dead-stock:
+    get:
+      operationId: listDeadStock
+      tags: [catalog]
+      summary: Dead stock across outlets - never-sold first by stocked-since, then by days since the last sale (manage_inventory)
+      description: Read-only. Counts and dates only, no cost or stock value.
+      parameters:
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Everyone but an all-outlets caller is clamped to the active outlet; a caller with no active outlet gets 403.", schema: { type: string } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: dead-stock rows of the page, with totals over all pages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeadStockResponse' }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/inventory/stock-io/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

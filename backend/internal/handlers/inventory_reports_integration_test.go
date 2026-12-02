@@ -439,4 +439,6 @@ func TestInventoryReportsPostgres(t *testing.T) {
 			t.Fatalf("warehouse: %d %s, want one row with productId, variantSize and inTransit only", w.Code, w.Body.String())
 		}
 	})
+
+	irDeadStockSubtests(t, e, rd)
 }

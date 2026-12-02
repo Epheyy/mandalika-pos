@@ -38,6 +38,7 @@ type HealthQuery struct {
 // HealthRow is one variant of one outlet. StockedSince and LastCountedAt are filled only for DeadOnly.
 type HealthRow struct {
 	OutletID, OutletName, ProductID, ProductName, VariantSize, Sku string
+	Timezone                                                       string // the outlet's zone name
 	Barcode                                                        *string
 	Stock, InTransit, SoldLast30, SellingDays                      int
 	LastSoldAt                                                     *time.Time
@@ -138,7 +139,7 @@ WITH o AS (
     AND NOT EXISTS (SELECT 1 FROM order_voids v WHERE v.order_id = r.order_id)
   GROUP BY 1, 2, 3
 ), h AS (
-  SELECT ow.outlet_id, ow.outlet_name, kv.product_id, kv.product_name, kv.variant_size, kv.sku, kv.barcode, kv.stock,
+  SELECT ow.outlet_id, ow.outlet_name, ow.z AS tz, kv.product_id, kv.product_name, kv.variant_size, kv.sku, kv.barcode, kv.stock,
          COALESCE(tr.qty, 0) AS in_transit,
          GREATEST(COALESCE(s.qty, 0) - COALESCE(f.qty, 0), 0) AS sold30,
          LEAST(30, GREATEST(1, ow.today - (ow.start_at AT TIME ZONE ow.z)::date + 1)) AS selling_days,
@@ -171,7 +172,7 @@ WITH o AS (
 SELECT s.total, s.units, s.outlets,
        page.outlet_id::text, page.outlet_name, page.product_id::text, page.product_name, page.variant_size, page.sku, page.barcode,
        page.stock, page.in_transit, page.sold30, page.selling_days, page.last_sold_at, page.days_since_sale,
-       page.stocked_since, page.dead, page.last_counted_at
+       page.stocked_since, page.dead, page.last_counted_at, page.tz
 FROM (SELECT count(*)::int AS total, COALESCE(sum(stock), 0)::int AS units, count(DISTINCT outlet_id)::int AS outlets FROM hf) s
 LEFT JOIN LATERAL (
   SELECT x.*, lcnt.at AS last_counted_at
@@ -216,16 +217,16 @@ func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow
 	rows = []HealthRow{}
 	for res.Next() {
 		var (
-			outletID, outletName, productID, productName, size, sku *string
-			barcode                                                 *string
-			stock, inTransit, sold, selling                         *int
-			lastSold, stockedSince, lastCounted                     *time.Time
-			daysSince                                               *int
-			dead                                                    *bool
+			outletID, outletName, productID, productName, size, sku, tz *string
+			barcode                                                     *string
+			stock, inTransit, sold, selling                             *int
+			lastSold, stockedSince, lastCounted                         *time.Time
+			daysSince                                                   *int
+			dead                                                        *bool
 		)
 		if err := res.Scan(&sum.Variants, &sum.Units, &sum.Outlets,
 			&outletID, &outletName, &productID, &productName, &size, &sku, &barcode,
-			&stock, &inTransit, &sold, &selling, &lastSold, &daysSince, &stockedSince, &dead, &lastCounted); err != nil {
+			&stock, &inTransit, &sold, &selling, &lastSold, &daysSince, &stockedSince, &dead, &lastCounted, &tz); err != nil {
 			return nil, 0, sum, fmt.Errorf("stock health scan: %w", err)
 		}
 		if productID == nil { // the summary row of an empty page
@@ -233,7 +234,7 @@ func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow
 		}
 		row := HealthRow{
 			OutletID: *outletID, OutletName: *outletName, ProductID: *productID, ProductName: *productName,
-			VariantSize: *size, Sku: *sku, Barcode: barcode, Stock: *stock, InTransit: *inTransit,
+			VariantSize: *size, Sku: *sku, Timezone: *tz, Barcode: barcode, Stock: *stock, InTransit: *inTransit,
 			SoldLast30: *sold, SellingDays: *selling, LastSoldAt: lastSold, DaysSinceSale: daysSince, Dead: *dead,
 		}
 		if q.DeadOnly {

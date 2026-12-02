@@ -1,6 +1,9 @@
 package handlers
 
 import (
+	"context"
+	"encoding/csv"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -9,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mandalika/pos-backend/internal/api"
+	"github.com/mandalika/pos-backend/internal/bizday"
+	"github.com/mandalika/pos-backend/internal/csvimport"
 	"github.com/mandalika/pos-backend/internal/httpx"
 	"github.com/mandalika/pos-backend/internal/read"
 )
@@ -97,4 +102,136 @@ func (h *Handlers) stockHealthRows(r *http.Request, locType, locID string, days 
 		})
 	}
 	return out, nil
+}
+
+// deadStockQuery resolves the filters shared by the dead-stock list and its CSV. The outlet comes
+// from scope(r): an all-outlets caller may name "all" or one outlet, anyone else is clamped to the
+// active outlet, and a caller with none is refused (403) before any read. It writes the error
+// response itself and returns ok=false.
+func (h *Handlers) deadStockQuery(w http.ResponseWriter, r *http.Request) (q read.HealthQuery, days, saved int, ok bool) {
+	if raw := r.URL.Query().Get("outletId"); raw != "" && raw != "all" {
+		if _, err := uuid.Parse(raw); err != nil {
+			httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
+			return q, 0, 0, false
+		}
+	}
+	sc := scope(r)
+	if noActiveOutlet(sc) {
+		httpx.Err(w, http.StatusForbidden, "Outlet aktif belum dipilih untuk akun ini.")
+		return q, 0, 0, false
+	}
+	q = read.HealthQuery{DeadOnly: true, Search: r.URL.Query().Get("q")}
+	if sc.CrossAll {
+		q.AllOutlets = true
+	} else {
+		id, err := uuid.Parse(sc.OutletID)
+		if err != nil {
+			httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
+			return q, 0, 0, false
+		}
+		q.OutletID = id.String()
+	}
+	if days, saved, ok = h.parseDeadDays(w, r); !ok {
+		return q, 0, 0, false
+	}
+	q.DeadDays, q.Now = days, time.Now()
+	return q, days, saved, true
+}
+
+// ListDeadStock answers the dead-stock variants of one outlet or of every active outlet, one page
+// at a time, with totals over all pages.
+func (h *Handlers) ListDeadStock(w http.ResponseWriter, r *http.Request) {
+	q, days, saved, ok := h.deadStockQuery(w, r)
+	if !ok {
+		return
+	}
+	page, limit := pageLimit(r)
+	q.Offset, q.Limit = (page-1)*limit, &limit
+	rows, total, sum, err := h.Repo.StockHealth(r.Context(), q)
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	out := make([]api.DeadStockRow, 0, len(rows))
+	for _, row := range rows {
+		oid, _ := uuid.Parse(row.OutletID)
+		pid, _ := uuid.Parse(row.ProductID)
+		out = append(out, api.DeadStockRow{
+			OutletId: oid, OutletName: row.OutletName, ProductId: pid, ProductName: row.ProductName,
+			VariantSize: row.VariantSize, Sku: row.Sku, Barcode: row.Barcode, Stock: row.Stock, InTransit: row.InTransit,
+			StockedSince: derefTime(row.StockedSince), LastSoldAt: row.LastSoldAt, DaysSinceSale: row.DaysSinceSale,
+			LastCountedAt: row.LastCountedAt,
+		})
+	}
+	writeJSON(w, http.StatusOK, api.DeadStockResponse{
+		Data: out, Meta: *meta(total, page, limit),
+		Summary:  api.DeadStockSummary{Variants: sum.Variants, Units: sum.Units, Outlets: sum.Outlets},
+		DeadDays: days, SavedDeadDays: saved,
+	})
+}
+
+func derefTime(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
+}
+
+var deadStockCSVHeader = []string{"outlet", "produk", "ukuran", "sku", "barcode", "stok", "dalam_perjalanan",
+	"terakhir_terjual", "hari_sejak_terjual", "terakhir_dihitung"}
+
+// deadStockCSVRow writes the dates as YYYY-MM-DD in the row's outlet zone, empty when absent.
+func deadStockCSVRow(r read.HealthRow) []string {
+	g := csvimport.GuardCell
+	zone := bizday.Zone(r.Timezone)
+	date := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.In(zone).Format("2006-01-02")
+	}
+	days := ""
+	if r.DaysSinceSale != nil {
+		days = strconv.Itoa(*r.DaysSinceSale)
+	}
+	return []string{g(r.OutletName), g(r.ProductName), g(r.VariantSize), g(r.Sku), g(deref(r.Barcode)),
+		strconv.Itoa(r.Stock), strconv.Itoa(r.InTransit), date(r.LastSoldAt), days, date(r.LastCountedAt)}
+}
+
+// ExportDeadStock is the dead-stock list as CSV: same filters, no paging, at most 100000 rows (413
+// above). Every row is read before the first byte is written, so a failure is a clean error response,
+// never a truncated 200.
+func (h *Handlers) ExportDeadStock(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), movementExportTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(movementExportWriteDeadline))
+	q, _, _, ok := h.deadStockQuery(w, r)
+	if !ok {
+		return
+	}
+	lim := movementExportMaxRows + 1 // one past the cap tells "too many" without reading everything
+	q.Limit = &lim
+	rows, _, _, err := h.Repo.StockHealth(ctx, q)
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	if len(rows) > movementExportMaxRows {
+		httpx.Err(w, http.StatusRequestEntityTooLarge, "ekspor melebihi 100000 baris; persempit filter")
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="stok-mati.csv"`)
+	cw := csv.NewWriter(w)
+	_ = cw.Write(deadStockCSVHeader)
+	for _, row := range rows {
+		_ = cw.Write(deadStockCSVRow(row))
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		// rows were all read first, so only a dead client reaches here: abort rather than end a short 200
+		slog.Error("dead stock export: write failed", "err", err)
+		panic(http.ErrAbortHandler)
+	}
 }
