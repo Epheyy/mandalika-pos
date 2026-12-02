@@ -180,8 +180,8 @@ LEFT JOIN LATERAL (
   LEFT JOIN LATERAL (
     SELECT max(c.completed_at) AS at
     FROM stock_count_items i JOIN stock_counts c ON c.id = i.stock_count_id
-    WHERE $5::bool AND c.outlet_id = x.outlet_id AND c.status = 'completed' AND c.completed_at IS NOT NULL
-      AND i.actual_qty IS NOT NULL AND i.product_id = x.product_id AND i.variant_size = x.variant_size) lcnt ON true
+    WHERE $5::bool AND c.outlet_id = x.outlet_id AND ` + countedPredicate + `
+      AND i.product_id = x.product_id AND i.variant_size = x.variant_size) lcnt ON true
 ) page ON true
 ORDER BY %s`
 
