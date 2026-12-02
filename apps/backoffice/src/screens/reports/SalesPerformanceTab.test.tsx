@@ -52,6 +52,12 @@ describe('RatingsList', () => {
     for (const s of ['ORD-9', 'BSD', 'Cepat', 'Ramah', 'Lama', 'Cepat (&lt; 60 detik)', '2026-11-20']) expect(out).toContain(s)
     expect(out).not.toContain('Jaringan sama')
   })
+  it('renders problem tags with the danger style and praise tags without', () => {
+    const low = { ...rating, tags: ['lama_menunggu', 'cepat'] } as SalesRating
+    const out = renderToStaticMarkup(<RatingsList rows={[low]} loading={false} error={null} />)
+    expect(out).toMatch(/<span class="[^"]*text-danger[^"]*">Lama menunggu<\/span>/)
+    expect(out).toMatch(/<span class="(?![^"]*text-danger)[^"]*">Cepat<\/span>/)
+  })
   it('shows error and empty states', () => {
     expect(renderToStaticMarkup(<RatingsList rows={[]} loading={false} error="boom" />)).toContain('boom')
     expect(renderToStaticMarkup(<RatingsList rows={[]} loading={false} error={null} />)).toContain('Belum ada penilaian')

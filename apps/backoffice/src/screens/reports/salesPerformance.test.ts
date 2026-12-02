@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@mandalika/api'
 import {
-  RATINGS_PAGE_SIZE, avgText, monthOfDay, monthRange, percentText, ratingFlags, ratingTagLabel, ratingsParams,
+  RATINGS_PAGE_SIZE, avgText, isProblemTag, monthOfDay, monthRange, percentText, ratingFlags, ratingTagLabel, ratingsParams,
   ratingsSalesmanFilter, salesmanLabel, starShares,
 } from './salesPerformance'
 
@@ -47,8 +47,23 @@ describe('salesPerformance helpers', () => {
   it('labels tags and flags', () => {
     expect(ratingTagLabel('paham_produk')).toBe('Paham produk')
     expect(ratingTagLabel('zzz')).toBe('zzz')
+    const expected: Record<string, string> = {
+      ramah: 'Ramah', membantu: 'Membantu', paham_produk: 'Paham produk', cepat: 'Cepat',
+      kurang_ramah: 'Kurang ramah', kurang_membantu: 'Kurang membantu', kurang_paham_produk: 'Kurang paham produk',
+      lama_menunggu: 'Lama menunggu', produk_tidak_sesuai: 'Produk tidak sesuai',
+    }
+    for (const [code, label] of Object.entries(expected)) expect(ratingTagLabel(code)).toBe(label)
     expect(ratingFlags({ flagFast: true, flagSameNetwork: true })).toHaveLength(2)
     expect(ratingFlags({ flagFast: false, flagSameNetwork: false })).toEqual([])
+  })
+})
+
+describe('isProblemTag', () => {
+  it('is true only for the five problem codes', () => {
+    for (const c of ['kurang_ramah', 'kurang_membantu', 'kurang_paham_produk', 'lama_menunggu', 'produk_tidak_sesuai']) {
+      expect(isProblemTag(c)).toBe(true)
+    }
+    for (const c of ['ramah', 'membantu', 'paham_produk', 'cepat', 'zzz', '']) expect(isProblemTag(c)).toBe(false)
   })
 })
 

@@ -12,7 +12,7 @@ import { Input } from '../../ui/Field'
 import { SlideOver } from '../../ui/SlideOver'
 import { ReportPager } from './ReportPager'
 import {
-  FLAG_HINT, RATINGS_PAGE_SIZE, avgText, monthOfDay, monthRange, percentText, ratingFlags, ratingsParams,
+  FLAG_HINT, RATINGS_PAGE_SIZE, avgText, isProblemTag, monthOfDay, monthRange, percentText, ratingFlags, ratingsParams,
   ratingsSalesmanFilter, ratingTagLabel, salesmanLabel, starShares,
 } from './salesPerformance'
 
@@ -138,7 +138,7 @@ export function RatingsList({ rows, loading, error }: RatingsListProps) {
           </div>
           {r.tags.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {r.tags.map((tag) => <Badge key={tag} tone="neutral">{ratingTagLabel(tag)}</Badge>)}
+              {r.tags.map((tag) => <Badge key={tag} tone={isProblemTag(tag) ? 'danger' : 'neutral'}>{ratingTagLabel(tag)}</Badge>)}
             </div>
           )}
           {r.comment && <p className="mt-2 text-sm text-ink-900">{r.comment}</p>}

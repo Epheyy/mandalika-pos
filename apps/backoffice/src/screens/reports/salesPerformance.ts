@@ -8,7 +8,19 @@ export const RATING_TAG_LABELS: Record<string, string> = {
   membantu: 'Membantu',
   paham_produk: 'Paham produk',
   cepat: 'Cepat',
+  kurang_ramah: 'Kurang ramah',
+  kurang_membantu: 'Kurang membantu',
+  kurang_paham_produk: 'Kurang paham produk',
+  lama_menunggu: 'Lama menunggu',
+  produk_tidak_sesuai: 'Produk tidak sesuai',
 }
+
+/** Tags a customer can pick at 1-3 stars (problems, not praise). */
+const PROBLEM_TAGS: ReadonlySet<string> = new Set([
+  'kurang_ramah', 'kurang_membantu', 'kurang_paham_produk', 'lama_menunggu', 'produk_tidak_sesuai',
+])
+
+export const isProblemTag = (code: string): boolean => PROBLEM_TAGS.has(code)
 
 /** Label of a tag code; an unknown code is shown as it came. */
 export const ratingTagLabel = (code: string): string => RATING_TAG_LABELS[code] ?? code
