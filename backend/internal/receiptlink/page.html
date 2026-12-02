@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Struk digital {{.Brand}}</title>
+<title>{{.Text.ReceiptTitle}} {{.Brand}}</title>
 {{template "style"}}
 </head>
 <body>
@@ -13,11 +13,11 @@
 <header class="mast">
 {{if .Logo}}<img class="logo" src="{{.Logo}}" alt="">{{end}}
 <h1 class="brand">{{.Brand}}</h1>
-{{if .FirstName}}<p class="hello">Halo, {{.FirstName}}</p>{{end}}
+{{if .Text.GreetingFor .FirstName}}<p class="hello">{{.Text.GreetingFor .FirstName}}</p>{{end}}
 </header>
 <hr class="cut">
-<h2 id="struk-h">Struk digital</h2>
-<dl class="meta"><dt>Outlet</dt><dd>{{.Outlet}}</dd><dt>Waktu</dt><dd>{{.When}}</dd><dt>Pesanan</dt><dd>{{.OrderNumber}}</dd>{{if .Salesman}}<dt>Sales</dt><dd>{{.Salesman}}</dd>{{end}}</dl>
+<h2 id="struk-h">{{.Text.ReceiptTitle}}</h2>
+<dl class="meta"><dt>Outlet</dt><dd>{{.Outlet}}</dd><dt>Waktu</dt><dd>{{.When}}</dd><dt>Pesanan</dt><dd>{{.OrderNumber}}</dd>{{if and .Salesman .Text.ShowSalesRow}}<dt>Sales</dt><dd>{{.Salesman}}</dd>{{end}}</dl>
 <table>
 <tbody>
 {{range .Lines}}<tr class="line"><td class="n"><span class="qty">{{.Qty}}&times;</span></td><td><span class="name">{{.Name}}</span>{{if .Variant}}<span class="var">{{.Variant}}</span>{{end}}</td><td class="p">{{.Subtotal}}</td></tr>
@@ -29,15 +29,15 @@
 </tbody>
 </table>
 <div class="total"><span>Total</span><strong>{{.Total}}</strong></div>
-{{if .Payment}}<p class="pay">Pembayaran: <b>{{.Payment}}</b></p>{{end}}
+{{if and .Payment .Text.ShowPayment}}<p class="pay">Pembayaran: <b>{{.Payment}}</b></p>{{end}}
 </section>
 
 {{if .Rated}}
 <section class="panel" aria-labelledby="terima-h">
-<div class="thanks"><span class="check" aria-hidden="true">&#10003;</span><strong id="terima-h">Terima kasih, penilaian sudah diterima</strong></div>
+<div class="thanks"><span class="check" aria-hidden="true">&#10003;</span><strong id="terima-h">{{.Text.ThanksText}}</strong></div>
 <div class="static" role="img" aria-label="{{.RatedStars}} dari 5 bintang">{{range .RatedStarRow}}{{if .}}<span class="on">&#9733;</span>{{else}}&#9733;{{end}}{{end}}</div>
-{{if .RatedTags}}<ul class="chips">{{range .RatedTags}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{if .RatedComment}}<p class="quote">{{.RatedComment}}</p>{{end}}
+{{if and .Text.ShowTags .RatedTags}}<ul class="chips">{{range .RatedTags}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if and .Text.ShowComment .RatedComment}}<p class="quote">{{.RatedComment}}</p>{{end}}
 </section>
 {{else}}
 <section class="panel rate" aria-labelledby="nilai-h">
@@ -45,34 +45,34 @@
 {{if .Error}}<p class="err" role="alert"><i aria-hidden="true">!</i>{{.Error}}</p>{{end}}
 <form method="post" autocomplete="off">
 <fieldset class="rg">
-<legend>Beri bintang</legend>
+<legend>{{.Text.StarsLegend}}</legend>
 {{range .Stars}}<input type="radio" name="stars" id="s{{.Value}}" value="{{.Value}}" required{{if .Checked}} checked{{end}}>
 {{end}}<div class="stars">
 {{range .Stars}}<label for="s{{.Value}}"><span class="sr">{{.Value}} bintang</span><i aria-hidden="true">&#9733;</i></label>
 {{end}}</div>
-<fieldset class="tg tg-good">
-<legend>{{.PraiseHeading}}</legend>
+{{if .Text.ShowTags}}<fieldset class="tg tg-good">
+<legend>{{.Text.WithHint .Text.PraiseHeading}}</legend>
 <div class="tags">
 {{range .PraiseChoices}}<span class="tagrow"><input type="checkbox" name="tags" id="t-{{.Code}}" value="{{.Code}}"{{if .Checked}} checked{{end}}><label for="t-{{.Code}}">{{.Label}}</label></span>
 {{end}}
 </div>
 </fieldset>
 <fieldset class="tg tg-bad">
-<legend>{{.ProblemHeading}}</legend>
+<legend>{{.Text.WithHint .Text.ProblemHeading}}</legend>
 <div class="tags">
 {{range .ProblemChoices}}<span class="tagrow"><input type="checkbox" name="tags" id="t-{{.Code}}" value="{{.Code}}"{{if .Checked}} checked{{end}}><label for="t-{{.Code}}">{{.Label}}</label></span>
 {{end}}
 </div>
+</fieldset>{{end}}
 </fieldset>
-</fieldset>
-<label class="field"><span>Komentar (boleh dikosongkan)</span>
+{{if .Text.ShowComment}}<label class="field"><span>{{.Text.WithHint .Text.CommentLabel}}</span>
 <textarea name="comment" maxlength="500" rows="4">{{.Comment}}</textarea></label>
-<button type="submit">Kirim penilaian</button>
+{{end}}<button type="submit">{{.Text.SubmitLabel}}</button>
 </form>
 </section>
 {{end}}
 
-<p class="foot">Tautan ini khusus untuk pesanan Anda.</p>
+{{if .Text.ShowFooter}}<p class="foot">{{.Text.FooterText}}</p>{{end}}
 </main>
 </body>
 </html>

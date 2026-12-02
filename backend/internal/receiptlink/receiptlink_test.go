@@ -152,14 +152,14 @@ func TestNetHash(t *testing.T) {
 }
 
 func sampleData() PageData {
-	stars, praise, problem := FormChoices(0, nil)
+	stars, praise, problem := FormChoices(0, nil, DefaultPageText())
 	return PageData{
 		Brand: "Mandalika <b>BSD</b>", Outlet: "Mandalika BSD", FirstName: "Budi",
 		OrderNumber: "BSD-00412", When: FormatWhen(time.Date(2026, 11, 27, 7, 5, 0, 0, time.UTC), time.FixedZone("WIB", 7*3600)),
 		Lines:    []Line{{Name: "Oud Royal", Variant: "30 ml", Qty: 1, Subtotal: "Rp 250.000"}, {Name: "Rose Mist", Variant: "10 ml", Qty: 2, Subtotal: "Rp 100.000"}},
 		Subtotal: "Rp 350.000", Discount: "-Rp 35.000", Total: "Rp 315.000", Payment: "QRIS",
-		PromptTitle: PromptTitle("Rina"), Stars: stars, PraiseChoices: praise, ProblemChoices: problem,
-		PraiseHeading: PraiseHeading, ProblemHeading: ProblemHeading,
+		PromptTitle: PromptTitle("Rina", DefaultPageText()), Stars: stars, PraiseChoices: praise, ProblemChoices: problem,
+		Text: DefaultPageText(),
 	}
 }
 
@@ -186,14 +186,14 @@ func TestPageHasNoScriptAndEscapes(t *testing.T) {
 func TestRatedStateAndNoSales(t *testing.T) {
 	d := sampleData()
 	d.Rated, d.RatedStars, d.RatedStarRow, d.RatedTags = true, 4, StarRow(4), []string{"Ramah"}
-	d.PromptTitle = PromptTitle("")
+	d.PromptTitle = PromptTitle("", DefaultPageText())
 	rec := httptest.NewRecorder()
 	RenderReceipt(rec, 200, d)
 	body := rec.Body.String()
 	if !strings.Contains(body, "Terima kasih, penilaian sudah diterima") || !strings.Contains(body, "4 dari 5 bintang") || strings.Contains(body, "Kirim penilaian") {
 		t.Error("rated state wrong")
 	}
-	if PromptTitle("") != "Bagaimana pelayanan kami?" {
+	if PromptTitle("", DefaultPageText()) != "Bagaimana pelayanan kami?" {
 		t.Error("no-salesperson prompt")
 	}
 }

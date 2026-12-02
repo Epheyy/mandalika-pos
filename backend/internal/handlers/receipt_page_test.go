@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mandalika/pos-backend/internal/read"
+	"github.com/mandalika/pos-backend/internal/receiptlink"
 )
 
 func TestCleanRatingTagsByStars(t *testing.T) {
@@ -33,7 +34,7 @@ func TestCleanRatingTagsByStars(t *testing.T) {
 // show their labels, an unknown stored code is skipped.
 func TestThanksStateLabelsProblemTags(t *testing.T) {
 	link := read.ReceiptLinkInfo{Rated: true, Stars: 2, Tags: []string{"kurang_ramah", "zzz", "lama_menunggu"}}
-	p := buildReceiptPage(read.ReceiptPageData{Zone: "Asia/Jakarta"}, link, ratingForm{})
+	p := buildReceiptPage(read.ReceiptPageData{Zone: "Asia/Jakarta"}, link, ratingForm{}, receiptlink.DefaultPageText())
 	if want := []string{"Kurang ramah", "Lama menunggu"}; !reflect.DeepEqual(p.RatedTags, want) {
 		t.Fatalf("RatedTags = %v, want %v", p.RatedTags, want)
 	}

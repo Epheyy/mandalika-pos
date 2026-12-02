@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mandalika/pos-backend/internal/read"
+	"github.com/mandalika/pos-backend/internal/receiptlink"
 )
 
 func TestStoredPhoneAllowed(t *testing.T) {
@@ -58,11 +59,11 @@ func TestRoundingRow(t *testing.T) {
 // The Sales row shows the name snapshot stored on the order, trimmed; a blank one hides the row.
 func TestBuildReceiptPageSalesman(t *testing.T) {
 	d := read.ReceiptPageData{Zone: "Asia/Jakarta", SalesmanName: "  Rina  "}
-	if got := buildReceiptPage(d, read.ReceiptLinkInfo{SalesmanName: "Rina"}, ratingForm{}).Salesman; got != "Rina" {
+	if got := buildReceiptPage(d, read.ReceiptLinkInfo{SalesmanName: "Rina"}, ratingForm{}, receiptlink.DefaultPageText()).Salesman; got != "Rina" {
 		t.Errorf("Salesman = %q, want Rina", got)
 	}
 	d.SalesmanName = "   "
-	if got := buildReceiptPage(d, read.ReceiptLinkInfo{}, ratingForm{}).Salesman; got != "" {
+	if got := buildReceiptPage(d, read.ReceiptLinkInfo{}, ratingForm{}, receiptlink.DefaultPageText()).Salesman; got != "" {
 		t.Errorf("blank salesman must hide the row, got %q", got)
 	}
 }

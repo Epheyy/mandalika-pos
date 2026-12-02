@@ -129,7 +129,7 @@ func TestTagsForBoundaries(t *testing.T) {
 
 func TestRateFormGroupsAndOrder(t *testing.T) {
 	d := sampleData()
-	d.Stars, d.PraiseChoices, d.ProblemChoices = FormChoices(2, []string{"kurang_ramah"})
+	d.Stars, d.PraiseChoices, d.ProblemChoices = FormChoices(2, []string{"kurang_ramah"}, DefaultPageText())
 	rec := httptest.NewRecorder()
 	RenderReceipt(rec, 200, d)
 	body := rec.Body.String()

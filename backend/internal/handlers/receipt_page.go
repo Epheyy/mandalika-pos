@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
@@ -164,9 +165,14 @@ func (h *Handlers) writeReceiptPage(w http.ResponseWriter, r *http.Request, link
 		receiptlink.RenderUnavailable(w, h.receiptLogo.Peek())
 		return
 	}
-	page := buildReceiptPage(d, link, form)
+	page := buildReceiptPage(d, link, form, h.receiptPageText(r.Context()))
 	page.Logo = h.receiptLogo.DataURI(r.Context(), d.LogoURL)
 	receiptlink.RenderReceipt(w, status, page)
+}
+
+// receiptPageText is the seam for the admin-edited page texts: today always the defaults.
+func (h *Handlers) receiptPageText(_ context.Context) receiptlink.PageText {
+	return receiptlink.DefaultPageText()
 }
 
 // ReceiptRateLimited is the 429 refusal of the public receipt routes. No database, no fetch.
@@ -176,7 +182,7 @@ func (h *Handlers) ReceiptRateLimited(w http.ResponseWriter, _ *http.Request) {
 
 // buildReceiptPage turns the stored order into the public page: first name only, money formatted,
 // the outlet's own time zone.
-func buildReceiptPage(d read.ReceiptPageData, link read.ReceiptLinkInfo, form ratingForm) receiptlink.PageData {
+func buildReceiptPage(d read.ReceiptPageData, link read.ReceiptLinkInfo, form ratingForm, text receiptlink.PageText) receiptlink.PageData {
 	loc, err := time.LoadLocation(d.Zone)
 	if err != nil {
 		loc, _ = time.LoadLocation(receiptDefaultZoneID)
@@ -185,7 +191,7 @@ func buildReceiptPage(d read.ReceiptPageData, link read.ReceiptLinkInfo, form ra
 		Brand: d.Brand, Outlet: d.OutletName, FirstName: d.CustomerFirstName, OrderNumber: d.OrderNumber,
 		Salesman: strings.TrimSpace(d.SalesmanName),
 		When:     receiptlink.FormatWhen(d.CreatedAt, loc), Subtotal: receiptlink.FormatRupiah(d.Subtotal),
-		Total: receiptlink.FormatRupiah(d.Total), Payment: d.Payment, PromptTitle: receiptlink.PromptTitle(link.SalesmanName),
+		Total: receiptlink.FormatRupiah(d.Total), Payment: d.Payment, PromptTitle: receiptlink.PromptTitle(link.SalesmanName, text), Text: text,
 		Error: form.err, Comment: form.comment,
 	}
 	for _, l := range d.Lines {
@@ -209,14 +215,13 @@ func buildReceiptPage(d read.ReceiptPageData, link read.ReceiptLinkInfo, form ra
 	if link.Rated {
 		p.Rated, p.RatedStars, p.RatedStarRow, p.RatedComment = true, link.Stars, receiptlink.StarRow(link.Stars), link.Comment
 		for _, t := range link.Tags {
-			if l := receiptlink.TagLabel(t); l != "" {
+			if l := text.TagLabel(t); l != "" {
 				p.RatedTags = append(p.RatedTags, l)
 			}
 		}
 		return p
 	}
-	p.Stars, p.PraiseChoices, p.ProblemChoices = receiptlink.FormChoices(form.stars, form.tags)
-	p.PraiseHeading, p.ProblemHeading = receiptlink.PraiseHeading, receiptlink.ProblemHeading
+	p.Stars, p.PraiseChoices, p.ProblemChoices = receiptlink.FormChoices(form.stars, form.tags, text)
 	return p
 }
 

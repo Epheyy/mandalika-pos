@@ -17,12 +17,6 @@ type Tag struct{ Code, Label string }
 // LowStarMax is the highest star count that shows the problem set; above it the praise set.
 const LowStarMax = 3
 
-// Headings of the two tag groups of the form.
-const (
-	PraiseHeading  = "Apa yang berkesan? (boleh dikosongkan)"
-	ProblemHeading = "Apa yang kurang? (boleh dikosongkan)"
-)
-
 // PraiseTags are the tags of a 4-5 star rating, in display order.
 var PraiseTags = []Tag{
 	{"ramah", "Ramah"},
@@ -120,9 +114,9 @@ type PageData struct {
 	Stars          []StarChoice
 	PraiseChoices  []TagChoice
 	ProblemChoices []TagChoice
-	PraiseHeading  string
-	ProblemHeading string
 	Comment        string
+
+	Text PageText // every admin-editable text and switch
 }
 
 var tmpl = template.Must(template.ParseFS(pageFS, "page.html", "state.html", "style.html"))
@@ -138,17 +132,9 @@ func FormatWhen(t time.Time, loc *time.Location) string {
 	return t.Format("2") + " " + idMonths[t.Month()-1] + " " + t.Format("2006, 15:04")
 }
 
-// PromptTitle is the heading of the rating card.
-func PromptTitle(salesman string) string {
-	if salesman == "" {
-		return "Bagaimana pelayanan kami?"
-	}
-	return "Bagaimana pelayanan " + salesman + "?"
-}
-
 // FormChoices builds the form state: the selected star (0 = none) and the checked tag codes of
-// both sets (CSS shows the group that matches the picked star).
-func FormChoices(star int, checked []string) (stars []StarChoice, praise, problem []TagChoice) {
+// both sets (CSS shows the group that matches the picked star). Labels come from the page text.
+func FormChoices(star int, checked []string, text PageText) (stars []StarChoice, praise, problem []TagChoice) {
 	for v := 5; v >= 1; v-- {
 		stars = append(stars, StarChoice{Value: v, Checked: v == star})
 	}
@@ -158,7 +144,7 @@ func FormChoices(star int, checked []string) (stars []StarChoice, praise, proble
 	}
 	choices := func(set []Tag) (out []TagChoice) {
 		for _, t := range set {
-			out = append(out, TagChoice{Code: t.Code, Label: t.Label, Checked: on[t.Code]})
+			out = append(out, TagChoice{Code: t.Code, Label: text.TagLabel(t.Code), Checked: on[t.Code]})
 		}
 		return out
 	}
