@@ -1,6 +1,6 @@
 # Jam Ramai, Bandingkan Periode, Riwayat Login: design spec
 
-Status: draft for owner approval (2026-12-02). Branch `claude/reports-loginhist`.
+Status: APPROVED by the owner 2026-12-02 ("Approve spec"). Branch `claude/reports-loginhist`.
 Owner on 2026-12-02: picked these three extras after the auditor's mock-up review, then "go with your
 calls and write the spec". Every **[CALL]** below is Claude's call, open to correction.
 
