@@ -17,14 +17,18 @@ export function InTransitCell({ health, loaded }: HealthCellProps) {
   )
 }
 
-/** Days of inventory with `<avg> · <last sold>` beneath, and the dead-stock chip. */
+/** The dead-stock chip, placed after the product name. */
+export function StokMatiChip({ dead }: { dead: boolean | undefined }) {
+  return dead ? <Badge tone="warning" className="ml-2 align-middle">Stok mati</Badge> : null
+}
+
+/** Days of inventory with `<avg> · <last sold>` beneath. */
 export function DaysOfInventoryCell({ health, loaded }: HealthCellProps) {
   if (!loaded) return <td className="px-3 py-3 text-sm text-gray-500">—</td>
   return (
     <td className="px-3 py-3">
-      <div className="flex items-center gap-2 text-sm text-gray-900 whitespace-nowrap">
+      <div className="text-sm text-gray-900 whitespace-nowrap">
         {daysOfInventoryLabel(health?.daysOfInventory)}
-        {health?.dead && <Badge tone="warning">Stok mati</Badge>}
       </div>
       <div className="text-xs text-gray-500 whitespace-nowrap">
         {avgDailyLabel(health?.soldLast30 ?? 0, health?.sellingDays ?? 1)} · {lastSoldLine(health?.daysSinceSale)}

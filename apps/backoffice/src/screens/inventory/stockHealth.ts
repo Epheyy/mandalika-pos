@@ -42,3 +42,17 @@ export function relativeDaysLabel(n: number): string {
 export function lastSoldLine(daysSinceSale: number | undefined): string {
   return daysSinceSale === undefined ? 'belum pernah terjual' : `terjual ${relativeDaysLabel(daysSinceSale)}`
 }
+
+/**
+ * "Hanya stok mati" narrows the rows only once the health read has answered: while it loads or after it fails
+ * nothing is known to be dead, so the list stays whole instead of reading as "no dead stock".
+ */
+export function visibleStockRows<T extends { productId: string; variantSize: string }>(
+  rows: readonly T[],
+  index: ReadonlyMap<string, StockHealthRow>,
+  onlyDead: boolean,
+  healthLoaded: boolean,
+): readonly T[] {
+  if (!onlyDead || !healthLoaded) return rows
+  return rows.filter((r) => index.get(encodeSku(r))?.dead)
+}

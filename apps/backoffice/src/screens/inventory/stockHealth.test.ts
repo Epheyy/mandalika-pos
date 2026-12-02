@@ -9,6 +9,7 @@ import {
   lastSoldLine,
   relativeDaysLabel,
   stockHealthIndex,
+  visibleStockRows,
 } from './stockHealth'
 
 describe('deadDayOptions', () => {
@@ -72,5 +73,17 @@ describe('lastSoldLine', () => {
     expect(lastSoldLine(1)).toBe('terjual kemarin')
     expect(lastSoldLine(45)).toBe('terjual 1 bln lalu')
     expect(lastSoldLine(undefined)).toBe('belum pernah terjual')
+  })
+})
+
+describe('visibleStockRows', () => {
+  const rows = [{ productId: 'a', variantSize: '1' }, { productId: 'b', variantSize: '2' }]
+  const idx = stockHealthIndex([{ productId: 'b', variantSize: '2', inTransit: 0, dead: true }])
+  it('keeps every row while the health read has not loaded', () => {
+    expect(visibleStockRows(rows, new Map(), true, false)).toEqual(rows)
+  })
+  it('narrows to dead rows once loaded', () => {
+    expect(visibleStockRows(rows, idx, true, true)).toEqual([rows[1]])
+    expect(visibleStockRows(rows, idx, false, true)).toEqual(rows)
   })
 })

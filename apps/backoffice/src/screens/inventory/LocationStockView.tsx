@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { LastCountedRow, StockHealthResponse, WarehouseStockRow } from '@mandalika/api'
 import { ArrowLeft, Package, PackagePlus, Printer, Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../api'
@@ -19,8 +19,8 @@ import { parChanged, parseParInput } from './parLevel'
 import { encodeSku } from './kartuStokUrl'
 import { lastCountedIndex, lastCountedLabel } from './lastCounted'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
-import { DaysOfInventoryCell, InTransitCell } from './StockHealthCells'
-import { deadDayOptions, stockHealthIndex } from './stockHealth'
+import { DaysOfInventoryCell, InTransitCell, StokMatiChip } from './StockHealthCells'
+import { deadDayOptions, stockHealthIndex, visibleStockRows } from './stockHealth'
 import { outletOpts } from '../stockio/outletOpts'
 import { resolveOutletZone } from '../stockio/stockIoForm'
 import { PrintSheet } from '../../ui/PrintSheet'
@@ -61,21 +61,22 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   const lastIdx = lastQ.data === undefined ? null : lastCountedIndex(lastQ.data)
   const nowIso = new Date().toISOString()
 
-  // The cut-off picker starts at the saved setting and only changes this view. A failed load leaves — in the cells.
-  const [deadDays, setDeadDays] = useState<number | null>(null)
+  // `picked` stays null until the user chooses a cut-off: the read then omits deadDays and the server uses the saved
+  // one. A failed load leaves — in the cells. The last known saved value keeps a non-standard one in the picker.
+  const [picked, setPicked] = useState<number | null>(null)
   const healthQ = usePolledQuery<StockHealthResponse>(
     () =>
       api.getStockHealth(
-        { locationType: location.kind, locationId: location.id, ...(deadDays === null ? {} : { deadDays }) },
+        { locationType: location.kind, locationId: location.id, ...(picked === null ? {} : { deadDays: picked }) },
         isOutlet ? outletOpts(location.id) : undefined,
       ),
-    [location.kind, location.id, deadDays],
+    [location.kind, location.id, picked],
     600000,
   )
+  const [knownSaved, setKnownSaved] = useState<number | null>(null)
   const savedDeadDays = healthQ.data?.savedDeadDays
-  useEffect(() => {
-    if (deadDays === null && savedDeadDays !== undefined) setDeadDays(savedDeadDays)
-  }, [deadDays, savedDeadDays])
+  if (savedDeadDays !== undefined && savedDeadDays !== knownSaved) setKnownSaved(savedDeadDays)
+  const deadDays = picked ?? knownSaved
   const healthLoaded = healthQ.data !== undefined
   const healthIdx = stockHealthIndex(healthQ.data?.data ?? [])
   const [onlyDead, setOnlyDead] = useState(false)
@@ -85,7 +86,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
     const q = search.toLowerCase()
     return r.productName.toLowerCase().includes(q) || (r.sku ?? '').toLowerCase().includes(q)
   })
-  const shown = isOutlet && onlyDead ? filtered.filter((r) => healthIdx.get(encodeSku(r))?.dead) : filtered
+  const shown = isOutlet ? visibleStockRows(filtered, healthIdx, onlyDead, healthLoaded) : filtered
 
   // The instant of the print request; set while the count sheet is open.
   const [printAt, setPrintAt] = useState<string | null>(null)
@@ -190,6 +191,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
             <input
               type="checkbox"
               checked={onlyDead}
+              disabled={!healthLoaded}
               onChange={(e) => setOnlyDead(e.target.checked)}
               className="accent-brand-strong"
             />
@@ -199,10 +201,10 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
             <select
               aria-label="Batas stok mati"
               value={deadDays}
-              onChange={(e) => setDeadDays(Number(e.target.value))}
+              onChange={(e) => setPicked(Number(e.target.value))}
               className="px-2 py-1.5 border border-paper-2 rounded-lg text-sm"
             >
-              {deadDayOptions(savedDeadDays ?? deadDays).map((d) => (
+              {deadDayOptions(knownSaved ?? deadDays).map((d) => (
                 <option key={d} value={d}>{d} hari</option>
               ))}
             </select>
@@ -239,7 +241,10 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
               <tbody className="divide-y divide-gray-50">
                 {shown.map((r) => (
                   <tr key={rowKey(r.productId, r.variantSize)} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-bold text-gray-900 text-sm">{r.productName}</td>
+                    <td className="px-4 py-3 font-bold text-gray-900 text-sm">
+                      {r.productName}
+                      {isOutlet && healthLoaded && <StokMatiChip dead={healthIdx.get(encodeSku(r))?.dead} />}
+                    </td>
                     <td className="px-3 py-3 text-sm text-gray-500">{r.variantSize}</td>
                     <td className="px-3 py-3 text-sm text-gray-500 font-mono">{r.sku || '—'}</td>
                     <td className="px-3 py-3">
