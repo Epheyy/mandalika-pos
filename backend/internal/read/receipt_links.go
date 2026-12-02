@@ -261,3 +261,17 @@ func (r *Repo) ReceiptPageSettings(ctx context.Context) ([]byte, int, error) {
 	}
 	return raw, version, nil
 }
+
+// ReceiptBrand returns the Dokumen logo source and brand name ("" when unset) for the settings preview.
+func (r *Repo) ReceiptBrand(ctx context.Context) (logoURL, brand string, err error) {
+	err = r.Pool.QueryRow(ctx,
+		`SELECT COALESCE(btrim(documents_logo_url),''), COALESCE(btrim(documents_brand_name),'') FROM app_settings WHERE id = 1`).
+		Scan(&logoURL, &brand)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("receipt brand: %w", err)
+	}
+	return logoURL, brand, nil
+}

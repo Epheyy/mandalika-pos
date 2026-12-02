@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,8 +97,49 @@ func TestReceiptPagePreview(t *testing.T) {
 		t.Fatalf("unknown placeholder = %d %s", bad.Code, bad.Body)
 	}
 	big := receiptPageDo(t, router, secret, http.MethodPost, path, previewBody(t, func(a *api.ReceiptPageText) { a.FooterText = strings.Repeat("a", 17<<10) }, false), "manage_settings")
-	if big.Code != 400 {
-		t.Fatalf("over 16 KiB = %d", big.Code)
+	if big.Code != 400 || !strings.Contains(big.Body.String(), "Permintaan tidak valid.") {
+		t.Fatalf("over 16 KiB = %d %s", big.Code, big.Body)
+	}
+}
+
+func TestReceiptPagePreviewOmittedKeysKeepDefaults(t *testing.T) {
+	secret := []byte("RECEIPT-PAGE-SYNTHETIC-SECRET-0123456789")
+	router := receiptPageRouter(secret)
+	rec := receiptPageDo(t, router, secret, http.MethodPost, "/settings/receipt-page/preview", `{"text":{"showFooter":false}}`, "manage_settings")
+	if rec.Code != 200 {
+		t.Fatalf("preview = %d %s", rec.Code, rec.Body)
+	}
+	var out api.ReceiptPagePreview
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Html, "Tautan ini khusus") || !strings.Contains(out.Html, "boleh dikosongkan") {
+		t.Fatal("explicit false must apply and an omitted switch must keep its default (hint on)")
+	}
+}
+
+func TestReceiptPagePreviewBrand(t *testing.T) {
+	secret := []byte("RECEIPT-PAGE-SYNTHETIC-SECRET-0123456789")
+	body := previewBody(t, nil, false)
+	run := func(read func(context.Context) (string, string, error)) string {
+		h := &Handlers{receiptBrandRead: read}
+		r := chi.NewRouter()
+		r.Group(func(r chi.Router) {
+			r.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}), mw.RequirePermission("manage_settings"))
+			r.Post("/p", h.PreviewReceiptPage)
+		})
+		rec := receiptPageDo(t, r, secret, http.MethodPost, "/p", body, "manage_settings")
+		if rec.Code != 200 {
+			t.Fatalf("preview = %d %s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	if got := run(func(context.Context) (string, string, error) { return "", "FLAMBOYAN", nil }); !strings.Contains(got, "FLAMBOYAN") {
+		t.Fatal("preview must show documents_brand_name")
+	}
+	got := run(func(context.Context) (string, string, error) { return "", "", errors.New("db down") })
+	if strings.Contains(got, "FLAMBOYAN") || !strings.Contains(got, "MANDALIKA AEON BSD") {
+		t.Fatal("a failed read must fall back to the sample outlet name, not 500")
 	}
 }
 
@@ -128,8 +171,16 @@ func TestReceiptPageSaveValidation(t *testing.T) {
 			t.Errorf("%s = %d %s", c.name, rec.Code, rec.Body)
 		}
 	}
-	if rec := receiptPageDo(t, router, secret, http.MethodPut, "/settings/receipt-page", `{"text":{},"version":0,"extra":1}`, "manage_settings"); rec.Code != 400 {
-		t.Fatalf("unknown body key = %d", rec.Code)
+	const badBody = "Permintaan tidak valid."
+	for name, body := range map[string]string{
+		"unknown top-level key": `{"text":{},"version":0,"extra":1}`,
+		"omitted version":       `{"text":{}}`,
+		"over 16 KiB":           `{"text":{"footerText":"` + strings.Repeat("a", 17<<10) + `"},"version":0}`,
+	} {
+		rec := receiptPageDo(t, router, secret, http.MethodPut, "/settings/receipt-page", body, "manage_settings")
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), badBody) {
+			t.Errorf("%s = %d %s", name, rec.Code, rec.Body)
+		}
 	}
 }
 

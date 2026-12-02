@@ -59,6 +59,8 @@ type Handlers struct {
 	linkBase string
 	// receiptLogo serves the brand logo of the public receipt page (nil = no logo).
 	receiptLogo *receiptlink.LogoCache
+	// receiptBrandRead replaces Repo.ReceiptBrand for the settings preview (tests only).
+	receiptBrandRead func(ctx context.Context) (logoURL, brand string, err error)
 }
 
 // SetReceiptLinkBase sets the origin the customer receipt/rating links are built on.

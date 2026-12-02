@@ -56,23 +56,19 @@ func apiPageText(t receiptlink.PageText) api.ReceiptPageText {
 	}
 }
 
-func pageTextFromAPI(a api.ReceiptPageText) receiptlink.PageText {
-	return receiptlink.PageText{
-		ReceiptTitle: a.ReceiptTitle, Greeting: a.Greeting, ShowGreeting: a.ShowGreeting,
-		ShowSalesRow: a.ShowSalesRow, ShowPayment: a.ShowPayment,
-		PromptSales: a.PromptSales, PromptNoSales: a.PromptNoSales, StarsLegend: a.StarsLegend,
-		PraiseHeading: a.PraiseHeading, ProblemHeading: a.ProblemHeading, ShowTags: a.ShowTags,
-		CommentLabel: a.CommentLabel, ShowComment: a.ShowComment,
-		OptionalHint: a.OptionalHint, ShowOptionalHint: a.ShowOptionalHint,
-		SubmitLabel: a.SubmitLabel, ThanksText: a.ThanksText,
-		FooterText: a.FooterText, ShowFooter: a.ShowFooter, TagLabels: a.TagLabels,
-	}
+// receiptPageDraft is the body of PUT and preview. Text decodes into pointer fields so an omitted key
+// keeps its default; the version is a pointer so an omitted one is refused instead of read as 0.
+type receiptPageDraft struct {
+	Text    receiptlink.StoredPageText `json:"text"`
+	Version *int                       `json:"version"`
+	Rated   bool                       `json:"rated"`
 }
 
-// cleanPageText cleans and validates an edited text. The result is the complete canonical text:
-// unknown tag codes are dropped and missing ones take their default. On failure it writes the 400.
-func cleanPageText(w http.ResponseWriter, in api.ReceiptPageText) (receiptlink.PageText, bool) {
-	t := receiptlink.StoredFrom(pageTextFromAPI(in).Cleaned()).Resolve()
+// cleanPageText resolves an edited text onto the defaults, cleans and validates it. The result is the
+// complete canonical text: unknown tag codes are dropped and missing ones take their default. On
+// failure it writes the 400.
+func cleanPageText(w http.ResponseWriter, in receiptlink.StoredPageText) (receiptlink.PageText, bool) {
+	t := receiptlink.StoredFrom(in.Resolve().Cleaned()).Resolve()
 	if _, msg := receiptlink.ValidatePageText(t); msg != "" {
 		httpx.Err(w, http.StatusBadRequest, msg)
 		return t, false
@@ -101,8 +97,8 @@ func (h *Handlers) GetReceiptPageSettings(w http.ResponseWriter, r *http.Request
 // text is stored (never the request body); text equal to the defaults stores NULL.
 func (h *Handlers) UpdateReceiptPageSettings(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, receiptPreviewMaxBytes)
-	var in api.ReceiptPageSaveRequest
-	if err := httpx.Decode(r, &in); err != nil {
+	var in receiptPageDraft
+	if err := httpx.Decode(r, &in); err != nil || in.Version == nil {
 		httpx.Err(w, http.StatusBadRequest, msgReceiptPageBadBody)
 		return
 	}
@@ -119,7 +115,7 @@ func (h *Handlers) UpdateReceiptPageSettings(w http.ResponseWriter, r *http.Requ
 		}
 		stored = b
 	}
-	version, err := h.Write.UpdateReceiptPageSettings(r.Context(), stored, in.Version)
+	version, err := h.Write.UpdateReceiptPageSettings(r.Context(), stored, *in.Version)
 	if errors.Is(err, write.ErrReceiptPageStale) {
 		httpx.Err(w, http.StatusConflict, msgReceiptPageStale)
 		return
@@ -135,7 +131,7 @@ func (h *Handlers) UpdateReceiptPageSettings(w http.ResponseWriter, r *http.Requ
 // an unsaved draft with fixed sample data. It reads no order or customer.
 func (h *Handlers) PreviewReceiptPage(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, receiptPreviewMaxBytes)
-	var in api.ReceiptPagePreviewRequest
+	var in receiptPageDraft
 	if err := httpx.Decode(r, &in); err != nil {
 		httpx.Err(w, http.StatusBadRequest, msgReceiptPageBadBody)
 		return
@@ -144,11 +140,34 @@ func (h *Handlers) PreviewReceiptPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	html, err := receiptlink.ReceiptHTML(receiptlink.SamplePage(t, h.receiptLogo.Peek(), in.Rated))
+	logoURL, brand := h.previewBrand(r.Context())
+	page := receiptlink.SamplePage(t, h.receiptLogo.DataURI(r.Context(), logoURL), in.Rated)
+	if brand != "" {
+		page.Brand = brand
+	}
+	html, err := receiptlink.ReceiptHTML(page)
 	if err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, api.ReceiptPagePreview{Html: html})
+}
+
+// previewBrand reads the Dokumen logo and brand name for the preview. A failed read renders the page
+// without a logo and with the sample outlet name as the brand (never a 500).
+func (h *Handlers) previewBrand(ctx context.Context) (logoURL, brand string) {
+	read := h.receiptBrandRead
+	if read == nil && h.Repo != nil {
+		read = h.Repo.ReceiptBrand
+	}
+	if read == nil {
+		return "", ""
+	}
+	logoURL, brand, err := read(ctx)
+	if err != nil {
+		slog.Error("receipt preview brand read failed, rendering without logo", "err", err)
+		return "", ""
+	}
+	return logoURL, brand
 }

@@ -31,7 +31,7 @@ func ParseStored(raw []byte) (PageText, error) {
 func SamplePage(text PageText, logo template.URL, rated bool) PageData {
 	stars, praise, problem := FormChoices(0, nil, text)
 	d := PageData{
-		Logo: logo, Brand: "MANDALIKA", Outlet: "MANDALIKA AEON BSD", FirstName: "Rina",
+		Logo: logo, Brand: "MANDALIKA AEON BSD", Outlet: "MANDALIKA AEON BSD", FirstName: "Rina",
 		OrderNumber: "BSD-AA0004", Salesman: "Anggun", When: "27 Nov 2026, 12:17",
 		Lines: []Line{
 			{Name: "Aurora Eau de Parfum", Variant: "50 ml", Qty: 1, Subtotal: "Rp 285.000"},
