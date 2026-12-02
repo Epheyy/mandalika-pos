@@ -332,6 +332,9 @@ var nativeOrigins = map[string]bool{
 	"capacitor://localhost": true, // Capacitor iOS
 }
 
+// IsNativeOrigin reports whether origin is a Capacitor WebView origin (the POS app).
+func IsNativeOrigin(origin string) bool { return nativeOrigins[origin] }
+
 // weakSecrets are the committed dev defaults that must never reach production.
 var weakSecrets = map[string]bool{
 	"":                         true,
