@@ -50,20 +50,21 @@ Capacitor POS, Playwright browser gate.
 **Files:**
 - Create: `backend/internal/db/migrations/0109_login_events.sql`
 - Create: `backend/internal/handlers/login_history_integration_test.go`
-- Modify: `scripts/ci/postgres_gate.py` (GATES), the port list in `backend/internal/handlers/gate_fixture_test.go`
+- Modify: `scripts/ci/postgres_gate.py` (GATES)
 
 **Interfaces:**
 - Produces: table `login_events` (columns below), `app_settings.login_history_days`, grants of
   `view_login_history`; test func `TestLoginHistoryPostgres(t *testing.T)` that later tasks add subtests to.
 
 - [ ] **Step 1: Write the failing test** `TestLoginHistoryPostgres` with subtest `schema`, following
-  `TestStockIOPostgres` (DSN env `MANDALIKA_LH_TEST_DSN`, same fixture helpers). Assertions:
+  `TestStockIOPostgres` (`gatePool(t, "LH", 26491)`; the gate migrates a fresh DB). Assertions:
   - `SELECT login_history_days FROM app_settings WHERE id=1` = 180.
   - Inserting `login_history_days = 29` and `731` fails with a check violation; 30 and 730 succeed.
   - Inserting a `login_events` row with `result='success'` and a non-null `reason` fails; `result='failure'`
     with `reason=NULL` fails; `reason='nope'` fails; `app='desktop'` fails; `terminal_status='maybe'` fails.
-  - A manager user created before the migration ran has `view_login_history` in `user_permissions`; a custom
-    role named "Manajer Toko" has it in `custom_role_permissions`; a cashier does not.
+  - Grants: insert a manager, a cashier and a custom role "Manajer Toko", then re-run the migration's data
+    block via `migrationDataBlock(t, "0109_login_events.sql")` (as `sales_staff_integration_test.go:31` does):
+    the manager and the role get `view_login_history`, the cashier does not; running it twice is harmless.
 - [ ] **Step 2: Run it to verify it fails** — `python3 scripts/ci/postgres_gate.py --only lh --go-runner docker --output artifacts/postgres/lh.json`
   (the "LH gate command" in later tasks; `--only` takes the prefix). Expected: FAIL, relation `login_events` does not exist.
 - [ ] **Step 3: Write the migration** (header comment like 0102: why, additive, no FKs so rows outlive users and
@@ -78,9 +79,9 @@ Capacitor POS, Playwright browser gate.
     `user_agent text NOT NULL DEFAULT '' CHECK (char_length(user_agent) <= 256)`, `ip text NOT NULL DEFAULT ''`.
   - Indexes: `(occurred_at)`; `(outlet_id, occurred_at) WHERE outlet_id IS NOT NULL`.
   - `ALTER TABLE app_settings ADD COLUMN login_history_days integer NOT NULL DEFAULT 180 CHECK (login_history_days BETWEEN 30 AND 730);`
-  - Grants copied from 0104 lines 55-60 with `'view_login_history'`, both `ON CONFLICT DO NOTHING`.
-- [ ] **Step 4: Register the gate** `("LH", "TestLoginHistoryPostgres", 26491, "lh")` and its port in
-  `gate_fixture_test.go`.
+  - Grants copied from 0104 lines 55-60 with `'view_login_history'`, both `ON CONFLICT DO NOTHING`, inside
+    `-- migrate:data-begin` / `-- migrate:data-end` like 0104:23/61.
+- [ ] **Step 4: Register the gate** `("LH", "TestLoginHistoryPostgres", 26491, "lh")` in `GATES`.
 - [ ] **Step 5: Run to verify it passes** — the LH gate command. Expected: PASS, `schema` subtest green.
 - [ ] **Step 6: Commit** — `feat(login-history): login_events table, retention setting and grants`
 
@@ -106,13 +107,15 @@ Capacitor POS, Playwright browser gate.
     `allowed`; `"https://mandalika-backoffice.pages.dev"` in `allowed` -> `backoffice`; trailing-slash and
     upper-case variants of an allowed origin -> `backoffice`; `""`, `"null"`, `"https://evil.example"` -> `other`.
   - `TestEmailSnapshot`: `" Rey@Mandalika.co.id "` -> `"rey@mandalika.co.id"`; `"rahasia123"`,
-    `"rey @x.id"`, `"a@b@c"`, `"@x.id"`, `"rey@"`, a 255-char address -> `"(bukan format email)"`; `""` -> `""`.
+    `"Mandalika@2024"`, `"Budi@123"`, `"rey@localhost"`, `"rey @x.id"`, `"a@b@c"`, `"@x.id"`, `"rey@"`,
+    a 255-char address -> `"(bukan format email)"`; `""` -> `""`.
   - `TestTrimUserAgent`: a 10,000-byte string of `"Mozilla/5.0 🙂\x00\x1b"` repeats -> no control runes,
     `utf8.RuneCountInString <= 256`, valid UTF-8; a normal Chrome UA is unchanged.
 - [ ] **Step 2: Run to verify they fail** — `cd backend && go test ./internal/auth -run 'TestClassifyLoginApp|TestEmailSnapshot|TestTrimUserAgent'`. Expected: FAIL (undefined).
 - [ ] **Step 3: Implement** the helpers. Origin compare: trim one trailing `/`, case-insensitive; native
-  first. Email: `normalizeEmail` first, then shape check (exactly one `@`, both sides non-empty, no Unicode
-  whitespace, `len <= 254`).
+  first. Email: `normalizeEmail` first, then `len <= 254` and the shape
+  `^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$` (a dotted domain with an alphabetic TLD, so a password
+  like `Mandalika@2024` is masked, not stored).
 - [ ] **Step 4: Run to verify they pass.** Expected: PASS.
 - [ ] **Step 5: Commit** — `feat(login-history): origin, email and user-agent helpers`
 
@@ -127,8 +130,9 @@ Capacitor POS, Playwright browser gate.
 - Consumes: Task 1 schema, Task 2 `LoginEvent`.
 - Produces:
   - `var ErrWrongPassword = fmt.Errorf("%w: wrong password", ErrNotFound)`; `Authenticate` returns
-    `(u, "", ErrWrongPassword)` when the email exists and the password does not verify (u for logging only,
-    documented "never issue a session from it"), and the existing `ErrNotFound` for an unknown email.
+    `(copy, "", ErrWrongPassword)` when the email exists and the password does not verify — a copy of the user
+    with `passwordHash` cleared, for logging only, documented "never issue a session from it" — and the
+    existing `ErrNotFound` for an unknown email.
   - `func (s *Store) RecordLoginEvent(ctx context.Context, ev LoginEvent) error`
   - `func (s *Store) VerifyLoginTerminal(ctx context.Context, deviceID, outletID string) (code string, ok bool, err error)` — a pure `pos_devices` lookup on the (device_id, outlet_id) pair.
   - `func (s *Store) PurgeLoginEvents(ctx context.Context, limit int) (int64, error)` — deletes at most `limit`
@@ -161,50 +165,72 @@ Capacitor POS, Playwright browser gate.
 - Create: `backend/internal/auth/loginevents_handler_test.go`
 - Modify: `backend/api/openapi.yaml` (login request body: optional `deviceId`, `outletId`, `type: string`, no
   `format`, described as "POS only; ignored when not a registered pair") and run `make gen` from `backend/`
-  plus `corepack pnpm --filter @mandalika/api gen`.
+  (it runs gen-go and gen-ts).
 
 **Interfaces:**
 - Consumes: Tasks 2-3.
 - Produces: `type loginEventSink interface { RecordLoginEvent(...); VerifyLoginTerminal(...); PurgeLoginEvents(...) }`,
-  field `events loginEventSink` with accessor `func (h *Handler) ev() loginEventSink` (returns `h.Store` when
-  nil, like `be()`); `loginReq` gains `DeviceID string \`json:"deviceId,omitempty"\`` and
-  `OutletID string \`json:"outletId,omitempty"\``.
+  field `events loginEventSink` with accessor `func (h *Handler) ev() loginEventSink`: `h.events` if set, else
+  `h.Store` only if it is a non-nil `*Store`, else a no-op sink (existing tests build a Handler with no Store,
+  `sessions_handler_test.go:64-72`, `retryafter_test.go:12-17`; a nil `*Store` in the interface would panic).
+  `loginReq` gains `DeviceID string \`json:"deviceId,omitempty"\`` and `OutletID string \`json:"outletId,omitempty"\``.
 
 Rules the tests pin (all from spec §6):
 - Every branch after the body decodes writes exactly one event (subject to the caps), before the response.
-- Caps: `rate_limited` only for the first 5 refusals per IP+email key and window; `account_locked` only for the
-  first 5 per email digest per 15 minutes (cache key `"lh:locked:"+emailDigest`); any failure row only while
-  the IP bucket has written fewer than 30 in 15 minutes (cache key `"lh:fail:"+clientip.ClientIPBucket(r)`).
-  Successes are never capped.
+- Caps (all must pass for a failure row; successes are never capped):
+  - `rate_limited`: only the first 5 refusals per IP+email key and window;
+  - `account_locked`: only the first 5 per email digest per 15 minutes (cache key `"lh:locked:"+emailDigest`);
+  - per IP bucket: at most 30 failure rows per 15 minutes (`IncrWindow` key `"lh:fail:"+clientip.ClientIPBucket(r)+":"+<15-min bucket>`, as `ratelimit.go:36`);
+  - **global:** at most 500 failure rows per 15 minutes across all IPs (`IncrWindow` key `"lh:fail:all:"+<15-min bucket>`),
+    because the outer limiter and the per-IP cap are both keyed on the IP bucket and an attacker can rotate
+    addresses. Rows over any cap are not written; a `slog.Warn("login_event_capped", "reason", code)` counts them.
 - User fields: from the matched user for `wrong_password`, `password_changed`, `server_error` after the lookup,
-  and success; otherwise empty, with `Email = EmailSnapshot(req.Email)`.
-- Terminal: `none` when neither field was sent. Otherwise `verified` only when both parse as UUIDs (compared
-  canonical), a user is known, `VerifyLoginTerminal` finds the pair **and** the user covers the outlet
+  and success. Rows without a matched account (`unknown_email`, `rate_limited`, `account_locked`, a lookup
+  `server_error`) carry `Email = EmailSnapshot(req.Email)` and no user **[CALL: the spec named only
+  unknown_email; a refused attempt is only useful with the targeted address, and the masking rule applies]**.
+- IP: `clientip.ClientIP(r)` (the full address), never the /64 bucket.
+- Panic safety: building and writing the event (and the purge) run under `defer recover()` that logs
+  `slog.Error("login_event_panic")`, so a bug there can never turn a sign-in into a 500.
+- Logging: `login_event_write_failed` / `login_event_capped` log only the error and the reason code, never
+  the event, email, user agent or request.
+- Terminal: `none` when neither field was sent. When both parse as UUIDs, `VerifyLoginTerminal` always runs
+  (known user or not, so its query adds no new timing signal). `verified` only when both parse as UUIDs
+  (compared canonical), a user is known, `VerifyLoginTerminal` finds the pair **and** the user covers the outlet
   (`Role == "admin"` or `AllOutlets` or `OutletIDs` contains it); every other case (one field missing, not a
   UUID, unknown user, pair not registered, outlet not covered, verify error) is `unverified` with no
   outlet/device/code. An invalid deviceId never changes the response.
 - Write context: `context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)`; an error is logged
   as `slog.Warn("login_event_write_failed", ...)` and otherwise ignored.
-- Purge: at most once per hour per `Handler` (an `atomic.Int64` unix time compared-and-swapped), after the
-  event write, `PurgeLoginEvents(ctx, 1000)` with its own 2-second timeout; errors logged only.
+- Purge: at most once per hour per `Handler` (an `atomic.Int64` unix time compared-and-swapped),
+  **after the response has been written and flushed** (`http.Flusher` when available), so no sign-in waits
+  for it; `PurgeLoginEvents(ctx, 1000)` with its own 2-second timeout on a `WithoutCancel` context; errors
+  logged only.
 
-- [ ] **Step 1: Write the failing tests** with the fake (record events into a slice; switchable errors):
+- [ ] **Step 1: Write the failing tests** with the fake (record events into a slice; switchable errors; its
+  `RecordLoginEvent` returns `ctx.Err()` without storing when the ctx is done, so a cancelled context is visible):
   - `TestLoginEventSuccessRecorded`: 200; one event `Success`, user id/name/email, `App` from an `Origin:
-    https://localhost` header = `pos`, IP = the bucketed client IP the test sets, UA trimmed.
+    https://localhost` header = `pos`, UA trimmed; with an IPv6 `RemoteAddr` the event IP is the full address
+    `clientip.ClientIP(r)` returns, not its /64 bucket.
   - `TestLoginEventWrongPasswordVsUnknownEmail`: fake returns `ErrWrongPassword` with a user -> reason
     `wrong_password` and user id set; `ErrNotFound` -> `unknown_email`, empty user, email snapshot; both
     responses are 401 `invalid email or password`, bodies byte-identical to each other and to the pre-change
     golden body.
   - `TestLoginEventRateLimitedCapped`: 16 attempts same IP+email -> 10 failures + 6 refusals; exactly 5
     `rate_limited` rows; every 429 response unchanged (`Retry-After: 300`).
-  - `TestLoginEventAccountLockedCapped` and `TestLoginEventIPFailureCap` (31 unknown emails from one IP ->
-    30 rows, the 31st response still 401).
+  - `TestLoginEventAccountLockedCapped`: seed the cache key `rl:login:email:<digest>` to 30 (one IP cannot
+    reach the lock through the per-IP limits), then 7 attempts from 7 IPs -> 7 responses 429 `Retry-After: 900`,
+    exactly 5 `account_locked` rows.
+  - `TestLoginEventIPFailureCap`: 31 unknown emails from one IP -> 30 rows, the 31st response still 401.
+  - `TestLoginEventGlobalFailureCap`: 600 unknown emails from 600 distinct IPs -> exactly 500 rows; a success
+    after that is still recorded.
+  - `TestLoginEventPanicContained`: a sink whose `RecordLoginEvent` panics -> the sign-in still answers 200
+    with tokens (and a wrong password still the same 401).
   - `TestLoginEventPasswordChangedAndServerError`: `IssueSession` -> `ErrCredentialsChanged` gives
     `password_changed`; lookup error gives `server_error` with empty user; responses unchanged.
   - `TestLoginEventWriteFailureDoesNotChangeLogin` **(Review Focus 1)**: sink returns an error -> success
     still 200 with tokens; wrong password still the same 401.
-  - `TestLoginEventCancelledRequestStillRecorded` **(Review Focus 4)**: request context cancelled before
-    the handler records -> the event is written.
+  - `TestLoginEventCancelledRequestStillRecorded` **(Review Focus 4)**: the request context is cancelled
+    before the handler runs -> the fake (which refuses done contexts) still stored the event.
   - `TestLoginEventTerminal`: valid pair + covering cashier -> `verified` with code and outlet; pair valid but
     user covers another outlet -> `unverified`, no outlet; `deviceId: "not-a-uuid"` -> 200 and `unverified`;
     no fields -> `none`; unknown email with a valid registered pair -> `unverified` (never `verified`);
@@ -213,7 +239,7 @@ Rules the tests pin (all from spec §6):
     -> 401, event email `(bukan format email)`, UA <= 256 runes.
   - `TestLoginStrictBodyStillRejectsUnknownFields`: `{"email":..,"password":..,"foo":1}` -> 400 `invalid body`, no event.
   - `TestLoginPurgeAtMostHourly`: two logins in the same hour call `PurgeLoginEvents` once; advancing the
-    handler clock by 61 minutes calls it again.
+    handler clock by 61 minutes calls it again; the recorder shows the response was complete before the purge ran.
 - [ ] **Step 2: Run to verify they fail** — `cd backend && go test ./internal/auth -run TestLogin`. Expected: FAIL.
 - [ ] **Step 3: Implement** in `Login`; change `rateLimited` into `func (h *Handler) loginRateCount(ctx context.Context, key string) (limited bool, refusals int64)` (refusals = count - 10 when over) and keep its existing tests green.
 - [ ] **Step 4: Run to verify** — `go test ./internal/auth ./internal/server` and `make gen-check`. Expected: PASS;
@@ -226,7 +252,7 @@ Rules the tests pin (all from spec §6):
 - Create: `backend/internal/read/login_events.go`, `backend/internal/handlers/login_events.go`
 - Modify: `backend/internal/server/server.go` (route in the authenticated group),
   `backend/api/openapi.yaml` (path `/api/v1/login-events`, `operationId: listLoginEvents`, schemas
-  `LoginEvent`, `LoginEventListResponse`), regenerate (`make gen`, `pnpm --filter @mandalika/api gen`)
+  `LoginEvent`, `LoginEventListResponse`), regenerate (`make gen` from `backend/`)
 - Test: subtests in `login_history_integration_test.go`
 
 **Interfaces:**
@@ -268,25 +294,28 @@ Rules the tests pin (all from spec §6):
 **Files:**
 - Modify: `backend/internal/read/settings.go` (`'loginHistoryDays', login_history_days`),
   `backend/internal/write/settings.go` (`LoginHistoryDays *int \`json:"loginHistoryDays"\``, 30-730 check,
-  UPDATE when non-nil), `backend/internal/handlers/settings.go` (admin-only change rule),
-  `backend/api/openapi.yaml` (`AppSettings.loginHistoryDays: integer, minimum 30, maximum 730`), regenerate.
-- Create: `backend/internal/handlers/settings_loginhistory_test.go`
+  UPDATE when non-nil; signature becomes `UpdateAppSettingsBy(ctx, actor string, isAdmin bool, raw json.RawMessage) error`,
+  the `UpdateAppSettings(ctx, raw)` wrapper passes `isAdmin = true`), `backend/internal/handlers/settings.go`
+  (passes `auth.CtxRole == "admin"`; maps the new error to 403), `backend/api/openapi.yaml`
+  (`AppSettings.loginHistoryDays: integer, minimum 30, maximum 730`), regenerate (`make gen`).
+- Create: `backend/internal/write/settings_loginhistory_test.go`
 - Test: LH subtest `settings_retention`
 
 **Interfaces:**
-- Produces: `func loginDaysChangeForbidden(isAdmin bool, stored int, raw json.RawMessage) (bool, error)` in
-  `handlers/settings.go` — true when a non-admin body carries `loginHistoryDays` different from `stored`.
+- Produces: `var ErrLoginDaysAdminOnly` in package `write`; `func loginDaysForbidden(isAdmin bool, stored int, sent *int) bool`
+  (true when a non-admin sends a value different from `stored`). The check runs **inside** the settings
+  transaction against the row read `FOR UPDATE`, so a non-admin save cannot revert a concurrent admin change.
 
 - [ ] **Step 1: Write the failing tests:**
-  - Unit `TestLoginDaysChangeForbidden`: admin any value -> false; non-admin absent -> false; non-admin same as
-    stored -> false; non-admin 90 vs stored 180 -> true; non-admin `"loginHistoryDays": null` -> false.
+  - Unit `TestLoginDaysForbidden`: admin any value -> false; non-admin `nil` -> false; non-admin same as
+    stored -> false; non-admin 90 vs stored 180 -> true.
   - LH `settings_retention`: GET `/settings/app` has `loginHistoryDays: 180`; admin PUT 90 -> stored 90;
     admin PUT 29 / 731 -> 400 `Lama simpan riwayat login harus 30-730 hari.`; a manager with `manage_settings`
     saving the full settings body unchanged -> 200; the same manager sending 60 -> 403
     `Hanya admin yang bisa mengubah lama simpan riwayat login.` and the value stays 90.
 - [ ] **Step 2: Run to verify they fail.**
-- [ ] **Step 3: Implement.** The handler reads the stored value only when the body has the key and the caller
-  is not an admin.
+- [ ] **Step 3: Implement** (the existing callers of `UpdateAppSettingsBy` are the handler and the wrapper;
+  update both).
 - [ ] **Step 4: Run to verify they pass** (unit + LH, `make gen-check`).
 - [ ] **Step 5: Commit** — `feat(login-history): admin-only retention setting`
 
@@ -369,9 +398,10 @@ pada periode ini". Labels: `wrong_password` "Password salah", `unknown_email` "E
   terminal's outlet (`readBinding`) and `getDeviceId(kv)` from `@mandalika/sync`; `undefined` when unbound.
 
 - [ ] **Step 1: Write the failing tests:**
-  - client: with `device`, the first request body is `{ email, password, deviceId, outletId }`; when it answers
-    400 the second body is exactly `{ email, password }` and its result is returned **(Review Focus 2)**; a 401
-    is thrown without a retry; without `device` there is one request and no retry on 400.
+  - client: with `device`, the first request body is `{ email, password, deviceId, outletId }`; when it fails
+    with `ApiError` `status === 400 && kind === 'http'` the second body is exactly `{ email, password }` and its
+    result is returned **(Review Focus 2)**; a 401, a 429 and a network error (`status 0`) are thrown without a
+    retry; without `device` there is one request and no retry on 400.
   - `loginDeviceFor`: unbound KV -> `undefined`; bound KV -> the binding's outletId and the stored device id;
     calling twice returns the same device id.
 - [ ] **Step 2: Run to verify they fail** — `corepack pnpm --filter @mandalika/api test`, `corepack pnpm --filter pos test -- loginDevice`.
@@ -383,12 +413,19 @@ pada periode ini". Labels: `wrong_password` "Password salah", `unknown_email` "E
 ### Task 10: Pengaturan field for retention
 
 **Files:**
-- Modify: `apps/backoffice/src/screens/SettingsScreen.tsx` (Operasional section) and the settings draft
-  validation used for `voidWindowDays` (`screens/settings/settingsDiff.ts` / `TransaksiSection.tsx` pattern)
-- Test: `screens/settings/settingsDiff.test.ts` (or the file that tests `voidWindowDays` validation)
+- Modify: `apps/backoffice/src/screens/SettingsScreen.tsx` (Operasional section);
+  `apps/backoffice/src/screens/settings/settingsDiff.ts` (`loginHistoryDays` in `PRESENT_ONLY_KEYS` (L63), in
+  `buildSaveBody` "only if touched" (~L424), validation like `voidWindowDays`);
+  `apps/backoffice/src/screens/settings/useSettingsDraft.ts` (the save guard ~L69)
+- Test: `screens/settings/settingsDiff.test.ts` (its key-list test ~L244 must include the new key)
+
+Present-only means a read-only manager never sends the key, so their ordinary saves never meet the server's 403.
 
 - [ ] **Step 1: Write the failing tests:** a draft with `loginHistoryDays` 29, 731, `NaN` is invalid with the
-  message "Isi 30-730 hari."; 30 and 730 are valid; a changed value marks the "Riwayat login" card changed.
+  message "Isi 30-730 hari."; 30 and 730 are valid; a changed value marks the "Riwayat login" card changed;
+  `buildSaveBody` omits `loginHistoryDays` when untouched and includes it when changed; settings without the
+  field (an older backend) render "180" as the shown default and the Riwayat Login note falls back to
+  "Riwayat disimpan 180 hari." (never "undefined").
 - [ ] **Step 2: Run to verify they fail.**
 - [ ] **Step 3: Implement** a `SettingsCard title="Riwayat login"` with a `SettingRow` "Simpan riwayat login
   selama" + number input + "hari", read-only for non-admins with the hint "Hanya admin yang bisa mengubah."

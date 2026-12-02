@@ -140,11 +140,11 @@ the POS both use it):
 | result | Berhasil / Gagal |
 | reason (failures) | `wrong_password` "Password salah", `unknown_email` "Email tidak terdaftar", `rate_limited` "Terlalu banyak percobaan" (5-minute IP+email limit), `account_locked` "Akun dikunci sementara" (30 failures in 15 minutes), `password_changed` "Password baru saja diubah" (a reset raced the sign-in), `server_error` "Gangguan server" |
 | account | user id + display name and email snapshots (no foreign keys, like the 0102 lookup log, so rows outlive a deleted user) |
-| typed email | for `unknown_email` only, and only if it looks like an email (one `@`, no spaces, at most 254 chars); otherwise "(bukan format email)", because people sometimes type their password in the email box **[CALL]** |
+| typed email | for rows without a matched account (`unknown_email`, `rate_limited`, `account_locked`, a lookup `server_error`), and only if it looks like a real address (no spaces, one `@`, a dotted domain ending in letters, at most 254 chars); otherwise "(bukan format email)", because people sometimes type their password in the email box and passwords like `Mandalika@2024` contain an `@` **[CALL; tightened after the Opus plan review 2026-12-02]** |
 | app | Backoffice / POS / Lainnya, from the request's `Origin` header: the Capacitor origins (`https://localhost`, `capacitor://localhost`) are POS, the configured `CORS_ORIGINS` are Backoffice, anything else (scripts, tools) is Lainnya **[CALL]**. Works for old tablets too, no OTA needed. |
 | terminal + outlet | POS only, after the OTA: the tablet sends its device id and bound outlet. The server keeps the outlet and shows the device code (the receipt-number code) only if that pair is registered in `pos_devices` **and** the account is known and covers that outlet **[CALL]**. Otherwise the row is "tidak terverifikasi" with no outlet. Device ids are not secrets, so to plant a row in an outlet's view someone would need a registered device id plus the email of a person covering that outlet; such a row is then a real attempt on that person's account, which that outlet's manager should see. |
 | device | User-Agent, cut to 256 characters, shown as a short summary (browser + OS, or the Android model) |
-| IP | `clientip.ClientIP(r)` only (never chi RealIP / raw headers) |
+| IP | `clientip.ClientIP(r)` only, the full address (never chi RealIP / raw headers) |
 
 Never stored: passwords, password hashes, access or refresh tokens, refresh ids, the raw request body.
 Not recorded **[CALL]**: requests the outer 10-per-minute-per-IP limiter blocks before the login code
@@ -157,9 +157,13 @@ Failure rows are capped **[CALL]**, the way the 0102 lookup log caps its rate-li
 - All failure rows from one IP bucket: at most 30 per 15 minutes are written (unknown emails each get
   their own limiter key, so the per-key cap alone would not stop one IP cycling through made-up emails);
   beyond that a counter goes to the server log, not the table.
+- All failure rows together: at most 500 per 15 minutes across every IP. The outer limiter and the per-IP
+  cap are both keyed on the IP, and an attacker can rotate addresses cheaply (a proxy pool, IPv6), so only
+  a global cap bounds the table: at most 48,000 failure rows a day in the worst case. During such a flood
+  later failures are counted in the server log instead of the table.
 - Successful sign-ins are always written.
-Worst case per IP: 30 rows / 15 minutes = 2,880 a day; the outer limiter (10 a minute per IP) bounds the
-rest. The purge and the time index keep the table small at the real scale (~40 outlets).
+(Corrected after the Opus plan review 2026-12-02: an earlier draft claimed the per-IP limits bounded the
+total, which is false under address rotation.)
 
 The Aplikasi label comes from the `Origin` header, which a script can fake. It is a hint, not proof;
 access to rows never depends on it (managers' rows depend on the verified device + outlet pair).
