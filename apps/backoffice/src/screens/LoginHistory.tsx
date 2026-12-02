@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ListResult, LoginEvent } from '@mandalika/api'
 import { KeyRound } from 'lucide-react'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { exportToCSV, exportToXLSX } from '../lib/csvUtils'
 import { usePastEndRedirect } from '../lib/pastEndRedirect'
@@ -15,7 +16,7 @@ import { FilterBar } from '../ui/FilterBar'
 import { PageHeader } from '../ui/PageHeader'
 import { Pagination } from '../ui/Pagination'
 import { useToast } from '../ui/Toast'
-import { loadForExport, toExportRows } from './loginHistory/exportLoginHistory'
+import { exportFilters, loadForExport, toExportRows } from './loginHistory/exportLoginHistory'
 import {
   DEFAULT_PERIOD, PERIODS, PERIOD_OPTIONS, UNVERIFIED_TERMINAL, appLabel, fmtLoginTime, periodRange,
   reasonLabel, retentionNote, terminalLabel, uaSummary,
@@ -66,7 +67,7 @@ const COLUMNS: Column<LoginEvent>[] = [
     cell: (r) => (
       <>
         {r.userName || r.email}
-        {r.userName && r.email && <span className="block text-xs text-ink-700">{r.email}</span>}
+        {r.userName && r.email && <span className="block break-all text-xs text-ink-700">{r.email}</span>}
       </>
     ),
   },
@@ -92,13 +93,16 @@ const COLUMNS: Column<LoginEvent>[] = [
 const BLIND_SPOTS =
   'Membuka kembali aplikasi dengan sesi tersimpan bukan masuk baru, jadi tidak tercatat di sini. ' +
   'Tablet tetap masuk sampai seseorang keluar. ' +
-  'Masuk yang diterima server lalu ditolak tablet tetap tampil Berhasil.'
+  'Masuk yang diterima server lalu ditolak tablet tetap tampil Berhasil. ' +
+  'Masuk pertama di tablet baru atau yang baru direset tampil tanpa terminal, karena tablet belum terdaftar saat itu.'
 
 /** "Riwayat Login": sign-in attempts, newest first. The server already limits the rows to what the viewer may see. */
 export default function LoginHistory() {
   const [state, setState] = useListState(SCHEMA)
   const toast = useToast()
   const { outlets, canSwitch } = useOutlet()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [days, setDays] = useState<number | undefined>(undefined)
   useEffect(() => {
     let alive = true
@@ -113,7 +117,7 @@ export default function LoginHistory() {
   const sampai = dayOf(state.sampai, '')
   const { from, to } = periodRange(periode, dari, sampai)
   const result = enumOf(state.hasil, RESULTS, '')
-  const app = enumOf(state.app, APPS, '')
+  const app = isAdmin ? enumOf(state.app, APPS, '') : ''
   const outletId = uuidOf(state.outlet)
   const search = state.q.trim()
 
@@ -133,13 +137,19 @@ export default function LoginHistory() {
   usePastEndRedirect(q, page, rows.length, totalPages, (p) => setState({ hal: p }, { replace: true }))
 
   const runExport = async (format: 'csv' | 'xlsx') => {
-    const { rows: all, capped } = await loadForExport((p, limit) => api.listLoginEvents({ ...filters, page: p, limit }))
+    const pinned = exportFilters(filters)
+    const { rows: all, capped } = await loadForExport((p, limit) => api.listLoginEvents({ ...pinned, page: p, limit }))
     const data = toExportRows(all)
     if (format === 'csv') exportToCSV(data, EXPORT_NAME)
     else exportToXLSX(data, EXPORT_NAME)
     if (capped) toast({ message: 'Hanya 10.000 baris pertama yang diunduh.', tone: 'warn' })
   }
-  const exportSummary = [`${from} sampai ${to}`, result && `hasil ${result}`, app && `aplikasi ${app}`, search && `cari "${search}"`]
+  const exportSummary = [
+    `${from} sampai ${to}`,
+    result && `hasil ${RESULT_OPTIONS.find((o) => o.value === result)?.label}`,
+    app && `aplikasi ${appLabel(app)}`,
+    search && `cari "${search}"`,
+  ]
     .filter(Boolean) as string[]
   const exportProps = { rowCount: q.data ? total : null, filterSummary: exportSummary, disabled: !!q.error, onExport: runExport }
 
@@ -153,16 +163,16 @@ export default function LoginHistory() {
         title="Riwayat Login"
         count={`${total} percobaan`}
         subtitle="Percobaan masuk ke POS dan Backoffice, terbaru di atas."
-      />
-      <FilterBar
-        activeCount={activeCount}
-        onReset={() => setState({ periode: DEFAULT_PERIOD, dari: '', sampai: '', hasil: '', app: '', outlet: '', q: '', hal: 1 })}
         actions={
           <>
             <ExportButton formats={['csv']} {...exportProps} />
             <ExportButton formats={['xlsx']} {...exportProps} />
           </>
         }
+      />
+      <FilterBar
+        activeCount={activeCount}
+        onReset={() => setState({ periode: DEFAULT_PERIOD, dari: '', sampai: '', hasil: '', app: '', outlet: '', q: '', hal: 1 })}
       >
         <FilterBar.Select label="Periode" value={periode} onChange={(v) => setState({ periode: v, hal: 1 })} options={PERIOD_OPTIONS} />
         {periode === 'sendiri' && (
@@ -181,7 +191,9 @@ export default function LoginHistory() {
           </div>
         )}
         <FilterBar.Select label="Hasil" value={result} onChange={(v) => setState({ hasil: v, hal: 1 })} options={RESULT_OPTIONS} />
-        <FilterBar.Select label="Aplikasi" value={app} onChange={(v) => setState({ app: v, hal: 1 })} options={APP_OPTIONS} />
+        {isAdmin && (
+          <FilterBar.Select label="Aplikasi" value={app} onChange={(v) => setState({ app: v, hal: 1 })} options={APP_OPTIONS} />
+        )}
         {showOutlet && (
           <FilterBar.Select label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
         )}

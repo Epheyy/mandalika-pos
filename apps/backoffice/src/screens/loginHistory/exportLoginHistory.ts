@@ -1,14 +1,41 @@
 import type { ListResult, LoginEvent } from '@mandalika/api'
-import { appLabel, fmtLoginTime, reasonLabel, uaSummary, UNVERIFIED_TERMINAL } from './loginHistoryView'
+import { dayInZone } from '../../lib/businessDay'
+import { appLabel, reasonLabel, uaSummary, UNVERIFIED_TERMINAL } from './loginHistoryView'
 
 /** The server cap on an export; the screen says so when it was hit. */
 export const EXPORT_CAP = 10_000
 const PAGE_LIMIT = 200
 
+const WIB_STAMP = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+/** "2026-12-02 14:05:11" in Jakarta: year first so it sorts as text and stays unambiguous across New Year. */
+export function exportTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const p = Object.fromEntries(WIB_STAMP.formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`
+}
+
+/**
+ * The filters for an export: when the range reaches today, `to` is pinned to the instant of the click (RFC 3339)
+ * so rows arriving while the pages load cannot shift the offset paging. A range ending on a past day is unchanged.
+ */
+export function exportFilters(
+  filters: Record<string, string | number>,
+  now: Date = new Date(),
+): Record<string, string | number> {
+  const to = String(filters.to ?? '')
+  if (to < dayInZone(now.toISOString(), 'Asia/Jakarta')) return filters
+  return { ...filters, to: now.toISOString() }
+}
+
 /** One export row per event, columns in the order Waktu .. IP (text cells go through the CSV escaping). */
 export function toExportRows(events: readonly LoginEvent[]): Array<Record<string, string>> {
   return events.map((e) => ({
-    Waktu: fmtLoginTime(e.occurredAt),
+    'Waktu (WIB)': exportTime(e.occurredAt),
     Akun: e.userName,
     Email: e.email,
     Hasil: e.result === 'success' ? 'Berhasil' : 'Gagal',

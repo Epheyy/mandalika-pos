@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ListResult, LoginEvent } from '@mandalika/api'
 import { buildCSV } from '../../lib/csvUtils'
-import { loadForExport, toExportRows } from './exportLoginHistory'
+import { exportFilters, loadForExport, toExportRows } from './exportLoginHistory'
 
 const ev = (i: number, over: Partial<LoginEvent> = {}): LoginEvent => ({
   id: `e${i}`, occurredAt: '2026-12-02T07:05:11Z', result: 'success', userName: 'Rey', email: 'rey@x.id',
@@ -14,11 +14,15 @@ describe('toExportRows', () => {
       result: 'failure', reason: 'wrong_password', outletName: 'BSD', terminalCode: 'BSD-02', terminalStatus: 'verified',
       userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-X205 Build/TP1A; wv) AppleWebKit/537.36 Chrome/126.0.0.0',
     })])
-    expect(Object.keys(row)).toEqual(['Waktu', 'Akun', 'Email', 'Hasil', 'Alasan', 'Aplikasi', 'Outlet', 'Terminal', 'Perangkat', 'IP'])
+    expect(Object.keys(row)).toEqual(['Waktu (WIB)', 'Akun', 'Email', 'Hasil', 'Alasan', 'Aplikasi', 'Outlet', 'Terminal', 'Perangkat', 'IP'])
     expect(row).toMatchObject({
-      Waktu: '02 Des 14:05:11 WIB', Akun: 'Rey', Email: 'rey@x.id', Hasil: 'Gagal', Alasan: 'Password salah',
+      'Waktu (WIB)': '2026-12-02 14:05:11', Akun: 'Rey', Email: 'rey@x.id', Hasil: 'Gagal', Alasan: 'Password salah',
       Aplikasi: 'POS', Outlet: 'BSD', Terminal: 'BSD-02', Perangkat: 'Android · SM-X205', IP: '36.1.2.3',
     })
+  })
+  it('writes the time year-first in Jakarta so it sorts and crosses New Year', () => {
+    const [row] = toExportRows([ev(1, { occurredAt: '2026-12-31T17:30:00Z' })])
+    expect(row['Waktu (WIB)']).toBe('2027-01-01 00:30:00')
   })
   it('says Berhasil with an empty reason', () => {
     const [row] = toExportRows([ev(1)])
@@ -62,5 +66,18 @@ describe('loadForExport', () => {
     const out = await loadForExport(fakeLister(400).list, 400)
     expect(out.rows).toHaveLength(400)
     expect(out.capped).toBe(false)
+  })
+})
+
+describe('exportFilters', () => {
+  it('pins `to` to the instant of the click so arriving rows cannot shift pages', () => {
+    const out = exportFilters({ from: '2026-12-01', to: '2026-12-02', result: 'failure' }, new Date('2026-12-02T07:05:11Z'))
+    expect(out.to).toBe('2026-12-02T07:05:11.000Z')
+    expect(out.from).toBe('2026-12-01')
+    expect(out.result).toBe('failure')
+  })
+  it('leaves a range that ended on a past day alone', () => {
+    const f = { from: '2026-11-01', to: '2026-11-30' }
+    expect(exportFilters(f, new Date('2026-12-02T07:05:11Z'))).toEqual(f)
   })
 })

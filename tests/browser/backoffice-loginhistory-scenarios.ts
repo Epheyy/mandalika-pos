@@ -6,7 +6,7 @@ import { deepLink, openBackoffice } from './fixture'
 import { BO_SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET = '00000000-0000-4000-8f6c-0000000000a1'
-const EXPORT_HEADER = 'Waktu,Akun,Email,Hasil,Alasan,Aplikasi,Outlet,Terminal,Perangkat,IP'
+const EXPORT_HEADER = 'Waktu (WIB),Akun,Email,Hasil,Alasan,Aplikasi,Outlet,Terminal,Perangkat,IP'
 
 const EVENTS = [
   {
@@ -82,6 +82,7 @@ export const loginHistoryFlow = async (page: ScenarioPage) => {
   check(download.suggestedFilename().startsWith('riwayat-login_'), `file name ${download.suggestedFilename()}`)
   check(saved.split('\r\n')[0] === EXPORT_HEADER, `csv header ${saved.split('\r\n')[0]}`)
   check(saved.includes('Gagal,Password salah'), 'csv failure row')
+  check(saved.includes('2026-12-02 14:05:11'), 'csv time is year-first WIB')
   check(listCalls.some((q) => q.get('limit') === '200'), 'export pages at limit=200')
   results.push({ step: 'csv', file: download.suggestedFilename() })
   return results
