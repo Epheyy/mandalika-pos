@@ -143,7 +143,7 @@ WITH o AS (
          GREATEST(COALESCE(s.qty, 0) - COALESCE(f.qty, 0), 0) AS sold30,
          LEAST(30, GREATEST(1, ow.today - (ow.start_at AT TIME ZONE ow.z)::date + 1)) AS selling_days,
          lsold.occurred_at AS last_sold_at,
-         CASE WHEN lsold.occurred_at IS NOT NULL THEN ow.today - (lsold.occurred_at AT TIME ZONE ow.z)::date END AS days_since_sale,
+         CASE WHEN lsold.occurred_at IS NOT NULL THEN GREATEST(0, ow.today - (lsold.occurred_at AT TIME ZONE ow.z)::date) END AS days_since_sale,
          COALESCE(lc.occurred_at, fr.occurred_at) AS stocked_since,
          (kv.stock > 0 AND (ls.occurred_at IS NULL OR ls.occurred_at < ow.wn)
             AND fr.occurred_at IS NOT NULL AND fr.occurred_at < ow.wn

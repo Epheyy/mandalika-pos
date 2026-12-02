@@ -127,11 +127,17 @@ func (e *irEnv) sale(outlet, pid string, qty int, at time.Time) (orderID, itemID
 	return orderID, itemID
 }
 
-// giveaway writes the one-unit giveaway row a completed sale can leave.
-func (e *irEnv) giveaway(outlet, pid string, at time.Time) {
+// giveaway writes the one-unit giveaway row of a completed sale: like the real one it shares the
+// sale's order id as ref_id and is keyed giveaway:<order id>.
+func (e *irEnv) giveaway(outlet, pid, orderID string, at time.Time) {
 	e.t.Helper()
-	order := e.id()
-	e.move(outlet, pid, ledger.KindSale, "order", order, "giveaway:"+order, -1, at)
+	e.move(outlet, pid, ledger.KindSale, "order", orderID, "giveaway:"+orderID, -1, at)
+}
+
+// voidGiveaway is the restock of a voided order's giveaway unit (VoidOrder restocks it too).
+func (e *irEnv) voidGiveaway(outlet, pid, orderID string, at time.Time) {
+	e.t.Helper()
+	e.move(outlet, pid, ledger.KindVoid, "order", orderID, "void:"+orderID+":giveaway:"+orderID, 1, at)
 }
 
 // void records the audit row of a voided order; restock also writes the void ledger row that

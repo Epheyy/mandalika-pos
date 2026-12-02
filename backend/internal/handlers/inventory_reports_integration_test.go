@@ -117,7 +117,9 @@ func TestInventoryReportsPostgres(t *testing.T) {
 		o1, i1 := e.sale(o, p, 5, mid(day(3)))
 		e.refund(o, p, o1, i1, 2, mid(day(2)))
 		o2, i2 := e.sale(o, p, 4, mid(day(1)))
+		e.giveaway(o, p, o2, mid(day(1)))
 		e.void(o, p, o2, i2, 4, true, now.Add(-time.Hour))
+		e.voidGiveaway(o, p, o2, now.Add(-time.Hour))
 		e.settle(o, p)
 		r := one(t, health(t, o, 90, false), p)
 		if r.SoldLast30 != 3 || r.Stock != 17 || r.SellingDays != 4 || r.Dead {
@@ -129,10 +131,37 @@ func TestInventoryReportsPostgres(t *testing.T) {
 		netOutlet, netProduct = o, p
 	})
 
+	t.Run("net_voided_giveaway_is_not_movement", func(t *testing.T) {
+		o, p := e.outlet(""), e.product()
+		e.deliver(o, p, 10, day(200))
+		o1, i1 := e.sale(o, p, 2, mid(day(10)))
+		e.giveaway(o, p, o1, mid(day(10)))
+		e.void(o, p, o1, i1, 2, false, now) // neither the sale nor its giveaway is restocked
+		e.settle(o, p)
+		r := one(t, health(t, o, 90, false), p)
+		if r.SoldLast30 != 0 || r.LastSoldAt != nil || !r.Dead {
+			t.Fatalf("row = %+v, want sold 0, never sold, dead (a voided giveaway is not movement)", r)
+		}
+	})
+
+	t.Run("future_sale_clamps_days_since_sale", func(t *testing.T) {
+		o, p := e.outlet(""), e.product()
+		e.deliver(o, p, 10, day(40))
+		e.sale(o, p, 1, now.Add(48*time.Hour)) // a tablet clock running ahead
+		e.settle(o, p)
+		r := one(t, health(t, o, 90, false), p)
+		if r.DaysSinceSale == nil || *r.DaysSinceSale != 0 || r.SoldLast30 != 1 {
+			t.Fatalf("row = %+v, want daysSinceSale 0 and sold 1", r)
+		}
+	})
+
 	t.Run("net_void_skip_counted_drops_out", func(t *testing.T) {
 		o, p := e.outlet(""), e.product()
 		e.deliver(o, p, 10, day(200))
 		o1, i1 := e.sale(o, p, 6, mid(day(10)))
+		countID := e.id() // a count completed after the sale is what makes skip_counted the choice
+		e.exec(`INSERT INTO stock_counts(id,name,status,outlet_id,completed_at) VALUES($1,'IR count','completed',$2,$3)`, countID, o, mid(day(9)))
+		e.exec(`INSERT INTO stock_count_items(stock_count_id,product_id,product_name,variant_size,frozen_qty,actual_qty,difference) VALUES($1,$2,'IR','std',4,4,0)`, countID, p)
 		e.void(o, p, o1, i1, 6, false, now) // skip_counted: the sale row stays, the stock is not restocked
 		e.settle(o, p)
 		r := one(t, health(t, o, 90, false), p)
@@ -163,8 +192,8 @@ func TestInventoryReportsPostgres(t *testing.T) {
 	t.Run("giveaway_moves_but_never_sold", func(t *testing.T) {
 		o, p := e.outlet(""), e.product()
 		e.deliver(o, p, 10, day(200))
-		e.giveaway(o, p, mid(day(5)))
-		e.giveaway(o, p, mid(day(4)))
+		e.giveaway(o, p, e.id(), mid(day(5)))
+		e.giveaway(o, p, e.id(), mid(day(4)))
 		e.settle(o, p)
 		r := one(t, health(t, o, 90, false), p)
 		if r.SoldLast30 != 2 || r.Dead || r.LastSoldAt != nil || r.DaysSinceSale != nil {
@@ -377,9 +406,11 @@ func TestInventoryReportsPostgres(t *testing.T) {
 			t.Fatalf("response = %+v", resp)
 		}
 		row := resp.Data[0]
-		if row.ProductId.String() != netProduct || row.SoldLast30 == nil || *row.SoldLast30 != 3 || row.DaysOfInventory == nil || *row.DaysOfInventory != 22 ||
-			row.Dead == nil || *row.Dead || row.LastSoldAt == nil || row.DaysSinceSale == nil || *row.DaysSinceSale != 3 {
-			t.Fatalf("row = %+v, want sold 3, 17*4/3 = 22 days of inventory, last sold 3 days ago", row)
+		// The handler reads the clock itself: derive the expected days from the clock at assertion time.
+		age := int(irDay("", time.Now(), 0).Sub(irDay("", mid(day(3)), 0)).Hours()/24 + 0.5)
+		if row.ProductId.String() != netProduct || row.SoldLast30 == nil || *row.SoldLast30 != 3 || row.DaysOfInventory == nil || *row.DaysOfInventory != 17*(age+1)/3 ||
+			row.Dead == nil || *row.Dead || row.LastSoldAt == nil || row.DaysSinceSale == nil || *row.DaysSinceSale != age {
+			t.Fatalf("row = %+v, want sold 3, 17*(%d+1)/3 days of inventory, last sold %d days ago", row, age, age)
 		}
 		if w := get(admin, "", loc("outlet", netOutlet)+"&deadDays=120"); w.Code != 200 || !strings.Contains(w.Body.String(), `"deadDays":120`) || !strings.Contains(w.Body.String(), `"savedDeadDays":90`) {
 			t.Fatalf("deadDays=120: %d %s", w.Code, w.Body.String())
