@@ -52,6 +52,7 @@ export type StockIoReasonCode = S['StockIoReasonCode']
 export type StockIoDirection = S['StockIoDirection']
 export type StockIoStatus = S['StockIoStatus']
 export type GoLiveCheck = S['GoLiveCheck']
+export type LastCountedRow = S['LastCountedRow']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -607,6 +608,7 @@ export interface Api {
   approveStockIo: (id: string, input: { note?: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   rejectStockIo: (id: string, input: { note: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
+  getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1235,6 +1237,7 @@ export function createClient(opts: ClientOptions): Api {
     rejectStockIo: (id, input, idempotencyKey, reqOpts) =>
       data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
     getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
+    getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),

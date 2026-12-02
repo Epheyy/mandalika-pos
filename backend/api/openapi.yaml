@@ -4197,6 +4197,20 @@ components:
         undeliveredErpCount: { type: integer, description: "ERP documents of the outlet that are not yet delivered or replayed." }
         goLiveCountId: { type: string, format: uuid, description: "The outlet's non-cancelled go-live count, when there is one." }
         goLiveCountStatus: { type: string, description: "Status of that go-live count." }
+    LastCountedRow:
+      type: object
+      required: [productId, variantSize, lastCountedAt]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        lastCountedAt: { type: string, format: date-time, description: "Completion time of the newest completed stock count (regular or go-live) that counted this variant." }
+    LastCountedResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/LastCountedRow' }
     GoLiveCheckResponse:
       type: object
       required: [data]
@@ -8409,6 +8423,21 @@ paths:
         '400': { description: "invalid body, or no active outlet", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: Idempotency-Key reused with a different request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/last-counted:
+    get:
+      operationId: getLastCounted
+      tags: [catalog]
+      summary: When each variant of the active outlet was last counted, by a completed stock count (manage_inventory)
+      parameters:
+        - $ref: '#/components/parameters/OutletHeader'
+      responses:
+        '200':
+          description: one row per variant counted at least once; a variant never counted is absent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LastCountedResponse' }
+        '400': { description: 'no active outlet', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/inventory/stock-io/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

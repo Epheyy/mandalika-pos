@@ -3138,6 +3138,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/last-counted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** When each variant of the active outlet was last counted, by a completed stock count (manage_inventory) */
+        get: operations["getLastCounted"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-io/{id}": {
         parameters: {
             query?: never;
@@ -7490,6 +7507,19 @@ export interface components {
             goLiveCountId?: string;
             /** @description Status of that go-live count. */
             goLiveCountStatus?: string;
+        };
+        LastCountedRow: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            /**
+             * Format: date-time
+             * @description Completion time of the newest completed stock count (regular or go-live) that counted this variant.
+             */
+            lastCountedAt: string;
+        };
+        LastCountedResponse: {
+            data: components["schemas"]["LastCountedRow"][];
         };
         GoLiveCheckResponse: {
             data: components["schemas"]["GoLiveCheck"];
@@ -14905,6 +14935,39 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getLastCounted: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Active outlet override (admin only, or must match token outlet). */
+                "X-Outlet-Id"?: components["parameters"]["OutletHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description one row per variant counted at least once; a variant never counted is absent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastCountedResponse"];
+                };
+            };
+            /** @description no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     getStockIo: {

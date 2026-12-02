@@ -99,6 +99,7 @@ func TestStockIOPostgres(t *testing.T) {
 	router.Post("/api/v1/inventory/stock-io/{id}/reject", h.RejectStockIO)
 	router.Post("/api/v1/inventory/stock-io/{id}/cancel", h.CancelStockIO)
 	router.Get("/api/v1/inventory/approvals", h.ListInventoryApprovals)
+	router.Get("/api/v1/inventory/last-counted", h.GetLastCounted)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -1461,6 +1462,124 @@ func TestStockIOPostgres(t *testing.T) {
 		if err := wr.DeleteProduct(ctx, p5); err != nil {
 			t.Errorf("delete without history: %v", err)
 		}
+	})
+
+	// Phase 3: last-counted read per outlet and variant. Counts are removed again after each subtest.
+	t.Run("last_counted", func(t *testing.T) {
+		const lcName = "SIO lc"
+		cleanup := func() { exec(`DELETE FROM stock_counts WHERE name=$1`, lcName) }
+		defer cleanup()
+		at := func(day int) time.Time { return time.Date(2026, 3, day, 10, 0, 0, 0, time.UTC) }
+		mkCount := func(outlet, status, typ string, completed *time.Time) string {
+			var id string
+			if err := pool.QueryRow(ctx, `INSERT INTO stock_counts(name,status,type,outlet_id,completed_at) VALUES($1,$2,$3,$4,$5) RETURNING id`,
+				lcName, status, typ, outlet, completed).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		item := func(count, product, size string, actual *int) {
+			exec(`INSERT INTO stock_count_items(stock_count_id,product_id,product_name,variant_size,frozen_qty,actual_qty) VALUES($1,$2,'SIO lc',$3,5,$4)`,
+				count, product, size, actual)
+		}
+		qty := func(n int) *int { return &n }
+		get := func(tok, outlet string) (int, string) {
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/inventory/last-counted", nil)
+			if tok != "" {
+				r.Header.Set("Authorization", "Bearer "+tok)
+			}
+			if outlet != "" {
+				r.Header.Set("X-Outlet-Id", outlet)
+			}
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w.Code, w.Body.String()
+		}
+		rowsFor := func(tok, outlet string) map[string]time.Time {
+			t.Helper()
+			code, body := get(tok, outlet)
+			if code != http.StatusOK {
+				t.Fatalf("last-counted: %d %s", code, body)
+			}
+			var out api.LastCountedResponse
+			if err := json.Unmarshal([]byte(body), &out); err != nil {
+				t.Fatal(err)
+			}
+			m := map[string]time.Time{}
+			for _, r := range out.Data {
+				m[r.ProductId.String()+"/"+r.VariantSize] = r.LastCountedAt
+			}
+			return m
+		}
+		same := func(got time.Time, ok bool, want time.Time) bool { return ok && got.Equal(want) }
+
+		t.Run("last_counted_latest_completed", func(t *testing.T) {
+			defer cleanup()
+			t1, t2 := at(1), at(5)
+			item(mkCount(outA, "completed", "regular", &t1), p1, "M", qty(3))
+			item(mkCount(outA, "completed", "regular", &t2), p1, "M", qty(4))
+			got, ok := rowsFor(tokMgrA, "")[p1+"/M"]
+			if !same(got, ok, t2) {
+				t.Errorf("lastCountedAt %v (present %v) want %v", got, ok, t2)
+			}
+		})
+
+		t.Run("last_counted_skips_uncounted_and_open", func(t *testing.T) {
+			defer cleanup()
+			done := at(2)
+			c := mkCount(outA, "completed", "regular", &done)
+			item(c, p1, "M", qty(1))
+			item(c, p2, "M", nil) // W: not counted
+			item(mkCount(outA, "in_progress", "regular", nil), p3, "M", qty(1))
+			item(mkCount(outA, "cancelled", "regular", &done), p3, "L", qty(1)) // X: only open / cancelled
+			m := rowsFor(tokMgrA, "")
+			if _, ok := m[p1+"/M"]; !ok {
+				t.Errorf("counted item missing: %v", m)
+			}
+			for _, k := range []string{p2 + "/M", p3 + "/M", p3 + "/L"} {
+				if _, ok := m[k]; ok {
+					t.Errorf("%s must be absent: %v", k, m)
+				}
+			}
+		})
+
+		t.Run("last_counted_go_live_counts", func(t *testing.T) {
+			defer cleanup()
+			done := at(3)
+			item(mkCount(outA, "completed", "go_live", &done), p2, "L", qty(7))
+			got, ok := rowsFor(tokMgrA, "")[p2+"/L"]
+			if !same(got, ok, done) {
+				t.Errorf("go-live lastCountedAt %v (present %v) want %v", got, ok, done)
+			}
+		})
+
+		t.Run("last_counted_other_outlet_ignored", func(t *testing.T) {
+			defer cleanup()
+			done := at(4)
+			item(mkCount(outB, "completed", "regular", &done), p1, "L", qty(2))
+			if m := rowsFor(tokMgrA, ""); len(m) != 0 {
+				t.Errorf("outlet A sees outlet B's count: %v", m)
+			}
+			if _, ok := rowsFor(tokMgrB, "")[p1+"/L"]; !ok {
+				t.Errorf("outlet B must see its own count")
+			}
+			if _, ok := rowsFor(tokAdmin, outB)[p1+"/L"]; !ok {
+				t.Errorf("admin with X-Outlet-Id B must see B's count")
+			}
+		})
+
+		t.Run("last_counted_scope", func(t *testing.T) {
+			if code, body := get(tokMgrA, outB); code != http.StatusForbidden {
+				t.Errorf("restricted manager naming B: %d %s want 403", code, body)
+			}
+			code, body := get(tokAdmin, "")
+			if code != http.StatusBadRequest || !strings.Contains(body, msgStockIONoOutlet) {
+				t.Errorf("no outlet: %d %s want 400 %q", code, body, msgStockIONoOutlet)
+			}
+			if code, body := get("", ""); code != http.StatusUnauthorized {
+				t.Errorf("unauthenticated: %d %s want 401", code, body)
+			}
+		})
 	})
 
 	// Phase 2 backdating: the date on create/update and the reads. Days are outlet-local (WIB here).
