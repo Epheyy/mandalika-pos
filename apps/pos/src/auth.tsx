@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { User } from '@mandalika/api'
 import { defaultKV, getKV, getOutboxStore } from '@mandalika/sync'
+import { loginDeviceFor } from './loginDevice'
 import { openCartKey } from './cashier/openCartDraft'
 import { api, authStore } from './api'
 import {
@@ -148,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const d = await api.login(email, password)
+      const d = await api.login(email, password, loginDeviceFor(getKV()))
       // A different account may not take over a terminal that still holds the previous
       // account's queued transactions (A04). Revoke the session just issued.
       const verdict = checkLoginAllowed(getOutboxStore(), d.user)

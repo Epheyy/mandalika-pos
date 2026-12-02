@@ -386,7 +386,9 @@ export interface Api {
   request: <T>(method: string, path: string, body?: unknown, opts?: RequestOptions) => Promise<T>
 
   // auth
-  login: (email: string, password: string) => Promise<AuthData>
+  /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from. An older backend
+   *  rejects the unknown fields with a 400, so that one case is retried once without them. */
+  login: (email: string, password: string, device?: { deviceId: string; outletId: string }) => Promise<AuthData>
   refresh: (refresh: string, opts?: RequestOptions) => Promise<AuthData>
   logout: (refresh: string) => Promise<void>
   me: () => Promise<User>
@@ -959,8 +961,15 @@ export function createClient(opts: ClientOptions): Api {
   return {
     request,
 
-    async login(email, password) {
-      return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+    async login(email, password, device) {
+      if (!device) return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+      try {
+        return await data<AuthData>('POST', `${API}/auth/login`, { email, password, ...device })
+      } catch (e) {
+        // Only a server answer of 400 means "older backend, unknown fields"; every other failure is real.
+        if (!(e instanceof ApiError && e.status === 400 && e.kind === 'http')) throw e
+        return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+      }
     },
     async refresh(refresh, reqOpts) {
       return data<AuthData>('POST', `${API}/auth/refresh`, { refresh }, reqOpts)
