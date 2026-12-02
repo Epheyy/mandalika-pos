@@ -58,19 +58,29 @@ export async function readSheetFile(file: File): Promise<string[][]> {
   // A file can declare a huge or loose range (A1:XFD1048576, a dimension that starts above the header),
   // so everything is judged from the real cells: the header is the first non-empty row, the table is
   // its width (max 40 columns) by at most header + 5,000 data rows.
+  // Plain loops only: spreading every cell into Math.min/max overflows the call stack on big sheets.
   const real: Array<{ r: number; c: number }> = []
+  let top = Infinity
+  let bottom = -1
   for (const k of Object.keys(ws)) {
     if (k.startsWith('!')) continue
     const cell = ws[k]
     if (String(cell?.w ?? cell?.v ?? '').trim() === '') continue
-    real.push(XLSX.utils.decode_cell(k))
+    const pos = XLSX.utils.decode_cell(k)
+    real.push(pos)
+    if (pos.r < top) top = pos.r
+    if (pos.r > bottom) bottom = pos.r
   }
   if (real.length === 0) return []
-  const top = Math.min(...real.map((x) => x.r))
-  if (real.some((x) => x.r - top > MAX_DATA_ROWS)) throw new Error('Maksimal 5.000 baris data per file.')
-  const left = Math.min(...real.filter((x) => x.r === top).map((x) => x.c))
-  const headerCols = real.filter((x) => x.r === top).map((x) => x.c - left + 1)
-  const width = Math.min(Math.max(...headerCols), MAX_COLS)
+  if (bottom - top > MAX_DATA_ROWS) throw new Error('Maksimal 5.000 baris data per file.')
+  let left = Infinity
+  let right = -1
+  for (const pos of real) {
+    if (pos.r !== top) continue
+    if (pos.c < left) left = pos.c
+    if (pos.c > right) right = pos.c
+  }
+  const width = Math.min(right - left + 1, MAX_COLS)
   const rows: string[][] = []
   for (let r = top; r <= top + MAX_DATA_ROWS; r++) {
     const row: string[] = []

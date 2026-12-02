@@ -95,6 +95,13 @@ describe('readSheetFile', () => {
     const rows = [H, ...dataRows(5000), [], ['x', '', 'masuk', 1, '', '']]
     await expect(readSheetFile(xlsxFile(rows))).rejects.toThrow('Maksimal 5.000 baris data per file.')
   })
+  it('reads a wide sheet with more than 130,000 non-empty cells', async () => {
+    const head = Array.from({ length: 28 }, (_, i) => (i < H.length ? H[i] : `x${i}`))
+    const rows = Array.from({ length: 5000 }, (_, i) => head.map((_h, c) => (c === 0 ? String(i + 1) : c === 2 ? 'masuk' : `v${c}`)))
+    const t = await readSheetFile(xlsxFile([head, ...rows]))
+    expect(t).toHaveLength(5001)
+    expect(t[5000][0]).toBe('5000')
+  })
   it('refuses files over 5 MiB', async () => {
     const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.csv')
     await expect(readSheetFile(big)).rejects.toThrow('File terlalu besar (maksimum 5 MB).')
