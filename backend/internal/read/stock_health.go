@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Stock health (inventory reports): per outlet variant, the units in transit, the net sales of the
@@ -219,41 +220,43 @@ func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow
 		order = healthOrderDead
 	}
 	sql := fmt.Sprintf(stockHealthSQL, fmt.Sprintf(inTransitSQL, "t.dest_outlet_id IN (SELECT outlet_id FROM o)"), order, order)
-	res, err := r.Pool.Query(ctx, sql, q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit)
+	rows = []HealthRow{}
+	// jit off and a custom plan for this statement only. pgx caches prepared statements, so after five runs Postgres
+	// would reuse a generic plan, which assumes 15 outlets and scans the whole ledger (stock-health of the busiest
+	// outlet on the load data: 1.2 s generic against 0.1 s custom; numbers in docs/qa/2026-12-02-inventory-reports-explain.md).
+	err = pagedBatchPrelude(ctx, r.Pool, searchPreludeSQL, sql,
+		[]any{q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit}, func(res pgx.Rows) error {
+			for res.Next() {
+				var (
+					outletID, outletName, productID, productName, size, sku, tz *string
+					barcode                                                     *string
+					stock, inTransit, sold, selling                             *int
+					lastSold, stockedSince, lastCounted                         *time.Time
+					daysSince                                                   *int
+					dead                                                        *bool
+				)
+				if err := res.Scan(&sum.Variants, &sum.Units, &sum.Outlets,
+					&outletID, &outletName, &productID, &productName, &size, &sku, &barcode,
+					&stock, &inTransit, &sold, &selling, &lastSold, &daysSince, &stockedSince, &dead, &lastCounted, &tz); err != nil {
+					return fmt.Errorf("scan: %w", err)
+				}
+				if productID == nil { // the summary row of an empty page
+					continue
+				}
+				row := HealthRow{
+					OutletID: *outletID, OutletName: *outletName, ProductID: *productID, ProductName: *productName,
+					VariantSize: *size, Sku: *sku, Timezone: *tz, Barcode: barcode, Stock: *stock, InTransit: *inTransit,
+					SoldLast30: *sold, SellingDays: *selling, LastSoldAt: lastSold, DaysSinceSale: daysSince, Dead: *dead,
+				}
+				if q.DeadOnly {
+					row.StockedSince, row.LastCountedAt = stockedSince, lastCounted
+				}
+				rows = append(rows, row)
+			}
+			return res.Err()
+		})
 	if err != nil {
 		return nil, 0, sum, fmt.Errorf("stock health: %w", err)
-	}
-	defer res.Close()
-	rows = []HealthRow{}
-	for res.Next() {
-		var (
-			outletID, outletName, productID, productName, size, sku, tz *string
-			barcode                                                     *string
-			stock, inTransit, sold, selling                             *int
-			lastSold, stockedSince, lastCounted                         *time.Time
-			daysSince                                                   *int
-			dead                                                        *bool
-		)
-		if err := res.Scan(&sum.Variants, &sum.Units, &sum.Outlets,
-			&outletID, &outletName, &productID, &productName, &size, &sku, &barcode,
-			&stock, &inTransit, &sold, &selling, &lastSold, &daysSince, &stockedSince, &dead, &lastCounted, &tz); err != nil {
-			return nil, 0, sum, fmt.Errorf("stock health scan: %w", err)
-		}
-		if productID == nil { // the summary row of an empty page
-			continue
-		}
-		row := HealthRow{
-			OutletID: *outletID, OutletName: *outletName, ProductID: *productID, ProductName: *productName,
-			VariantSize: *size, Sku: *sku, Timezone: *tz, Barcode: barcode, Stock: *stock, InTransit: *inTransit,
-			SoldLast30: *sold, SellingDays: *selling, LastSoldAt: lastSold, DaysSinceSale: daysSince, Dead: *dead,
-		}
-		if q.DeadOnly {
-			row.StockedSince, row.LastCountedAt = stockedSince, lastCounted
-		}
-		rows = append(rows, row)
-	}
-	if err := res.Err(); err != nil {
-		return nil, 0, sum, fmt.Errorf("stock health rows: %w", err)
 	}
 	return rows, sum.Variants, sum, nil
 }

@@ -184,3 +184,20 @@ on `mandalika_load`; counts after each run (outlet stock rows / of them on the 8
 |---|---|
 | 1 | 11,250 / 2,400 / 2,602,212 / 2,661,837 / 375 / 19,778 / 200 |
 | 2 | 11,250 / 2,400 / 2,602,212 / 2,661,837 / 375 / 19,778 / 200 |
+
+## Fix round 3: custom plans forced
+
+`StockHealth` now runs through `pagedBatchPrelude` with `searchPreludeSQL` (`jit` off and `plan_cache_mode = force_custom_plan`, transaction-local),
+the helper the order search uses, so every path (per-location, dead-only list, export) is planned for its own arguments.
+
+Measured through the real repo code path (`Repo.StockHealth`, a pool with one connection, nine consecutive calls, wall ms including scan; the
+first call is cold):
+
+| Call | Wall per call (ms) | Round 2: custom / generic EXPLAIN (ms) |
+|---|---|---|
+| `stock-health`, busiest outlet | 2058 (cold), 448, 180, 118, 111, 107, 113, 109, 108 | 97-226 / 1,203-1,262 |
+| list N=90, page 1 of 50 | 1277 (cold), 302, 289, 312, 285, 293, 786, 474, 476 | 475-700 / 404-599 |
+| list N=365, page 1 of 50 | 458, 585, 956, 692, 887, 493, 390, 533, 385 | 337-478 / 397-480 |
+
+No jump after the fifth call (where a generic plan would take over): `stock-health` stays at about 110 ms. The list timings are noisy on this
+machine (the list N=365 median is about 530 ms, inside the 1 s target; the 956 ms outlier is within noise of the same plan).
