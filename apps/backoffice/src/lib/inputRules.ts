@@ -13,6 +13,9 @@ export const MAX_RECEIPT_COPIES = 5
 export const MIN_VOID_WINDOW_DAYS = 1
 export const MAX_VOID_WINDOW_DAYS = 30
 
+export const MIN_LOGIN_HISTORY_DAYS = 30
+export const MAX_LOGIN_HISTORY_DAYS = 730
+
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 export function pointsPerThousandError(v: number | undefined): string | null {
@@ -41,6 +44,12 @@ export function voidWindowError(v: number): string | null {
   if (!isNum(v) || !Number.isInteger(v) || v < MIN_VOID_WINDOW_DAYS || v > MAX_VOID_WINDOW_DAYS) {
     return `Batas waktu pembatalan harus ${MIN_VOID_WINDOW_DAYS}–${MAX_VOID_WINDOW_DAYS} hari.`
   }
+  return null
+}
+
+/** Login history retention in days: a whole number 30-730 (server: app_settings.login_history_days). */
+export function loginHistoryDaysError(v: number): string | null {
+  if (!isNum(v) || !Number.isInteger(v) || v < MIN_LOGIN_HISTORY_DAYS || v > MAX_LOGIN_HISTORY_DAYS) return 'Isi 30-730 hari.'
   return null
 }
 

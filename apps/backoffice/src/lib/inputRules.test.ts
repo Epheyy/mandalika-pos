@@ -7,6 +7,7 @@ import {
   defaultUnitCostError,
   wholeQtyError,
   voidWindowError,
+  loginHistoryDaysError,
 } from './inputRules'
 
 describe('loyalty rate rules', () => {
@@ -64,5 +65,14 @@ describe('voidWindowError', () => {
   })
   it('accepts 1, 7 and 30', () => {
     for (const v of [1, 7, 30]) expect(voidWindowError(v)).toBeNull()
+  })
+})
+
+describe('loginHistoryDaysError', () => {
+  it('rejects 29, 731, 30.5 and NaN with the 30-730 message', () => {
+    for (const v of [29, 731, 30.5, NaN]) expect(loginHistoryDaysError(v)).toBe('Isi 30-730 hari.')
+  })
+  it('accepts 30, 180 and 730', () => {
+    for (const v of [30, 180, 730]) expect(loginHistoryDaysError(v)).toBeNull()
   })
 })

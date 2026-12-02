@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppSettings } from '@mandalika/api'
 import {
   ALWAYS_KEYS,
+  CARD_TITLE,
   PRESENT_ONLY_KEYS,
   buildSaveBody,
   copyPath,
@@ -100,6 +101,31 @@ describe('voidWindowDays', () => {
     expect(changes).toEqual([{ path: 'voidWindowDays', card: 'void', label: 'Batas waktu pembatalan', from: '7 hari', to: '14 hari' }])
     expect((buildSaveBody(SERVER, base, draft, changes) as unknown as Record<string, unknown>).voidWindowDays).toBe(14)
     expect(buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>).not.toHaveProperty('voidWindowDays')
+  })
+})
+
+describe('loginHistoryDays', () => {
+  it('falls back to 180 for an older backend and shows no change', () => {
+    const base = normalize(SERVER)
+    expect(base.loginHistoryDays).toBe(180)
+    expect(diffSettings(base, normalize(SERVER))).toEqual([])
+  })
+
+  it('reports a change on the Riwayat login card and sends it only when changed', () => {
+    const base = normalize(SERVER)
+    const draft = { ...base, loginHistoryDays: 365 }
+    const changes = diffSettings(base, draft)
+    expect(changes).toEqual([{ path: 'loginHistoryDays', card: 'loginHistory', label: 'Simpan riwayat login', from: '180 hari', to: '365 hari' }])
+    expect(CARD_TITLE.loginHistory).toBe('Riwayat login')
+    expect((buildSaveBody(SERVER, base, draft, changes) as unknown as Record<string, unknown>).loginHistoryDays).toBe(365)
+    expect(buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>).not.toHaveProperty('loginHistoryDays')
+  })
+
+  it('stays out of the body when only another field changes (a read-only manager never meets the 403)', () => {
+    const base = normalize(SERVER)
+    const draft = edit(base, { taxRate: 12 })
+    const body = buildSaveBody(SERVER, base, draft, diffSettings(base, draft)) as unknown as Record<string, unknown>
+    expect(body).not.toHaveProperty('loginHistoryDays')
   })
 })
 

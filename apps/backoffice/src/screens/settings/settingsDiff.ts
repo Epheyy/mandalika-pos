@@ -8,7 +8,7 @@ import { isCashMethod, resolveReceiptFlags } from '@mandalika/types'
  * cannot revert another admin's saved changes.
  */
 
-export type CardId = 'tax' | 'payments' | 'split' | 'void' | 'receipt' | 'stock' | 'shift' | 'approval' | 'transfer' | 'docs' | 'recipe'
+export type CardId = 'tax' | 'payments' | 'split' | 'void' | 'receipt' | 'stock' | 'shift' | 'approval' | 'transfer' | 'docs' | 'recipe' | 'loginHistory'
 export type TabId = 'locations' | 'transaksi' | 'struk' | 'operasional' | 'recipe'
 
 export const CARD_TAB: Record<CardId, TabId> = {
@@ -22,6 +22,7 @@ export const CARD_TAB: Record<CardId, TabId> = {
   approval: 'operasional',
   transfer: 'operasional',
   docs: 'operasional',
+  loginHistory: 'operasional',
   recipe: 'recipe',
 }
 
@@ -41,6 +42,7 @@ export const CARD_TITLE: Record<CardId, string> = {
   transfer: 'Persetujuan penerimaan transfer',
   docs: 'Dokumen pengiriman',
   recipe: 'Resep & bahan',
+  loginHistory: 'Riwayat login',
 }
 
 /** Keys the server overwrites (zero value or NULL) when a PUT omits them: always sent. Pinned to write/settings.go by a test. */
@@ -60,7 +62,7 @@ export const ALWAYS_KEYS = [
 ] as const
 
 /** Keys the server leaves untouched when absent: sent only when the admin changed them. */
-export const PRESENT_ONLY_KEYS = ['recipesEnabled', 'inventoryApprovalRequired', 'splitTenderEnabled', 'documents', 'voidWindowDays'] as const
+export const PRESENT_ONLY_KEYS = ['recipesEnabled', 'inventoryApprovalRequired', 'splitTenderEnabled', 'documents', 'voidWindowDays', 'loginHistoryDays'] as const
 
 export const DEFAULT_SETTINGS: AppSettings = {
   taxEnabled: true,
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   allowNegativeStock: true,
   receiveApproverRoles: [],
   voidWindowDays: 7,
+  loginHistoryDays: 180,
 }
 
 const DOC_KEYS = ['brandName', 'logoUrl', 'addressLines', 'phone', 'npwp'] as const
@@ -166,6 +169,7 @@ const FIELDS: FieldSpec[] = [
   { path: 'allowNegativeStock', card: 'stock', label: 'Izinkan stok minus', kind: 'bool' },
   { path: 'autoOpenShift', card: 'shift', label: 'Buka shift otomatis', kind: 'bool' },
   { path: 'voidWindowDays', card: 'void', label: 'Batas waktu pembatalan', kind: 'num', unit: ' hari', fallback: 7 },
+  { path: 'loginHistoryDays', card: 'loginHistory', label: 'Simpan riwayat login', kind: 'num', unit: ' hari', fallback: 180 },
   { path: 'inventoryApprovalRequired', card: 'approval', label: 'Wajib persetujuan stok', kind: 'bool' },
   { path: 'documents.brandName', card: 'docs', label: 'Nama merek dokumen', kind: 'text' },
   { path: 'documents.logoUrl', card: 'docs', label: 'Logo dokumen', kind: 'text' },
@@ -422,6 +426,7 @@ export function buildSaveBody(rawFresh: Partial<AppSettings>, fresh: AppSettings
     if (touched(k)) body[k] = !!merged[k]
   }
   if (touched('voidWindowDays')) body.voidWindowDays = merged.voidWindowDays
+  if (touched('loginHistoryDays')) body.loginHistoryDays = merged.loginHistoryDays
   if (touched('documents')) body.documents = { ...merged.documents }
   return body as unknown as AppSettings
 }

@@ -20,6 +20,9 @@ import { WaTemplateCard } from './settings/WaTemplateCard'
 import { ReceiptPageCard } from './settings/receiptPage/ReceiptPageCard'
 import { Switch } from '../ui/Switch'
 import { SAVED_MESSAGE, useSettingsDraft } from './settings/useSettingsDraft'
+import { useAuth } from '../auth'
+import { canEditLoginHistory } from '../lib/navAccess'
+import { loginHistoryDaysError } from '../lib/inputRules'
 import { CARD_TITLE, changeAt, type TabId } from './settings/settingsDiff'
 
 // Moves inside Pengaturan (its own tabs) are not a leave: the draft survives them, so the guard only asks for moves out.
@@ -27,6 +30,8 @@ const SETTINGS_SCOPE = [routeById('settings')?.path ?? 'pengaturan'] as const
 
 export default function SettingsScreen() {
   const { draft: s, setDraft: setS, changes, items, markers, conflicts, resolve, status, save, discard, fail, loaded, loadError } = useSettingsDraft()
+  const { user } = useAuth()
+  const canEditRetention = canEditLoginHistory(user)
   const [newPay, setNewPay] = useState('')
   // The section lives in the path (#/pengaturan/transaksi); a bare #/pengaturan is Outlet & Gudang.
   const { strip: sections, tab: routedSection, setTab: setSection } = useScreenTabs<TabId>('settings', null)
@@ -124,6 +129,27 @@ export default function SettingsScreen() {
           <SettingsCard changed={changed.has('shift')} title="Pengaturan shift" className="p-6 space-y-5">
             <SettingRow title="Buka shift otomatis" hint="Shift dibuka otomatis saat kasir login" change={changeAt(changes, 'autoOpenShift')}>
               <Switch label="Buka shift otomatis" checked={s.autoOpenShift} onChange={() => setS((p) => ({ ...p, autoOpenShift: !p.autoOpenShift }))} />
+            </SettingRow>
+          </SettingsCard>
+
+          {/* Sub-section: Riwayat login (retention; the server refuses a non-admin change) */}
+          <SettingsCard changed={changed.has('loginHistory')} title="Riwayat login" className="p-6 space-y-5">
+            <SettingRow title="Simpan riwayat login selama" hint={canEditRetention ? '30-730 hari. Bawaan 180.' : 'Hanya admin yang bisa mengubah.'} change={changeAt(changes, 'loginHistoryDays')}>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Simpan riwayat login selama (hari)"
+                  type="number"
+                  min={30}
+                  max={730}
+                  step={1}
+                  value={Number.isNaN(s.loginHistoryDays) ? '' : (s.loginHistoryDays ?? 180)}
+                  error={loginHistoryDaysError(s.loginHistoryDays ?? 180)}
+                  disabled={!canEditRetention}
+                  onChange={(e) => setS((p) => ({ ...p, loginHistoryDays: e.target.value === '' ? NaN : Number(e.target.value) }))}
+                  className="w-28"
+                />
+                <span className="text-sm text-ink-700">hari</span>
+              </div>
             </SettingRow>
           </SettingsCard>
 
