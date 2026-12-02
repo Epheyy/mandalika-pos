@@ -153,9 +153,11 @@ LWB      Amber Oud     100ml  AO-100    6      -        Belum pernah terjual    
 - Rows: dead-stock outlet+variants, sorted by days since last sale, longest first ("never sold" before
   everything, ordered by how long the variant has been at the outlet), then by stock, highest first
   **[CLAUDE]**. Paged like the other inventory lists.
-- Outlet filter: "Semua outlet" or one outlet, **limited to the outlets the user covers** (multi-outlet
-  coverage: a Manajer sees ticked outlets or all if "Semua Outlet"; the list never shows an uncovered
-  outlet) **[CLAUDE]**.
+- Outlet filter **[OWNER 2026-12-02: one outlet at a time for partly-covering Manajer]**: admins and
+  "Semua Outlet" Manajer get "Semua outlet" or any one outlet. A Manajer who covers only some outlets picks
+  one of their outlets at a time, as on every other screen (no "all my outlets" view, no new
+  coverage logic). The list never shows an uncovered outlet. Uses the existing `scope()` rules
+  (`handlers/handlers.go:95-117`).
 - Clicking a row opens Kartu Stok for that outlet and SKU (existing `kartuStokUrl`).
 - Ekspor CSV: the same rows and columns plus days since last sale, all pages, with the same row cap as the
   movement exports **[CLAUDE]**.
