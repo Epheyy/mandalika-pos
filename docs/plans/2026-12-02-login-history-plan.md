@@ -22,7 +22,7 @@ Capacitor POS, Playwright browser gate.
 - The login response (status, body, headers) must stay byte-identical to today for every branch.
 - `login_history_days`: default 180, allowed 30-730; only an admin may change it.
 - UI copy Indonesian; Kertas & Emas light theme only; no PINs.
-- Migration number: the next free one on `origin/prod-hardening` right before merge (0109 today; the
+- Migration number: the next free one on `origin/prod-hardening` right before merge (0111: 0109 is PR #189 digital receipt, 0110 the inventory dead-stock setting; the
   inventory-reports session may take it). Postgres gate port: next free in `scripts/ci/postgres_gate.py`
   (26491 today; re-check before merge).
 - Any `package.json` change ships with `pnpm-lock.yaml`. New top-level tests in `internal/api` or
@@ -48,7 +48,7 @@ Capacitor POS, Playwright browser gate.
 ### Task 1: Migration and the LH Postgres gate
 
 **Files:**
-- Create: `backend/internal/db/migrations/0109_login_events.sql`
+- Create: `backend/internal/db/migrations/0111_login_events.sql`
 - Create: `backend/internal/handlers/login_history_integration_test.go`
 - Modify: `scripts/ci/postgres_gate.py` (GATES)
 
@@ -63,7 +63,7 @@ Capacitor POS, Playwright browser gate.
   - Inserting a `login_events` row with `result='success'` and a non-null `reason` fails; `result='failure'`
     with `reason=NULL` fails; `reason='nope'` fails; `app='desktop'` fails; `terminal_status='maybe'` fails.
   - Grants: insert a manager, a cashier and a custom role "Manajer Toko", then re-run the migration's data
-    block via `migrationDataBlock(t, "0109_login_events.sql")` (as `sales_staff_integration_test.go:31` does):
+    block via `migrationDataBlock(t, "0111_login_events.sql")` (as `sales_staff_integration_test.go:31` does):
     the manager and the role get `view_login_history`, the cashier does not; running it twice is harmless.
 - [ ] **Step 2: Run it to verify it fails** — `python3 scripts/ci/postgres_gate.py --only lh --go-runner docker --output artifacts/postgres/lh.json`
   (the "LH gate command" in later tasks; `--only` takes the prefix). Expected: FAIL, relation `login_events` does not exist.
