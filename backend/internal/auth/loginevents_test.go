@@ -30,7 +30,8 @@ func TestClassifyLoginApp(t *testing.T) {
 
 func TestEmailSnapshot(t *testing.T) {
 	const masked = "(bukan format email)"
-	long := strings.Repeat("a", 243) + "@example.com" // 255 chars
+	long := strings.Repeat("a", 243) + "@example.com"   // 255 chars
+	max254 := strings.Repeat("a", 242) + "@example.com" // 254 bytes
 	cases := []struct{ name, in, want string }{
 		{"normalizes", " Rey@Mandalika.co.id ", "rey@mandalika.co.id"},
 		{"password word", "rahasia123", masked},
@@ -43,6 +44,13 @@ func TestEmailSnapshot(t *testing.T) {
 		{"no domain", "rey@", masked},
 		{"too long", long, masked},
 		{"empty", "", ""},
+		{"NUL in local part", "a\x00@x.id", masked},
+		{"numeric tld", "budi@123.45", masked},
+		{"password with at, no dot", "Rahasia@abc", masked},
+		{"exactly 254 bytes", max254, max254},
+	}
+	if len(max254) != 254 {
+		t.Fatalf("max254 fixture length %d", len(max254))
 	}
 	if len(long) != 255 {
 		t.Fatalf("fixture length %d", len(long))

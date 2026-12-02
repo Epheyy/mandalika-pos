@@ -52,7 +52,7 @@ type LoginEvent struct {
 
 // emailShape is applied after normalizeEmail (lower-case): a dotted domain with
 // an alphabetic TLD, so a password typed into the email field is not stored.
-var emailShape = regexp.MustCompile(`^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$`)
+var emailShape = regexp.MustCompile(`^[^@\s\p{C}]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$`)
 
 // ClassifyLoginApp maps the request Origin to an app code. Native (Capacitor)
 // origins win over the allowed list; comparison ignores case and one trailing slash.
