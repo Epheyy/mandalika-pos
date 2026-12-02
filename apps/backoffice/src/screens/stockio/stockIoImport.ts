@@ -49,36 +49,36 @@ export async function readSheetFile(file: File): Promise<string[][]> {
   let wb
   if (isCsv) {
     const text = (await file.text()).replace(/^﻿/, '')
-    wb = XLSX.read(text, { type: 'string', raw: true, FS: detectDelimiter(text), sheetRows: MAX_DATA_ROWS + 2 })
+    wb = XLSX.read(text, { type: 'string', raw: true, FS: detectDelimiter(text) })
   } else {
-    wb = XLSX.read(await file.arrayBuffer(), { type: 'array', sheetRows: MAX_DATA_ROWS + 2 })
+    wb = XLSX.read(await file.arrayBuffer(), { type: 'array' })
   }
   const ws = wb.Sheets[wb.SheetNames[0]]
-  if (!ws || !ws['!ref']) return []
-  const range = XLSX.utils.decode_range(ws['!ref'])
-  // A file can declare a huge range (A1:XFD1048576): read only the header width (max 40) and at most
-  // header + 5,000 data rows. One extra row is parsed (sheetRows) only to tell "exactly 5,000" from "more".
-  let width = 0
-  for (let c = range.s.c; c <= range.e.c && c < range.s.c + MAX_COLS; c++) {
-    if (ws[XLSX.utils.encode_cell({ r: range.s.r, c })]) width = c - range.s.c + 1
+  if (!ws) return []
+  // A file can declare a huge or loose range (A1:XFD1048576, a dimension that starts above the header),
+  // so everything is judged from the real cells: the header is the first non-empty row, the table is
+  // its width (max 40 columns) by at most header + 5,000 data rows.
+  const real: Array<{ r: number; c: number }> = []
+  for (const k of Object.keys(ws)) {
+    if (k.startsWith('!')) continue
+    const cell = ws[k]
+    if (String(cell?.w ?? cell?.v ?? '').trim() === '') continue
+    real.push(XLSX.utils.decode_cell(k))
   }
-  const readRow = (r: number): string[] => {
+  if (real.length === 0) return []
+  const top = Math.min(...real.map((x) => x.r))
+  if (real.some((x) => x.r - top > MAX_DATA_ROWS)) throw new Error('Maksimal 5.000 baris data per file.')
+  const left = Math.min(...real.filter((x) => x.r === top).map((x) => x.c))
+  const headerCols = real.filter((x) => x.r === top).map((x) => x.c - left + 1)
+  const width = Math.min(Math.max(...headerCols), MAX_COLS)
+  const rows: string[][] = []
+  for (let r = top; r <= top + MAX_DATA_ROWS; r++) {
     const row: string[] = []
-    for (let c = range.s.c; c < range.s.c + width; c++) {
+    for (let c = left; c < left + width; c++) {
       const cell = ws[XLSX.utils.encode_cell({ r, c })]
       if (!cell) row.push('')
       else if (cell.t === 'n' && Number.isInteger(cell.v)) row.push(String(cell.v))
       else row.push(String(cell.w ?? cell.v ?? ''))
-    }
-    return row
-  }
-  const rows: string[][] = []
-  const last = Math.min(range.e.r, range.s.r + MAX_DATA_ROWS + 1)
-  for (let r = range.s.r; r <= last; r++) {
-    const row = readRow(r)
-    if (r === range.s.r + MAX_DATA_ROWS + 1) {
-      if (row.some((v) => v.trim() !== '')) throw new Error('Maksimal 5.000 baris data per file.')
-      break
     }
     rows.push(row)
   }

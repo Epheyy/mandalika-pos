@@ -77,6 +77,24 @@ describe('readSheetFile', () => {
     const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
     await expect(readSheetFile(new File([bytes], 'big.xlsx'))).rejects.toThrow('Maksimal 5.000 baris data per file.')
   })
+  const xlsxFile = (aoa: unknown[][], origin?: string) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.sheet_add_aoa(XLSX.utils.aoa_to_sheet([]), aoa, { origin: origin ?? 'A1' }), 'S')
+    return new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], 'f.xlsx')
+  }
+  const dataRows = (n: number) => Array.from({ length: n }, (_, i) => [String(i + 1), '', 'masuk', 1, '', ''])
+  it('reads every row when the header sits below blank rows (A3)', async () => {
+    const t = await readSheetFile(xlsxFile([H, ...dataRows(5000)], 'A3'))
+    expect(t).toHaveLength(5001)
+    expect(t[5000][0]).toBe('5000')
+  })
+  it('refuses 5,001 data rows under a header on row 3', async () => {
+    await expect(readSheetFile(xlsxFile([H, ...dataRows(5001)], 'A3'))).rejects.toThrow('Maksimal 5.000 baris data per file.')
+  })
+  it('refuses a data row after a blank 5,001st row', async () => {
+    const rows = [H, ...dataRows(5000), [], ['x', '', 'masuk', 1, '', '']]
+    await expect(readSheetFile(xlsxFile(rows))).rejects.toThrow('Maksimal 5.000 baris data per file.')
+  })
   it('refuses files over 5 MiB', async () => {
     const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.csv')
     await expect(readSheetFile(big)).rejects.toThrow('File terlalu besar (maksimum 5 MB).')
