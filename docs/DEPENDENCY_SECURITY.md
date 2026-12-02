@@ -157,15 +157,15 @@ conversion from changing reviewed identities. No signature or general safety cla
 
 ## Tar consumer regression
 
-**2026-12-02 update (owner: "Update guard in #188"):** 13 high advisories on tar 7.5.21 are fixed only in
-8.0.x, so the Capacitor override now pins tar **8.0.2**, outside the parent's `^7.5.3` range. The guard
+**2026-12-02 update (owner: "Update guard in #188"):** 13 high advisories on tar 7.5.21 (12 of them fixed only in
+8.0.x), so the Capacitor override now pins tar **8.0.2**, outside the parent's `^7.5.3` range. The guard
 accepts that only for the exact reviewed parent range `^7.5.3` (a Capacitor range change fails it until
 re-review) and requires Node >= 22 (tar 8's engine; all workflows use 22). All six bounded archive cases
 pass on 8.0.2, and Capacitor's `extractTemplate` was exercised with it. minimatch moved 11.0.4 -> 11.0.7
 (GHSA-cf2h-pxjq-68xw) in the same change; `brace-consumer-test.cjs` follows. The paragraph below is the
 original 7.5.21 record.
 
-The exact @capacitor/cli@8.3.4>tar override pins7.5.21 inside the parent's ^7.5.3
+The exact @capacitor/cli@8.3.4>tar override (now keyed @capacitor/cli@8.5.3>tar) pinned7.5.21 inside the parent's ^7.5.3
 range. Ordinary pnpm9 transitive update did not move the lock. No root tar import
 is added. Canonical quality runs scripts/ci/tar-consumer-test.cjs after installation;
 it resolves tar from the actual Capacitor manifest and tests the installed template
