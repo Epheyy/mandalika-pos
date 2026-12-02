@@ -72,6 +72,6 @@ body {
 .print-sheet .sheet-table td.sheet-check { height: 20pt }
 .print-sheet .sheet-footer { margin-top: 24pt; white-space: pre }
 @media print {
-  body > *:not(.print-root) { display: none !important }
+  body.printing-sheet > *:not(.print-root) { display: none !important }
   .print-root { display: block }
 }

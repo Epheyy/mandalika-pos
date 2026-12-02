@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PrintSheetContent, runPrint } from './PrintSheet'
+import { PrintSheetContent, markPrinting, runPrint } from './PrintSheet'
 import { StockSheetTable, DocumentSheetTable, SheetFooter } from '../screens/stockio/SheetTables'
 
 function fakeWindow() {
@@ -34,6 +34,17 @@ describe('runPrint', () => {
     expect(order).toEqual(['listen', 'print'])
     stop()
     expect(win.removeEventListener).toHaveBeenCalledWith('afterprint', expect.any(Function))
+  })
+})
+
+describe('markPrinting', () => {
+  it('adds and removes the printing-sheet body class', () => {
+    const classes = new Set<string>()
+    const body = { classList: { add: (c: string) => void classes.add(c), remove: (c: string) => void classes.delete(c) } }
+    markPrinting(body, true)
+    expect([...classes]).toEqual(['printing-sheet'])
+    markPrinting(body, false)
+    expect(classes.size).toBe(0)
   })
 })
 

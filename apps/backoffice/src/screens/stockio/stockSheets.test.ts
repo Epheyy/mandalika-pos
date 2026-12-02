@@ -26,6 +26,11 @@ describe('stockSheetRows', () => {
     expect(out[1]).toEqual({ product: 'Parfum A', size: '50ml', sku: 'SKU-A', stock: 7, lastCounted: '30/11/2026 · 2 hari' })
   })
 
+  it('prints a dash on every row when the last-counted data is unavailable', () => {
+    const out = stockSheetRows([stock({}), stock({ productId: P2 })], null, 'Asia/Jakarta', now)
+    expect(out.map((r) => r.lastCounted)).toEqual(['—', '—'])
+  })
+
   it('returns no rows for no input', () => {
     expect(stockSheetRows([], new Map(), 'Asia/Jakarta', now)).toEqual([])
   })

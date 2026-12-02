@@ -27,7 +27,8 @@ export interface DocumentSheetRow {
 /** One printed row per shown stock row, in the view's order. */
 export function stockSheetRows(
   rows: readonly WarehouseStockRow[],
-  lastCounted: Map<string, string>,
+  /** null = the last-counted data is unavailable (loading or never loaded): every row prints `—`. */
+  lastCounted: Map<string, string> | null,
   zone: string,
   nowIso: string,
 ): StockSheetRow[] {
@@ -36,7 +37,7 @@ export function stockSheetRows(
     size: r.variantSize,
     sku: r.sku || '—',
     stock: r.stock,
-    lastCounted: lastCountedLabel(lastCounted.get(encodeSku(r)), zone, nowIso),
+    lastCounted: lastCounted === null ? '—' : lastCountedLabel(lastCounted.get(encodeSku(r)), zone, nowIso),
   }))
 }
 

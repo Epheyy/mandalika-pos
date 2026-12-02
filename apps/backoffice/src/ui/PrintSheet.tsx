@@ -11,6 +11,14 @@ export function runPrint(win: PrintWindow, onDone: () => void): () => void {
   return () => win.removeEventListener('afterprint', handler)
 }
 
+/** The print CSS hides the page only while this class is on the body, so other pages still print. */
+export const PRINTING_CLASS = 'printing-sheet'
+
+export function markPrinting(body: { classList: Pick<DOMTokenList, 'add' | 'remove'> }, on: boolean): void {
+  if (on) body.classList.add(PRINTING_CLASS)
+  else body.classList.remove(PRINTING_CLASS)
+}
+
 interface PrintSheetProps {
   title: string
   subtitle?: string
@@ -47,8 +55,10 @@ export function PrintSheet({ open, onDone, ...content }: Props) {
     const el = document.createElement('div')
     el.className = 'print-root'
     document.body.appendChild(el)
+    markPrinting(document.body, true)
     setRoot(el)
     return () => {
+      markPrinting(document.body, false)
       el.remove()
       setRoot(null)
     }

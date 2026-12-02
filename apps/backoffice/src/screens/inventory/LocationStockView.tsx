@@ -55,7 +55,8 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   )
   const zoneQ = usePolledQuery(() => (isOutlet ? api.listOutlets() : Promise.resolve([])), [isOutlet], 600000)
   const zone = resolveOutletZone(zoneQ.data, location.id, zoneQ.error !== null) ?? DEFAULT_TIMEZONE
-  const lastIdx = lastCountedIndex(lastQ.data ?? [])
+  // One rule for the column and the printed sheet: no data yet means unknown (`—`), never `Belum pernah`.
+  const lastIdx = lastQ.data === undefined ? null : lastCountedIndex(lastQ.data)
   const nowIso = new Date().toISOString()
 
   const [search, setSearch] = useState('')
@@ -197,7 +198,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                     </td>
                     {isOutlet && (
                       <td className="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">
-                        {lastQ.error !== null || lastQ.data === undefined
+                        {lastIdx === null
                           ? '—'
                           : lastCountedLabel(lastIdx.get(encodeSku(r)), zone, nowIso)}
                       </td>
