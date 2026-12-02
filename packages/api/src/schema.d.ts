@@ -2280,6 +2280,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/login-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Riwayat Login (sign-in attempts; admin sees all, others only verified POS sign-ins of covered outlets) */
+        get: operations["listLoginEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-staff": {
         parameters: {
             query?: never;
@@ -6358,6 +6375,34 @@ export interface components {
         };
         CrossOutletLookupLogListResponse: {
             data: components["schemas"]["CrossOutletLookupLog"][];
+            meta?: components["schemas"]["Meta"];
+        };
+        LoginEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @enum {string} */
+            result: "success" | "failure";
+            /** @enum {string|null} */
+            reason?: "wrong_password" | "unknown_email" | "rate_limited" | "account_locked" | "password_changed" | "server_error" | null;
+            /** Format: uuid */
+            userId?: string | null;
+            userName: string;
+            email: string;
+            /** @enum {string} */
+            app: "backoffice" | "pos" | "other";
+            /** Format: uuid */
+            outletId?: string | null;
+            outletName?: string | null;
+            terminalCode?: string | null;
+            /** @enum {string} */
+            terminalStatus: "none" | "verified" | "unverified";
+            userAgent: string;
+            ip: string;
+        };
+        LoginEventListResponse: {
+            data: components["schemas"]["LoginEvent"][];
             meta?: components["schemas"]["Meta"];
         };
         /** @description Exactly one of orderUuid (client order uuid) or orderId (server id). */
@@ -13021,6 +13066,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listLoginEvents: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                limit?: components["parameters"]["Limit"];
+                /** @description YYYY-MM-DD, Asia/Jakarta day start */
+                from?: string;
+                /** @description YYYY-MM-DD, that Asia/Jakarta day included */
+                to?: string;
+                result?: "success" | "failure";
+                app?: "backoffice" | "pos" | "other";
+                outletId?: string;
+                /** @description email, user name or IP (substring) */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description login events, newest first, within the retention window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginEventListResponse"];
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             403: components["responses"]["Forbidden"];
         };

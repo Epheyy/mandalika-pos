@@ -50,6 +50,10 @@ type Handlers struct {
 	erpEnabled bool
 	// lastErrorLogSweep (unix nanos) throttles the error_logs retention sweep triggered by POST /error-logs.
 	lastErrorLogSweep atomic.Int64
+	// lastLoginPurge (unix nanos) throttles the login_events retention purge run by GET /login-events;
+	// loginPurge replaces Store.PurgeLoginEvents (tests only).
+	lastLoginPurge atomic.Int64
+	loginPurge     func(ctx context.Context, limit int) (int64, error)
 	// xoLimit / xoWindow: per-user budget of the A18 cross-outlet lookup (zero = defaults).
 	xoLimit  int
 	xoWindow time.Duration

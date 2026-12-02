@@ -2932,6 +2932,30 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/CrossOutletLookupLog' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    LoginEvent:
+      type: object
+      required: [id, occurredAt, result, userName, email, app, terminalStatus, userAgent, ip]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        result: { type: string, enum: [success, failure] }
+        reason: { type: string, nullable: true, enum: [wrong_password, unknown_email, rate_limited, account_locked, password_changed, server_error] }
+        userId: { type: string, format: uuid, nullable: true }
+        userName: { type: string }
+        email: { type: string }
+        app: { type: string, enum: [backoffice, pos, other] }
+        outletId: { type: string, format: uuid, nullable: true }
+        outletName: { type: string, nullable: true }
+        terminalCode: { type: string, nullable: true }
+        terminalStatus: { type: string, enum: [none, verified, unverified] }
+        userAgent: { type: string }
+        ip: { type: string }
+    LoginEventListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LoginEvent' } }
+        meta: { $ref: '#/components/schemas/Meta' }
     ReceiptLinkRequest:
       type: object
       description: Exactly one of orderUuid (client order uuid) or orderId (server id).
@@ -7350,6 +7374,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CrossOutletLookupLogListResponse' }
         '400': { description: "invalid filter" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/login-events:
+    get:
+      operationId: listLoginEvents
+      tags: [reports]
+      summary: Riwayat Login (sign-in attempts; admin sees all, others only verified POS sign-ins of covered outlets)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: from, in: query, schema: { type: string }, description: "YYYY-MM-DD, Asia/Jakarta day start" }
+        - { name: to, in: query, schema: { type: string }, description: "YYYY-MM-DD, that Asia/Jakarta day included" }
+        - { name: result, in: query, schema: { type: string, enum: [success, failure] } }
+        - { name: app, in: query, schema: { type: string, enum: [backoffice, pos, other] } }
+        - { name: outletId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "email, user name or IP (substring)" }
+      responses:
+        '200':
+          description: login events, newest first, within the retention window
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEventListResponse' }
+        '400': { description: "invalid filter", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/sales-staff:
     get:
