@@ -160,9 +160,9 @@ test('BO-CSV-IMPORT preview errors block apply, a clean preview applies with an 
   await evidence(info, result)
 })
 
-test('BO-STOCK-CARD summary row opens the kartu stok, rows page, Hadiah chip filters, CSV downloads', async ({ page }, info) => {
+test('BO-STOCK-CARD summary row opens the kartu stok, rows page, Hadiah chip filters, CSV downloads, Total row, Daftar Stok row opens the card', async ({ page }, info) => {
   const result = await stockCardFlow(page as ScenarioPage)
-  expect(result).toHaveLength(10)
+  expect(result).toHaveLength(11)
   await evidence(info, result)
 })
 
