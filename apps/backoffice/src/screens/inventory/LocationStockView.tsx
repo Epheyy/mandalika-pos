@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button'
 import { fieldClass } from '../../ui/Field'
 import { Card } from '../../ui/Card'
 import { Badge } from '../../ui/Badge'
+import { Switch } from '../../ui/Switch'
 import { EmptyState } from '../../ui/EmptyState'
 import { PageHeader } from '../../ui/PageHeader'
 import { useToast } from '../../ui/Toast'
@@ -187,14 +188,8 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
       </div>
       {isOutlet && (
         <>
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={onlyDead}
-              disabled={!healthLoaded}
-              onChange={(e) => setOnlyDead(e.target.checked)}
-              className="accent-brand-strong"
-            />
+          <label className="flex items-center gap-2 text-sm text-ink-900">
+            <Switch size="sm" label="Hanya stok mati" checked={onlyDead} disabled={!healthLoaded} onChange={setOnlyDead} />
             Hanya stok mati
           </label>
           {deadDays !== null && (
@@ -270,12 +265,12 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                           placeholder="—"
                           aria-label="PAR level stok"
                           onBlur={(e) => void savePar(r, e.currentTarget)}
-                          className={`${fieldClass} w-20 py-1.5`}
+                          className={`${fieldClass} w-20! min-w-20 py-1.5`}
                         />
                       </td>
                     )}
                     <td className="px-3 py-3">
-                      <div className="flex items-center justify-end">
+                      <div className="flex items-center justify-end whitespace-nowrap">
                         <Button
                           variant="ghost"
                           size="sm"
