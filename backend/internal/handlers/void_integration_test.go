@@ -2443,16 +2443,16 @@ func TestVoidPostgres(t *testing.T) {
 		raw := func(extra string) json.RawMessage {
 			return json.RawMessage(`{"taxEnabled":false,"taxRate":0,"roundingEnabled":false,"roundingType":"none","autoOpenShift":false,"allowNegativeStock":false,"paymentMethods":[],"receipt":{}` + extra + `}`)
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"voidWindowDays":14`)); err != nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"voidWindowDays":14`)); err != nil {
 			t.Fatal(err)
 		}
 		if one(`SELECT void_window_days FROM app_settings WHERE id=1`) != 14 {
 			t.Fatal("voidWindowDays not stored")
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw("")); err != nil || one(`SELECT void_window_days FROM app_settings WHERE id=1`) != 14 {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw("")); err != nil || one(`SELECT void_window_days FROM app_settings WHERE id=1`) != 14 {
 			t.Fatalf("an update that omits voidWindowDays must leave it untouched (err %v)", err)
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"voidWindowDays":31`)); err == nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"voidWindowDays":31`)); err == nil {
 			t.Fatal("31 days accepted")
 		}
 		s, err := rd.AppSettings(ctx)
@@ -2460,7 +2460,7 @@ func TestVoidPostgres(t *testing.T) {
 			t.Fatalf("read = %+v, %v", s.VoidWindowDays, err)
 		}
 		// The window is enforced from the stored value: a sale 3 days old is outside a 1-day window.
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"voidWindowDays":1`)); err != nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"voidWindowDays":1`)); err != nil {
 			t.Fatal(err)
 		}
 		shift := openShift()
@@ -2471,7 +2471,7 @@ func TestVoidPostgres(t *testing.T) {
 		if _, err := svc.VoidOrder(ctx, in); err == nil || !strings.Contains(err.Error(), "1 hari") {
 			t.Fatalf("err = %v, want the window refusal naming 1 hari", err)
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"voidWindowDays":7`)); err != nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"voidWindowDays":7`)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.VoidOrder(ctx, in); err != nil {

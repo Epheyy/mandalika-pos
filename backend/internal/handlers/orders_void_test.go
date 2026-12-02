@@ -66,7 +66,7 @@ func TestSettingsVoidWindowBounds(t *testing.T) {
 	var repo *write.Repo // the bounds are checked before any database access
 	for _, days := range []int{0, 31, -1} {
 		raw, _ := json.Marshal(map[string]any{"voidWindowDays": days})
-		err := repo.UpdateAppSettingsBy(context.Background(), "", raw)
+		err := repo.UpdateAppSettingsBy(context.Background(), "", true, raw)
 		if err == nil || !strings.Contains(err.Error(), "Batas waktu pembatalan harus 1–30 hari.") {
 			t.Fatalf("voidWindowDays %d: err = %v, want the bounds message", days, err)
 		}

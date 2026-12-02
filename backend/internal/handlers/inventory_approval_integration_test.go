@@ -779,7 +779,7 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		if logRows() != 0 {
 			t.Fatalf("a save without a change logged %d rows", logRows())
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"inventoryApprovalRequired":false`)); err != nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"inventoryApprovalRequired":false`)); err != nil {
 			t.Fatal(err)
 		}
 		if num(`SELECT inventory_approval_required::int FROM app_settings WHERE id=1`) != 0 {
@@ -791,14 +791,14 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		if logRows() != 1 || last(`actor_id::text`) != adminU || last(`data->>'from'`) != "true" || last(`data->>'to'`) != "false" {
 			t.Fatal("switch-off not logged with actor and from/to")
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"inventoryApprovalRequired":false`)); err != nil || logRows() != 1 {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"inventoryApprovalRequired":false`)); err != nil || logRows() != 1 {
 			t.Fatalf("saving the same value again must not log (rows=%d, err=%v)", logRows(), err)
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, admin2, raw(`,"inventoryApprovalRequired":true`)); err != nil || logRows() != 2 ||
+		if err := wr.UpdateAppSettingsBy(ctx, admin2, true, raw(`,"inventoryApprovalRequired":true`)); err != nil || logRows() != 2 ||
 			last(`actor_id::text`) != admin2 || last(`data->>'to'`) != "true" {
 			t.Fatalf("switch-on not logged (rows=%d, err=%v)", logRows(), err)
 		}
-		if err := wr.UpdateAppSettingsBy(ctx, adminU, raw(`,"inventoryApprovalRequired":false`)); err != nil {
+		if err := wr.UpdateAppSettingsBy(ctx, adminU, true, raw(`,"inventoryApprovalRequired":false`)); err != nil {
 			t.Fatal(err)
 		}
 		code, _, body := call("POST", "/inventory/adjust?kind=outlet&id="+outA, tokAdmin, nextKey(),

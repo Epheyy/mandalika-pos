@@ -20,6 +20,7 @@ import (
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/rules"
+	"github.com/mandalika/pos-backend/internal/write"
 )
 
 // Riwayat Login (login history). Opt-in fresh synthetic cluster (port 26491). Later tasks add routes
@@ -530,6 +531,71 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		}
 		if n := count(`SELECT count(*) FROM login_events WHERE email='expired2@lh.test'`); n != 1 {
 			t.Fatalf("second list within the hour purged again (%d rows left, want 1)", n)
+		}
+	})
+
+	// ---- Retention setting (Task 6): admin-only change, 30-730, checked inside the settings tx.
+	t.Run("settings_retention", func(t *testing.T) {
+		defer exec(`UPDATE app_settings SET login_history_days=180 WHERE id=1`)
+		exec(`UPDATE app_settings SET login_history_days=180 WHERE id=1`)
+		h := New(read.New(pool), nil, store, write.New(pool), nil, nil, nil)
+		do := func(role, method string, body map[string]any) (int, string, map[string]any) {
+			t.Helper()
+			router := chi.NewRouter()
+			router.Get("/settings/app", h.AppSettings)
+			router.Put("/settings/app", h.UpdateAppSettings)
+			var rdr *strings.Reader
+			if body != nil {
+				b, _ := json.Marshal(body)
+				rdr = strings.NewReader(string(b))
+			} else {
+				rdr = strings.NewReader("")
+			}
+			r := httptest.NewRequest(method, "/settings/app", rdr)
+			r.Header.Set("Content-Type", "application/json")
+			c := context.WithValue(r.Context(), auth.CtxRole, role)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r.WithContext(c))
+			var out struct {
+				Error string         `json:"error"`
+				Data  map[string]any `json:"data"`
+			}
+			_ = json.Unmarshal(w.Body.Bytes(), &out)
+			return w.Code, out.Error, out.Data
+		}
+		stored := func() int { return count(`SELECT login_history_days FROM app_settings WHERE id=1`) }
+		base := func(extra map[string]any) map[string]any {
+			b := map[string]any{"taxEnabled": false, "taxRate": 0, "roundingEnabled": false, "roundingType": "none",
+				"autoOpenShift": false, "allowNegativeStock": false, "paymentMethods": []any{}, "receipt": map[string]any{}}
+			for k, v := range extra {
+				b[k] = v
+			}
+			return b
+		}
+
+		code, msg, data := do("admin", http.MethodGet, nil)
+		if code != 200 || data["loginHistoryDays"] != float64(180) {
+			t.Fatalf("GET = %d %s %v", code, msg, data["loginHistoryDays"])
+		}
+		if code, msg, _ := do("admin", http.MethodPut, base(map[string]any{"loginHistoryDays": 90})); code != 200 || stored() != 90 {
+			t.Fatalf("admin PUT 90 = %d %s stored %d", code, msg, stored())
+		}
+		for _, bad := range []int{29, 731} {
+			code, msg, _ := do("admin", http.MethodPut, base(map[string]any{"loginHistoryDays": bad}))
+			if code != 400 || msg != "Lama simpan riwayat login harus 30-730 hari." || stored() != 90 {
+				t.Fatalf("admin PUT %d = %d %q stored %d", bad, code, msg, stored())
+			}
+		}
+		// A manager saving the settings form unchanged (the field present but equal, or absent) passes.
+		if code, msg, _ := do("manager", http.MethodPut, base(map[string]any{"loginHistoryDays": 90})); code != 200 {
+			t.Fatalf("manager unchanged = %d %s", code, msg)
+		}
+		if code, msg, _ := do("manager", http.MethodPut, base(nil)); code != 200 || stored() != 90 {
+			t.Fatalf("manager absent = %d %s stored %d", code, msg, stored())
+		}
+		code, msg, _ = do("manager", http.MethodPut, base(map[string]any{"loginHistoryDays": 60}))
+		if code != 403 || msg != "Hanya admin yang bisa mengubah lama simpan riwayat login." || stored() != 90 {
+			t.Fatalf("manager 60 = %d %q stored %d", code, msg, stored())
 		}
 	})
 }

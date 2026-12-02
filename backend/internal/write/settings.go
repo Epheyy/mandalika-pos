@@ -42,13 +42,22 @@ func validatePaymentMethods(raw json.RawMessage) error {
 	return nil
 }
 
+// ErrLoginDaysAdminOnly is returned when a non-admin tries to change the login-history retention.
+var ErrLoginDaysAdminOnly = errors.New("Hanya admin yang bisa mengubah lama simpan riwayat login.")
+
+// loginDaysForbidden reports a non-admin sending a retention different from the stored one.
+func loginDaysForbidden(isAdmin bool, stored int, sent *int) bool {
+	return !isAdmin && sent != nil && *sent != stored
+}
+
+// UpdateAppSettings saves the settings as an admin (no actor recorded).
 func (r *Repo) UpdateAppSettings(ctx context.Context, raw json.RawMessage) error {
-	return r.UpdateAppSettingsBy(ctx, "", raw)
+	return r.UpdateAppSettingsBy(ctx, "", true, raw)
 }
 
 // UpdateAppSettingsBy is UpdateAppSettings recording actor ("" allowed) on the history row of an
-// approval-switch change.
-func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, raw json.RawMessage) error {
+// approval-switch change. Only an admin (isAdmin) may change loginHistoryDays.
+func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bool, raw json.RawMessage) error {
 	var s struct {
 		TaxEnabled           bool            `json:"taxEnabled"`
 		TaxRate              float64         `json:"taxRate"`
@@ -72,6 +81,9 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, raw json.R
 		SplitTenderEnabled *bool `json:"splitTenderEnabled"`
 		// VoidWindowDays: absent leaves the stored value untouched; outside 1-30 is refused.
 		VoidWindowDays *int `json:"voidWindowDays"`
+		// LoginHistoryDays: absent leaves the stored value untouched; outside 30-730 is refused;
+		// only an admin may change it.
+		LoginHistoryDays *int `json:"loginHistoryDays"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return err
@@ -95,7 +107,22 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, raw json.R
 		return errors.New("Batas waktu pembatalan harus 1–30 hari.")
 	}
 
+	if s.LoginHistoryDays != nil && (*s.LoginHistoryDays < 30 || *s.LoginHistoryDays > 730) {
+		return errors.New("Lama simpan riwayat login harus 30-730 hari.")
+	}
+
 	return r.tx(ctx, "appSettings", func(t pgx.Tx) error {
+		if s.LoginHistoryDays != nil && !isAdmin {
+			// Compare against the row locked for this transaction, so a non-admin save cannot
+			// revert an admin change that commits concurrently.
+			var stored int
+			if e := t.QueryRow(ctx, `SELECT login_history_days FROM app_settings WHERE id=1 FOR UPDATE`).Scan(&stored); e != nil {
+				return fmt.Errorf("read login_history_days: %w", e)
+			}
+			if loginDaysForbidden(isAdmin, stored, s.LoginHistoryDays) {
+				return ErrLoginDaysAdminOnly
+			}
+		}
 		_, e := t.Exec(ctx, `
 			UPDATE app_settings SET tax_enabled=$1, tax_rate=$2,
 			  rounding_enabled=$3, rounding_type=$4, rounding_amount=$5,
@@ -158,6 +185,11 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, raw json.R
 		if s.VoidWindowDays != nil {
 			if _, e := t.Exec(ctx, `UPDATE app_settings SET void_window_days=$1 WHERE id=1`, *s.VoidWindowDays); e != nil {
 				return fmt.Errorf("update void_window_days: %w", e)
+			}
+		}
+		if s.LoginHistoryDays != nil {
+			if _, e := t.Exec(ctx, `UPDATE app_settings SET login_history_days=$1 WHERE id=1`, *s.LoginHistoryDays); e != nil {
+				return fmt.Errorf("update login_history_days: %w", e)
 			}
 		}
 		if s.InventoryApprovalRequired != nil {

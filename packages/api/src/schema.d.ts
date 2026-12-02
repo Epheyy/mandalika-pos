@@ -6001,6 +6001,8 @@ export interface components {
             splitTenderEnabled?: boolean;
             /** @description Days after the business day a sale can still be voided. Absent on update = untouched. */
             voidWindowDays?: number;
+            /** @description Days the sign-in history (Riwayat Login) is kept. Absent on update = untouched; only an admin may change it. */
+            loginHistoryDays?: number;
             /** @description When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice. */
             inventoryApprovalRequired?: boolean;
         };
