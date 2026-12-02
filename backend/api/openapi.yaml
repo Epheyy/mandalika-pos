@@ -4559,6 +4559,8 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string, format: password }
+                deviceId: { type: string, description: 'POS only; ignored when not a registered pair' }
+                outletId: { type: string, description: 'POS only; ignored when not a registered pair' }
       responses:
         '200':
           description: tokens + user

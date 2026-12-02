@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -41,6 +42,10 @@ type Handler struct {
 	reset resetStore
 	// now overrides time.Now for the reset marker and session times (tests).
 	now func() time.Time
+	// events overrides Store for the login history (tests); see ev().
+	events loginEventSink
+	// lastPurge is the unix time of the last login-history purge (at most hourly).
+	lastPurge atomic.Int64
 }
 
 func NewHandler(cfg *config.Config, store *Store, c *cache.Cache) *Handler {
@@ -57,6 +62,10 @@ func (h *Handler) be() authBackend {
 type loginReq struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	// DeviceID and OutletID are sent by the POS only; they feed the login history
+	// and never change the response.
+	DeviceID string `json:"deviceId,omitempty"`
+	OutletID string `json:"outletId,omitempty"`
 }
 
 type authResp struct {
@@ -130,10 +139,18 @@ const loginRateWindow = 5 * time.Minute
 // refreshRetryAfterSeconds is the Retry-After on the refresh 503 (a brief store blip).
 const refreshRetryAfterSeconds = 2
 
-// rate limit: 10 login attempts / loginRateWindow per IP+email.
-func (h *Handler) rateLimited(ctx context.Context, key string) bool {
+// loginRateLimit is the attempts allowed per loginRateWindow per IP+email.
+const loginRateLimit = 10
+
+// loginRateCount counts this attempt against the per-IP+email limit. limited is
+// true over the limit; refusals is how many attempts over it this one is (1 for
+// the first refused attempt), 0 when not limited.
+func (h *Handler) loginRateCount(ctx context.Context, key string) (limited bool, refusals int64) {
 	n := h.Cache.Incr(ctx, "rl:login:"+key, loginRateWindow)
-	return n > 10
+	if n > loginRateLimit {
+		return true, n - loginRateLimit
+	}
+	return false, 0
 }
 
 // Per-account cap on FAILED logins, regardless of client IP, so rotating
@@ -173,13 +190,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if h.rateLimited(ctx, loginRateKey(clientip.ClientIPBucket(r), req.Email)) {
+	// After the response is written: the hourly history purge never delays a sign-in.
+	defer h.purgeLoginEvents(w)
+	if limited, refusals := h.loginRateCount(ctx, loginRateKey(clientip.ClientIPBucket(r), req.Email)); limited {
+		h.recordLogin(r, req, loginOutcome{reason: ReasonRateLimited, refusals: refusals})
 		w.Header().Set("Retry-After", strconv.Itoa(int(loginRateWindow.Seconds())))
 		httpx.Err(w, http.StatusTooManyRequests, "too many attempts, try later")
 		return
 	}
 	emailKey := loginEmailKey(req.Email)
 	if emailCapReached(h.Cache.Count(ctx, emailKey)) {
+		h.recordLogin(r, req, loginOutcome{reason: ReasonAccountLocked})
 		w.Header().Set("Retry-After", strconv.Itoa(int(loginEmailFailWindow.Seconds())))
 		httpx.Err(w, http.StatusTooManyRequests, "too many attempts, try later")
 		return
@@ -187,11 +208,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	u, hash, err := h.be().Authenticate(ctx, normalizeEmail(req.Email), req.Password)
 	if errors.Is(err, ErrNotFound) {
 		h.Cache.Incr(ctx, emailKey, loginEmailFailWindow)
+		o := loginOutcome{reason: ReasonUnknownEmail}
+		if errors.Is(err, ErrWrongPassword) && u != nil {
+			o = loginOutcome{reason: ReasonWrongPassword, user: u}
+		}
+		h.recordLogin(r, req, o)
 		httpx.Err(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 	if err != nil {
 		slog.Error("login_lookup_failed", "err", err)
+		h.recordLogin(r, req, loginOutcome{reason: ReasonServerError})
 		httpx.Err(w, http.StatusInternalServerError, "login failed")
 		return
 	}
@@ -200,19 +227,28 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	if err := h.be().IssueSession(ctx, u, hash, sess); err != nil {
 		if errors.Is(err, ErrCredentialsChanged) || errors.Is(err, ErrNotFound) {
 			// A concurrent admin reset replaced the password we just verified.
+			o := loginOutcome{reason: ReasonPasswordChanged, user: u}
+			if !errors.Is(err, ErrCredentialsChanged) {
+				// The account vanished between the lookup and the insert.
+				o = loginOutcome{reason: ReasonUnknownEmail}
+			}
+			h.recordLogin(r, req, o)
 			httpx.Err(w, http.StatusUnauthorized, "invalid email or password")
 			return
 		}
 		slog.Error("session_issue_failed", "err", err, "user", u.ID)
+		h.recordLogin(r, req, loginOutcome{reason: ReasonServerError, user: u})
 		httpx.Err(w, http.StatusInternalServerError, "token issue failed")
 		return
 	}
 	resp, err := h.respond(u, sess)
 	if err != nil {
+		h.recordLogin(r, req, loginOutcome{reason: ReasonServerError, user: u})
 		httpx.Err(w, http.StatusInternalServerError, "token issue failed")
 		return
 	}
 	h.mirrorSession(ctx, u.ID, sess, "")
+	h.recordLogin(r, req, loginOutcome{success: true, user: u})
 	httpx.JSON(w, http.StatusOK, resp)
 }
 

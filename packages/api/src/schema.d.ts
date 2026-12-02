@@ -7981,6 +7981,10 @@ export interface operations {
                     email: string;
                     /** Format: password */
                     password: string;
+                    /** @description POS only; ignored when not a registered pair */
+                    deviceId?: string;
+                    /** @description POS only; ignored when not a registered pair */
+                    outletId?: string;
                 };
             };
         };

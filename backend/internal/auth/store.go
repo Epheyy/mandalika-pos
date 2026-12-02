@@ -296,12 +296,17 @@ func (s *Store) Authenticate(ctx context.Context, email, password string) (*User
 	}
 	ok, err := rules.VerifyPassword(password, u.passwordHash)
 	if err != nil || !ok {
-		// A copy without the hash, for logging only: never issue a session from it.
-		cp := *u
-		cp.passwordHash = ""
-		return &cp, "", ErrWrongPassword
+		// A copy without the hash, for the login history only: never issue a session from it.
+		return withoutHash(u), "", ErrWrongPassword
 	}
 	return u, u.passwordHash, nil
+}
+
+// withoutHash returns a copy of u with the password hash cleared.
+func withoutHash(u *User) *User {
+	cp := *u
+	cp.passwordHash = ""
+	return &cp
 }
 
 // UpdateUser patches mutable fields; only non-nil args are applied. perms,
