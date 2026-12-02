@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { LastCountedRow, WarehouseStockRow } from '@mandalika/api'
+import { useEffect, useState } from 'react'
+import type { LastCountedRow, StockHealthResponse, WarehouseStockRow } from '@mandalika/api'
 import { ArrowLeft, Package, PackagePlus, Printer, Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -19,6 +19,8 @@ import { parChanged, parseParInput } from './parLevel'
 import { encodeSku } from './kartuStokUrl'
 import { lastCountedIndex, lastCountedLabel } from './lastCounted'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
+import { DaysOfInventoryCell, InTransitCell } from './StockHealthCells'
+import { deadDayOptions, stockHealthIndex } from './stockHealth'
 import { outletOpts } from '../stockio/outletOpts'
 import { resolveOutletZone } from '../stockio/stockIoForm'
 import { PrintSheet } from '../../ui/PrintSheet'
@@ -59,11 +61,31 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   const lastIdx = lastQ.data === undefined ? null : lastCountedIndex(lastQ.data)
   const nowIso = new Date().toISOString()
 
+  // The cut-off picker starts at the saved setting and only changes this view. A failed load leaves — in the cells.
+  const [deadDays, setDeadDays] = useState<number | null>(null)
+  const healthQ = usePolledQuery<StockHealthResponse>(
+    () =>
+      api.getStockHealth(
+        { locationType: location.kind, locationId: location.id, ...(deadDays === null ? {} : { deadDays }) },
+        isOutlet ? outletOpts(location.id) : undefined,
+      ),
+    [location.kind, location.id, deadDays],
+    600000,
+  )
+  const savedDeadDays = healthQ.data?.savedDeadDays
+  useEffect(() => {
+    if (deadDays === null && savedDeadDays !== undefined) setDeadDays(savedDeadDays)
+  }, [deadDays, savedDeadDays])
+  const healthLoaded = healthQ.data !== undefined
+  const healthIdx = stockHealthIndex(healthQ.data?.data ?? [])
+  const [onlyDead, setOnlyDead] = useState(false)
+
   const [search, setSearch] = useState('')
   const filtered = rows.filter((r) => {
     const q = search.toLowerCase()
     return r.productName.toLowerCase().includes(q) || (r.sku ?? '').toLowerCase().includes(q)
   })
+  const shown = isOutlet && onlyDead ? filtered.filter((r) => healthIdx.get(encodeSku(r))?.dead) : filtered
 
   // The instant of the print request; set while the count sheet is open.
   const [printAt, setPrintAt] = useState<string | null>(null)
@@ -110,8 +132,8 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   }
 
   const columnHeaders = isOutlet
-    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Terakhir dihitung', 'PAR', 'Aksi']
-    : ['Produk', 'Ukuran', 'SKU', 'Stok', 'Aksi']
+    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR', 'Aksi']
+    : ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Aksi']
 
   const subtitle = isOutlet
     ? `Stok outlet · ${rows.length} varian`
@@ -150,7 +172,8 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
         }
       />
 
-      <div className="relative max-w-md">
+      <div className="flex flex-wrap items-center gap-3">
+      <div className="relative max-w-md flex-1 min-w-[16rem]">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 z-10" />
         <input
           type="text"
@@ -161,13 +184,39 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
           className={`${fieldClass} pl-9`}
         />
       </div>
+      {isOutlet && (
+        <>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={onlyDead}
+              onChange={(e) => setOnlyDead(e.target.checked)}
+              className="accent-brand-strong"
+            />
+            Hanya stok mati
+          </label>
+          {deadDays !== null && (
+            <select
+              aria-label="Batas stok mati"
+              value={deadDays}
+              onChange={(e) => setDeadDays(Number(e.target.value))}
+              className="px-2 py-1.5 border border-paper-2 rounded-lg text-sm"
+            >
+              {deadDayOptions(savedDeadDays ?? deadDays).map((d) => (
+                <option key={d} value={d}>{d} hari</option>
+              ))}
+            </select>
+          )}
+        </>
+      )}
+      </div>
 
       {parErr && <p role="alert" className="text-sm text-red-600">{parErr}</p>}
 
       <Card className="overflow-clip">
         {sq.loading ? (
           <TableSkeleton />
-        ) : filtered.length === 0 ? (
+        ) : shown.length === 0 ? (
           <EmptyState
             icon={<Package />}
             title={rows.length === 0 ? 'Belum ada stok di lokasi ini' : 'Tidak ada hasil'}
@@ -180,7 +229,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                   {columnHeaders.map((h) => (
                     <th
                       key={h}
-                      className="text-left px-5 py-3 text-xs font-black text-gray-400 uppercase tracking-wider"
+                      className="text-left px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider"
                     >
                       {h}
                     </th>
@@ -188,23 +237,25 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filtered.map((r) => (
+                {shown.map((r) => (
                   <tr key={rowKey(r.productId, r.variantSize)} className="hover:bg-gray-50">
-                    <td className="px-5 py-3 font-bold text-gray-900 text-sm">{r.productName}</td>
-                    <td className="px-5 py-3 text-sm text-gray-500">{r.variantSize}</td>
-                    <td className="px-5 py-3 text-sm text-gray-500 font-mono">{r.sku || '—'}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-3 font-bold text-gray-900 text-sm">{r.productName}</td>
+                    <td className="px-3 py-3 text-sm text-gray-500">{r.variantSize}</td>
+                    <td className="px-3 py-3 text-sm text-gray-500 font-mono">{r.sku || '—'}</td>
+                    <td className="px-3 py-3">
                       <Badge tone={stockBadgeTone(r)}>{r.stock}</Badge>
                     </td>
+                    <InTransitCell health={healthIdx.get(encodeSku(r))} loaded={healthLoaded} />
+                    {isOutlet && <DaysOfInventoryCell health={healthIdx.get(encodeSku(r))} loaded={healthLoaded} />}
                     {isOutlet && (
-                      <td className="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">
+                      <td className="px-3 py-3 text-sm text-gray-500 whitespace-nowrap">
                         {lastIdx === null
                           ? '—'
                           : lastCountedLabel(lastIdx.get(encodeSku(r)), zone, nowIso)}
                       </td>
                     )}
                     {isOutlet && (
-                      <td className="px-5 py-3">
+                      <td className="px-3 py-3">
                         <input
                           key={`${rowKey(r.productId, r.variantSize)}|${r.parLevel ?? ''}`}
                           type="number"
@@ -218,7 +269,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                         />
                       </td>
                     )}
-                    <td className="px-5 py-3">
+                    <td className="px-3 py-3">
                       <div className="flex items-center justify-end">
                         <Button
                           variant="ghost"
