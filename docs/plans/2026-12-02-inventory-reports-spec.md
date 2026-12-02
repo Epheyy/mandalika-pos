@@ -1,6 +1,6 @@
 # Inventory reports without cost (slice 1 of the post-Stock-In/Out order): design spec
 
-Status: DRAFT, waiting for the owner's approval.
+Status: APPROVED by the owner 2026-12-02 ("Approve the spec"). Approach A + B.
 Owner answers are marked **[OWNER 2026-12-02]**; calls Claude made are marked **[CLAUDE]**.
 
 ## 1. Why
