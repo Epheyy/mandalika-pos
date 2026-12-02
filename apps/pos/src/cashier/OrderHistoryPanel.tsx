@@ -502,6 +502,7 @@ export function OrderHistoryPanel({ isOpen, focus, onClose, onRefund, onReprint,
         onClose={() => setWaOrder(null)}
         target={{ orderId: waOrder.id }}
         initialPhone=""
+        customerName={waOrder.customerName}
         allowEmptyPhone={!!waOrder.customerId}
         isOnline={isOnline ?? false}
         isSynced

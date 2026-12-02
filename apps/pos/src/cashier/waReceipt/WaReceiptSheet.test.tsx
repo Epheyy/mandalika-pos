@@ -7,7 +7,7 @@ const props = {
   open: true, onClose: vi.fn(), target: { orderUuid: 'u1' }, initialPhone: '0812 3456 789', allowEmptyPhone: false,
   isOnline: true, isSynced: true, flush: vi.fn(), api: { createReceiptLink: vi.fn() },
 }
-const render = (over: Partial<typeof props> = {}) => renderToStaticMarkup(createElement(WaReceiptSheet, { ...props, ...over }))
+const render = (over: Partial<typeof props & { customerName: string }> = {}) => renderToStaticMarkup(createElement(WaReceiptSheet, { ...props, ...over }))
 
 describe('WaReceiptSheet', () => {
   it('shows the title, a tel input prefilled with the customer phone and Buat pesan', () => {
@@ -27,8 +27,28 @@ describe('WaReceiptSheet', () => {
     expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Buat pesan/)
     expect(props.api.createReceiptLink).not.toHaveBeenCalled()
   })
-  it('Riwayat order with a customer: the blank-phone hint', () => {
-    expect(render({ allowEmptyPhone: true, initialPhone: '' })).toContain('Kosongkan untuk memakai nomor pelanggan (pesanan 7 hari terakhir)')
+  it('Riwayat order with a customer: stored option checked, customer name, no input, old hint gone', () => {
+    const html = render({ allowEmptyPhone: true, initialPhone: '', customerName: 'Rina' })
+    expect(html).toContain('Kirim ke')
+    expect(html).toContain('Nomor pelanggan (tersimpan)')
+    expect(html).toContain('Rina')
+    expect(html).toContain('Nomor lain')
+    expect(html).toMatch(/<input[^>]*value="stored"[^>]*checked=""|<input[^>]*checked=""[^>]*value="stored"/)
+    expect(html).not.toMatch(/<input[^>]*value="typed"[^>]*checked=""/)
+    expect(html).not.toContain('id="wa-phone"')
+    expect(html).not.toContain('Kosongkan untuk memakai nomor pelanggan')
+    expect(html).toContain('Buat pesan')
+  })
+  it('checkout: prefilled input, no radios', () => {
+    const html = render({ customerName: 'Rina' })
+    expect(html).toContain('id="wa-phone"')
+    expect(html).not.toContain('type="radio"')
+    expect(html).not.toContain('Kirim ke')
+  })
+  it('Riwayat order without a customer: the input only', () => {
+    const html = render({ allowEmptyPhone: false, initialPhone: '' })
+    expect(html).toContain('id="wa-phone"')
+    expect(html).not.toContain('type="radio"')
   })
   it('closed sheet renders nothing', () => expect(render({ open: false })).toBe(''))
 })

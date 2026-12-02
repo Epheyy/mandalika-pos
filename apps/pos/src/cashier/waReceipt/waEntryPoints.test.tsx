@@ -24,6 +24,7 @@ describe('Kirim struk WA entry points', () => {
     expect(src).toContain('data-testid="history-send-wa"')
     expect(src).toMatch(/isOnline && \(o\.status === 'completed' \|\| o\.status === 'partially_refunded'\) && !o\.void/)
     expect(src).toContain('allowEmptyPhone={!!waOrder.customerId}')
+    expect(src).toContain('customerName={waOrder.customerName}')
   })
 
   it('CashierScreen captures the sale uuid and customer phone when the button is pressed, and wires isOnline/flush', () => {
