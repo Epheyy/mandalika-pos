@@ -4029,12 +4029,22 @@ components:
         inByKind: { type: object, additionalProperties: { type: integer }, description: "Incoming quantity per movement kind." }
         outByKind: { type: object, additionalProperties: { type: integer }, description: "Outgoing (absolute) quantity per movement kind." }
         closing: { type: integer }
+    MovementLedgerTotals:
+      type: object
+      required: [opening, buckets, masukGaransi, closing]
+      description: "The Total row of Pergerakan: the same fields as a row, summed over every SKU matching the search (all pages)."
+      properties:
+        opening: { type: integer }
+        buckets: { $ref: '#/components/schemas/MovementBuckets' }
+        masukGaransi: { type: integer, description: "Part of buckets.masuk that came in as warranty replacements (Garansi)." }
+        closing: { type: integer }
     MovementLedgerSummaryResponse:
       type: object
-      required: [data, meta]
+      required: [data, meta, totals]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/MovementLedgerSummaryRow' } }
         meta: { $ref: '#/components/schemas/Meta' }
+        totals: { $ref: '#/components/schemas/MovementLedgerTotals' }
     MovementSku:
       type: object
       required: [productId, productName, variantSize, sku]

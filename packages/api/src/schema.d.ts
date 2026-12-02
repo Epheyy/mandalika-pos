@@ -7425,9 +7425,18 @@ export interface components {
             };
             closing: number;
         };
+        /** @description The Total row of Pergerakan: the same fields as a row, summed over every SKU matching the search (all pages). */
+        MovementLedgerTotals: {
+            opening: number;
+            buckets: components["schemas"]["MovementBuckets"];
+            /** @description Part of buckets.masuk that came in as warranty replacements (Garansi). */
+            masukGaransi: number;
+            closing: number;
+        };
         MovementLedgerSummaryResponse: {
             data: components["schemas"]["MovementLedgerSummaryRow"][];
             meta: components["schemas"]["Meta"];
+            totals: components["schemas"]["MovementLedgerTotals"];
         };
         MovementSku: {
             /** Format: uuid */
