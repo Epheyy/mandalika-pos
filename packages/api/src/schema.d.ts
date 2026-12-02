@@ -6003,6 +6003,8 @@ export interface components {
             voidWindowDays?: number;
             /** @description Days the sign-in history (Riwayat Login) is kept. Absent on update = untouched; only an admin may change it. */
             loginHistoryDays?: number;
+            /** @description Dead-stock cut-off in days. Absent on update = untouched. */
+            deadStockDays?: number;
             /** @description When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice. */
             inventoryApprovalRequired?: boolean;
         };

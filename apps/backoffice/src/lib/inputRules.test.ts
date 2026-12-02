@@ -8,6 +8,7 @@ import {
   wholeQtyError,
   voidWindowError,
   loginHistoryDaysError,
+  deadStockDaysError,
 } from './inputRules'
 
 describe('loyalty rate rules', () => {
@@ -74,5 +75,14 @@ describe('loginHistoryDaysError', () => {
   })
   it('accepts 30, 180 and 730', () => {
     for (const v of [30, 180, 730]) expect(loginHistoryDaysError(v)).toBeNull()
+  })
+})
+
+describe('deadStockDaysError', () => {
+  it('rejects 6, 366, NaN and 12.5', () => {
+    for (const v of [6, 366, NaN, 12.5]) expect(deadStockDaysError(v)).toBe('Batas stok mati harus 7–365 hari.')
+  })
+  it('accepts 7, 90 and 365', () => {
+    for (const v of [7, 90, 365]) expect(deadStockDaysError(v)).toBeNull()
   })
 })

@@ -15,6 +15,8 @@ export const MAX_VOID_WINDOW_DAYS = 30
 
 export const MIN_LOGIN_HISTORY_DAYS = 30
 export const MAX_LOGIN_HISTORY_DAYS = 730
+export const MIN_DEAD_STOCK_DAYS = 7
+export const MAX_DEAD_STOCK_DAYS = 365
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -50,6 +52,14 @@ export function voidWindowError(v: number): string | null {
 /** Login history retention in days: a whole number 30-730 (server: app_settings.login_history_days). */
 export function loginHistoryDaysError(v: number): string | null {
   if (!isNum(v) || !Number.isInteger(v) || v < MIN_LOGIN_HISTORY_DAYS || v > MAX_LOGIN_HISTORY_DAYS) return 'Isi 30-730 hari.'
+  return null
+}
+
+/** Dead-stock cut-off in days: a whole number 7-365 (server: app_settings.dead_stock_days). */
+export function deadStockDaysError(v: number): string | null {
+  if (!isNum(v) || !Number.isInteger(v) || v < MIN_DEAD_STOCK_DAYS || v > MAX_DEAD_STOCK_DAYS) {
+    return `Batas stok mati harus ${MIN_DEAD_STOCK_DAYS}–${MAX_DEAD_STOCK_DAYS} hari.`
+  }
   return null
 }
 

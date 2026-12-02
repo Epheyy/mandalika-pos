@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
+import { deadStockDaysError } from '../lib/inputRules'
 import { uploadImage, getThumbnailUrl } from '../lib/uploadImage'
 import { useUnsavedChanges } from '../lib/useUnsavedChanges'
 import { Button } from '../ui/Button'
@@ -158,6 +159,23 @@ export default function SettingsScreen() {
             <SettingRow title="Wajib persetujuan stok" hint="Koreksi stok, stok keluar dan opname harus disetujui peran penyetuju (di bawah); penyetuju bukan pengaju (four-eyes)." change={changeAt(changes, 'inventoryApprovalRequired')}>
               <Switch label="Wajib persetujuan stok" checked={s.inventoryApprovalRequired ?? false} onChange={() => setS((p) => ({ ...p, inventoryApprovalRequired: !p.inventoryApprovalRequired }))} />
             </SettingRow>
+          </SettingsCard>
+
+          {/* Sub-section: Stok mati (cut-off for the Daftar Stok flag and the outlet stock table) */}
+          <SettingsCard changed={changed.has('deadstock')} title="Stok mati" className="p-6 space-y-5">
+            <Input
+              label="Batas stok mati (hari)"
+              type="number"
+              min={7}
+              max={365}
+              step={1}
+              value={Number.isNaN(s.deadStockDays) ? '' : (s.deadStockDays ?? 90)}
+              hint="Stok yang tidak terjual selama ini dianggap stok mati di Daftar Stok dan di tabel stok outlet."
+              error={deadStockDaysError(s.deadStockDays ?? 90)}
+              onChange={(e) => setS((p) => ({ ...p, deadStockDays: e.target.value === '' ? NaN : Number(e.target.value) }))}
+              className="w-32"
+            />
+            {changeAt(changes, 'deadStockDays') && <p className="text-xs font-bold text-warn-strong">Sebelumnya {changeAt(changes, 'deadStockDays')?.from}</p>}
           </SettingsCard>
 
           {/* Sub-section: Persetujuan Transfer */}

@@ -22,6 +22,7 @@ func (r *Repo) AppSettings(ctx context.Context) (api.AppSettings, error) {
 		   'splitTenderEnabled',split_tender_enabled,
 		   'voidWindowDays',void_window_days,
 		   'loginHistoryDays',login_history_days,
+		   'deadStockDays',dead_stock_days,
 		   'inventoryApprovalRequired',inventory_approval_required,
 		   'documents',json_build_object(
 		     'logoUrl',documents_logo_url,
