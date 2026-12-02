@@ -79,22 +79,37 @@ All per location + product + variant size.
   (`transfer_out` at send) and arrives at receive (`transfer_in`, the received qty), so this is exactly
   the quantity on the road. Requisitions not yet shipped are not in transit (slice 2 may count them as
   "outstanding").
-- **Till outflow [CLAUDE]:** units that left through the till: ledger kind `sale` (giveaway rows
-  included, since they deplete stock the same way) minus kind `refund` and kind `void` rows, by the
-  movement's `occurred_at` (the sale time, not the sync time).
+- **Till outflow [CLAUDE, after the builder check]:** units that left through the till on sales that
+  were **not voided**: sold lines, reward lines and the per-sale giveaway item (it depletes stock the same
+  way), counted at the sale's time and outlet; **minus** units refunded from that outlet's sales, counted
+  on the refund day at the outlet that **made the sale**, even when the item was returned at another
+  outlet (same rule as the owner's A18 decision for sales reports: the selling outlet's net drops).
+  A voided sale drops out entirely, including void lines that put nothing back on the shelf
+  (`skip_counted`, `gone`): it was not a sale. Why not simply ledger `sale - refund - void` rows: refund
+  and void rows carry the time they happened, not the sale time (`service/ledger_hooks.go:31`,
+  `service/void.go:440`); refund rows sit at the outlet that took the item back (A18); and a void writes
+  a row only for lines it restocks (`service/void.go:442-462`). The builder picks the source tables
+  (orders, refunds, voids, ledger) as long as the tests in section 8 pin these cases.
 - **Average daily sales (Rata-rata jual/hari) [CLAUDE]:** till outflow over the last 30 days, divided by
-  the number of days the outlet has been selling within those 30 days (from its first `sale` row or its
-  go-live `opening`, whichever is earlier, capped at 30, at least 1). Days are outlet business days in the
+  the number of days the outlet has been selling within those 30 days: from its first sale or its go-live
+  count (an `opening` row with `ref_type 'stock_count'`; backfill openings with `ref_type 'backfill'` do
+  **not** count), whichever is earlier, capped at 30, at least 1. Days are outlet business days in the
   outlet's timezone (`outlets.timezone`, `bizday.Zone`). So an outlet live for 10 days divides by 10, not
-  30. Shown with one decimal ("1,2/hari"). Negative net (more refunds than sales) shows 0.
-- **Terakhir terjual (last sold) [CLAUDE]:** `occurred_at` of the latest `sale` row that is not a giveaway
-  (dedupe key not `giveaway:%`) and has not been voided. "Belum pernah terjual" when none.
+  30. Shown with one decimal ("1,2/hari"). A negative net shows 0.
+- **Terakhir terjual (last sold) [CLAUDE]:** the time of the latest non-voided sale at that outlet that
+  sold the variant as a sold or reward line (the giveaway item does not count as "sold"). "Belum pernah
+  terjual" when none.
 - **Hari persediaan (days of inventory) [CLAUDE]:** on hand / average daily sales, rounded down to whole
   days; "-" when the average is 0; "0" when on hand is 0 or below. On hand excludes in transit.
-- **Stok mati (dead stock):** on hand > 0 **and** no sale (as in Terakhir terjual) within the last N days
-  **and** the variant has been at the outlet at least N days, i.e. its first ledger row at that outlet is
-  N or more days old **[CLAUDE]** (stops a fresh delivery of a new product, or a new outlet, from being
-  flagged). N = the cut-off.
+- **Stok mati (dead stock):** on hand > 0 **and** no till outflow (a non-voided sold or reward line, or
+  the giveaway item) within the last N days
+  **and** the variant has been **in stock** at the outlet for at least N days without a break: the start
+  of its current stocked spell (the latest ledger row with `qty_before <= 0 AND qty_after > 0`; or its
+  first row when it has always been above 0) is N or more days old **[CLAUDE, after the builder check]**.
+  This stops a fresh delivery of a new product, a re-delivery after a stock-out, or a new outlet from
+  being flagged; a top-up of stock that never ran out does not restart the clock. Backfill `opening` rows
+  at 0 (`ledger/backfill.go:197-203`) do not start a spell. N = the cut-off. The giveaway item counts as
+  moving stock: an item given away within N days is not dead.
 - **Cut-off N:** `app_settings.dead_stock_days`, default 90 **[OWNER]**, editable by whoever can change
   Pengaturan (`manage_settings`), allowed 7 to 365 **[CLAUDE]**. On screen, a picker 30 / 60 / 90 / 180 /
   365 plus the saved value if it is not one of those; the picker changes the current view only and starts
@@ -184,9 +199,17 @@ di Daftar Stok dan di tabel stok outlet."
   response). The two screens must use one shared server function for the definitions in section 5.
 - Whether a new index is needed, after measuring.
 - Exact copy of hints and empty states, in the existing Backoffice voice.
+- Not fully "reused as is" (builder check): `GET /inventory/last-counted` reads only the active outlet
+  (`handlers/last_counted.go:10-21`), so list B needs a per-outlet or multi-outlet variant; and Kartu Stok
+  only allows the active outlet (`handlers/inventory_movements.go:44-53`) while `StockCard.tsx:105` sends
+  no `X-Outlet-Id`, so the click-through from list B must send that row's outlet id the way
+  `stockio/outletOpts.ts` does.
 - Tests: backend unit + PostgreSQL integration (the definitions in section 5 each need a case: refund and
-  void netting, giveaway counted in outflow but not in last sold, new-outlet day divisor, newly listed
-  variant not dead, coverage limits the list, in-transit sums only `in_transit` to that destination),
+  void netting, a voided sale with a `skip_counted` line drops out entirely, a cross-outlet return lowers
+  the selling outlet and not the returning one, giveaway counted in outflow and as movement for dead
+  stock but not in last sold, new-outlet day divisor, a backfill opening does not set the divisor, newly
+  listed variant not dead, re-delivery after a stock-out not dead, a top-up of never-empty stock still
+  dead, coverage limits the list, in-transit sums only `in_transit` to that destination),
   Backoffice unit tests for formatting, and a Chromium scenario if an existing inventory scenario touches
   the changed table.
 
