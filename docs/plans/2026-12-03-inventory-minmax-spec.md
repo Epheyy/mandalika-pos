@@ -111,8 +111,8 @@ Daftar Stok
 [Stok rendah v]                Outlet [Semua outlet v]  [Cari...]  [Ekspor CSV]
 42 varian · 23 outlet
 Outlet Produk       Ukuran SKU     Stok Min      Dlm perj. Diminta Jual/hari Hari pers. Saran
-BSD    Amber Oud    50ml   AO-50     3  10 (PAR)     6       0     2,0        1        26
-MKS    Tester Musk  5ml    TM-5      0   4 (hitung)  0       0     0,4        0         8
+BSD    Amber Oud    50ml   AO-50     3  10 (PAR)     6       0     2,0        1        31
+MKS    Tester Musk  5ml    TM-5      0   3 (hitung)  0       0     0,4        0         8
 ```
 
 - Stok rendah rows sorted by days of inventory, fewest first (runs out soonest), then Saran, largest
