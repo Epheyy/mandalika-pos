@@ -74,10 +74,9 @@ export function shiftMonthsClamped(day: string, months: number): string {
 
 const isLastOfMonth = (day: string) => +day.slice(8, 10) === daysInMonth(+day.slice(0, 4), +day.slice(5, 7))
 
-/** Like shiftMonthsClamped, but the last day of a month maps to the last day of the target month. */
-function shiftEnd(day: string, months: number): string {
+/** The last day of the month that `shiftMonthsClamped(day, months)` lands in. */
+function shiftToMonthEnd(day: string, months: number): string {
   const shifted = shiftMonthsClamped(day, months)
-  if (!isLastOfMonth(day)) return shifted
   return `${shifted.slice(0, 8)}${String(daysInMonth(+shifted.slice(0, 4), +shifted.slice(5, 7))).padStart(2, '0')}`
 }
 
@@ -93,7 +92,13 @@ export function compareRangeB(m: Exclude<CompareModeB, 'pilih'>, a: DayRange): D
     return { from: shiftDay(to, -(periodDays(a) - 1)), to }
   }
   const months = m === 'bulan-lalu' ? -1 : -12
-  return { from: shiftMonthsClamped(a.from, months), to: shiftEnd(a.to, months) }
+  // Both ends shift with plain clamping. Only when A is whole months (from = day 1 of its month AND to = last day of
+  // its month) does B's end map to the last day of the target month; otherwise `to` just clamps like `from`.
+  const wholeMonths = a.from.slice(8, 10) === '01' && isLastOfMonth(a.to)
+  return {
+    from: shiftMonthsClamped(a.from, months),
+    to: wholeMonths ? shiftToMonthEnd(a.to, months) : shiftMonthsClamped(a.to, months),
+  }
 }
 
 export function periodNotes(a: DayRange, b: DayRange): string[] {

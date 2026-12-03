@@ -84,6 +84,13 @@ describe('Periode B', () => {
     expect(compareRangeB('bulan-lalu', r('2026-11-01', '2026-11-30'))).toEqual(r('2026-10-01', '2026-10-31'))
     expect(compareRangeB('bulan-lalu', r('2026-01-15', '2026-01-20'))).toEqual(r('2025-12-15', '2025-12-20'))
   })
+  it('bulan-lalu month-end mapping only for whole-month periods', () => {
+    expect(compareRangeB('bulan-lalu', r('2026-02-28', '2026-02-28'))).toEqual(r('2026-01-28', '2026-01-28'))
+    expect(compareRangeB('bulan-lalu', r('2026-11-30', '2026-11-30'))).toEqual(r('2026-10-30', '2026-10-30'))
+    expect(compareRangeB('bulan-lalu', r('2026-02-22', '2026-02-28'))).toEqual(r('2026-01-22', '2026-01-28'))
+    expect(compareRangeB('bulan-lalu', r('2026-11-24', '2026-11-30'))).toEqual(r('2026-10-24', '2026-10-30'))
+    expect(compareRangeB('bulan-lalu', r('2026-10-01', '2026-11-30'))).toEqual(r('2026-09-01', '2026-10-31'))
+  })
   it('tahun-lalu', () => {
     expect(compareRangeB('tahun-lalu', r('2028-02-29', '2028-03-01'))).toEqual(r('2027-02-28', '2027-03-01'))
     expect(compareRangeB('tahun-lalu', r('2026-12-01', '2026-12-02'))).toEqual(r('2025-12-01', '2025-12-02'))
