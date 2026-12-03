@@ -39,8 +39,8 @@ type HealthQuery struct {
 	// Stok rendah / Stok berlebih lists, which read every key of the scope).
 	SkipProbes bool
 	// OverMaxOnly keeps only the keys whose stock row has a Maks below its stock (max_level IS NOT NULL AND stock >
-	// max_level), before in transit, sales and refunds are read: the Stok berlebih list, whose membership needs
-	// nothing else. The values of a kept key are unchanged.
+	// max_level) in kv: the Stok berlebih list, whose membership needs nothing else. It narrows the kv rows (so the
+	// result), not the sales/refunds scan, which only a search narrows. The values of a kept key are unchanged.
 	OverMaxOnly bool
 }
 
@@ -99,8 +99,9 @@ const (
 	keyOfRowSQL  = `m.location_type = 'outlet' AND m.location_id = kv.outlet_id AND m.product_id = kv.product_id AND m.variant_size = kv.variant_size`
 	notGiveaway  = ` AND m.dedupe_key NOT LIKE 'giveaway:%%'`
 	candidateSQL = `kv.stock > 0 AND (ls.occurred_at IS NULL OR ls.occurred_at < ow.wn)`
-	// kvOnlySQL limits a sales or refunds row to the keys kv kept when a search or OverMaxOnly narrowed them. With
-	// neither, the custom plan folds it to true (every key of the outlets is in kv), so the full read is unchanged.
+	// kvOnlySQL limits a sales or refunds row to the keys kv kept when a search narrowed them ($6 is the search text;
+	// OverMaxOnly does not narrow the sales/refunds scan, it only narrows kv itself). With no search, the custom plan
+	// folds it to true, so the full read is unchanged.
 	kvOnlySQL = `($6::text = '' OR EXISTS (SELECT 1 FROM kv WHERE kv.outlet_id = m.location_id
          AND kv.product_id = m.product_id AND kv.variant_size = m.variant_size))`
 	kvOnlyRefundSQL = `($6::text = '' OR EXISTS (SELECT 1 FROM kv WHERE kv.outlet_id = sm.location_id
