@@ -347,11 +347,13 @@ var stockSQLPins = map[string][2]int{
 
 // stockHelperCallers: every stock-changing helper and the only functions allowed to call it.
 var stockHelperCallers = map[string][]string{
-	"addStockDelta":      {"cancelTransfer", "receiveTransferTx"},
-	"receiveTransferTx":  {"receiveTransfer"}, // the receive body; its callers must not touch stock themselves
-	"deductStockGuarded": {"sendTransfer"},
-	"applyCountDeltas":   {"finishCount"}, // S3: finishCount is the one caller (direct completion and an approved count); it bumps the stock seq last
-	"seedOutletStock":    {"CreateProduct"},
+	"addStockDelta":     {"cancelTransfer", "receiveTransferTx"},
+	"receiveTransferTx": {"CheckInStoreReturnTx", "receiveTransfer"}, // the receive body; its callers must do no outlet stock/version work after it
+	// Retur check-in Rusak write-off: warehouse row only, no stock >= qty guard (R5); the one caller validated Rusak <= sent.
+	"writeOffReturnDamaged": {"CheckInStoreReturnTx"},
+	"deductStockGuarded":    {"sendTransfer"},
+	"applyCountDeltas":      {"finishCount"}, // S3: finishCount is the one caller (direct completion and an approved count); it bumps the stock seq last
+	"seedOutletStock":       {"CreateProduct"},
 	// Stok Masuk/Keluar: addOutletStock moves stock with no ledger row and no seq bump of its own; it
 	// may only run inside postStockIO (stockOutletWork) and postStockIOKind (RecordDeltas right after).
 	"addOutletStock": {"postStockIO", "postStockIOKind"},

@@ -4726,6 +4726,22 @@ components:
       description: Approval of a Retur ke Gudang. The approver is the logged-in user; no PIN is asked.
       properties:
         note: { type: string }
+    StoreReturnCheckInLine:
+      type: object
+      required: [lineId, goodQty, damagedQty, missingQty]
+      description: The warehouse's count of one Retur line. Baik + Rusak + Hilang must equal the quantity sent.
+      properties:
+        lineId: { type: string, format: uuid }
+        goodQty: { type: integer, minimum: 0 }
+        damagedQty: { type: integer, minimum: 0 }
+        missingQty: { type: integer, minimum: 0 }
+    StoreReturnCheckInInput:
+      type: object
+      required: [lines]
+      description: Warehouse check-in of a sent Retur. Every line exactly once; a note is required when any line has Rusak or Hilang. No PIN is asked.
+      properties:
+        note: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/StoreReturnCheckInLine' } }
     StoreReturnLine:
       type: object
       required: [id, position, productId, productName, variantSize, qty, reasonCode]
@@ -9274,6 +9290,30 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "the Retur is not approved, the destination warehouse is inactive, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/check-in:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: checkInStoreReturn
+      tags: [catalog]
+      summary: Warehouse check-in of a sent Retur ke Gudang as Baik / Rusak / Hilang. Admin or a Semua Outlet manager, never the Retur's creator, approver or sender (no PIN)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreReturnCheckInInput' }
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "a line is missing or repeated, a count is negative, Baik + Rusak + Hilang differs from the quantity sent, or the note is missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur is not sent, its transfer is no longer in transit, the caller created, approved or sent it, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/inventory/store-returns/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

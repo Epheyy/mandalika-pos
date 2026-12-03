@@ -3549,6 +3549,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/store-returns/{id}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Warehouse check-in of a sent Retur ke Gudang as Baik / Rusak / Hilang. Admin or a Semua Outlet manager, never the Retur's creator, approver or sender (no PIN) */
+        post: operations["checkInStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/store-returns/{id}/cancel": {
         parameters: {
             query?: never;
@@ -8355,6 +8374,19 @@ export interface components {
         /** @description Approval of a Retur ke Gudang. The approver is the logged-in user; no PIN is asked. */
         StoreReturnDecisionInput: {
             note?: string;
+        };
+        /** @description The warehouse's count of one Retur line. Baik + Rusak + Hilang must equal the quantity sent. */
+        StoreReturnCheckInLine: {
+            /** Format: uuid */
+            lineId: string;
+            goodQty: number;
+            damagedQty: number;
+            missingQty: number;
+        };
+        /** @description Warehouse check-in of a sent Retur. Every line exactly once; a note is required when any line has Rusak or Hilang. No PIN is asked. */
+        StoreReturnCheckInInput: {
+            note?: string;
+            lines: components["schemas"]["StoreReturnCheckInLine"][];
         };
         StoreReturnLine: {
             /** Format: uuid */
@@ -16637,6 +16669,55 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description the Retur is not approved, the destination warehouse is inactive, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    checkInStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreReturnCheckInInput"];
+            };
+        };
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description a line is missing or repeated, a count is negative, Baik + Rusak + Hilang differs from the quantity sent, or the note is missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur is not sent, its transfer is no longer in transit, the caller created, approved or sent it, or Idempotency-Key reused with a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

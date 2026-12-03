@@ -564,3 +564,47 @@ func liveLocationStock(ctx context.Context, t pgx.Tx, kind, locID, productID, si
 	err := t.QueryRow(ctx, q, locID, productID, size).Scan(&live)
 	return live, err
 }
+
+// returnWriteOff is one warehouse line of a store return's damaged ("Rusak") write-off.
+type returnWriteOff struct {
+	lineID, pid, size string
+	qty               int
+}
+
+// writeOffReturnDamaged takes the Rusak units of a store return's check-in off the warehouse row
+// the same transaction's receive just credited, as ONE write_off ledger document (ruling R6: key
+// write_off:return:<returnId>, ref the transfer and its TT number, one line per Retur line).
+//
+// It has NO `stock >= qty` guard (ruling R5): a warehouse that already sits below zero would
+// otherwise refuse a check-in for units credited a statement earlier. The guard is structural:
+// its only caller is CheckInStoreReturnTx (pinned in stockHelperCallers), which has already
+// validated Rusak <= sent. Each line must hit exactly one existing row.
+func writeOffReturnDamaged(ctx context.Context, tx pgx.Tx, warehouseID, returnID, transferID, refNumber, actor string, lines []returnWriteOff) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	doc := ledger.Document{
+		Key: "write_off:return:" + returnID, Kind: ledger.KindWriteOff,
+		LocationType: ledger.LocWarehouse, LocationID: warehouseID,
+		RefType: "transfer", RefID: transferID, RefNumber: refNumber, Actor: actor,
+		OccurredAt: time.Now(), Lines: make([]ledger.Line, 0, len(lines)),
+	}
+	for _, l := range lines {
+		ct, err := tx.Exec(ctx,
+			`UPDATE warehouse_variant_stock SET stock = stock - $4
+			  WHERE warehouse_id=$1 AND product_id=$2 AND variant_size=$3`,
+			warehouseID, l.pid, l.size, l.qty)
+		if err != nil {
+			return err
+		}
+		if ct.RowsAffected() != 1 {
+			return fmt.Errorf("store return write-off: warehouse row %s/%s not found", l.pid, l.size)
+		}
+		doc.Lines = append(doc.Lines, ledger.Line{
+			ProductID: l.pid, VariantSize: l.size, Qty: -l.qty,
+			RefLine: l.lineID, DedupeKey: "return_writeoff:" + l.lineID,
+		})
+	}
+	_, err := ledger.RecordDeltas(ctx, tx, doc)
+	return err
+}

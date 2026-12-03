@@ -481,6 +481,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.With(mw.RateLimit(c, "invapprove", 20, time.Minute)).
 					Post("/inventory/store-returns/{id}/approve", h.ApproveStoreReturn)
 				r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
+				r.Post("/inventory/store-returns/{id}/check-in", h.CheckInStoreReturn)
 			})
 			// Send and cancel: the write layer decides (the creator or an approver sends; the creator
 			// cancels before send, an approver after).

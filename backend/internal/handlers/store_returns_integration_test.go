@@ -125,6 +125,7 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		r.Post("/inventory/store-returns/{id}/approve", h.ApproveStoreReturn)
 		r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
 	})
+	router.With(mw.RequirePermission("manage_inventory")).Post("/inventory/store-returns/{id}/check-in", h.CheckInStoreReturn)
 	router.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
 	router.Post("/inventory/store-returns/{id}/send", h.SendStoreReturn)
 
@@ -1084,5 +1085,13 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		if m, err := rd.InTransit(ctx, "warehouse", whW); err != nil || len(m) != 0 {
 			t.Errorf("in transit = %v, %v, want empty", m, err)
 		}
+	})
+	// ── Task 6: warehouse check-in ──
+	srCheckInSubtests(t, srCheckIn{
+		pool: pool, ctx: ctx, outA: outA, whW: whW, adminU: adminU, admin2: admin2, mgrAll: mgrAll, mgrA: mgrA, p1: p1, p2: p2,
+		tokAdmin: tokAdmin, tokAdmin2: tokAdmin2, tokMgrAll: tokMgrAll, tokMgrA: tokMgrA, tokClerk: tokClerk,
+		tokMgrAllA: issue(mgrAll, "manager", outA, "manage_inventory", "request_stock"),
+		exec:       exec, num: num, str: str, setStock: setStock, call: call, srApproved: srApproved, srSend: srSend,
+		srStatus: srStatus, transferOf: transferOf, moveRow: moveRow, aStock: aStock, aSeq: aSeq, resetA: resetA,
 	})
 }

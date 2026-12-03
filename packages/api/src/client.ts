@@ -56,6 +56,7 @@ export type StoreReturnInput = S['StoreReturnInput']
 export type StoreReturnLineInput = S['StoreReturnLineInput']
 export type StoreReturnReasonCode = S['StoreReturnReasonCode']
 export type StoreReturnDecisionInput = S['StoreReturnDecisionInput']
+export type StoreReturnCheckInInput = S['StoreReturnCheckInInput']
 export type StockIoDirection = S['StockIoDirection']
 export type StockIoStatus = S['StockIoStatus']
 export type GoLiveCheck = S['GoLiveCheck']
@@ -655,6 +656,8 @@ export interface Api {
   approveStoreReturn: (id: string, input: StoreReturnDecisionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   rejectStoreReturn: (id: string, input: InventoryRejectInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   cancelStoreReturn: (id: string, input: InventoryCancelInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  /** Warehouse check-in of a sent Retur: Baik / Rusak / Hilang per line (Baik + Rusak + Hilang = sent). */
+  checkInStoreReturn: (id: string, input: StoreReturnCheckInInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
   getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
   /** Stock health of one location: in transit, 30-day sales, days of inventory, dead stock. */
@@ -1323,6 +1326,8 @@ export function createClient(opts: ClientOptions): Api {
       data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
     cancelStoreReturn: (id, input, idempotencyKey, reqOpts) =>
       data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/cancel`, input, idemWith(idempotencyKey, reqOpts)),
+    checkInStoreReturn: (id, input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/check-in`, input, idemWith(idempotencyKey, reqOpts)),
     getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
     getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
     getStockHealth: (params, reqOpts) =>

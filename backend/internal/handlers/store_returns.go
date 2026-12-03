@@ -160,3 +160,21 @@ func (h *Handlers) SendStoreReturn(w http.ResponseWriter, r *http.Request) {
 			return e
 		})
 }
+
+// CheckInStoreReturn records the warehouse's count (Baik / Rusak / Hilang) of a sent Retur. The
+// route needs manage_inventory; the write layer decides who (admin or a Semua Outlet manager,
+// never the Retur's creator, approver or sender).
+func (h *Handlers) CheckInStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !requireIdempotencyKey(w, r) {
+		return
+	}
+	in, ok := decodeWrite[write.StoreReturnCheckIn](w, r)
+	if !ok {
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "check_in", map[string]any{"id": id, "body": in},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.CheckInStoreReturnTx(ctx, tx, id, uid, in)
+		})
+}
