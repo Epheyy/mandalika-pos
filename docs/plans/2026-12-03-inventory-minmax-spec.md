@@ -182,6 +182,7 @@ Optional **Lead time (hari)** field, 1-60, placeholder "Default perusahaan: 3"; 
   decimal, `Hari persediaan` reuses slice 1's label; R9 CSV names and columns (`stok-rendah.csv`, `stok-berlebih.csv`);
   R10 a row click opens Kartu Stok over the last 30 days; R11 `PUT /inventory/outlet-par` gets the same outlet-coverage check as Maks;
   R12 inactive products stay listed, as in Stok mati; R13 the section 6 mock rows corrected to the section 5 formula (31, `3 (hitung)`).
+- **Owner's layout choice (2026-12-04, "SKU under product name"):** Daftar Stok drops the separate SKU column in all three lists and shows the SKU as a muted monospace sub-line under the product name; this keeps Stok rendah (11 columns) inside 1366 with realistic data.
 - **Owner's layout choice (2026-12-03, "Stack PAR and Maks"):** one column "PAR / Maks" in the outlet stock table, PAR input on top and
   Maks below with small labels, instead of a new column (a new column overflowed 1366 by 104 px).
 - **Speed (target 1 s):** the lists run `StockHealth` with `SkipProbes` yes (the dead-stock probes are not needed here); the over

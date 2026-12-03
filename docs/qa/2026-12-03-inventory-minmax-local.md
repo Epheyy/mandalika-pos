@@ -56,14 +56,14 @@ Drift fixed: none needed (no Backoffice code change in this task).
 
 ### Notes for the owner
 
-- **Stok rendah density at 1366 (V1, fixed in the final fix wave):** the SKU cell is now no-wrap in the shared Daftar Stok columns and the Min source
-  (`PAR` / `hitung`) is a small grey sub-line under the number (the CSV `sumber_min` column is unchanged). Re-measured on the mocked harness
-  (10 rows, names of 28-31 characters, SKUs like `MDL-EDP-AMBR-50`, outlets `Mandalika BSD` / `Mandalika Grand Indonesia`):
-  Stok rendah rows 85-105 px (before 105), Stok berlebih 65, Stok mati 65 at 1366; at 1440 Stok rendah 65-105 (mostly 85), Stok berlebih 45-65, Stok mati 65.
-  The 105 px rows are the 4-line product names squeezed by the ten columns, not the SKU. With a 104-character name the first row is 265 px at 1366 (205 at 1440).
-  **Not fully fixed: at 1366 the Stok rendah table is now 1056 px wide in a 1009 px box (clipped, no scroll), so the last column Saran is cut off** (the SKU
-  no longer wraps to make room). Stok berlebih and Stok mati fit (1009/1009); at 1440 all three fit (1083/1083). No column was dropped or abbreviated; the owner
-  picks the remedy (R7: shorter headers such as "Dalam perjalanan", or let the card scroll sideways).
+- **Daftar Stok density (owner's choice 2026-12-04: SKU under the product name in all three lists):** the shared `identityColumns` no longer has a SKU
+  column; the SKU is a muted monospace sub-line (`text-xs text-gray-500`, no wrap) under the bold product name, `—` when empty. CSV exports keep their `sku`
+  column; search still matches the SKU. Re-measured on the mocked harness (4 rows, names of 28-31 characters, SKUs like `MDL-EDP-AMBR-50`, outlets like
+  `Mandalika Grand Indonesia`, Pondok Indah Mall 2, Bintaro Xchange): table scrollWidth/clientWidth 1009/1009 at 1366 and 1083/1083 at 1440 for Stok mati,
+  Stok rendah and Stok berlebih; the Saran header's right edge equals the box edge (fully visible, no clipping). Row heights at 1366: Stok mati 81, Stok rendah 85,
+  Stok berlebih 61; at 1440: Stok mati 65-81, Stok rendah 81, Stok berlebih 61. Worst case (104-character name with spaces, 64-character SKU without
+  spaces): Stok mati fits (1009/1009, 1083/1083), Stok berlebih 1043/1009 at 1366 (fits at 1440), **Stok rendah 1246 px in 1009 / 1083 (Saran clipped at both widths)**;
+  rows 84-100 px. Realistic data does not reach that.
 - **Stacked PAR / Maks** makes the outlet-table rows about 150 px tall (they were about 60 with PAR alone). It fits: scrollWidth/clientWidth
   961/961 at 1366 and 1035/1035 at 1440 for every search tried (Mandalika, Flamboyan, Performance, -50, -100). A deliberately long 27-character
   SKU (`MDL-LTD-EXT-AMBR-ROYALE-100`) pushed the table to 985-996 / 961 at 1366 (sideways scroll, Aksi clipped); a 17-character SKU fits. Slice 1 saw the same with a 47-character SKU.
