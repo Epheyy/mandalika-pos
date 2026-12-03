@@ -254,7 +254,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                             placeholder="—"
                             aria-label="PAR level stok"
                             onBlur={(e) => void save('par', r, e.currentTarget)}
-                            className={`${fieldClass} w-20! min-w-20 py-1.5`}
+                            className={`${fieldClass} mt-0.5 block w-20! min-w-20 py-1.5`}
                           />
                         </label>
                         <label className="block text-xs text-gray-500">
@@ -268,7 +268,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                             placeholder="—"
                             aria-label="Maks stok"
                             onBlur={(e) => void save('max', r, e.currentTarget)}
-                            className={`${fieldClass} w-20! min-w-20 py-1.5`}
+                            className={`${fieldClass} mt-0.5 block w-20! min-w-20 py-1.5`}
                           />
                         </label>
                         </div>
