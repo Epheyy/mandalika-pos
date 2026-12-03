@@ -3866,6 +3866,8 @@ export interface components {
              * @enum {string}
              */
             timezone: "Asia/Jakarta" | "Asia/Makassar" | "Asia/Jayapura";
+            /** @description Restock lead time in days for Saran stok. Absent means the company default (Pengaturan > Operasional). */
+            leadTimeDays?: number;
             /** Format: date-time */
             createdAt: string;
             readonly erpSlug?: string | null;
@@ -7175,6 +7177,8 @@ export interface components {
              * @enum {string}
              */
             timezone?: "Asia/Jakarta" | "Asia/Makassar" | "Asia/Jayapura";
+            /** @description Absent keeps the stored value; null clears it (company default). */
+            leadTimeDays?: number | null;
         };
         ReceiveApprover: {
             /** Format: uuid */

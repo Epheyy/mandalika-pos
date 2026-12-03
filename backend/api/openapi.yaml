@@ -349,6 +349,7 @@ components:
           type: string
           enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura]
           description: Outlet timezone (WIB, WITA, WIT). Decides the business day of its sales.
+        leadTimeDays: { type: integer, minimum: 1, maximum: 60, description: "Restock lead time in days for Saran stok. Absent means the company default (Pengaturan > Operasional)." }
         createdAt: { type: string, format: date-time }
         erpSlug: { type: string, nullable: true, readOnly: true }  # ERP catalog (step 4)
         erpCode: { type: string, nullable: true, readOnly: true }  # ERP catalog (step 4)
@@ -3798,6 +3799,7 @@ components:
           type: string
           enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura]
           description: Optional. Absent keeps the current zone (new outlets default to Asia/Jakarta). Changing it never rewrites the business date of existing sales.
+        leadTimeDays: { type: integer, minimum: 1, maximum: 60, nullable: true, description: "Absent keeps the stored value; null clears it (company default)." }
     ReceiveApprover:
       type: object
       required: [userId, displayName]
