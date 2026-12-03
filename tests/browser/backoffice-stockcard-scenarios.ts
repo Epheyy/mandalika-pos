@@ -33,7 +33,7 @@ const DEAD_ROW = {
 const LEVEL_ROW = {
   outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
   stock: 8, inTransit: 6, outstanding: 0, soldLast30: 60, sellingDays: 30, leadTimeDays: 3, parLevel: 10, maxLevel: 50,
-  min: 10, minSource: 'par', target: 50, saran: 26, daysOfInventory: 4,
+  min: 10, minSource: 'par', target: 40, saran: 26, daysOfInventory: 4,
 }
 const OVER_ROW = { ...LEVEL_ROW, stock: 60, min: undefined, minSource: undefined, target: undefined, saran: undefined, over: 10, daysOfInventory: 60 }
 
@@ -85,7 +85,7 @@ export const stockCardFlow = async (page: ScenarioPage) => {
       const low = url.searchParams.get('kind') === 'low'
       return route.fulfill({ json: {
         data: [low ? LEVEL_ROW : OVER_ROW], meta: { total: 1, page: 1, limit: 50 },
-        summary: { variants: 1, outlets: 1, saranUnits: low ? 26 : 0 },
+        summary: { variants: 1, outlets: 1, saranUnits: low ? 26 : 0 }, kind: low ? 'low' : 'over',
       } })
     }
     if (path.endsWith(`/inventory/goods-receipts/${RECEIPT_ID}`)) {
