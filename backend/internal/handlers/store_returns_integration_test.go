@@ -16,6 +16,7 @@ import (
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
+	"github.com/mandalika/pos-backend/internal/integration/erp"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/service"
@@ -125,6 +126,7 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
 	})
 	router.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
+	router.Post("/inventory/store-returns/{id}/send", h.SendStoreReturn)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -701,6 +703,301 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		}
 		if strings.Join(got, ",") != "created,updated,submitted,approved" {
 			t.Errorf("actions = %v", got)
+		}
+	})
+
+	// ── Task 5: send, and cancel after send ──
+	const clerkB = "00000000-0000-4000-8e00-000000000017"
+	exec(`INSERT INTO users(id,email,password_hash,display_name,role,outlet_id,all_outlets) VALUES($1,$2,'x','SR cashier B','cashier',$3,false)`,
+		clerkB, clerkB+"@example.invalid", outB)
+	exec(`INSERT INTO user_permissions(user_id,permission) VALUES($1,'request_stock')`, clerkB)
+	tokClerkB := issue(clerkB, "cashier", outB, "request_stock")
+	srApproved := func(prefix string, lines ...map[string]any) string {
+		t.Helper()
+		if len(lines) == 0 {
+			lines = []map[string]any{srLineDamaged, srLineOther}
+		}
+		code, out := srPost("/inventory/store-returns", tokClerk, prefix+"-create", srBody(lines...))
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, out)
+		}
+		id := srDecode(out).Data.ID
+		srSubmit(tokClerk, prefix+"-submit", id)
+		if code, out := srPost("/inventory/store-returns/"+id+"/approve", tokMgrA, prefix+"-approve", map[string]any{}); code != http.StatusOK {
+			t.Fatalf("approve: %d %s", code, out)
+		}
+		return id
+	}
+	srSend := func(token, key, id string) (int, string) {
+		return srPost("/inventory/store-returns/"+id+"/send", token, key, nil)
+	}
+	srCancel := func(token, key, id string) (int, string) {
+		return srPost("/inventory/store-returns/"+id+"/cancel", token, key, map[string]any{})
+	}
+	aStock := func(pid, size string) int {
+		return num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size=$3`, outA, pid, size)
+	}
+	aSeq := func() int {
+		return num(`SELECT coalesce((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)::int`, outA)
+	}
+	resetA := func() {
+		// Earlier subtests leave in-transit transfers to W; settle them so in-transit figures are this subtest's own.
+		exec(`UPDATE transfers SET status='cancelled' WHERE dest_warehouse_id=$1 AND status='in_transit'`, whW)
+		setStock("outlet", outA, p1, "M", 10)
+		setStock("outlet", outA, p2, "L", 10)
+		setStock("warehouse", whW, p1, "M", 0)
+		setStock("warehouse", whW, p2, "L", 0)
+	}
+	transferOf := func(id string) string {
+		return str(`SELECT coalesce(transfer_id::text,'') FROM store_returns WHERE id=$1`, id)
+	}
+	// moveRow reads one ledger row of a transfer: qty, qty_before, qty_after, ref_number.
+	moveRow := func(kind, tid, pid, size string) [4]string {
+		t.Helper()
+		col := func(c string) string {
+			return str(`SELECT coalesce(`+c+`::text,'') FROM stock_movements WHERE kind=$1 AND ref_id=$2 AND product_id=$3 AND variant_size=$4`, kind, tid, pid, size)
+		}
+		return [4]string{col("qty"), col("qty_before"), col("qty_after"), col("ref_number")}
+	}
+
+	t.Run("send_moves_once", func(t *testing.T) {
+		resetA()
+		exec(`UPDATE outlets SET erp_slug='sr-a', erp_code='SRA' WHERE id=$1`, outA)
+		exec(`UPDATE product_variants SET erp_slug='sr-p1-m' WHERE product_id=$1 AND size='M'`, p1)
+		exec(`UPDATE product_variants SET erp_slug='sr-p2-l' WHERE product_id=$1 AND size='L'`, p2)
+		id := srApproved("sr-send")
+		seq0 := aSeq()
+		code, out := srSend(tokClerk, "sr-send-1", id)
+		if code != http.StatusOK || srDecode(out).Data.Status != "sent" {
+			t.Fatalf("send: %d %s", code, out)
+		}
+		tid := transferOf(id)
+		if tid == "" {
+			t.Fatal("transfer_id not set")
+		}
+		sj := str(`SELECT coalesce(surat_jalan_no,'') FROM transfers WHERE id=$1`, tid)
+		if !strings.HasPrefix(sj, "SJ-") {
+			t.Errorf("surat jalan = %q, want SJ-...", sj)
+		}
+		if got := str(`SELECT status FROM transfers WHERE id=$1`, tid); got != "in_transit" {
+			t.Errorf("transfer status = %s", got)
+		}
+		if g1, g2 := aStock(p1, "M"), aStock(p2, "L"); g1 != 5 || g2 != 8 {
+			t.Errorf("A stock = %d / %d, want 5 / 8", g1, g2)
+		}
+		m, err := rd.InTransit(ctx, "warehouse", whW)
+		if err != nil || len(m) != 2 || m[[2]string{p1, "M"}] != 5 || m[[2]string{p2, "L"}] != 2 {
+			t.Errorf("in transit = %v, %v, want P1/M 5 and P2/L 2", m, err)
+		}
+		if got := num(`SELECT coalesce(sum(stock),0)::int FROM warehouse_variant_stock WHERE warehouse_id=$1`, whW); got != 0 {
+			t.Errorf("warehouse stock = %d, want unchanged 0", got)
+		}
+		if got := moveRow("transfer_out", tid, p1, "M"); got != [4]string{"-5", "10", "5", sj} {
+			t.Errorf("P1/M ledger = %v", got)
+		}
+		if got := moveRow("transfer_out", tid, p2, "L"); got != [4]string{"-2", "10", "8", sj} {
+			t.Errorf("P2/L ledger = %v", got)
+		}
+		if got := num(`SELECT count(*)::int FROM stock_movements WHERE ref_id=$1`, tid); got != 2 {
+			t.Errorf("movements = %d, want 2", got)
+		}
+		if got := aSeq() - seq0; got != 1 {
+			t.Errorf("A seq moved by %d, want exactly 1", got)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='sent'`, id); got != 1 {
+			t.Errorf("sent events = %d, want 1", got)
+		}
+		// The outlet leg is queued for the ERP and builds a document (no hold).
+		if got := str(`SELECT location_type||'|'||ref_type||'|'||coalesce(ref_number,'')||'|'||status FROM erp_outbox WHERE doc_key=$1`, "transfer_out:"+tid); got != "outlet|transfer|"+sj+"|pending" {
+			t.Errorf("outbox row = %q", got)
+		}
+		var hd erp.OutboxHeader
+		if err := pool.QueryRow(ctx, `SELECT id::text, document_id::text, kind, location_type, location_id::text, ref_type, ref_id::text,
+		    coalesce(ref_number,''), part, part_count, created_at FROM erp_outbox WHERE doc_key=$1`, "transfer_out:"+tid).Scan(
+			&hd.ID, &hd.DocumentID, &hd.Kind, &hd.LocationType, &hd.LocationID, &hd.RefType, &hd.RefID, &hd.RefNumber, &hd.Part, &hd.PartCount, &hd.CreatedAt); err != nil {
+			t.Fatal(err)
+		}
+		in, err := erp.LoadBuildInput(ctx, pool, hd, "mandalika")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, hold, err := erp.BuildDocument(in); err != nil || hold != "" {
+			t.Errorf("BuildDocument: hold=%q err=%v, want sendable", hold, err)
+		}
+		// A same-key replay is a no-op.
+		if code, _ := srSend(tokClerk, "sr-send-1", id); code != http.StatusOK || aSeq()-seq0 != 1 || aStock(p1, "M") != 5 {
+			t.Errorf("replay changed state (code %d)", code)
+		}
+	})
+
+	t.Run("send_by_approver_and_refused", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-sa")
+		if code, out := srSend(tokMgrB, "sr-sa-1", id); code != http.StatusForbidden {
+			t.Errorf("mgrB send: %d %s, want 403", code, out)
+		}
+		if code, out := srSend(tokClerkB, "sr-sa-2", id); code != http.StatusForbidden {
+			t.Errorf("cashier B send: %d %s, want 403", code, out)
+		}
+		if got := srStatus(id); got != "approved" {
+			t.Errorf("status after refusals = %s", got)
+		}
+		sub := srCreate(tokClerk, "sr-sa-create2")
+		srSubmit(tokClerk, "sr-sa-submit2", sub)
+		if code, out := srSend(tokClerk, "sr-sa-3", sub); code != http.StatusConflict {
+			t.Errorf("send submitted: %d %s, want 409", code, out)
+		}
+		if code, out := srSend(tokMgrA, "sr-sa-4", id); code != http.StatusOK {
+			t.Fatalf("mgrA send: %d %s", code, out)
+		}
+		if got := srStatus(id); got != "sent" {
+			t.Errorf("status = %s, want sent", got)
+		}
+	})
+
+	t.Run("send_short_nothing_applied", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-sh",
+			map[string]any{"productId": p1, "variantSize": "M", "qty": 2, "reasonCode": "damaged"},
+			map[string]any{"productId": p2, "variantSize": "L", "qty": 9, "reasonCode": "damaged"})
+		// Outlet stock falls after approval (a Stok Keluar of 3).
+		setStock("outlet", outA, p2, "L", 7)
+		transfers := func() int {
+			return num(`SELECT count(*)::int FROM transfers WHERE source_outlet_id=$1 AND dest_warehouse_id=$2`, outA, whW)
+		}
+		movs := func() int { return num(`SELECT count(*)::int FROM stock_movements WHERE location_id=$1`, outA) }
+		box := func() int { return num(`SELECT count(*)::int FROM erp_outbox`) }
+		tr0, mv0, ob0, seq0 := transfers(), movs(), box(), aSeq()
+		code, out := srSend(tokClerk, "sr-sh-1", id)
+		const want = "Stok outlet tidak cukup untuk retur: SR product 2 L tinggal 7, diretur 9. Tidak ada stok yang dipindahkan."
+		if code != http.StatusBadRequest || !strings.Contains(out, want) {
+			t.Fatalf("send: %d %s, want 400 %q", code, out, want)
+		}
+		if transfers() != tr0 || movs() != mv0 || box() != ob0 || aSeq() != seq0 {
+			t.Errorf("refused send left rows behind")
+		}
+		if got := transferOf(id); got != "" {
+			t.Errorf("transfer_id = %q, want NULL", got)
+		}
+		if got := srStatus(id); got != "approved" {
+			t.Errorf("status = %s, want approved", got)
+		}
+		if g1, g2 := aStock(p1, "M"), aStock(p2, "L"); g1 != 10 || g2 != 7 {
+			t.Errorf("A stock = %d / %d, want 10 / 7", g1, g2)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='sent'`, id); got != 0 {
+			t.Errorf("sent events = %d, want 0", got)
+		}
+	})
+
+	t.Run("cancel_after_send_restores", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-cs")
+		if code, out := srSend(tokClerk, "sr-cs-send", id); code != http.StatusOK {
+			t.Fatalf("send: %d %s", code, out)
+		}
+		tid := transferOf(id)
+		seqSent := aSeq()
+		if code, out := srCancel(tokClerk, "sr-cs-1", id); code != http.StatusForbidden {
+			t.Errorf("creator (not approver) cancel: %d %s, want 403", code, out)
+		}
+		if got := srStatus(id); got != "sent" {
+			t.Fatalf("status after refused cancel = %s", got)
+		}
+		code, out := srCancel(tokMgrA, "sr-cs-2", id)
+		if code != http.StatusOK || srDecode(out).Data.Status != "cancelled" {
+			t.Fatalf("approver cancel: %d %s (generic refusal must not apply via the Retur)", code, out)
+		}
+		if g1, g2 := aStock(p1, "M"), aStock(p2, "L"); g1 != 10 || g2 != 10 {
+			t.Errorf("A stock = %d / %d, want 10 / 10", g1, g2)
+		}
+		if got := moveRow("transfer_cancel", tid, p1, "M"); got[0] != "5" || got[1] != "5" || got[2] != "10" {
+			t.Errorf("P1/M cancel ledger = %v", got)
+		}
+		if got := moveRow("transfer_cancel", tid, p2, "L"); got[0] != "2" || got[1] != "8" || got[2] != "10" {
+			t.Errorf("P2/L cancel ledger = %v", got)
+		}
+		if got := str(`SELECT status FROM transfers WHERE id=$1`, tid); got != "cancelled" {
+			t.Errorf("transfer status = %s", got)
+		}
+		if m, err := rd.InTransit(ctx, "warehouse", whW); err != nil || len(m) != 0 {
+			t.Errorf("in transit = %v, %v, want empty", m, err)
+		}
+		if got := aSeq() - seqSent; got != 1 {
+			t.Errorf("cancel moved A seq by %d, want 1", got)
+		}
+		if got := num(`SELECT count(*)::int FROM (SELECT 1 FROM stock_movements WHERE ref_id=$1 GROUP BY product_id, variant_size HAVING sum(qty)<>0) x`, tid); got != 0 {
+			t.Errorf("%d keys do not net to zero", got)
+		}
+		if got := str(`SELECT cancelled_by::text FROM store_returns WHERE id=$1`, id); got != mgrA {
+			t.Errorf("cancelled_by = %s", got)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='cancelled'`, id); got != 1 {
+			t.Errorf("cancelled events = %d, want 1", got)
+		}
+	})
+
+	t.Run("cancel_after_send_admin_without_outlet", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-ad")
+		if code, out := srSend(tokAdmin, "sr-ad-send", id); code != http.StatusOK {
+			t.Fatalf("admin send with no active outlet: %d %s", code, out)
+		}
+		if code, out := srCancel(tokAdmin, "sr-ad-cancel", id); code != http.StatusOK {
+			t.Fatalf("admin cancel with no active outlet: %d %s", code, out)
+		}
+		if g1, g2 := aStock(p1, "M"), aStock(p2, "L"); g1 != 10 || g2 != 10 {
+			t.Errorf("A stock = %d / %d, want 10 / 10", g1, g2)
+		}
+	})
+
+	t.Run("cancel_sent_eligibility_before_state", func(t *testing.T) {
+		resetA()
+		sent := srApproved("sr-el1")
+		if code, out := srSend(tokClerk, "sr-el1-send", sent); code != http.StatusOK {
+			t.Fatalf("send: %d %s", code, out)
+		}
+		sub := srCreate(tokClerk, "sr-el2-create")
+		srSubmit(tokClerk, "sr-el2-submit", sub)
+		// A non-approver gets the same answer for a sent and a submitted Retur of another's.
+		c1, o1 := srCancel(tokMgrB, "sr-el-1", sent)
+		c2, o2 := srCancel(tokMgrB, "sr-el-2", sub)
+		if c1 != http.StatusForbidden || c2 != http.StatusForbidden || o1 != o2 {
+			t.Errorf("sent: %d %s / submitted: %d %s, want identical 403", c1, o1, c2, o2)
+		}
+	})
+
+	t.Run("cancel_rollback_window", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-rw")
+		if code, out := srSend(tokClerk, "sr-rw-send", id); code != http.StatusOK {
+			t.Fatalf("send: %d %s", code, out)
+		}
+		tid := transferOf(id)
+		exec(`UPDATE transfers SET status='completed' WHERE id=$1`, tid)
+		mv0, seq0 := num(`SELECT count(*)::int FROM stock_movements WHERE ref_id=$1`, tid), aSeq()
+		code, out := srCancel(tokMgrA, "sr-rw-1", id)
+		const want = "Transfer retur ini sudah tidak dalam perjalanan (status 'completed'); periksa di Transfer."
+		if code != http.StatusConflict || !strings.Contains(out, want) {
+			t.Errorf("cancel: %d %s, want 409 %q", code, out, want)
+		}
+		if srStatus(id) != "sent" || num(`SELECT count(*)::int FROM stock_movements WHERE ref_id=$1`, tid) != mv0 || aSeq() != seq0 {
+			t.Errorf("refused cancel changed state")
+		}
+	})
+
+	t.Run("approve_refuses_submitter_by_column", func(t *testing.T) {
+		// clerk creates, mgrA submits (request_stock + manage_inventory), then mgrA tries to approve.
+		id := srCreate(tokClerk, "sr-fe-create")
+		srSubmit(tokMgrAReq, "sr-fe-submit", id)
+		// Remove the submit event so only store_returns.submitted_by can mark mgrA as having taken part.
+		exec(`DELETE FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='submitted'`, id)
+		code, out := srPost("/inventory/store-returns/"+id+"/approve", tokMgrA, "sr-fe-1", map[string]any{})
+		if code != http.StatusConflict || !strings.Contains(out, write.ErrApprovalSelf.Error()) {
+			t.Errorf("submitter approving: %d %s, want 409 %q", code, out, write.ErrApprovalSelf.Error())
+		}
+		if got := srStatus(id); got != "submitted" {
+			t.Errorf("status = %s, want submitted", got)
 		}
 	})
 }

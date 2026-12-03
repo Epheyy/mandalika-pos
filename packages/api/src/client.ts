@@ -651,6 +651,7 @@ export interface Api {
   createStoreReturn: (input: StoreReturnInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   updateStoreReturn: (id: string, input: StoreReturnInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   submitStoreReturn: (id: string, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  sendStoreReturn: (id: string, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   approveStoreReturn: (id: string, input: StoreReturnDecisionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   rejectStoreReturn: (id: string, input: InventoryRejectInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   cancelStoreReturn: (id: string, input: InventoryCancelInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
@@ -1314,6 +1315,8 @@ export function createClient(opts: ClientOptions): Api {
       data<StoreReturn>('PUT', `${API}/inventory/store-returns/${id}`, input, idemWith(idempotencyKey, reqOpts)),
     submitStoreReturn: (id, idempotencyKey, reqOpts) =>
       data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/submit`, undefined, idemWith(idempotencyKey, reqOpts)),
+    sendStoreReturn: (id, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/send`, undefined, idemWith(idempotencyKey, reqOpts)),
     approveStoreReturn: (id, input, idempotencyKey, reqOpts) =>
       data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/approve`, input, idemWith(idempotencyKey, reqOpts)),
     rejectStoreReturn: (id, input, idempotencyKey, reqOpts) =>

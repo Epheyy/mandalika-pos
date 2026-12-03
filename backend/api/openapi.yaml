@@ -9255,13 +9255,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/send:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sendStoreReturn
+      tags: [catalog]
+      summary: Send an approved Retur ke Gudang (its creator on its outlet, or an approver); the outlet stock leaves once, as an outlet-to-warehouse transfer (no PIN)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "the outlet no longer holds a line's quantity (nothing is moved)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur is not approved, the destination warehouse is inactive, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/inventory/store-returns/{id}/cancel:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: cancelStoreReturn
       tags: [catalog]
-      summary: Cancel a Retur before it is sent (its creator)
+      summary: Cancel a Retur. Before it is sent its creator; once sent an approver, which puts the outlet stock back (no PIN)
       parameters:
         - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
       requestBody:

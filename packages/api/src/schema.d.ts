@@ -3530,6 +3530,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/store-returns/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an approved Retur ke Gudang (its creator on its outlet, or an approver); the outlet stock leaves once, as an outlet-to-warehouse transfer (no PIN) */
+        post: operations["sendStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/store-returns/{id}/cancel": {
         parameters: {
             query?: never;
@@ -3541,7 +3560,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a Retur before it is sent (its creator) */
+        /** Cancel a Retur. Before it is sent its creator; once sent an approver, which puts the outlet stock back (no PIN) */
         post: operations["cancelStoreReturn"];
         delete?: never;
         options?: never;
@@ -16573,6 +16592,51 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    sendStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description the outlet no longer holds a line's quantity (nothing is moved) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur is not approved, the destination warehouse is inactive, or Idempotency-Key reused with a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

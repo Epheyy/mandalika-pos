@@ -482,7 +482,9 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 					Post("/inventory/store-returns/{id}/approve", h.ApproveStoreReturn)
 				r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
 			})
-			// Cancel: the write layer allows the creator only before send.
+			// Send and cancel: the write layer decides (the creator or an approver sends; the creator
+			// cancels before send, an approver after).
+			r.Post("/inventory/store-returns/{id}/send", h.SendStoreReturn)
 			r.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
 			// Permintaan Barang, warehouse side (manage_inventory).
 			r.Group(func(r chi.Router) {

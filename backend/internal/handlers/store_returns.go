@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mandalika/pos-backend/internal/api"
-	"github.com/mandalika/pos-backend/internal/httpx"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/write"
 )
@@ -128,14 +127,27 @@ func (h *Handlers) CancelStoreReturn(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// No active outlet is fine here: an admin or a "Semua Outlet" approver cancels a sent Retur
+	// from anywhere; the write layer refuses the creator path without the Retur's outlet.
 	viewer := ctxOutlet(r)
-	if viewer == "" {
-		httpx.Err(w, http.StatusBadRequest, msgStockIONoOutlet)
-		return
-	}
 	id, uid := chi.URLParam(r, "id"), callerUserID(r)
 	h.storeReturnWrite(w, r, "cancel", map[string]any{"id": id, "note": note},
 		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
 			return h.Write.CancelStoreReturnTx(ctx, tx, id, viewer, uid, note)
+		})
+}
+
+// SendStoreReturn sends an approved Retur: the creator on its outlet, or an approver (who may have
+// no active outlet). The write layer decides who.
+func (h *Handlers) SendStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !requireIdempotencyKey(w, r) {
+		return
+	}
+	viewer := ctxOutlet(r)
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "send", map[string]any{"id": id},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			_, e := h.Write.SendStoreReturnTx(ctx, tx, id, viewer, uid)
+			return e
 		})
 }

@@ -3,6 +3,7 @@ package write
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -14,7 +15,8 @@ import (
 // Database side of the Retur ke Gudang state machine (logic: store_return.go). Every method
 // runs inside the caller's transaction (an idempotency receipt claim) and writes one
 // inventory_doc_events row per state change. The draft, submit, approve, reject and pre-send
-// cancel methods here move no stock; sending and the warehouse check-in are later files.
+// cancel methods here move no stock; send and cancel-after-send move the outlet stock through the
+// transfer writers; the warehouse check-in is a later file.
 //
 // Lock order: the Retur row, then the transfer row, then the stock rows.
 
@@ -250,15 +252,16 @@ func (r *Repo) RejectStoreReturnTx(ctx context.Context, tx pgx.Tx, id, actor, no
 	return insertDocEvent(ctx, tx, docTypeStoreReturn, id, "rejected", actor, note, nil)
 }
 
-// CancelStoreReturnTx withdraws a Retur before it is sent: only its creator, on its outlet. The
-// sent branch (an approver, with the outlet stock returned) is added with the send.
+// CancelStoreReturnTx withdraws a Retur. Before it is sent only its creator, on its outlet, may;
+// once sent an approver covering the outlet may, and the outlet stock goes back (see
+// cancelSentStoreReturn).
 func (r *Repo) CancelStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor, note string) error {
 	q, e := lockStoreReturn(ctx, tx, id)
 	if e != nil {
 		return e
 	}
 	if q.status == "sent" {
-		return errRequisitionDenied(q.status)
+		return r.cancelSentStoreReturn(ctx, tx, id, q, actor, note)
 	}
 	if !sameUUID(q.createdBy, actor) || viewerOutlet == "" || !sameUUID(q.outletID, viewerOutlet) {
 		return apperr.New(apperr.Forbidden, "tidak berwenang")
@@ -273,4 +276,111 @@ func (r *Repo) CancelStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOut
 		return e
 	}
 	return insertDocEvent(ctx, tx, docTypeStoreReturn, id, "cancelled", actor, note, nil)
+}
+
+// cancelSentStoreReturn withdraws a sent Retur before the warehouse checked it in. Approver only
+// (eligibility before state, so a refused caller cannot probe the status). The Retur row and its
+// event are written first; the transfer cancel is last: it puts the outlet stock back
+// (transfer_cancel ledger rows) and bumps the stock sequence. It goes through the transfer's
+// own cancel with viaReturn=true, so the generic-cancel refusal does not apply.
+func (r *Repo) cancelSentStoreReturn(ctx context.Context, tx pgx.Tx, id string, q storeReturnRow, actor, note string) error {
+	if e := requireApprover(ctx, tx, actor, q.outletID); e != nil {
+		return e
+	}
+	to, e := storeReturnTransition(q.status, "cancel")
+	if e != nil {
+		return e
+	}
+	if q.transferID == nil {
+		return errors.New("store return is sent but has no transfer")
+	}
+	// A plain read (cancelTransfer locks next): an old backend may have received it meanwhile.
+	var tstatus string
+	if e := tx.QueryRow(ctx, `SELECT status FROM transfers WHERE id=$1`, *q.transferID).Scan(&tstatus); e != nil {
+		return e
+	}
+	if tstatus != "in_transit" {
+		return apperr.Wrap(apperr.Conflict,
+			fmt.Errorf("Transfer retur ini sudah tidak dalam perjalanan (status '%s'); periksa di Transfer.", tstatus))
+	}
+	note = strings.TrimSpace(note)
+	if _, e := tx.Exec(ctx,
+		`UPDATE store_returns SET status=$2, cancelled_by=$3, cancelled_at=now(),
+		        decision_note=COALESCE(NULLIF(btrim($4),''), decision_note), updated_at=now() WHERE id=$1`,
+		id, to, nullUUID(actor), note); e != nil {
+		return e
+	}
+	if e := insertDocEvent(ctx, tx, docTypeStoreReturn, id, "cancelled", actor, note,
+		map[string]any{"transferId": *q.transferID}); e != nil {
+		return e
+	}
+	return r.cancelTransfer(ctx, tx, *q.transferID, actor, true)
+}
+
+// msgReturnShort is the refusal of a send when the outlet no longer holds a line's quantity.
+const msgReturnShort = "Stok outlet tidak cukup untuk retur: %s %s tinggal %d, diretur %d. Tidak ada stok yang dipindahkan."
+
+// SendStoreReturnTx sends an approved Retur: it creates the outlet -> warehouse transfer and
+// sends it in this one transaction (guarded deduct, surat jalan, transfer_out ledger and ERP
+// outbox rows). The creator on the Retur's outlet, or an approver, may send. Any error rolls the
+// whole keyed transaction back, so a refused send leaves nothing behind.
+//
+// Order: the Retur row lock, eligibility, state, a per-line stock pre-check that names the SKU
+// (the transfer's guarded deduct stays the authority), the transfer draft, the Retur row and its
+// event, and LAST the transfer send, whose own stock-sequence bump is the final stock work.
+func (r *Repo) SendStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor string) (string, error) {
+	q, e := lockStoreReturn(ctx, tx, id)
+	if e != nil {
+		return "", e
+	}
+	if !(sameUUID(actor, q.createdBy) && viewerOutlet != "" && sameUUID(viewerOutlet, q.outletID)) {
+		if e := requireApprover(ctx, tx, actor, q.outletID); e != nil {
+			return "", e
+		}
+	}
+	to, e := storeReturnTransition(q.status, "send")
+	if e != nil {
+		return "", e
+	}
+	lines, e := storeReturnLines(ctx, tx, id)
+	if e != nil {
+		return "", e
+	}
+	for _, l := range lines {
+		live, e := liveLocationStock(ctx, tx, "outlet", q.outletID, l.pid, l.size)
+		if e != nil {
+			return "", e
+		}
+		if live < l.qty {
+			return "", errStoreReturnRejected(msgReturnShort, l.productName, l.size, live, l.qty)
+		}
+	}
+	if e := requireActiveWarehouse(ctx, tx, q.warehouseID); e != nil {
+		if _, refused := apperr.CodeOf(e); refused {
+			return "", apperr.Wrap(apperr.Conflict, errors.New("Gudang tujuan tidak ditemukan atau tidak aktif."))
+		}
+		return "", e
+	}
+	items := make([]TransferItemInput, len(lines))
+	for i, l := range lines {
+		items[i] = TransferItemInput{ProductID: l.pid, VariantSize: l.size, Qty: l.qty}
+	}
+	tid, e := createTransferTx(ctx, tx, actor, TransferCreate{
+		Source: TransferLoc{Kind: "outlet", ID: q.outletID},
+		Dest:   TransferLoc{Kind: "warehouse", ID: q.warehouseID},
+		Note:   "Retur ke Gudang " + q.number,
+		Items:  items,
+	})
+	if e != nil {
+		return "", e
+	}
+	if _, e := tx.Exec(ctx,
+		`UPDATE store_returns SET status=$2, transfer_id=$3, sent_by=$4, sent_at=now(), updated_at=now() WHERE id=$1`,
+		id, to, tid, nullUUID(actor)); e != nil {
+		return "", e
+	}
+	if e := insertDocEvent(ctx, tx, docTypeStoreReturn, id, "sent", actor, "", map[string]any{"transferId": tid}); e != nil {
+		return "", e
+	}
+	return tid, r.sendTransfer(ctx, tx, tid, actor)
 }
