@@ -38,6 +38,10 @@ type HealthQuery struct {
 	// StockedSince and Dead are then unset. For callers that only need stock, in transit and the 30-day sales (the
 	// Stok rendah / Stok berlebih lists, which read every key of the scope).
 	SkipProbes bool
+	// OverMaxOnly keeps only the keys whose stock row has a Maks below its stock (max_level IS NOT NULL AND stock >
+	// max_level), before in transit, sales and refunds are read: the Stok berlebih list, whose membership needs
+	// nothing else. The values of a kept key are unchanged.
+	OverMaxOnly bool
 }
 
 // HealthRow is one variant of one outlet. StockedSince and LastCountedAt are filled only for DeadOnly.
@@ -95,6 +99,12 @@ const (
 	keyOfRowSQL  = `m.location_type = 'outlet' AND m.location_id = kv.outlet_id AND m.product_id = kv.product_id AND m.variant_size = kv.variant_size`
 	notGiveaway  = ` AND m.dedupe_key NOT LIKE 'giveaway:%%'`
 	candidateSQL = `kv.stock > 0 AND (ls.occurred_at IS NULL OR ls.occurred_at < ow.wn)`
+	// kvOnlySQL limits a sales or refunds row to the keys kv kept when a search or OverMaxOnly narrowed them. With
+	// neither, the custom plan folds it to true (every key of the outlets is in kv), so the full read is unchanged.
+	kvOnlySQL = `($6::text = '' OR EXISTS (SELECT 1 FROM kv WHERE kv.outlet_id = m.location_id
+         AND kv.product_id = m.product_id AND kv.variant_size = m.variant_size))`
+	kvOnlyRefundSQL = `($6::text = '' OR EXISTS (SELECT 1 FROM kv WHERE kv.outlet_id = sm.location_id
+         AND kv.product_id = sm.product_id AND kv.variant_size = sm.variant_size))`
 )
 
 const stockHealthSQL = `
@@ -116,10 +126,11 @@ WITH o AS (
 ), keys AS (
   SELECT ow.outlet_id, v.product_id, v.variant_size, v.stock
   FROM ow JOIN outlet_variant_stock v ON v.outlet_id = ow.outlet_id
+  WHERE NOT $10::bool OR v.stock > v.max_level
   UNION ALL
   SELECT it.loc_id, it.product_id, it.variant_size, 0
   FROM transit it
-  WHERE NOT EXISTS (SELECT 1 FROM outlet_variant_stock v
+  WHERE NOT $10::bool AND NOT EXISTS (SELECT 1 FROM outlet_variant_stock v
                     WHERE v.outlet_id = it.loc_id AND v.product_id = it.product_id AND v.variant_size = it.variant_size)
 ), kv AS (
   SELECT k.outlet_id, k.product_id, k.variant_size, k.stock, p.name AS product_name,
@@ -136,7 +147,11 @@ WITH o AS (
   FROM ow
   JOIN stock_movements m ON m.location_type = 'outlet' AND m.location_id = ow.outlet_id
                         AND m.recorded_at >= ow.w30 - interval '7 days'
-  WHERE NOT $5::bool AND m.occurred_at >= ow.w30 AND ` + saleRowSQL + `
+  -- The static occurred_at bound is looser than the w30 test (w30 is 29 to 30 days, plus at most an hour of zone
+  -- change, before $3) and drops nothing. w30 differs per outlet, so without it the planner cannot range an index on
+  -- occurred_at and reads the whole ledger (load test: 2.6M rows read to keep 300k, about 1.9 s against 0.4 s).
+  WHERE NOT $5::bool AND m.occurred_at >= $3::timestamptz - interval '31 days' AND m.occurred_at >= ow.w30 AND ` + saleRowSQL + `
+    AND ` + kvOnlySQL + `
   GROUP BY 1, 2, 3
 ), refunds AS (
   -- NOT $5 (dead only): same guard as sales.
@@ -152,6 +167,7 @@ WITH o AS (
   -- refunds before the ledger lookups. The join through orders.outlet_id reaches only the requested outlets' refunds: a sale row sits at the order's outlet (ledger_hooks.go), the same row sm.location_id named.
   WHERE NOT $5::bool AND r.refunded_at >= $3::timestamptz - interval '31 days' AND r.refunded_at >= ow.w30 AND sm.kind = 'sale'
     AND NOT EXISTS (SELECT 1 FROM order_voids v WHERE v.order_id = r.order_id)
+    AND ` + kvOnlyRefundSQL + `
   GROUP BY 1, 2, 3
 ), h AS (
   SELECT ow.outlet_id, ow.outlet_name, ow.z AS tz, kv.product_id, kv.product_name, kv.variant_size, kv.sku, kv.barcode, kv.stock,
@@ -208,6 +224,11 @@ const (
 // StockHealth is the one implementation of the stock health definitions (spec section 5). It
 // returns the rows of the page, the number of matching rows over all pages and their totals.
 func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow, total int, sum HealthSummary, err error) {
+	return r.stockHealth(ctx, r.Pool, q)
+}
+
+// stockHealth is StockHealth on db (the pool, or a transaction shared with other reads).
+func (r *Repo) stockHealth(ctx context.Context, db batchSender, q HealthQuery) (rows []HealthRow, total int, sum HealthSummary, err error) {
 	var outlet *string
 	if !q.AllOutlets {
 		if _, perr := uuid.Parse(q.OutletID); perr != nil {
@@ -228,8 +249,8 @@ func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow
 	// jit off and a custom plan for this statement only. pgx caches prepared statements, so after five runs Postgres
 	// would reuse a generic plan, which assumes 15 outlets and scans the whole ledger (stock-health of the busiest
 	// outlet on the load data: 1.2 s generic against 0.1 s custom; numbers in docs/qa/2026-12-02-inventory-reports-explain.md).
-	err = pagedBatchPrelude(ctx, r.Pool, searchPreludeSQL, sql,
-		[]any{q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit, q.SkipProbes}, func(res pgx.Rows) error {
+	err = pagedBatchPrelude(ctx, db, searchPreludeSQL, sql,
+		[]any{q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit, q.SkipProbes, q.OverMaxOnly}, func(res pgx.Rows) error {
 			for res.Next() {
 				var (
 					outletID, outletName, productID, productName, size, sku, tz *string

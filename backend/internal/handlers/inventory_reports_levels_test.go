@@ -201,27 +201,48 @@ func irLevelsSubtests(t *testing.T, e *irEnv, rd *read.Repo) {
 
 	t.Run("levels_low_sort_summary_paging", func(t *testing.T) {
 		o1, o2 := e.outlet(""), e.outlet("")
-		// days of inventory: A 2, B 2 (Saran 35 over 18), C 4, D none (PAR only, last).
-		lvRow(t, o1, "ZZ LVS A", 60, 5, nil)
-		lvRow(t, o1, "ZZ LVS C", 30, 4, nil)
-		lvRow(t, o2, "ZZ LVS B", 30, 2, nil)
+		e.exec(`UPDATE outlets SET name = 'ZZ LVS outlet 1' WHERE id = $1`, o1)
+		e.exec(`UPDATE outlets SET name = 'ZZ LVS outlet 2' WHERE id = $1`, o2)
+		// Days of inventory: A 2 in outlet 2 before B 2 in outlet 1 (only Saran, 35 over 18, puts A first); C1 and
+		// C2 4 (tie on everything above the product name; C2 has the lower product id, so only the name puts C1
+		// first); no sales last: the two "ZZ LVS E" rows (outlet 1, same name, PAR only; the size a row has the
+		// higher product id, so only the size puts it first), then D (outlet 2).
+		lvRow(t, o2, "ZZ LVS A", 60, 5, nil)
+		lvRow(t, o1, "ZZ LVS B", 30, 2, nil)
+		lvRow(t, o1, "ZZ LVS C2", 30, 4, nil)
+		lvRow(t, o1, "ZZ LVS C1", 30, 4, nil)
 		lvRow(t, o2, "ZZ LVS D", 0, 1, ip(5))
-		order := []string{"ZZ LVS A", "ZZ LVS B", "ZZ LVS C", "ZZ LVS D"}
-		saran := []int{35, 18, 16, 4}
-		wantSum := read.LevelsSummary{Variants: 4, Outlets: 2, SaranUnits: 73}
+		for _, size := range []string{"b", "a"} {
+			id := e.id()
+			e.exec(`INSERT INTO products(id,name) VALUES($1,'ZZ LVS E')`, id)
+			e.exec(`INSERT INTO product_variants(product_id,size,price,stock,sku) VALUES($1,$2,1000,0,$3)`, id, size, "IRLV"+id[len(id)-6:])
+			e.exec(`INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock,par_level) VALUES($1,$2,$3,1,5)`, o1, id, size)
+		}
+		order := []string{"ZZ LVS A/std", "ZZ LVS B/std", "ZZ LVS C1/std", "ZZ LVS C2/std", "ZZ LVS E/a", "ZZ LVS E/b", "ZZ LVS D/std"}
+		saran := []int{35, 18, 16, 16, 4, 4, 4}
+		wantSum := read.LevelsSummary{Variants: 7, Outlets: 2, SaranUnits: 97}
 		for i := range order {
 			one := 1
 			rows, total, sum, err := rd.StockLevels(ctx, read.LevelsQuery{AllOutlets: true, Kind: read.LevelsLow, Now: now, Search: "ZZ LVS", Offset: i, Limit: &one})
 			must(t, err)
-			if total != 4 || sum != wantSum || len(rows) != 1 {
-				t.Fatalf("page %d: total %d sum %+v rows %d, want 4 %+v 1", i+1, total, sum, len(rows), wantSum)
+			if total != 7 || sum != wantSum || len(rows) != 1 {
+				t.Fatalf("page %d: total %d sum %+v rows %d, want 7 %+v 1", i+1, total, sum, len(rows), wantSum)
 			}
-			if rows[0].ProductName != order[i] || rows[0].Levels.Saran != saran[i] {
-				t.Fatalf("page %d: %s Saran %d, want %s Saran %d", i+1, rows[0].ProductName, rows[0].Levels.Saran, order[i], saran[i])
+			if got := rows[0].ProductName + "/" + rows[0].VariantSize; got != order[i] || rows[0].Levels.Saran != saran[i] {
+				t.Fatalf("page %d: %s Saran %d, want %s Saran %d", i+1, got, rows[0].Levels.Saran, order[i], saran[i])
 			}
 		}
 		if rows, _, _, err := rd.StockLevels(ctx, read.LevelsQuery{AllOutlets: true, Kind: read.LevelsLow, Now: now, Search: "ZZ LVS", Offset: 9}); err != nil || len(rows) != 0 {
 			t.Fatalf("offset past the end = %d rows, %v", len(rows), err)
+		}
+		// A negative offset is 0 and a negative limit is no rows (never a panic).
+		neg := -1
+		if rows, total, _, err := rd.StockLevels(ctx, read.LevelsQuery{AllOutlets: true, Kind: read.LevelsLow, Now: now, Search: "ZZ LVS", Offset: -3, Limit: &neg}); err != nil || len(rows) != 0 || total != 7 {
+			t.Fatalf("negative limit = %d rows, total %d, %v; want 0 rows, total 7", len(rows), total, err)
+		}
+		two := 2
+		if rows, _, _, err := rd.StockLevels(ctx, read.LevelsQuery{AllOutlets: true, Kind: read.LevelsLow, Now: now, Search: "ZZ LVS", Offset: -3, Limit: &two}); err != nil || len(rows) != 2 || rows[0].ProductName != "ZZ LVS A" {
+			t.Fatalf("negative offset = %d rows, %v; want the first page", len(rows), err)
 		}
 	})
 

@@ -106,9 +106,15 @@ func pagedBatch(ctx context.Context, p *pgxpool.Pool, sql string, args []any, re
 	return pagedBatchPrelude(ctx, p, jitOffSQL, sql, args, read)
 }
 
+// batchSender is a pool or a transaction. Inside a transaction the prelude's transaction-local settings last until
+// it ends, so they also reach later statements of that transaction.
+type batchSender interface {
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+}
+
 // pagedBatchPrelude is pagedBatch with a caller-chosen prelude statement (transaction-local
 // set_config calls) queued ahead of sql in the same batch.
-func pagedBatchPrelude(ctx context.Context, p *pgxpool.Pool, prelude, sql string, args []any, read func(pgx.Rows) error) error {
+func pagedBatchPrelude(ctx context.Context, p batchSender, prelude, sql string, args []any, read func(pgx.Rows) error) error {
 	b := &pgx.Batch{}
 	b.Queue(prelude)
 	b.Queue(sql, args...)

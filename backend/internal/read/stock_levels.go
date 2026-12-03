@@ -95,14 +95,14 @@ type levelInputs struct {
 }
 
 // readLevelInputs reads the three inputs in one round trip (JIT off, custom plans: the same reasons as StockHealth).
-func (r *Repo) readLevelInputs(ctx context.Context, allOutlets bool, outlet *string) (levelInputs, error) {
+func readLevelInputs(ctx context.Context, db batchSender, allOutlets bool, outlet *string) (levelInputs, error) {
 	in := levelInputs{settings: map[string]outletLevelSettings{}, par: map[[3]string]*int{}, max: map[[3]string]*int{}, outstanding: map[[3]string]int{}}
 	b := &pgx.Batch{}
 	b.Queue(searchPreludeSQL)
 	for _, sql := range []string{levelSettingsSQL, levelParMaxSQL, levelOutstandingSQL} {
 		b.Queue(sql, allOutlets, outlet)
 	}
-	br := r.Pool.SendBatch(ctx, b)
+	br := db.SendBatch(ctx, b)
 	defer br.Close()
 	if _, err := br.Exec(); err != nil {
 		return in, fmt.Errorf("prelude: %w", err)
@@ -201,11 +201,18 @@ func (r *Repo) StockLevels(ctx context.Context, q LevelsQuery) (rows []LevelRow,
 		}
 		outlet = &q.OutletID
 	}
-	health, _, _, err := r.StockHealth(ctx, HealthQuery{OutletID: q.OutletID, AllOutlets: q.AllOutlets, DeadDays: 90, Now: q.Now, Search: q.Search, SkipProbes: true})
+	// One snapshot for both reads: a transfer sent between them would otherwise be in neither in transit (read
+	// before) nor Diminta (its draft gone after), and Saran would suggest it again.
+	tx, err := r.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, 0, sum, fmt.Errorf("stock levels: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // read-only; nothing to undo
+	health, _, _, err := r.stockHealth(ctx, tx, HealthQuery{OutletID: q.OutletID, AllOutlets: q.AllOutlets, DeadDays: 90, Now: q.Now, Search: q.Search, SkipProbes: true, OverMaxOnly: q.Kind == LevelsOver})
 	if err != nil {
 		return nil, 0, sum, err
 	}
-	in, err := r.readLevelInputs(ctx, q.AllOutlets, outlet)
+	in, err := readLevelInputs(ctx, tx, q.AllOutlets, outlet)
 	if err != nil {
 		return nil, 0, sum, fmt.Errorf("stock levels: %w", err)
 	}
@@ -234,13 +241,10 @@ func (r *Repo) StockLevels(ctx context.Context, q LevelsQuery) (rows []LevelRow,
 		sum.SaranUnits += kept[i].Levels.Saran
 	}
 	sum.Variants, sum.Outlets = len(kept), len(outlets)
-	off := q.Offset
-	if off < 0 || off > len(kept) {
-		off = len(kept)
-	}
+	off := min(max(q.Offset, 0), len(kept)) // a negative offset is 0
 	end := len(kept)
-	if q.Limit != nil && off+*q.Limit < end {
-		end = off + *q.Limit
+	if q.Limit != nil && off+max(*q.Limit, 0) < end { // a negative limit is 0: no rows
+		end = off + max(*q.Limit, 0)
 	}
 	return append([]LevelRow{}, kept[off:end]...), len(kept), sum, nil
 }
