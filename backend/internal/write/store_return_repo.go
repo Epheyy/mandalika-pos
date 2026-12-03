@@ -252,19 +252,26 @@ func (r *Repo) RejectStoreReturnTx(ctx context.Context, tx pgx.Tx, id, actor, no
 	return insertDocEvent(ctx, tx, docTypeStoreReturn, id, "rejected", actor, note, nil)
 }
 
+// StoreReturnCaps are the caller's token permissions that the send and cancel routes cannot gate
+// themselves (the creator and the approver share a route): request_stock for the creator path,
+// manage_inventory for the approver path, as on the approve and reject routes.
+type StoreReturnCaps struct{ RequestStock, ManageInventory bool }
+
+func errNotAuthorised() error { return apperr.New(apperr.Forbidden, "tidak berwenang") }
+
 // CancelStoreReturnTx withdraws a Retur. Before it is sent only its creator, on its outlet, may;
 // once sent an approver covering the outlet may, and the outlet stock goes back (see
 // cancelSentStoreReturn).
-func (r *Repo) CancelStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor, note string) error {
+func (r *Repo) CancelStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor, note string, caps StoreReturnCaps) error {
 	q, e := lockStoreReturn(ctx, tx, id)
 	if e != nil {
 		return e
 	}
 	if q.status == "sent" {
-		return r.cancelSentStoreReturn(ctx, tx, id, q, actor, note)
+		return r.cancelSentStoreReturn(ctx, tx, id, q, actor, note, caps)
 	}
-	if !sameUUID(q.createdBy, actor) || viewerOutlet == "" || !sameUUID(q.outletID, viewerOutlet) {
-		return apperr.New(apperr.Forbidden, "tidak berwenang")
+	if !caps.RequestStock || !sameUUID(q.createdBy, actor) || viewerOutlet == "" || !sameUUID(q.outletID, viewerOutlet) {
+		return errNotAuthorised()
 	}
 	to, e := storeReturnTransition(q.status, "cancel")
 	if e != nil {
@@ -283,7 +290,10 @@ func (r *Repo) CancelStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOut
 // event are written first; the transfer cancel is last: it puts the outlet stock back
 // (transfer_cancel ledger rows) and bumps the stock sequence. It goes through the transfer's
 // own cancel with viaReturn=true, so the generic-cancel refusal does not apply.
-func (r *Repo) cancelSentStoreReturn(ctx context.Context, tx pgx.Tx, id string, q storeReturnRow, actor, note string) error {
+func (r *Repo) cancelSentStoreReturn(ctx context.Context, tx pgx.Tx, id string, q storeReturnRow, actor, note string, caps StoreReturnCaps) error {
+	if !caps.ManageInventory {
+		return errNotAuthorised()
+	}
 	if e := requireApprover(ctx, tx, actor, q.outletID); e != nil {
 		return e
 	}
@@ -322,18 +332,21 @@ const msgReturnShort = "Stok outlet tidak cukup untuk retur: %s %s tinggal %d, d
 
 // SendStoreReturnTx sends an approved Retur: it creates the outlet -> warehouse transfer and
 // sends it in this one transaction (guarded deduct, surat jalan, transfer_out ledger and ERP
-// outbox rows). The creator on the Retur's outlet, or an approver, may send. Any error rolls the
+// outbox rows). The creator on the Retur's outlet (request_stock), or an approver (manage_inventory and the approver rule), may send. Any error rolls the
 // whole keyed transaction back, so a refused send leaves nothing behind.
 //
 // Order: the Retur row lock, eligibility, state, a per-line stock pre-check that names the SKU
 // (the transfer's guarded deduct stays the authority), the transfer draft, the Retur row and its
 // event, and LAST the transfer send, whose own stock-sequence bump is the final stock work.
-func (r *Repo) SendStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor string) (string, error) {
+func (r *Repo) SendStoreReturnTx(ctx context.Context, tx pgx.Tx, id, viewerOutlet, actor string, caps StoreReturnCaps) (string, error) {
 	q, e := lockStoreReturn(ctx, tx, id)
 	if e != nil {
 		return "", e
 	}
-	if !(sameUUID(actor, q.createdBy) && viewerOutlet != "" && sameUUID(viewerOutlet, q.outletID)) {
+	if !(caps.RequestStock && sameUUID(actor, q.createdBy) && viewerOutlet != "" && sameUUID(viewerOutlet, q.outletID)) {
+		if !caps.ManageInventory {
+			return "", errNotAuthorised()
+		}
 		if e := requireApprover(ctx, tx, actor, q.outletID); e != nil {
 			return "", e
 		}

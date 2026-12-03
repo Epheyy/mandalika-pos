@@ -1000,4 +1000,89 @@ func TestStoreReturnsPostgres(t *testing.T) {
 			t.Errorf("status = %s, want submitted", got)
 		}
 	})
+
+	t.Run("send_cancel_permission_gate", func(t *testing.T) {
+		resetA()
+		// Role-eligible by the approver rule and covering the outlet, but no manage_inventory in the token.
+		tokMgrANoInv := issue(mgrA, "manager", outA)
+		tokClerkNoReq := issue(clerkA, "cashier", outA)
+		id := srApproved("sr-pg")
+		if code, out := srSend(tokMgrANoInv, "sr-pg-1", id); code != http.StatusForbidden || !strings.Contains(out, "tidak berwenang") {
+			t.Errorf("approver without manage_inventory send: %d %s, want 403", code, out)
+		}
+		if code, out := srSend(tokClerkNoReq, "sr-pg-2", id); code != http.StatusForbidden {
+			t.Errorf("creator without request_stock send: %d %s, want 403", code, out)
+		}
+		if got := srStatus(id); got != "approved" {
+			t.Fatalf("status after refusals = %s", got)
+		}
+		if code, out := srSend(tokClerk, "sr-pg-3", id); code != http.StatusOK {
+			t.Fatalf("creator with request_stock send: %d %s", code, out)
+		}
+		if code, out := srCancel(tokMgrANoInv, "sr-pg-4", id); code != http.StatusForbidden {
+			t.Errorf("approver without manage_inventory cancel-after-send: %d %s, want 403", code, out)
+		}
+		if got := srStatus(id); got != "sent" {
+			t.Errorf("status after refused cancel = %s, want sent", got)
+		}
+		draft := srCreate(tokClerk, "sr-pg-create2")
+		if code, out := srCancel(tokClerkNoReq, "sr-pg-5", draft); code != http.StatusForbidden {
+			t.Errorf("creator without request_stock pre-send cancel: %d %s, want 403", code, out)
+		}
+		if got := srStatus(draft); got != "draft" {
+			t.Errorf("draft status = %s", got)
+		}
+	})
+
+	t.Run("send_failure_after_first_deduct_rolls_back", func(t *testing.T) {
+		resetA()
+		id := srApproved("sr-hf")
+		// The pre-check passes (A holds 10 of each); the guarded deduct of line 2 (P2/L) then fails
+		// after the transfer draft, the Retur row, the event and line 1's deduct have all run.
+		exec(`CREATE FUNCTION sr_fail_p2l() RETURNS trigger LANGUAGE plpgsql AS $f$
+			BEGIN
+				IF NEW.product_id = '` + p2 + `' AND NEW.variant_size = 'L' AND NEW.stock < OLD.stock THEN
+					RAISE EXCEPTION 'sr injected failure';
+				END IF;
+				RETURN NEW;
+			END $f$`)
+		exec(`CREATE TRIGGER sr_fail_p2l BEFORE UPDATE ON outlet_variant_stock FOR EACH ROW EXECUTE FUNCTION sr_fail_p2l()`)
+		dropped := false
+		drop := func() {
+			if dropped {
+				return
+			}
+			dropped = true
+			exec(`DROP TRIGGER sr_fail_p2l ON outlet_variant_stock`)
+			exec(`DROP FUNCTION sr_fail_p2l()`)
+		}
+		t.Cleanup(drop)
+		transfers := func() int {
+			return num(`SELECT count(*)::int FROM transfers WHERE source_outlet_id=$1 AND dest_warehouse_id=$2`, outA, whW)
+		}
+		movs := func() int { return num(`SELECT count(*)::int FROM stock_movements WHERE location_id=$1`, outA) }
+		box := func() int { return num(`SELECT count(*)::int FROM erp_outbox`) }
+		tr0, mv0, ob0, seq0 := transfers(), movs(), box(), aSeq()
+		code, out := srSend(tokClerk, "sr-hf-1", id)
+		if code == http.StatusOK {
+			t.Fatalf("send succeeded despite the injected failure: %s", out)
+		}
+		drop()
+		if transfers() != tr0 || movs() != mv0 || box() != ob0 || aSeq() != seq0 {
+			t.Errorf("failed send left rows behind (transfers %d/%d, movements %d/%d, outbox %d/%d, seq %d/%d)",
+				transfers(), tr0, movs(), mv0, box(), ob0, aSeq(), seq0)
+		}
+		if got := srStatus(id); got != "approved" || transferOf(id) != "" {
+			t.Errorf("status = %s, transfer_id = %q, want approved and NULL", got, transferOf(id))
+		}
+		if g1, g2 := aStock(p1, "M"), aStock(p2, "L"); g1 != 10 || g2 != 10 {
+			t.Errorf("A stock = %d / %d, want 10 / 10 (line 1 deduct must roll back)", g1, g2)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='sent'`, id); got != 0 {
+			t.Errorf("sent events = %d, want 0", got)
+		}
+		if m, err := rd.InTransit(ctx, "warehouse", whW); err != nil || len(m) != 0 {
+			t.Errorf("in transit = %v, %v, want empty", m, err)
+		}
+	})
 }
