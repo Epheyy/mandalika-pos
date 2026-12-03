@@ -23,6 +23,17 @@ type OutletPar struct {
 	ParLevel    *int   `json:"parLevel"`
 }
 
+// OutletMax is the Maks (maximum stock) level of one outlet variant; nil clears it.
+type OutletMax struct {
+	ProductID   string `json:"productId"`
+	VariantSize string `json:"variantSize"`
+	MaxLevel    *int   `json:"maxLevel"`
+}
+
+// ErrMaxBelowPar refuses a Maks under the PAR, or a PAR over the Maks. A plain error, so the
+// handler answers 400 with this text.
+var ErrMaxBelowPar = errors.New("Maks harus sama atau lebih dari PAR.")
+
 type Warehouse struct {
 	Name     string `json:"name"`
 	Code     string `json:"code"`
@@ -496,19 +507,49 @@ func setAdjustStock(ctx context.Context, t pgx.Tx, kind, locID string, a Warehou
 }
 
 // SetOutletPar upserts ONLY par_level for one (outlet, product, variant),
-// preserving stock + available. Bumps the outlet version (cheap; future-proofs
-// any POS low-stock consumer). par == nil clears the threshold.
+// preserving stock + available + max_level. Bumps the outlet version (cheap; future-proofs
+// any POS low-stock consumer). par == nil clears the threshold. A PAR above the Maks is
+// refused (ErrMaxBelowPar) and the transaction rolls back before the bump.
 func (r *Repo) SetOutletPar(ctx context.Context, outletID, productID, variantSize string, par *int) error {
 	return r.bumpOutletTx(ctx, outletID, func(t pgx.Tx) error {
 		// First-insert path omits stock/available on purpose — their NOT NULL
 		// DEFAULTs (stock 0, available true) seed a fresh row; the conflict path
 		// touches only par_level, preserving any existing stock/available.
-		_, e := t.Exec(ctx,
-			`INSERT INTO outlet_variant_stock (outlet_id, product_id, variant_size, par_level)
+		tag, e := t.Exec(ctx,
+			`INSERT INTO outlet_variant_stock AS ovs (outlet_id, product_id, variant_size, par_level)
 			 VALUES ($1,$2,$3,$4)
-			 ON CONFLICT (outlet_id, product_id, variant_size) DO UPDATE SET par_level=EXCLUDED.par_level`,
+			 ON CONFLICT (outlet_id, product_id, variant_size) DO UPDATE SET par_level=EXCLUDED.par_level
+			 WHERE EXCLUDED.par_level IS NULL OR ovs.max_level IS NULL OR EXCLUDED.par_level <= ovs.max_level`,
 			outletID, productID, variantSize, par)
-		return e
+		if e != nil {
+			return e
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrMaxBelowPar
+		}
+		return nil
+	})
+}
+
+// SetOutletMax upserts ONLY max_level for one (outlet, product, variant). It is a POS-invisible
+// setting, so it bumps no content version and no stock counter (noBumpTx). max == nil clears it.
+// A Maks under the PAR matches no row (the WHERE guard) and is refused with ErrMaxBelowPar.
+func (r *Repo) SetOutletMax(ctx context.Context, outletID, productID, variantSize string, max *int) error {
+	return r.noBumpTx(ctx, func(t pgx.Tx) error {
+		// A first insert creates a stock-0, available row, like the lazy zero row.
+		tag, e := t.Exec(ctx,
+			`INSERT INTO outlet_variant_stock AS ovs (outlet_id, product_id, variant_size, max_level)
+			 VALUES ($1,$2,$3,$4)
+			 ON CONFLICT (outlet_id, product_id, variant_size) DO UPDATE SET max_level=EXCLUDED.max_level
+			 WHERE EXCLUDED.max_level IS NULL OR ovs.par_level IS NULL OR EXCLUDED.max_level >= ovs.par_level`,
+			outletID, productID, variantSize, max)
+		if e != nil {
+			return e
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrMaxBelowPar
+		}
+		return nil
 	})
 }
 

@@ -335,7 +335,7 @@ var stockSQLPins = map[string][2]int{
 	// order.go after recordSaleMovements, and the row is already locked by lockStockRowsSorted
 	"internal/service/ledger_hooks.go": {1, 0},
 	"internal/write/transfer.go":       {2, 0}, // addStockDelta, deductStockGuarded
-	"internal/write/warehouse.go":      {3, 1}, // goods receipt (dynamic), adjust lazy zero row before the locked pre-read (ledger before/after; no qty change), adjust, par
+	"internal/write/warehouse.go":      {4, 1}, // goods receipt (dynamic), adjust lazy zero row before the locked pre-read (ledger before/after; no qty change), adjust, par, max (no stock change, no bump)
 	"internal/write/stockcount.go":     {0, 1}, // countLoc.stock()
 	// seed, rename (D13: guarded zero-stock move, RETURNING check), delete variant (D13:
 	// guarded zero-stock delete), availability, cleanup (D13: only stock = 0 rows of sizes

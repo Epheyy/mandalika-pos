@@ -161,6 +161,7 @@ export type WarehouseInput = S['WarehouseInput']
 export type GoodsReceiptInput = S['GoodsReceiptInput']
 export type WarehouseAdjustInput = S['WarehouseAdjustInput']
 export type OutletParInput = S['OutletParInput']
+export type OutletMaxInput = S['OutletMaxInput']
 export type InventoryOverviewResponse = S['InventoryOverviewResponse']
 export type InventoryOverviewRow = S['InventoryOverviewRow']
 export type InventoryOverviewLocation = S['InventoryOverviewLocation']
@@ -597,6 +598,7 @@ export interface Api {
   createLocationGoodsReceipt: (loc: { kind: 'outlet' | 'warehouse'; id: string }, input: GoodsReceiptInput, idempotencyKey: string) => Promise<void>
   adjustLocationStock: (loc: { kind: 'outlet' | 'warehouse'; id: string }, input: WarehouseAdjustInput, idempotencyKey: string) => Promise<void>
   setOutletPar: (outletId: string, input: OutletParInput) => Promise<void>
+  setOutletMax: (outletId: string, input: OutletMaxInput) => Promise<void>
   getInventoryOverview: () => Promise<InventoryOverviewResponse>
   getIngredientOverview: () => Promise<IngredientOverviewResponse>
   getMovementSummary: (params: { kind: 'outlet' | 'warehouse'; id: string; from: string; to: string; page?: number; limit?: number }) => Promise<MovementSummaryResponse>
@@ -1229,6 +1231,9 @@ export function createClient(opts: ClientOptions): Api {
     },
     setOutletPar: async (outletId, input) => {
       await request('PUT', `${API}/inventory/outlet-par?id=${outletId}`, input)
+    },
+    setOutletMax: async (outletId, input) => {
+      await request('PUT', `${API}/inventory/outlet-max?id=${outletId}`, input)
     },
     getInventoryOverview: () =>
       request<InventoryOverviewResponse>('GET', `${API}/inventory/overview`),

@@ -395,6 +395,7 @@ components:
         sku: { type: string }
         stock: { type: integer }
         parLevel: { type: integer, nullable: true }
+        maxLevel: { type: integer, nullable: true }
     WarehouseStockResponse:
       type: object
       required: [data]
@@ -3866,6 +3867,13 @@ components:
         productId: { type: string, format: uuid }
         variantSize: { type: string }
         parLevel: { type: integer, nullable: true }
+    OutletMaxInput:
+      type: object
+      required: [productId, variantSize]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        maxLevel: { type: integer, nullable: true }
     InventoryOverviewLocation:
       type: object
       required: [id, kind, name]
@@ -6137,6 +6145,20 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/OutletParInput' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/OkResponse' } } } }
+  /api/v1/inventory/outlet-max:
+    put:
+      operationId: setOutletMax
+      tags: [catalog]
+      summary: Set the per-variant Maks (maximum stock) for an outlet; never bumps the POS version (Backoffice)
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OutletMaxInput' }
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/OkResponse' } } } }
   /api/v1/inventory/overview:

@@ -1196,6 +1196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/outlet-max": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the per-variant Maks (maximum stock) for an outlet; never bumps the POS version (Backoffice) */
+        put: operations["setOutletMax"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/overview": {
         parameters: {
             query?: never;
@@ -3907,6 +3924,7 @@ export interface components {
             sku?: string;
             stock: number;
             parLevel?: number | null;
+            maxLevel?: number | null;
         };
         WarehouseStockResponse: {
             data: components["schemas"]["WarehouseStockRow"][];
@@ -7237,6 +7255,12 @@ export interface components {
             productId: string;
             variantSize: string;
             parLevel?: number | null;
+        };
+        OutletMaxInput: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            maxLevel?: number | null;
         };
         InventoryOverviewLocation: {
             /** Format: uuid */
@@ -10867,6 +10891,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OutletParInput"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+        };
+    };
+    setOutletMax: {
+        parameters: {
+            query: {
+                id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutletMaxInput"];
             };
         };
         responses: {
