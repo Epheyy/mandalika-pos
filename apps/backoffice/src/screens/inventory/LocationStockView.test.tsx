@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { WarehouseStockRow } from '@mandalika/api'
 
 const stockRows: WarehouseStockRow[] = [
-  { productId: 'p1', productName: 'Melati', variantSize: '50 ml', sku: 'M-50', stock: 4, parLevel: null },
+  { productId: 'p1', productName: 'Melati', variantSize: '50 ml', sku: 'M-50', stock: 4, parLevel: null, maxLevel: 50 },
+  { productId: 'p2', productName: 'Mawar', variantSize: '50 ml', sku: 'R-50', stock: 8, parLevel: 10, maxLevel: null },
+  { productId: 'p3', productName: 'Kamboja', variantSize: '50 ml', sku: 'K-50', stock: 20, parLevel: 10, maxLevel: 15 },
 ]
 
 // Registration order inside the view: stock, last counted, outlets, stock health.
@@ -53,5 +55,21 @@ describe('LocationStockView health columns', () => {
       { locationType: 'outlet', locationId: 'o1' },
       { headers: { 'X-Outlet-Id': 'o1' } },
     ])
+  })
+
+  it('lists Maks right after PAR with its own box, filled from the stored value', () => {
+    const html = render()
+    const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])
+    expect(heads).toEqual(['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR / Maks', 'Aksi'])
+    expect(html.match(/aria-label="Maks stok"/g)).toHaveLength(3)
+    expect(html).toMatch(/aria-label="Maks stok"[^>]*value="50"|value="50"[^>]*aria-label="Maks stok"/)
+  })
+
+  it('keeps the stock badge red only for stock at or below PAR, whatever Maks says', () => {
+    const html = render()
+    const badge = (n: number) => new RegExp(`<span[^>]*class="[^"]*"[^>]*>${n}</span>`)
+    expect(html.match(badge(8))?.[0]).toMatch(/danger|red/)
+    expect(html.match(badge(20))?.[0]).not.toMatch(/danger|red/)
+    expect(html.match(badge(4))?.[0]).not.toMatch(/danger|red/)
   })
 })

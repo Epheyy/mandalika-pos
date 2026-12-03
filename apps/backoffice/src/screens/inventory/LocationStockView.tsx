@@ -16,7 +16,7 @@ import { GoodsInSlideOver } from '../warehouses/GoodsInSlideOver'
 import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
 import { navigate } from '../../lib/router/navigate'
 import { stockIoLinkFor } from '../stockio/stockIoRoute'
-import { parChanged, parseParInput } from './parLevel'
+import { saveLevel } from './parLevel'
 import { encodeSku } from './kartuStokUrl'
 import { lastCountedIndex, lastCountedLabel } from './lastCounted'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
@@ -102,30 +102,14 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
     if (link) void navigate(link)
   }
 
-  // Saves a PAR only when the box holds a different, valid value than what is stored; anything else puts the
-  // stored value back so the box never shows something that was not saved.
-  const savePar = async (r: WarehouseStockRow, input: HTMLInputElement) => {
-    // A number box holding text like "-" or "5e" reports an empty value: that is bad input, not a cleared PAR.
-    const parsed = input.validity.badInput ? ({ ok: false } as const) : parseParInput(input.value)
-    if (!parsed.ok) {
-      setParErr('PAR harus berupa bilangan bulat 0 atau lebih, atau dikosongkan.')
-      input.value = r.parLevel == null ? '' : String(r.parLevel)
-      return
-    }
-    setParErr(null)
-    if (!parChanged(parsed.value, r.parLevel)) return
-    try {
-      await api.setOutletPar(location.id, { productId: r.productId, variantSize: r.variantSize, parLevel: parsed.value })
-      toast({
-        message: parsed.value === null ? `PAR ${r.productName} ${r.variantSize} dikosongkan` : `PAR ${r.productName} ${r.variantSize} disimpan: ${parsed.value}`,
-        tone: 'ok',
-      })
-      await sq.refetch()
-    } catch (err) {
-      setParErr(err instanceof Error ? err.message : 'Gagal menyimpan PAR.')
-      input.value = r.parLevel == null ? '' : String(r.parLevel)
-    }
-  }
+  const save = (kind: 'par' | 'max', r: WarehouseStockRow, input: HTMLInputElement) =>
+    saveLevel(kind, r, input, {
+      api,
+      outletId: location.id,
+      setErr: setParErr,
+      toast: (message) => toast({ message, tone: 'ok' }),
+      refetch: sq.refetch,
+    })
 
   const stockBadgeTone = (r: WarehouseStockRow): 'danger' | 'neutral' => {
     if (isOutlet && r.parLevel != null && r.stock <= r.parLevel) return 'danger'
@@ -134,7 +118,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
   }
 
   const columnHeaders = isOutlet
-    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR', 'Aksi']
+    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR / Maks', 'Aksi']
     : ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Aksi']
 
   const subtitle = isOutlet
@@ -258,17 +242,36 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                     )}
                     {isOutlet && (
                       <td className="px-3 py-3">
-                        <input
-                          key={`${rowKey(r.productId, r.variantSize)}|${r.parLevel ?? ''}`}
-                          type="number"
-                          min={0}
-                          step={1}
-                          defaultValue={r.parLevel ?? ''}
-                          placeholder="â€”"
-                          aria-label="PAR level stok"
-                          onBlur={(e) => void savePar(r, e.currentTarget)}
-                          className={`${fieldClass} w-20! min-w-20 py-1.5`}
-                        />
+                        <div className="space-y-1.5">
+                        <label className="block text-xs text-gray-500">
+                          PAR
+                          <input
+                            key={`${rowKey(r.productId, r.variantSize)}|${r.parLevel ?? ''}`}
+                            type="number"
+                            min={0}
+                            step={1}
+                            defaultValue={r.parLevel ?? ''}
+                            placeholder="—"
+                            aria-label="PAR level stok"
+                            onBlur={(e) => void save('par', r, e.currentTarget)}
+                            className={`${fieldClass} w-20! min-w-20 py-1.5`}
+                          />
+                        </label>
+                        <label className="block text-xs text-gray-500">
+                          Maks
+                          <input
+                            key={`${rowKey(r.productId, r.variantSize)}|${r.maxLevel ?? ''}`}
+                            type="number"
+                            min={0}
+                            step={1}
+                            defaultValue={r.maxLevel ?? ''}
+                            placeholder="—"
+                            aria-label="Maks stok"
+                            onBlur={(e) => void save('max', r, e.currentTarget)}
+                            className={`${fieldClass} w-20! min-w-20 py-1.5`}
+                          />
+                        </label>
+                        </div>
                       </td>
                     )}
                     <td className="px-3 py-3">
