@@ -133,6 +133,16 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
 - **Server:** one endpoint taking both ranges and the scope; returns totals, per-outlet and per-product
   rows for A and B. The A totals equal Ringkasan's for the same period and outlet (tested).
 
+### Built behaviour worth knowing (Bandingkan Periode)
+
+- **% change uses |B|:** % = (A - B) / |B|. A negative B (an outlet whose only activity in B was refunds) still reads
+  "up" when A is higher; the sign of the change follows A - B, never the sign of B. B = 0 stays "baru" / blank as above.
+- **"Hari yang sama bulan lalu" / "Tahun lalu" (owner call):** both ends of A move back one month (12 months for
+  Tahun lalu) and each clamps to the target month's last day. B's end becomes the target month's LAST day only when A
+  is whole months (A.from is day 1 AND A.to is the last day of its month). Examples: 1-30 Nov -> 1-31 Oct (whole
+  months, so the end is Oct 31, not Oct 30); 28 Feb (one day) -> 28 Jan; 22-28 Feb -> 22-28 Jan; 29-31 Mar ->
+  28 Feb (one day, both ends clamp to Feb 28).
+
 ## 6. Slice 1: Riwayat Login (Sistem > "Riwayat Login")
 
 ### What is recorded
