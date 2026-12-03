@@ -238,7 +238,7 @@
     {
       "id": "BO-STOCK-CARD",
       "finding": "inventory-controls-S1",
-      "description": "Ringkasan row opens the Kartu Stok on that SKU with the SKU and location in the URL, saldo header and Hadiah/Minus badges, cursor paging, Hadiah chip sends giveaway=true, Unduh CSV saves the server file; Pergerakan bucket columns with a Total row from the server totals; Garansi badge; Dokumen cell opens the goods receipt in place; on an outlet Tambah barang masuk opens a new Stok Masuk/Keluar document for the SKU with Masuk preset and Tambah penyesuaian opens one without a direction, neither posting a goods receipt or an adjustment; Daftar Stok (dead-stock list) shows its summary line and Belum pernah terjual, and a row opens that outlet's Kartu Stok with X-Outlet-Id on the movements read",
+      "description": "Ringkasan row opens the Kartu Stok on that SKU with the SKU and location in the URL, saldo header and Hadiah/Minus badges, cursor paging, Hadiah chip sends giveaway=true, Unduh CSV saves the server file; Pergerakan bucket columns with a Total row from the server totals; Garansi badge; Dokumen cell opens the goods receipt in place; on an outlet Tambah barang masuk opens a new Stok Masuk/Keluar document for the SKU with Masuk preset and Tambah penyesuaian opens one without a direction, neither posting a goods receipt or an adjustment; Daftar Stok (dead-stock list) shows its summary line and Belum pernah terjual, and a row opens that outlet's Kartu Stok with X-Outlet-Id on the movements read, Stok rendah and Stok berlebih lists with the Saran column",
       "source": "tests/browser/backoffice-stockcard-scenarios.ts"
     },
     {

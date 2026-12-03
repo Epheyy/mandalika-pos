@@ -29,6 +29,13 @@ const DEAD_ROW = {
   outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
   stock: 4, inTransit: 0, stockedSince: '2026-01-03T05:00:00Z',
 }
+// spec §5 worked example: avg 2/day (60 in 30 days), PAR 10, Maks 50, on hand 8, in transit 6, nothing requested -> Min 10 (PAR), Saran 26
+const LEVEL_ROW = {
+  outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
+  stock: 8, inTransit: 6, outstanding: 0, soldLast30: 60, sellingDays: 30, leadTimeDays: 3, parLevel: 10, maxLevel: 50,
+  min: 10, minSource: 'par', target: 50, saran: 26, daysOfInventory: 4,
+}
+const OVER_ROW = { ...LEVEL_ROW, stock: 60, min: undefined, minSource: undefined, target: undefined, saran: undefined, over: 10, daysOfInventory: 60 }
 
 export const stockCardFlow = async (page: ScenarioPage) => {
   const results: object[] = []
@@ -39,6 +46,7 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   const exportCalls: URLSearchParams[] = []
   const skuCalls: URLSearchParams[] = []
   const deadCalls: URLSearchParams[] = []
+  const levelCalls: URLSearchParams[] = []
   const movementOutletHeaders: Array<string | undefined> = []
   const receiptPosts: Array<{ query: URLSearchParams; body: Record<string, unknown>; key: string | undefined }> = []
   const adjustPosts: Array<{ query: URLSearchParams; body: Record<string, unknown>; key: string | undefined }> = []
@@ -70,6 +78,14 @@ export const stockCardFlow = async (page: ScenarioPage) => {
       deadCalls.push(url.searchParams)
       return route.fulfill({ json: {
         data: [DEAD_ROW], meta: { total: 1, page: 1, limit: 25 }, summary: { variants: 1, units: 4, outlets: 1 }, deadDays: 90, savedDeadDays: 90,
+      } })
+    }
+    if (path.endsWith('/inventory/stock-levels')) {
+      levelCalls.push(url.searchParams)
+      const low = url.searchParams.get('kind') === 'low'
+      return route.fulfill({ json: {
+        data: [low ? LEVEL_ROW : OVER_ROW], meta: { total: 1, page: 1, limit: 50 },
+        summary: { variants: 1, outlets: 1, saranUnits: low ? 26 : 0 },
       } })
     }
     if (path.endsWith(`/inventory/goods-receipts/${RECEIPT_ID}`)) {
@@ -218,5 +234,26 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   check(deadCard.startsWith('#/inventori/stok/kartu-stok?') && deadCard.includes(`lokasi=outlet%3A${OUTLET}`) && deadCard.includes(`sku=${PRODUCT}%7CStd`), `daftar row url ${deadCard}`)
   check(movementOutletHeaders.slice(movementsBefore).includes(OUTLET), `movements x-outlet-id ${movementOutletHeaders.slice(movementsBefore)}`)
   results.push({ step: 'daftar-stok-row-opens-card', hash: deadCard })
+
+  // Stok rendah: the worked example row (Min from PAR, Saran 26); a row opens that outlet's Kartu Stok; Stok berlebih asks kind=over
+  await page.evaluate(() => { window.location.hash = '#/inventori/stok/daftar-stok' })
+  await page.getByText('1 varian · 4 unit · 1 outlet', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Stok rendah', exact: true }).click()
+  await page.getByText('1 varian · 1 outlet · saran 26 unit', { exact: true }).waitFor()
+  await page.getByRole('cell', { name: '10 (PAR)', exact: true }).waitFor()
+  await page.getByRole('cell', { name: '26', exact: true }).waitFor()
+  const lowCall = levelCalls.find((q) => q.get('kind') === 'low')
+  check(!!lowCall && lowCall.get('outletId') === 'all', `low query ${levelCalls.map(String)}`)
+  await page.getByRole('row', { name: /Canvas Bag/ }).click()
+  await page.getByText('Saldo Akhir').first().waitFor()
+  const lowCard = new URL(page.url()).hash
+  check(lowCard.startsWith('#/inventori/stok/kartu-stok?') && lowCard.includes(`lokasi=outlet%3A${OUTLET}`), `low row url ${lowCard}`)
+  results.push({ step: 'stok-rendah-saran', hash: lowCard })
+  await page.goBack()
+  await page.getByText('1 varian · 1 outlet · saran 26 unit', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Stok berlebih', exact: true }).click()
+  await page.getByText('1 varian · 1 outlet', { exact: true }).waitFor()
+  check(levelCalls.some((q) => q.get('kind') === 'over'), `over query ${levelCalls.map(String)}`)
+  results.push({ step: 'stok-berlebih' })
   return results
 }
