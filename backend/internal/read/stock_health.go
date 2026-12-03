@@ -34,6 +34,10 @@ type HealthQuery struct {
 	Search     string
 	Offset     int
 	Limit      *int // nil = all rows
+	// SkipProbes drops the per-key probes (last sale, last 0-to-positive row, first row): LastSoldAt, DaysSinceSale,
+	// StockedSince and Dead are then unset. For callers that only need stock, in transit and the 30-day sales (the
+	// Stok rendah / Stok berlebih lists, which read every key of the scope).
+	SkipProbes bool
 }
 
 // HealthRow is one variant of one outlet. StockedSince and LastCountedAt are filled only for DeadOnly.
@@ -166,16 +170,16 @@ WITH o AS (
   LEFT JOIN sales s ON s.outlet_id = kv.outlet_id AND s.product_id = kv.product_id AND s.variant_size = kv.variant_size
   LEFT JOIN refunds f ON f.outlet_id = kv.outlet_id AND f.product_id = kv.product_id AND f.variant_size = kv.variant_size
   LEFT JOIN LATERAL (SELECT m.occurred_at FROM stock_movements m
-                     WHERE ` + keyOfRowSQL + ` AND ` + saleRowSQL + `
+                     WHERE NOT $9::bool AND ` + keyOfRowSQL + ` AND ` + saleRowSQL + `
                      ORDER BY m.seq DESC LIMIT 1) ls ON true
   LEFT JOIN LATERAL (SELECT m.occurred_at FROM stock_movements m
-                     WHERE ` + keyOfRowSQL + ` AND ` + saleRowSQL + notGiveaway + `
+                     WHERE NOT $9::bool AND ` + keyOfRowSQL + ` AND ` + saleRowSQL + notGiveaway + `
                      ORDER BY m.seq DESC LIMIT 1) lsold ON true
   LEFT JOIN LATERAL (SELECT m.occurred_at FROM stock_movements m
-                     WHERE ` + candidateSQL + ` AND ` + keyOfRowSQL + ` AND m.qty_before <= 0 AND m.qty_after > 0
+                     WHERE NOT $9::bool AND ` + candidateSQL + ` AND ` + keyOfRowSQL + ` AND m.qty_before <= 0 AND m.qty_after > 0
                      ORDER BY m.seq DESC LIMIT 1) lc ON true
   LEFT JOIN LATERAL (SELECT m.occurred_at FROM stock_movements m
-                     WHERE ` + candidateSQL + ` AND ` + keyOfRowSQL + `
+                     WHERE NOT $9::bool AND ` + candidateSQL + ` AND ` + keyOfRowSQL + `
                      ORDER BY m.seq ASC LIMIT 1) fr ON true
 ), hf AS (
   SELECT * FROM h WHERE NOT $5::bool OR dead
@@ -225,7 +229,7 @@ func (r *Repo) StockHealth(ctx context.Context, q HealthQuery) (rows []HealthRow
 	// would reuse a generic plan, which assumes 15 outlets and scans the whole ledger (stock-health of the busiest
 	// outlet on the load data: 1.2 s generic against 0.1 s custom; numbers in docs/qa/2026-12-02-inventory-reports-explain.md).
 	err = pagedBatchPrelude(ctx, r.Pool, searchPreludeSQL, sql,
-		[]any{q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit}, func(res pgx.Rows) error {
+		[]any{q.AllOutlets, outlet, q.Now, q.DeadDays, q.DeadOnly, search, q.Offset, q.Limit, q.SkipProbes}, func(res pgx.Rows) error {
 			for res.Next() {
 				var (
 					outletID, outletName, productID, productName, size, sku, tz *string
