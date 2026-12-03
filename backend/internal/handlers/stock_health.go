@@ -104,35 +104,43 @@ func (h *Handlers) stockHealthRows(r *http.Request, locType, locID string, days 
 	return out, nil
 }
 
-// deadStockQuery resolves the filters shared by the dead-stock list and its CSV. The outlet comes
+// listOutletScope resolves the outlet filter shared by the cross-outlet inventory lists. The outlet comes
 // from scope(r): an admin or all-outlets manager may name "all" or any outlet; a restricted manager
 // may name any covered outlet (the auth layer answers 403 for an uncovered uuid; "all" is ignored);
 // with no outlet named the active outlet is used; an admin or all-outlets manager with none gets
-// every outlet, anyone else with none is refused (403) before any read. A malformed id answers 400. It writes the error
-// response itself and returns ok=false.
-func (h *Handlers) deadStockQuery(w http.ResponseWriter, r *http.Request) (q read.HealthQuery, days, saved int, ok bool) {
+// every outlet (all=true), anyone else with none is refused (403) before any read. A malformed id answers 400.
+// It writes the error response itself and returns ok=false.
+func (h *Handlers) listOutletScope(w http.ResponseWriter, r *http.Request) (outletID string, all bool, ok bool) {
 	if raw := r.URL.Query().Get("outletId"); raw != "" && raw != "all" {
 		if _, err := uuid.Parse(raw); err != nil {
 			httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
-			return q, 0, 0, false
+			return "", false, false
 		}
 	}
 	sc := scope(r)
 	if noActiveOutlet(sc) {
 		httpx.Err(w, http.StatusForbidden, "Outlet aktif belum dipilih untuk akun ini.")
+		return "", false, false
+	}
+	if sc.CrossAll {
+		return "", true, true
+	}
+	id, err := uuid.Parse(sc.OutletID)
+	if err != nil {
+		httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
+		return "", false, false
+	}
+	return id.String(), false, true
+}
+
+// deadStockQuery resolves the filters shared by the dead-stock list and its CSV. It writes the error
+// response itself and returns ok=false.
+func (h *Handlers) deadStockQuery(w http.ResponseWriter, r *http.Request) (q read.HealthQuery, days, saved int, ok bool) {
+	outlet, all, ok := h.listOutletScope(w, r)
+	if !ok {
 		return q, 0, 0, false
 	}
-	q = read.HealthQuery{DeadOnly: true, Search: r.URL.Query().Get("q")}
-	if sc.CrossAll {
-		q.AllOutlets = true
-	} else {
-		id, err := uuid.Parse(sc.OutletID)
-		if err != nil {
-			httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
-			return q, 0, 0, false
-		}
-		q.OutletID = id.String()
-	}
+	q = read.HealthQuery{DeadOnly: true, Search: r.URL.Query().Get("q"), OutletID: outlet, AllOutlets: all}
 	if days, saved, ok = h.parseDeadDays(w, r); !ok {
 		return q, 0, 0, false
 	}

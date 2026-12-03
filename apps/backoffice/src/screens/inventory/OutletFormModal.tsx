@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import type { Outlet } from '@mandalika/api'
 import { Upload, X } from 'lucide-react'
@@ -7,7 +7,7 @@ import { uploadImage, getThumbnailUrl } from '../../lib/uploadImage'
 import { Button } from '../../ui/Button'
 import { Input, Textarea, Field, Select } from '../../ui/Field'
 import { DEFAULT_TIMEZONE, OUTLET_TIMEZONES, type OutletTimezone } from '../../lib/businessDay'
-import { isValidOutletCode, outletFormBody, outletOrderPrefix, type OutletFormValues } from './outletBody'
+import { isValidOutletCode, outletFormBody, outletLeadTimeError, outletOrderPrefix, type OutletFormValues } from './outletBody'
 import { Modal } from '../../ui/Modal'
 import { OutletGiveawaySection } from './OutletGiveawaySection'
 
@@ -19,7 +19,10 @@ const EMPTY_FORM: OutletFormValues = {
   isActive: true,
   logoUrl: undefined,
   timezone: DEFAULT_TIMEZONE,
+  leadTimeDays: '',
 }
+
+const FALLBACK_LEAD_TIME = 3
 
 interface Props {
   editing: Outlet | null
@@ -40,6 +43,7 @@ export function OutletFormModal({ editing, onClose, onDone }: Props) {
           isActive: editing.isActive,
           logoUrl: editing.logoUrl ?? undefined,
           timezone: editing.timezone,
+          leadTimeDays: editing.leadTimeDays != null ? String(editing.leadTimeDays) : '',
         }
       : EMPTY_FORM,
   )
@@ -47,6 +51,21 @@ export function OutletFormModal({ editing, onClose, onDone }: Props) {
   const [err, setErr] = useState<string | null>(null)
   const [logoUploading, setLogoUploading] = useState(false)
   const logoFileRef = useRef<HTMLInputElement>(null)
+  // Company default for the placeholder; a failed read keeps the documented default.
+  const [companyLead, setCompanyLead] = useState(FALLBACK_LEAD_TIME)
+  useEffect(() => {
+    let alive = true
+    api
+      .getAppSettings()
+      .then((s) => {
+        if (alive && s.leadTimeDays != null) setCompanyLead(s.leadTimeDays)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  const leadErr = outletLeadTimeError(form.leadTimeDays)
   const erpLinked = !!editing?.erpSlug
 
   const onLogoFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -72,6 +91,10 @@ export function OutletFormModal({ editing, onClose, onDone }: Props) {
     const code = form.code.trim().toUpperCase()
     if (!isValidOutletCode(code)) {
       setErr('Kode wajib 2–20 huruf/angka/tanda hubung (mis. BSD atau TSM-CBB), sama dengan kode outlet di ERP.')
+      return
+    }
+    if (leadErr) {
+      setErr(leadErr)
       return
     }
     setBusy(true)
@@ -180,6 +203,22 @@ export function OutletFormModal({ editing, onClose, onDone }: Props) {
           </Select>
           <p className="text-xs text-gray-500 mt-1">
             Menentukan hari bisnis penjualan outlet ini. Mengubah zona waktu tidak mengubah hari bisnis transaksi lama.
+          </p>
+        </div>
+        <div>
+          <Input
+            label="Lead time (hari)"
+            type="number"
+            min={1}
+            max={60}
+            step={1}
+            value={form.leadTimeDays}
+            placeholder={`Default perusahaan: ${companyLead}`}
+            error={leadErr}
+            onChange={(e) => setForm((f) => ({ ...f, leadTimeDays: e.target.value }))}
+          />
+          <p className="text-xs text-gray-500 mt-1">
+            Lama restock sampai barang tiba di outlet ini, dipakai Saran stok. Kosongkan untuk pakai default perusahaan.
           </p>
         </div>
         <Field label="Logo (opsional, ditampilkan di surat jalan / tanda terima)">

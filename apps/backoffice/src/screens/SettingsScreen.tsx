@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
-import { deadStockDaysError } from '../lib/inputRules'
+import { coverDaysError, deadStockDaysError, leadTimeDaysError, safetyDaysError } from '../lib/inputRules'
 import { uploadImage, getThumbnailUrl } from '../lib/uploadImage'
 import { useUnsavedChanges } from '../lib/useUnsavedChanges'
 import { Button } from '../ui/Button'
@@ -176,6 +176,31 @@ export default function SettingsScreen() {
               className="w-32"
             />
             {changeAt(changes, 'deadStockDays') && <p className="text-xs font-bold text-warn-strong">Sebelumnya {changeAt(changes, 'deadStockDays')?.from}</p>}
+          </SettingsCard>
+
+          {/* Sub-section: Saran stok (inputs of the Stok rendah suggestion) */}
+          <SettingsCard changed={changed.has('saranstok')} title="Saran stok" className="p-6 space-y-5">
+            {([
+              { key: 'leadTimeDays', label: 'Lead time (hari)', min: 1, max: 60, fallback: 3, error: leadTimeDaysError, hint: 'Hari dari permintaan sampai barang tiba di outlet. Bisa diganti per outlet di Lokasi.' },
+              { key: 'coverDays', label: 'Hari cakupan', min: 1, max: 90, fallback: 14, error: coverDaysError, hint: 'Stok disiapkan untuk sekian hari setiap kali meminta barang.' },
+              { key: 'safetyDays', label: 'Stok pengaman (hari jual)', min: 0, max: 30, fallback: 3, error: safetyDaysError, hint: 'Cadangan, dalam hari penjualan.' },
+            ] as const).map((f) => (
+              <div key={f.key} className="space-y-1">
+                <Input
+                  label={f.label}
+                  type="number"
+                  min={f.min}
+                  max={f.max}
+                  step={1}
+                  value={Number.isNaN(s[f.key]) ? '' : (s[f.key] ?? f.fallback)}
+                  hint={f.hint}
+                  error={f.error(s[f.key] ?? f.fallback)}
+                  onChange={(e) => setS((p) => ({ ...p, [f.key]: e.target.value === '' ? NaN : Number(e.target.value) }))}
+                  className="w-32"
+                />
+                {changeAt(changes, f.key) && <p className="text-xs font-bold text-warn-strong">Sebelumnya {changeAt(changes, f.key)?.from}</p>}
+              </div>
+            ))}
           </SettingsCard>
 
           {/* Sub-section: Persetujuan Transfer */}

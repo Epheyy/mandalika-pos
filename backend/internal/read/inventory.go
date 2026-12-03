@@ -24,6 +24,8 @@ func (r *Repo) LocationStock(ctx context.Context, kind, id string) ([]api.Wareho
 		  'stock', COALESCE((SELECT s.stock FROM outlet_variant_stock s
 		     WHERE s.outlet_id=$1 AND s.product_id=v.product_id AND s.variant_size=v.size),0),
 		  'parLevel', (SELECT s.par_level FROM outlet_variant_stock s
+		     WHERE s.outlet_id=$1 AND s.product_id=v.product_id AND s.variant_size=v.size),
+		  'maxLevel', (SELECT s.max_level FROM outlet_variant_stock s
 		     WHERE s.outlet_id=$1 AND s.product_id=v.product_id AND s.variant_size=v.size))
 		FROM product_variants v JOIN products p ON p.id=v.product_id
 		ORDER BY p.name, v.size`, id)

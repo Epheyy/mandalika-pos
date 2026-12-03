@@ -441,4 +441,9 @@ func TestInventoryReportsPostgres(t *testing.T) {
 	})
 
 	irDeadStockSubtests(t, e, rd)
+
+	// Last: its direct-UPDATE checks need the outlet and stock rows the fixtures above create.
+	irMinMaxSubtests(t, ctx, pool)
+	irLevelsSubtests(t, e, rd)
+	irLevelsHTTPSubtests(t, e, rd)
 }

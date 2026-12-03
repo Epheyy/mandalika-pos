@@ -87,6 +87,11 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 		// DeadStockDays: absent leaves the stored value untouched (an older Backoffice that does
 		// not know the field must not reset it while the backend is released first); outside 7-365 is refused.
 		DeadStockDays *int `json:"deadStockDays"`
+		// LeadTimeDays, CoverDays, SafetyDays (Saran stok): present-only like DeadStockDays, so the
+		// values survive an older Backoffice saving during the backend-first window; bounds 1-60, 1-90, 0-30.
+		LeadTimeDays *int `json:"leadTimeDays"`
+		CoverDays    *int `json:"coverDays"`
+		SafetyDays   *int `json:"safetyDays"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return err
@@ -111,6 +116,15 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 	}
 	if s.DeadStockDays != nil && (*s.DeadStockDays < 7 || *s.DeadStockDays > 365) {
 		return errors.New("Batas stok mati harus 7–365 hari.")
+	}
+	if s.LeadTimeDays != nil && (*s.LeadTimeDays < 1 || *s.LeadTimeDays > 60) {
+		return errors.New("Lead time harus 1–60 hari.")
+	}
+	if s.CoverDays != nil && (*s.CoverDays < 1 || *s.CoverDays > 90) {
+		return errors.New("Hari cakupan harus 1–90 hari.")
+	}
+	if s.SafetyDays != nil && (*s.SafetyDays < 0 || *s.SafetyDays > 30) {
+		return errors.New("Stok pengaman harus 0–30 hari.")
 	}
 
 	if s.LoginHistoryDays != nil && (*s.LoginHistoryDays < 30 || *s.LoginHistoryDays > 730) {
@@ -201,6 +215,17 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 		if s.DeadStockDays != nil {
 			if _, e := t.Exec(ctx, `UPDATE app_settings SET dead_stock_days=$1 WHERE id=1`, *s.DeadStockDays); e != nil {
 				return fmt.Errorf("update dead_stock_days: %w", e)
+			}
+		}
+		for _, f := range []struct {
+			col string
+			val *int
+		}{{"lead_time_days", s.LeadTimeDays}, {"cover_days", s.CoverDays}, {"safety_days", s.SafetyDays}} {
+			if f.val == nil {
+				continue
+			}
+			if _, e := t.Exec(ctx, `UPDATE app_settings SET `+f.col+`=$1 WHERE id=1`, *f.val); e != nil {
+				return fmt.Errorf("update %s: %w", f.col, e)
 			}
 		}
 		if s.InventoryApprovalRequired != nil {

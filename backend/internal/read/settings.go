@@ -23,6 +23,9 @@ func (r *Repo) AppSettings(ctx context.Context) (api.AppSettings, error) {
 		   'voidWindowDays',void_window_days,
 		   'loginHistoryDays',login_history_days,
 		   'deadStockDays',dead_stock_days,
+		   'leadTimeDays',lead_time_days,
+		   'coverDays',cover_days,
+		   'safetyDays',safety_days,
 		   'inventoryApprovalRequired',inventory_approval_required,
 		   'documents',json_build_object(
 		     'logoUrl',documents_logo_url,

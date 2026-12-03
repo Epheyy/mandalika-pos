@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { AppSettings } from '@mandalika/api'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { deadStockDaysError, loginHistoryDaysError, receiptCopiesError, voidWindowError } from '../../lib/inputRules'
+import { coverDaysError, deadStockDaysError, leadTimeDaysError, loginHistoryDaysError, receiptCopiesError, safetyDaysError, voidWindowError } from '../../lib/inputRules'
 import {
   applyChanges,
   buildSaveBody,
@@ -79,6 +79,12 @@ export function useSettingsDraft() {
     const deadInvalid = deadStockDaysError(stateRef.current.draft.deadStockDays ?? 90)
     if (deadInvalid) {
       setStatus({ kind: 'error', message: deadInvalid })
+      return false
+    }
+    const { draft: d } = stateRef.current
+    const reorderInvalid = leadTimeDaysError(d.leadTimeDays ?? 3) ?? coverDaysError(d.coverDays ?? 14) ?? safetyDaysError(d.safetyDays ?? 3)
+    if (reorderInvalid) {
+      setStatus({ kind: 'error', message: reorderInvalid })
       return false
     }
     savingRef.current = true

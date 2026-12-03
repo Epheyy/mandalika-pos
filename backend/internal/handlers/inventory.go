@@ -74,11 +74,37 @@ func (h *Handlers) SetOutletPar(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusBadRequest, "id outlet wajib")
 		return
 	}
+	if !canEditOutletID(r, id) {
+		httpx.Err(w, http.StatusForbidden, "outlet not permitted")
+		return
+	}
 	body, ok := decodeWrite[write.OutletPar](w, r)
 	if !ok {
 		return
 	}
 	h.mutated(w, r, h.Write.SetOutletPar(r.Context(), id, body.ProductID, body.VariantSize, body.ParLevel))
+}
+
+// SetOutletMax saves the Maks level of one outlet variant (own endpoint: the PAR body would clear it).
+func (h *Handlers) SetOutletMax(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		httpx.Err(w, http.StatusBadRequest, "id outlet wajib")
+		return
+	}
+	if !canEditOutletID(r, id) {
+		httpx.Err(w, http.StatusForbidden, "outlet not permitted")
+		return
+	}
+	body, ok := decodeWrite[write.OutletMax](w, r)
+	if !ok {
+		return
+	}
+	if body.MaxLevel != nil && *body.MaxLevel < 0 {
+		httpx.Err(w, http.StatusBadRequest, "Maks harus 0 atau lebih.")
+		return
+	}
+	h.mutated(w, r, h.Write.SetOutletMax(r.Context(), id, body.ProductID, body.VariantSize, body.MaxLevel))
 }
 
 func (h *Handlers) InventoryOverview(w http.ResponseWriter, r *http.Request) {

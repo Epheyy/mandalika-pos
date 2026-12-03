@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
-import { cardLinkFor, deadStockQuery, outletSelectValue, scopeOutletId, lastSoldListLabel, summaryLine } from './daftarStok'
+import {
+  LIST_KINDS, avgPerDayLabel, cardLinkFor, deadStockQuery, levelsCardLinkFor, levelsSummaryLine, listKind, minParts,
+  outletParam, outletSelectValue, scopeOutletId, lastSoldListLabel, stockLevelsQuery, summaryLine,
+} from './daftarStok'
 
-const base = { outlet: '', batas: '', q: '', hal: 1, per: 25 }
+const base = { daftar: 'mati', outlet: '', batas: '', q: '', hal: 1, per: 25 }
 const OUTLET = '11111111-1111-1111-1111-111111111111'
 const OTHER = '22222222-2222-2222-2222-222222222222'
 
@@ -113,5 +116,86 @@ describe('cardLinkFor', () => {
   it('starts at the stocked-since day when the variant never sold', () => {
     const { query } = parseHash(cardLinkFor(row, 'Asia/Jakarta', NOW))
     expect(query.dari).toBe('2026-01-01')
+  })
+})
+
+describe('listKind and LIST_KINDS', () => {
+  it('lists the three lists in picker order', () => {
+    expect(LIST_KINDS.map((k) => k.label)).toEqual(['Stok mati', 'Stok rendah', 'Stok berlebih'])
+  })
+  it('reads the list from the state and falls back to mati for anything unknown', () => {
+    expect(listKind({ ...base, daftar: 'rendah' })).toBe('rendah')
+    expect(listKind({ ...base, daftar: 'berlebih' })).toBe('berlebih')
+    expect(listKind({ ...base, daftar: 'x' })).toBe('mati')
+    expect(listKind(base)).toBe('mati')
+  })
+})
+
+describe('outletParam', () => {
+  it('is all for a combined-scope user, the chosen or active outlet otherwise, empty for no switch', () => {
+    expect(outletParam(base, true, null)).toBe('all')
+    expect(outletParam({ ...base, outlet: OUTLET }, true, null)).toBe(OUTLET)
+    expect(outletParam(base, false, 'active-1')).toBe('active-1')
+    expect(outletParam(base, false, null)).toBe('')
+  })
+})
+
+describe('stockLevelsQuery', () => {
+  it('asks an admin for all outlets', () => {
+    expect(stockLevelsQuery(base, 'low', true, null)).toMatchObject({ kind: 'low', outletId: 'all', page: 1, limit: 25 })
+  })
+  it('never asks a restricted manager for all: the chosen or own outlet', () => {
+    expect(stockLevelsQuery(base, 'over', false, 'active-1')).toMatchObject({ kind: 'over', outletId: 'active-1' })
+    expect(stockLevelsQuery({ ...base, outlet: OUTLET }, 'low', false, 'active-1').outletId).toBe(OUTLET)
+  })
+  it('sends no outlet for a single-outlet user and carries the search and paging', () => {
+    const p = stockLevelsQuery({ ...base, q: ' musk ', hal: 2, per: 50 }, 'low', false, null)
+    expect('outletId' in p).toBe(false)
+    expect(p).toMatchObject({ q: 'musk', page: 2, limit: 50 })
+    expect('deadDays' in p).toBe(false)
+    expect('q' in stockLevelsQuery({ ...base, q: '  ' }, 'low', true, null)).toBe(false)
+  })
+})
+
+describe('minParts', () => {
+  const r = { outletId: OUTLET, outletName: 'BSD', productId: 'p1', productName: 'X', variantSize: '5ml', sku: 'X-5', stock: 1,
+    inTransit: 0, outstanding: 0, soldLast30: 0, sellingDays: 30, leadTimeDays: 3 }
+  it('names the source of the minimum', () => {
+    expect(minParts({ ...r, min: 10, minSource: 'par' })).toEqual({ value: '10', source: 'PAR' })
+    expect(minParts({ ...r, min: 3, minSource: 'computed' })).toEqual({ value: '3', source: 'hitung' })
+    expect(minParts(r)).toEqual({ value: '-', source: null })
+  })
+})
+
+describe('avgPerDayLabel', () => {
+  it('shows one decimal with a decimal comma', () => {
+    expect(avgPerDayLabel(60, 30)).toBe('2,0')
+    expect(avgPerDayLabel(12, 30)).toBe('0,4')
+  })
+  it('marks a positive average that rounds to zero, and zero', () => {
+    expect(avgPerDayLabel(1, 30)).toBe('<0,1')
+    expect(avgPerDayLabel(0, 30)).toBe('0')
+  })
+})
+
+describe('levelsSummaryLine', () => {
+  it('adds the saran units on the low list only, grouped the Indonesian way', () => {
+    expect(levelsSummaryLine({ variants: 42, outlets: 23, saranUnits: 312 }, 'low')).toBe('42 varian · 23 outlet · saran 312 unit')
+    expect(levelsSummaryLine({ variants: 1042, outlets: 23, saranUnits: 1312 }, 'low')).toBe('1.042 varian · 23 outlet · saran 1.312 unit')
+    expect(levelsSummaryLine({ variants: 42, outlets: 23, saranUnits: 0 }, 'over')).toBe('42 varian · 23 outlet')
+  })
+})
+
+describe('levelsCardLinkFor', () => {
+  const row = { outletId: OUTLET, productId: 'p1', productName: 'Tester Musk', variantSize: '5ml', sku: 'TM-5' }
+  it('opens the outlet card for the SKU over the 30 days ending today in the outlet zone', () => {
+    const hash = levelsCardLinkFor(row, 'Asia/Makassar', '2026-12-02T17:30:00Z')
+    expect(hash).toContain(`lokasi=outlet%3A${OUTLET}`)
+    const { path, query } = parseHash(hash)
+    expect(path).toEqual(['inventori', 'stok', 'kartu-stok'])
+    expect(query.sku).toBe('p1|5ml')
+    // 17:30 UTC is already 3 December in WITA.
+    expect(query.sampai).toBe('2026-12-03')
+    expect(query.dari).toBe('2026-11-04')
   })
 })

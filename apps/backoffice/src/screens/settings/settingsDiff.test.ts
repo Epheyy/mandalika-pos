@@ -293,3 +293,19 @@ describe('deadStockDays', () => {
     expect(buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>).not.toHaveProperty('deadStockDays')
   })
 })
+
+describe('Saran stok settings', () => {
+  it('settingsDiff reports a leadTimeDays change and sends the keys only when touched', () => {
+    const base = normalize(SERVER)
+    expect([base.leadTimeDays, base.coverDays, base.safetyDays]).toEqual([3, 14, 3])
+    const draft = { ...base, leadTimeDays: 5 }
+    const changes = diffSettings(base, draft)
+    expect(changes).toEqual([{ path: 'leadTimeDays', card: 'saranstok', label: 'Lead time', from: '3 hari', to: '5 hari' }])
+    const body = buildSaveBody(SERVER, base, draft, changes) as unknown as Record<string, unknown>
+    expect(body.leadTimeDays).toBe(5)
+    expect(body).not.toHaveProperty('coverDays')
+    expect(body).not.toHaveProperty('safetyDays')
+    const none = buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>
+    for (const k of ['leadTimeDays', 'coverDays', 'safetyDays']) expect(none).not.toHaveProperty(k)
+  })
+})
