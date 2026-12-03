@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/httpx"
 	"github.com/mandalika/pos-backend/internal/read"
@@ -25,13 +27,18 @@ func (h *Handlers) PeriodCompare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sc := scope(r)
-	a, err := h.Repo.PeriodFigures(r.Context(), sc, aFrom, aTo)
-	if err != nil {
-		writeErr(w, r, http.StatusInternalServerError, err)
-		return
-	}
-	b, err := h.Repo.PeriodFigures(r.Context(), sc, bFrom, bTo)
-	if err != nil {
+	// The two periods are independent reads, so run them concurrently.
+	var a, b read.PeriodFigures
+	g, gctx := errgroup.WithContext(r.Context())
+	g.Go(func() (err error) {
+		a, err = h.Repo.PeriodFigures(gctx, sc, aFrom, aTo)
+		return err
+	})
+	g.Go(func() (err error) {
+		b, err = h.Repo.PeriodFigures(gctx, sc, bFrom, bTo)
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}

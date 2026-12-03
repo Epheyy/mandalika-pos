@@ -46,6 +46,8 @@ type PeriodFigures struct {
 // Products follow ReportSummary's prod rule without the top-10 limit (line subtotal pro-rated by the
 // units refunded, a fully returned line of a part-refunded sale left out); itemsSold is the sum of
 // those quantities. Only scope and dates are honoured. Totals are SQL numeric sums, not Go float sums.
+// The SQL keeps no materialised sale set and pre-aggregates refunded units per line, so the large
+// scans (orders, order_items) can run in parallel.
 func (r *Repo) PeriodFigures(ctx context.Context, scope Scope, dateFrom, dateTo string) (PeriodFigures, error) {
 	f := OrderFilter{Scope: scope, DateFrom: dateFrom, DateTo: dateTo}
 	sf, rf := f, f
@@ -54,20 +56,16 @@ func (r *Repo) PeriodFigures(ctx context.Context, scope Scope, dateFrom, dateTo 
 	saleWhere += " AND o.status IN ('completed','partially_refunded','refunded')"
 	refundWhere, args := appendOrderWhere(rf, args, true)
 	sql := fmt.Sprintf(`
-WITH sb AS (
-  SELECT o.id, o.outlet_id, o.total, o.status FROM orders o %[1]s
-),
-rb AS (
-  SELECT o.outlet_id AS outlet_id, r.amount
-  FROM orders o JOIN order_refunds r ON r.order_id = o.id %[2]s
-),
-og AS (
-  SELECT outlet_id, SUM(total) AS gross,
-         COUNT(*) FILTER (WHERE status IN ('completed','partially_refunded')) AS txns
-  FROM sb GROUP BY outlet_id
+WITH og AS (
+  SELECT o.outlet_id, SUM(o.total) AS gross,
+         COUNT(*) FILTER (WHERE o.status IN ('completed','partially_refunded')) AS txns
+  FROM orders o %[1]s
+  GROUP BY o.outlet_id
 ),
 orf AS (
-  SELECT outlet_id, SUM(amount) AS refunded FROM rb GROUP BY outlet_id
+  SELECT o.outlet_id, SUM(r.amount) AS refunded
+  FROM orders o JOIN order_refunds r ON r.order_id = o.id %[2]s
+  GROUP BY o.outlet_id
 ),
 oc AS (
   SELECT ou.id AS outlet_id, ou.name AS outlet_name,
@@ -81,18 +79,17 @@ prod AS (
          SUM(x.quantity - x.rq) AS qty,
          SUM(CASE WHEN x.rq = 0 THEN x.subtotal
                   ELSE x.subtotal * (x.quantity - x.rq) / x.quantity END) AS rev
-  FROM (SELECT it.product_id, it.product_name, it.quantity, it.subtotal,
-               CASE WHEN b.status='partially_refunded' THEN COALESCE(
-                 (SELECT SUM(ri.quantity) FROM order_refund_items ri WHERE ri.order_item_id = it.id), 0)
-                 ELSE 0 END AS rq
-        FROM order_items it JOIN sb b ON b.id = it.order_id
-        WHERE b.status IN ('completed','partially_refunded')) x
+  FROM (SELECT it.product_id, it.product_name, it.quantity, it.subtotal, COALESCE(rr.rq, 0) AS rq
+        FROM order_items it JOIN orders o ON o.id = it.order_id
+        LEFT JOIN (SELECT ri.order_item_id, SUM(ri.quantity) AS rq FROM order_refund_items ri GROUP BY ri.order_item_id) rr
+          ON rr.order_item_id = it.id AND o.status = 'partially_refunded'
+        %[1]s AND o.status IN ('completed','partially_refunded')) x
   WHERE x.rq = 0 OR x.quantity > x.rq
   GROUP BY x.product_id
 )
 SELECT json_build_object(
-  'netSales', (SELECT COALESCE(SUM(total), 0) FROM sb) - (SELECT COALESCE(SUM(amount), 0) FROM rb),
-  'transactions', (SELECT COUNT(*) FROM sb WHERE status IN ('completed','partially_refunded')),
+  'netSales', (SELECT COALESCE(SUM(gross), 0) FROM og) - (SELECT COALESCE(SUM(refunded), 0) FROM orf),
+  'transactions', (SELECT COALESCE(SUM(txns), 0) FROM og),
   'itemsSold', (SELECT COALESCE(SUM(qty), 0) FROM prod),
   'outlets', (SELECT COALESCE(json_agg(json_build_object(
                 'outletId', outlet_id, 'outletName', outlet_name,
