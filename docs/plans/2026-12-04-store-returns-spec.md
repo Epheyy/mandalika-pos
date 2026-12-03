@@ -1,6 +1,6 @@
 # Store-to-warehouse returns (Retur ke Gudang, slice 3 of the post-Stock-In/Out order): design spec
 
-Status: draft for the owner's approval (2026-12-04). Slices 1 and 2 are live (inventory reports; min/max).
+Status: **APPROVED** by the owner 2026-12-04 ("Approve the spec", typed in the slice session). Slices 1 and 2 are live (inventory reports; min/max).
 Tags: **[OWNER]** = the owner decided; **[CLAUDE]** = my call, open to correction.
 
 ## 1. Why
