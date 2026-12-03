@@ -108,10 +108,17 @@ const approvalQueueSQL = `WITH q AS (
     LEFT JOIN outlets o ON o.id=d.outlet_id LEFT JOIN users u ON u.id=d.submitted_by
    WHERE d.status='pending_approval' AND $3::boolean
      AND ($1::boolean OR d.outlet_id = NULLIF($2,'')::uuid)
+  UNION ALL
+  SELECT 'store_return'::text, sr.id, sr.number, 'outlet', sr.outlet_id, o.name,
+         sr.submitted_by, u.display_name, COALESCE(sr.submitted_at, sr.created_at),
+         (SELECT count(*) FROM store_return_lines l WHERE l.return_id=sr.id)::int,
+         -COALESCE((SELECT sum(l.qty) FROM store_return_lines l WHERE l.return_id=sr.id),0)::int
+    FROM store_returns sr LEFT JOIN outlets o ON o.id=sr.outlet_id LEFT JOIN users u ON u.id=sr.submitted_by
+   WHERE sr.status='submitted' AND $3::boolean AND ($1::boolean OR sr.outlet_id = NULLIF($2,'')::uuid)
 )`
 
 // ApprovalFilter narrows the Persetujuan Stok list; empty fields match everything. OutletID keeps
-// the documents of that outlet (warehouse documents carry no outlet), Kind is "adjustment", "count" or "stock_io".
+// the documents of that outlet (warehouse documents carry no outlet), Kind is "adjustment", "count", "stock_io" or "store_return".
 type ApprovalFilter struct {
 	OutletID string
 	Kind     string

@@ -4335,7 +4335,7 @@ components:
       type: object
       required: [type, id, locationType, locationId, at, lines, netDelta]
       properties:
-        type: { type: string, enum: [count, adjustment, stock_io] }
+        type: { type: string, enum: [count, adjustment, stock_io, store_return] }
         id: { type: string, format: uuid }
         number: { type: string, description: "Document number (adjustments and Stok Masuk/Keluar) or name (counts)." }
         locationType: { $ref: '#/components/schemas/InventoryLocationType' }
@@ -4817,6 +4817,13 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/StoreReturn' }
+    StoreReturnListResponse:
+      type: object
+      required: [data]
+      description: Summaries (no lines or events), newest first.
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StoreReturn' } }
+        meta: { $ref: '#/components/schemas/Meta' }
   responses:
     Unauthorized:
       description: unauthenticated
@@ -9160,6 +9167,28 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/inventory/store-returns:
+    get:
+      operationId: listStoreReturns
+      tags: [catalog]
+      summary: List Retur ke Gudang as summaries (request_stock for the own outlet, or manage_inventory)
+      description: >
+        Clamped to the caller's outlet scope like the other lists; only an admin or a Semua Outlet
+        manager can pass outletId=all (the "Retur masuk" view is status=sent with outletId=all).
+      parameters:
+        - $ref: '#/components/parameters/OutletHeader'
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/StoreReturnStatus' } }
+        - { name: outletId, in: query, required: false, schema: { type: string } }
+        - { name: q, in: query, required: false, description: Matches the Retur number., schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Retur summaries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnListResponse' }
+        '400': { description: "invalid status or outletId", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       operationId: createStoreReturn
       tags: [catalog]
@@ -9183,6 +9212,21 @@ paths:
   /api/v1/inventory/store-returns/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStoreReturn
+      tags: [catalog]
+      summary: Get a Retur ke Gudang with lines and history (request_stock or manage_inventory)
+      description: 404 when the Retur belongs to an outlet the caller may not see.
+      parameters:
+        - $ref: '#/components/parameters/OutletHeader'
+      responses:
+        '200':
+          description: the Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: updateStoreReturn
       tags: [catalog]
@@ -9361,7 +9405,7 @@ paths:
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [pending], default: pending } }
         - { name: outletId, in: query, required: false, description: 'only documents of this outlet (warehouse documents have none)', schema: { type: string, format: uuid } }
-        - { name: kind, in: query, required: false, schema: { type: string, enum: [adjustment, count, stock_io] } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [adjustment, count, stock_io, store_return] } }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
       responses:

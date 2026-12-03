@@ -6,10 +6,12 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/httpx"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/write"
 )
@@ -177,4 +179,76 @@ func (h *Handlers) CheckInStoreReturn(w http.ResponseWriter, r *http.Request) {
 		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
 			return h.Write.CheckInStoreReturnTx(ctx, tx, id, uid, in)
 		})
+}
+
+var validStoreReturnStatuses = map[string]bool{
+	"draft": true, "submitted": true, "approved": true, "sent": true, "checked_in": true, "rejected": true, "cancelled": true,
+}
+
+// storeReturnAccess reports whether the caller may read Retur at all: manage_inventory or request_stock.
+func storeReturnAccess(r *http.Request) bool {
+	return auth.HasPermission(r.Context(), "manage_inventory") || auth.HasPermission(r.Context(), "request_stock")
+}
+
+// storeReturnVisible is the detail rule (R8): an admin; a manager whose coverage covers the
+// outlet; anyone else only at their active outlet. The role and coverage come from the token context.
+func storeReturnVisible(r *http.Request, outletID string) bool {
+	role, _ := r.Context().Value(auth.CtxRole).(string)
+	switch {
+	case role == "admin":
+		return true
+	case role == "manager" && auth.CoverageFrom(r.Context()).Covers(outletID):
+		return true
+	}
+	o := ctxOutlet(r)
+	return o != "" && o == outletID
+}
+
+// ListStoreReturns lists Retur ke Gudang as summaries, newest first, inside scope(r). "Retur masuk"
+// is status=sent with outletId=all, which only an admin or a Semua Outlet manager can widen to.
+func (h *Handlers) ListStoreReturns(w http.ResponseWriter, r *http.Request) {
+	if !storeReturnAccess(r) {
+		httpx.Err(w, http.StatusForbidden, "missing permission: request_stock")
+		return
+	}
+	var f read.StoreReturnFilter
+	var ok bool
+	if f.Status, ok = enumParam(w, r, "status", "draft", "submitted", "approved", "sent", "checked_in", "rejected", "cancelled"); !ok {
+		return
+	}
+	// "all" is no filter; anything else must be a uuid, or Postgres answers 22P02 -> 500.
+	if o := r.URL.Query().Get("outletId"); o != "" && o != "all" {
+		if _, err := uuid.Parse(o); err != nil {
+			httpx.Err(w, http.StatusBadRequest, "outletId tidak valid")
+			return
+		}
+	}
+	if f.Search, ok = searchParam(w, r); !ok {
+		return
+	}
+	p, l := pageLimit(r)
+	rows, total, err := h.Repo.StoreReturns(r.Context(), scope(r), f, p, l)
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.StoreReturnListResponse{Data: rows, Meta: meta(total, p, l)})
+}
+
+// GetStoreReturn reads one Retur with lines and history; a Retur the caller may not see is a 404.
+func (h *Handlers) GetStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !storeReturnAccess(r) {
+		httpx.Err(w, http.StatusForbidden, "missing permission: request_stock")
+		return
+	}
+	v, err := h.Repo.StoreReturn(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, r, 0, err)
+		return
+	}
+	if !storeReturnVisible(r, v.OutletId.String()) {
+		writeErr(w, r, 0, read.ErrNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.StoreReturnResponse{Data: v})
 }

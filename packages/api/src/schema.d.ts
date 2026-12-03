@@ -3444,7 +3444,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Retur ke Gudang as summaries (request_stock for the own outlet, or manage_inventory)
+         * @description Clamped to the caller's outlet scope like the other lists; only an admin or a Semua Outlet manager can pass outletId=all (the "Retur masuk" view is status=sent with outletId=all).
+         */
+        get: operations["listStoreReturns"];
         put?: never;
         /** Create a draft Retur ke Gudang in the active outlet (request_stock) */
         post: operations["createStoreReturn"];
@@ -3463,7 +3467,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get a Retur ke Gudang with lines and history (request_stock or manage_inventory)
+         * @description 404 when the Retur belongs to an outlet the caller may not see.
+         */
+        get: operations["getStoreReturn"];
         /** Replace the lines of a draft Retur ke Gudang (request_stock) */
         put: operations["updateStoreReturn"];
         post?: never;
@@ -7950,7 +7958,7 @@ export interface components {
         };
         ApprovalQueueItem: {
             /** @enum {string} */
-            type: "count" | "adjustment" | "stock_io";
+            type: "count" | "adjustment" | "stock_io" | "store_return";
             /** Format: uuid */
             id: string;
             /** @description Document number (adjustments and Stok Masuk/Keluar) or name (counts). */
@@ -8479,6 +8487,11 @@ export interface components {
         };
         StoreReturnResponse: {
             data: components["schemas"]["StoreReturn"];
+        };
+        /** @description Summaries (no lines or events), newest first. */
+        StoreReturnListResponse: {
+            data: components["schemas"]["StoreReturn"][];
+            meta?: components["schemas"]["Meta"];
         };
     };
     responses: {
@@ -16396,6 +16409,46 @@ export interface operations {
             };
         };
     };
+    listStoreReturns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["StoreReturnStatus"];
+                outletId?: string;
+                /** @description Matches the Retur number. */
+                q?: string;
+                page?: components["parameters"]["Page"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Active outlet override (admin only, or must match token outlet). */
+                "X-Outlet-Id"?: components["parameters"]["OutletHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retur summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnListResponse"];
+                };
+            };
+            /** @description invalid status or outletId */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
     createStoreReturn: {
         parameters: {
             query?: never;
@@ -16440,6 +16493,33 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getStoreReturn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Active outlet override (admin only, or must match token outlet). */
+                "X-Outlet-Id"?: components["parameters"]["OutletHeader"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     updateStoreReturn: {
@@ -16816,7 +16896,7 @@ export interface operations {
                 status?: "pending";
                 /** @description only documents of this outlet (warehouse documents have none) */
                 outletId?: string;
-                kind?: "adjustment" | "count" | "stock_io";
+                kind?: "adjustment" | "count" | "stock_io" | "store_return";
                 page?: components["parameters"]["Page"];
                 limit?: components["parameters"]["Limit"];
             };

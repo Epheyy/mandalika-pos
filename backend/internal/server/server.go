@@ -208,6 +208,9 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 			// Permintaan Barang reads: request_stock (own outlet) or manage_inventory, checked in the handler.
 			r.Get("/requisitions", h.Requisitions)
 			r.Get("/requisitions/{id}", h.Requisition)
+			// Retur ke Gudang reads: request_stock or manage_inventory, checked in the handler.
+			r.Get("/inventory/store-returns", h.ListStoreReturns)
+			r.Get("/inventory/store-returns/{id}", h.GetStoreReturn)
 			r.Get("/cash-flows", h.CashFlows)
 
 			// ── Sales writes (POS; cashier authenticated, outlet from JWT) ──

@@ -260,6 +260,7 @@ export type StockLevelsParams = Query<'listStockLevels'>
 export type StockLevelsExportParams = Query<'exportStockLevels'>
 export type ListAdjustmentRequestsParams = Query<'listAdjustmentRequests'>
 export type ListRequisitionsParams = Query<'listRequisitions'>
+export type ListStoreReturnsParams = Query<'listStoreReturns'>
 export interface OversellReportParams {
   dateFrom?: string
   dateTo?: string
@@ -672,6 +673,8 @@ export interface Api {
   exportStockLevels: (params: StockLevelsExportParams) => Promise<string>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
+  listStoreReturns: (params?: ListStoreReturnsParams, opts?: RequestOptions) => Promise<ListResult<StoreReturn>>
+  getStoreReturn: (id: string, opts?: RequestOptions) => Promise<StoreReturn>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
   updateRequisition: (id: string, input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
   submitRequisition: (id: string, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1341,6 +1344,9 @@ export function createClient(opts: ClientOptions): Api {
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),
+    listStoreReturns: (params, reqOpts) =>
+      request<ListResult<StoreReturn>>('GET', `${API}/inventory/store-returns${qsMulti(params ?? {})}`, undefined, reqOpts),
+    getStoreReturn: (id, reqOpts) => data<StoreReturn>('GET', `${API}/inventory/store-returns/${id}`, undefined, reqOpts),
     createRequisition: (input, idempotencyKey, reqOpts) =>
       data<StockRequisition>('POST', `${API}/requisitions`, input, idemWith(idempotencyKey, reqOpts)),
     updateRequisition: (id, input, idempotencyKey, reqOpts) =>

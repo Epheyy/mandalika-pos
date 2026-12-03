@@ -16,6 +16,7 @@ import (
 	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
+	"github.com/mandalika/pos-backend/internal/coverage"
 	"github.com/mandalika/pos-backend/internal/integration/erp"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
@@ -128,6 +129,9 @@ func TestStoreReturnsPostgres(t *testing.T) {
 	router.With(mw.RequirePermission("manage_inventory")).Post("/inventory/store-returns/{id}/check-in", h.CheckInStoreReturn)
 	router.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
 	router.Post("/inventory/store-returns/{id}/send", h.SendStoreReturn)
+	router.Get("/inventory/store-returns", h.ListStoreReturns)
+	router.Get("/inventory/store-returns/{id}", h.GetStoreReturn)
+	router.Get("/inventory/approvals", h.ListInventoryApprovals)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -1093,5 +1097,17 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		tokMgrAllA: issue(mgrAll, "manager", outA, "manage_inventory", "request_stock"),
 		exec:       exec, num: num, str: str, setStock: setStock, call: call, srApproved: srApproved, srSend: srSend,
 		srStatus: srStatus, transferOf: transferOf, moveRow: moveRow, aStock: aStock, aSeq: aSeq, resetA: resetA,
+	})
+	// ── Task 7: lists, detail and the approval queue entry ──
+	// A "Semua Outlet" manager carries its coverage in the token (the plain tokMgrAll above does not).
+	tokMgrAllCov, err := auth.IssueAccessCov(secret, time.Hour, mgrAll, "manager", "", inv, 0, coverage.Coverage{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srListSubtests(t, srLists{
+		pool: pool, ctx: ctx, outA: outA, outB: outB, whW: whW, p1: p1, p2: p2,
+		tokAdmin: tokAdmin, tokMgrAll: tokMgrAllCov, tokMgrA: tokMgrA, tokMgrB: tokMgrB, tokMgrBReq: tokMgrBReq, tokClerk: tokClerk,
+		tokNoPerm: issue(clerkA, "cashier", outA),
+		exec:      exec, str: str, call: call, srApproved: srApproved, srSend: srSend, resetA: resetA,
 	})
 }
