@@ -187,6 +187,9 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		if got := line("damaged", "", 5, ",good_qty,damaged_qty,missing_qty", ",3,1,0"); got != "23514" {
 			t.Errorf("good+damaged+missing != qty: %q want 23514", got)
 		}
+		if got := line("damaged", "", 5, ",good_qty,damaged_qty,missing_qty", ",4,1,1"); got != "23514" {
+			t.Errorf("good+damaged+missing > qty: %q want 23514", got)
+		}
 		if got := line("damaged", "", 5, ",good_qty,damaged_qty,missing_qty", ",3,1,1"); got != "" {
 			t.Errorf("good+damaged+missing = qty: %q want ok", got)
 		}

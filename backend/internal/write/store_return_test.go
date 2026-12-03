@@ -117,6 +117,7 @@ func TestResolveCheckIn(t *testing.T) {
 		{"no note with damage", ci("", l("L1", 3, 1, 1), l("L2", 2, 0, 0)), "Catatan wajib diisi bila ada barang Rusak atau Hilang."},
 		{"blank note with damage", ci("  ", l("L1", 3, 1, 1), l("L2", 2, 0, 0)), "Catatan wajib diisi bila ada barang Rusak atau Hilang."},
 		{"sum short", ci("n", l("L1", 3, 1, 0), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
+		{"sum over", ci("n", l("L1", 4, 1, 1), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
 		{"line twice", ci("n", l("L1", 5, 0, 0), l("L1", 5, 0, 0)), once},
 		{"line missing", ci("n", l("L1", 5, 0, 0)), once},
 		{"unknown line", ci("n", l("L1", 5, 0, 0), l("L2", 2, 0, 0), l("L9", 1, 0, 0)), once},
