@@ -49,13 +49,21 @@ export function DaftarSearch({ value, onChange }: { value: string; onChange: (q:
 
 type IdentityRow = { outletName: string; productName: string; variantSize: string; sku: string; stock: number }
 
-/** Outlet, Produk, Ukuran, SKU and Stok: the leading columns of every Daftar Stok list. */
+/** Outlet, Produk (the SKU as a muted sub-line under the name), Ukuran and Stok: the leading columns of every Daftar Stok list. */
 export function identityColumns<R extends IdentityRow>(): Column<R>[] {
   return [
     { id: 'outlet', header: 'Outlet', cell: (r) => r.outletName },
-    { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
+    {
+      id: 'produk',
+      header: 'Produk',
+      cell: (r) => (
+        <>
+          <span className="font-bold">{r.productName}</span>
+          <span className="block font-mono text-xs text-gray-500 whitespace-nowrap">{r.sku || '—'}</span>
+        </>
+      ),
+    },
     { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
-    { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono whitespace-nowrap">{r.sku || '—'}</span> },
     { id: 'stok', header: 'Stok', align: 'right', cell: (r) => <span className="font-black">{r.stock}</span> },
   ]
 }
