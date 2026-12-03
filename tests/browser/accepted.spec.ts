@@ -19,6 +19,7 @@ import { productsListFlow } from './backoffice-products-scenarios'
 import { promotionsFlow } from './backoffice-promotions-scenarios'
 import { transferConfirmFlow } from './backoffice-transfer-scenarios'
 import { opnameConfirmFlow } from './backoffice-opname-scenarios'
+import { storeReturnFlow } from './backoffice-store-return-scenarios'
 import { catalogueIdleFlow } from './backoffice-catalogue-scenarios'
 import { dashboardAggregateFlow } from './backoffice-dashboard-scenarios'
 import { approvalsErpFlow } from './backoffice-d3c-scenarios'
@@ -277,6 +278,12 @@ test('BO-TRANSFER-CONFIRM Kirim and Batalkan ask first, Batal leaves the draft, 
 
 test('BO-OPNAME-CONFIRM Mulai, Selesai and cancel on a product Opname ask first, Selesai names the net difference, Batal changes nothing, and a confirm writes once', async ({ page }, info) => {
   const result = await opnameConfirmFlow(page as ScenarioPage)
+  expect(result).toHaveLength(6)
+  await evidence(info, result)
+})
+
+test('BO-STORE-RETURN Retur ke Gudang lists with the Retur masuk tab, a new Retur posts once with its reasons, Persetujuan Stok lists it, the warehouse check-in enforces the live sum and the note and posts once, a Retur transfer shows the lock banner, and Stok Keluar points damaged stock at Retur ke Gudang', async ({ page }, info) => {
+  const result = await storeReturnFlow(page as ScenarioPage)
   expect(result).toHaveLength(6)
   await evidence(info, result)
 })

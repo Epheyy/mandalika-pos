@@ -74,7 +74,7 @@ export { expect }
 // API route before calling openBackoffice.
 export type BackofficeNavId =
   | 'dashboard' | 'products' | 'customers' | 'promotions' | 'reports' | 'warehouses' | 'approvals'
-  | 'requisitions' | 'users' | 'syncReview' | 'settings' | 'erpOutbox' | 'errors'
+  | 'requisitions' | 'storeReturns' | 'users' | 'syncReview' | 'settings' | 'erpOutbox' | 'errors'
 
 /** Load the backoffice signed in with the synthetic refresh token. `viewport: false` keeps the context default. */
 export async function openBackoffice(page: Page, opts: { viewport?: boolean } = {}) {

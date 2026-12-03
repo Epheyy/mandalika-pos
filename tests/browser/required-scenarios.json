@@ -236,6 +236,12 @@
       "source": "tests/browser/backoffice-import-scenarios.ts"
     },
     {
+      "id": "BO-STORE-RETURN",
+      "finding": "Slice 3",
+      "description": "Retur ke Gudang: list shows the Dikirim Retur and the Retur masuk tab reads status=sent across all outlets; a new Retur lists the nine reasons in the fixed order, refuses an unfinished line without writing, and posts once with an Idempotency-Key; Persetujuan Stok lists it under Retur ke Gudang and filters kind=store_return; check-in shows the live sum error and disables Terima di gudang until Baik + Rusak + Hilang equals the quantity sent and a note is given, then posts once with the line counts; a Retur transfer shows the banner with no Terima or Batalkan; Stok Keluar with reason damaged shows the Retur ke Gudang hint",
+      "source": "tests/browser/backoffice-store-return-scenarios.ts"
+    },
+    {
       "id": "BO-STOCK-CARD",
       "finding": "inventory-controls-S1",
       "description": "Ringkasan row opens the Kartu Stok on that SKU with the SKU and location in the URL, saldo header and Hadiah/Minus badges, cursor paging, Hadiah chip sends giveaway=true, Unduh CSV saves the server file; Pergerakan bucket columns with a Total row from the server totals; Garansi badge; Dokumen cell opens the goods receipt in place; on an outlet Tambah barang masuk opens a new Stok Masuk/Keluar document for the SKU with Masuk preset and Tambah penyesuaian opens one without a direction, neither posting a goods receipt or an adjustment; Daftar Stok (dead-stock list) shows its summary line and Belum pernah terjual, and a row opens that outlet's Kartu Stok with X-Outlet-Id on the movements read, Stok rendah and Stok berlebih lists with the Saran column",
