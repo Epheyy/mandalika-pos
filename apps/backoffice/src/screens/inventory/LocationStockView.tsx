@@ -251,7 +251,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                             min={0}
                             step={1}
                             defaultValue={r.parLevel ?? ''}
-                            placeholder="—"
+                            placeholder="â€”"
                             aria-label="PAR level stok"
                             onBlur={(e) => void save('par', r, e.currentTarget)}
                             className={`${fieldClass} w-20! min-w-20 py-1.5`}
@@ -265,7 +265,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
                             min={0}
                             step={1}
                             defaultValue={r.maxLevel ?? ''}
-                            placeholder="—"
+                            placeholder="â€”"
                             aria-label="Maks stok"
                             onBlur={(e) => void save('max', r, e.currentTarget)}
                             className={`${fieldClass} w-20! min-w-20 py-1.5`}
