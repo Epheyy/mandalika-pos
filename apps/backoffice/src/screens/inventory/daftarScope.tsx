@@ -55,7 +55,7 @@ export function identityColumns<R extends IdentityRow>(): Column<R>[] {
     { id: 'outlet', header: 'Outlet', cell: (r) => r.outletName },
     { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
     { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
-    { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono">{r.sku || '—'}</span> },
+    { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono whitespace-nowrap">{r.sku || '—'}</span> },
     { id: 'stok', header: 'Stok', align: 'right', cell: (r) => <span className="font-black">{r.stock}</span> },
   ]
 }

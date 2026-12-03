@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseHash } from '../../lib/router/hash'
 import {
-  LIST_KINDS, avgPerDayLabel, cardLinkFor, deadStockQuery, levelsCardLinkFor, levelsSummaryLine, listKind, minLabel,
+  LIST_KINDS, avgPerDayLabel, cardLinkFor, deadStockQuery, levelsCardLinkFor, levelsSummaryLine, listKind, minParts,
   outletParam, outletSelectValue, scopeOutletId, lastSoldListLabel, stockLevelsQuery, summaryLine,
 } from './daftarStok'
 
@@ -157,13 +157,13 @@ describe('stockLevelsQuery', () => {
   })
 })
 
-describe('minLabel', () => {
+describe('minParts', () => {
   const r = { outletId: OUTLET, outletName: 'BSD', productId: 'p1', productName: 'X', variantSize: '5ml', sku: 'X-5', stock: 1,
     inTransit: 0, outstanding: 0, soldLast30: 0, sellingDays: 30, leadTimeDays: 3 }
   it('names the source of the minimum', () => {
-    expect(minLabel({ ...r, min: 10, minSource: 'par' })).toBe('10 (PAR)')
-    expect(minLabel({ ...r, min: 3, minSource: 'computed' })).toBe('3 (hitung)')
-    expect(minLabel(r)).toBe('-')
+    expect(minParts({ ...r, min: 10, minSource: 'par' })).toEqual({ value: '10', source: 'PAR' })
+    expect(minParts({ ...r, min: 3, minSource: 'computed' })).toEqual({ value: '3', source: 'hitung' })
+    expect(minParts(r)).toEqual({ value: '-', source: null })
   })
 })
 

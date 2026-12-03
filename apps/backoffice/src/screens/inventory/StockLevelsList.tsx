@@ -12,7 +12,7 @@ import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { resolveOutletZone } from '../stockio/stockIoForm'
 import { DaftarSearch, OutletScopeSelect, identityColumns, useDaftarScope } from './daftarScope'
-import { LIST_KINDS, avgPerDayLabel, levelsCardLinkFor, levelsSummaryLine, minLabel, stockLevelsQuery } from './daftarStok'
+import { LIST_KINDS, avgPerDayLabel, levelsCardLinkFor, levelsSummaryLine, minParts, stockLevelsQuery } from './daftarStok'
 import type { DaftarState, ListKind } from './daftarStok'
 import { daysOfInventoryLabel, inTransitLabel } from './stockHealth'
 
@@ -29,7 +29,15 @@ const rateColumns: Column<StockLevelRow>[] = [
 
 const LOW_COLUMNS: Column<StockLevelRow>[] = [
   ...identityColumns<StockLevelRow>(),
-  { id: 'min', header: 'Min', align: 'right', cell: (r) => minLabel(r) },
+  { id: 'min', header: 'Min', align: 'right', cell: (r) => {
+      const min = minParts(r)
+      return (
+        <>
+          <div>{min.value}</div>
+          {min.source && <div className="text-xs text-gray-500 whitespace-nowrap">{min.source}</div>}
+        </>
+      )
+    } },
   { id: 'perjalanan', header: 'Dalam perjalanan', align: 'right', cell: (r) => inTransitLabel(r.inTransit) },
   { id: 'diminta', header: 'Diminta', align: 'right', cell: (r) => inTransitLabel(r.outstanding) },
   ...rateColumns,

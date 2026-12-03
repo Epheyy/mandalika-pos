@@ -29,7 +29,7 @@ const DEAD_ROW = {
   outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
   stock: 4, inTransit: 0, stockedSince: '2026-01-03T05:00:00Z',
 }
-// spec §5 worked example: avg 2/day (60 in 30 days), PAR 10, Maks 50, on hand 8, in transit 6, nothing requested -> Min 10 (PAR), Saran 26
+// spec §5 worked example: avg 2/day (60 in 30 days), PAR 10, Maks 50, on hand 8, in transit 6, nothing requested -> Min 10 with source PAR, Saran 26
 const LEVEL_ROW = {
   outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
   stock: 8, inTransit: 6, outstanding: 0, soldLast30: 60, sellingDays: 30, leadTimeDays: 3, parLevel: 10, maxLevel: 50,
@@ -240,7 +240,7 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   await page.getByText('1 varian · 4 unit · 1 outlet', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Stok rendah', exact: true }).click()
   await page.getByText('1 varian · 1 outlet · saran 26 unit', { exact: true }).waitFor()
-  await page.getByRole('cell', { name: '10 (PAR)', exact: true }).waitFor()
+  await page.getByRole('cell', { name: /^10\s*PAR$/ }).waitFor()
   await page.getByRole('cell', { name: '26', exact: true }).waitFor()
   const lowCall = levelCalls.find((q) => q.get('kind') === 'low')
   check(!!lowCall && lowCall.get('outletId') === 'all', `low query ${levelCalls.map(String)}`)

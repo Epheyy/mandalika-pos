@@ -106,10 +106,10 @@ export function stockLevelsQuery(state: DaftarState, kind: 'low' | 'over', allow
   }
 }
 
-/** `10 (PAR)` for a set PAR, `3 (hitung)` for the calculated minimum, `-` when there is none. */
-export function minLabel(row: StockLevelRow): string {
-  if (row.min === undefined) return '-'
-  return `${row.min} (${row.minSource === 'par' ? 'PAR' : 'hitung'})`
+/** The Min number and where it came from: `PAR` for a set PAR, `hitung` for the calculated minimum, no source when there is no Min (`-`). */
+export function minParts(row: StockLevelRow): { value: string; source: 'PAR' | 'hitung' | null } {
+  if (row.min === undefined) return { value: '-', source: null }
+  return { value: String(row.min), source: row.minSource === 'par' ? 'PAR' : 'hitung' }
 }
 
 /** Average sold per day to one decimal, decimal comma; a positive average that rounds to 0 reads `<0,1`. */
