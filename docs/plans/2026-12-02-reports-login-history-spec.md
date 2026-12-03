@@ -37,6 +37,8 @@ Three slices, each its own branch, PR, gates and release go-ahead:
   refund day, `netSales`); the two differ when a refund falls outside the period. **Owner 2026-12-03 ("Yes, build
   it"):** Jam Ramai uses this per-sale rule (footnote "Refund dikurangkan dari jam penjualannya."). For Bandingkan
   Periode the recommendation is Ringkasan's refund-day rule, so its numbers match Ringkasan; confirm when it is planned.
+  **Owner 2026-12-03 ("Ringkasan rule"):** Bandingkan Periode uses Ringkasan's `netSales` (refunds on the refund day);
+  its totals equal `ReportSummary.netSales` / `.totalOrders` for each period and outlet.
 - **Transactions:** sales with status `completed` or `partially_refunded` (a fully refunded sale is not
   counted). This is exactly Ringkasan's "Transaksi" (`total_orders` in `read/reports.go`) and Performa
   Sales' count (checked in source 2026-12-02). **Rata-rata keranjang** = net sales / transactions
