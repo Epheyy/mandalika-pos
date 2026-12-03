@@ -84,10 +84,13 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
   - `func (r *Repo) PeriodFigures(ctx context.Context, scope Scope, dateFrom, dateTo string) (PeriodFigures, error)` —
     one statement read with `oneJSON` (json_build_object like `ReportSummary`); sale set `sb` (id, outlet_id, total,
     status) from `appendOrderWhere(OrderFilter{Scope, DateFrom, DateTo, DateBasis: "sale"}, ...)` + the status set;
-    refund set `rb` (outlet_id, amount) from `appendOrderWhere(..., DateBasis: "refund"}, args, true)` over
-    `orders o JOIN order_refunds r`; per-outlet gross/transactions FULL OUTER JOIN per-outlet refunds, outlet name via
-    `outlets`; totals as SQL numeric sums (not Go float sums); products per the Global Constraints rule. Empty arrays,
-    never null. Outlets ordered by net desc, then name.
+    refund set `rb` (`o.outlet_id AS outlet_id`, `r.amount`) from `appendOrderWhere(..., DateBasis: "refund"}, args, true)`
+    over `orders o JOIN order_refunds r` — the SALE's outlet, never `r.outlet_id` (on an A18 cross-outlet return
+    `r.outlet_id` is the returning outlet; Ringkasan attributes the refund to the sale's outlet); per-outlet
+    gross/transactions FULL OUTER JOIN per-outlet refunds, outlet name via `outlets`; totals as SQL numeric sums (not Go
+    float sums); products per the Global Constraints rule. Do NOT reuse `summarySaleCTEs` (it adds the tender-lines
+    LATERAL this report does not need); write the narrow CTEs directly. Empty arrays, never null. Outlets ordered by net
+    desc, then name.
   - `type PeriodCompareOutlet struct { OutletID, OutletName string; NetSalesA, NetSalesB float64; TransactionsA, TransactionsB int }`
   - `type PeriodCompareProduct struct { ProductID, ProductName string; QuantityA, QuantityB int; RevenueA, RevenueB float64 }`
   - `func MergePeriodCompare(a, b PeriodFigures) ([]PeriodCompareOutlet, []PeriodCompareProduct)` — union by id; name
@@ -111,15 +114,22 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
      refund row lands on refund day 11-25 (do not add another row; assert that `refund_business_date` in the test).
   5. JKT cancelled 70000, P1 qty 1, day 11-25 (never counted).
   6. JKT completed 120000, P1 qty 2 subtotal 120000, day 11-17.
-  7. JKT partially_refunded 90000, P3 qty 3 subtotal 90000, day 11-18; partial refund 30000 refunded on 11-26 (in A)
-     with one refund-item unit.
+  7. JKT partially_refunded 90000, P3 qty 3 subtotal 90000, day 11-18; partial refund 30000 refunded on 11-26 (in A,
+     midday UTC) with one refund-item unit, and the refund row's `outlet_id` = PC MKS (a cross-outlet return: it must
+     still come off JKT; grouping on `r.outlet_id` would give JKT 300000 / MKS 20000).
+  Seeding notes: the two manual refunds that carry items need explicit `order_refunds.id` and `order_items.id` values
+  and a unique `ledger_document_key` each (copy `dashboard_seed_test.go:136-141`, not the peak test); #4 gets no
+  refund-item rows (the 0077 trigger fires before its items exist) — harmless, refunded sales are not in products, so
+  do not assert on them. Call `runPeriodCompare` after `runPeakHours` in `report_summary_integration_test.go` (its
+  `DELETE FROM orders` wipes the shared tables).
   Assertions, Semua Outlet: A = net 320000 (430000 gross - 80000 - 30000), transactions 3, itemsSold 6, outlets
   [JKT 270000/2, MKS 50000/1], products P1 (5, 250000), P2 (1, 50000); B = net 210000, transactions 2, itemsSold 4,
   outlets [JKT 210000/2], products P1 (2, 120000), P3 (2, 60000). Parity: for each period, `ReportSummary` with the
   same `OrderFilter{Scope, DateFrom, DateTo}` has `netSales` = our net and `totalOrders` = our transactions, and for
-  A `totalSales` (300000) != 320000 (pins the refund-day rule) **(Review Focus 1, 2)**. Scope = MKS: A net 50000 /
-  1 / items 1, outlets [MKS], products [P2]; B all zero, empty slices. 2026-12-07..2026-12-13: all zero, empty
-  slices **(Review Focus 4)**.
+  A `totalSales` (300000) != 320000 (pins the refund-day rule); and for each period AND each per-outlet row,
+  `ReportSummary(OrderFilter{Scope: {OutletID: row.OutletID}, ...})` `.netSales` / `.totalOrders` equal that row's net
+  and transactions **(Review Focus 1, 2)**. Scope = MKS: A net 50000 / 1 / items 1, outlets [MKS], products [P2]; B all
+  zero, empty slices. 2026-12-07..2026-12-13: all zero, empty slices **(Review Focus 4)**.
 - [ ] **Step 3: Run to verify they fail** — `cd backend && go test ./internal/read -run TestMergePeriodCompare` and
   `python scripts/ci/postgres_gate.py --only a27 --go-runner docker --output artifacts/postgres/a27.json`. Expected: FAIL (undefined).
 - [ ] **Step 4: Implement** `PeriodFigures` and `MergePeriodCompare` in `read/period_compare.go` (doc comment states the
@@ -145,8 +155,9 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
     (all required: else 400 `aFrom, aTo, bFrom dan bTo wajib diisi (YYYY-MM-DD)`), each pair through `dayRange` and
     `reportSpanOK`; calls `PeriodFigures` for A then B with the same `scope(r)`; not cached; 500 via `writeErr`.
   - OpenAPI path `/api/v1/reports/period-compare`, `operationId: getPeriodCompare`, params aFrom/aTo/bFrom/bTo
-    (`format: date`, required), `outletId` optional, 200 `PeriodCompareResponse`, 400/401/403 like `getPeakHours`.
-    Schemas (all fields required): `PeriodCompareSide { dateFrom: date, dateTo: date, netSales: double, transactions: integer, itemsSold: integer }`,
+    (plain `type: string`, required, like `getPeakHours`'s dateFrom/dateTo), `outletId` optional, 200
+    `PeriodCompareResponse`, 400/401/403 like `getPeakHours`.
+    Schemas (all fields required): `PeriodCompareSide { dateFrom: string, dateTo: string (YYYY-MM-DD, echoed), netSales: double, transactions: integer, itemsSold: integer }`,
     `PeriodCompareOutletRow { outletId, outletName: string, netSalesA, netSalesB: double, transactionsA, transactionsB: integer }`,
     `PeriodCompareProductRow { productId, productName: string, quantityA, quantityB: integer, revenueA, revenueB: double }`,
     `PeriodCompareReport { a, b: PeriodCompareSide, outlets: PeriodCompareOutletRow[], products: PeriodCompareProductRow[] }`
@@ -177,6 +188,8 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
   - `type ComparePresetA = 'hari-ini' | 'kemarin' | '7-hari' | 'bulan-ini' | 'bulan-lalu' | 'pilih'`;
     `compareRangeA(p: Exclude<ComparePresetA,'pilih'>, today: string): DayRange`; `comparePresetOf(from, to, today): ComparePresetA`;
     `COMPARE_A_LABEL`, `COMPARE_A_ORDER` (copy and order per Global Constraints). `type DayRange = { from: string; to: string }`.
+    `comparePresetOf` matches in the order `bulan-ini`, `hari-ini`, `kemarin`, `7-hari`, `bulan-lalu` (the default wins
+    the ties on the 1st and the 7th of a month), else `pilih`.
   - `type CompareModeB = 'bulan-lalu' | 'sebelumnya' | 'tahun-lalu' | 'pilih'`; `compareRangeB(m: Exclude<CompareModeB,'pilih'>, a: DayRange): DayRange`;
     `COMPARE_B_LABEL`, `COMPARE_B_ORDER`; `shiftMonthsClamped(day: string, months: number): string` (negative = back).
   - `periodDays(r: DayRange): number`; `periodNotes(a: DayRange, b: DayRange): string[]`.
@@ -188,16 +201,20 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
     (avgBasket null when transactions 0; change null when either side is null).
   - `toCompareProductExport(rows: CompareProductRow[])`, `toCompareOutletExport(rows: CompareOutletRow[])`: header order
     Produk, Qty A, Qty B, Penjualan A, Penjualan B, Selisih, % perubahan / Outlet, Penjualan A, Penjualan B, Selisih,
-    % perubahan, Transaksi A, Transaksi B, Keranjang A, Keranjang B; % as a number with one decimal (8.7), "baru", or "".
+    % perubahan, Transaksi A, Transaksi B, Keranjang A, Keranjang B; % perubahan = `pct * 100` rounded to one decimal
+    (a number, e.g. 8.7), "baru" when `isNew`, "" when `pct` is null.
   - `compareFilterSummary(a: DayRange, b: DayRange, outletName: string | null): string[]` -> [outlet or "Semua Outlet",
     "Periode A: <from> sampai <to>", "Periode B: <from> sampai <to>"].
 
 - [ ] **Step 1: Write the failing tests:**
   - `compareRangeA(*, '2026-12-03')`: hari-ini 12-03..12-03; kemarin 12-02..12-02; 7-hari 11-27..12-03; bulan-ini
-    12-01..12-03; bulan-lalu 11-01..11-30; `comparePresetOf('2026-12-01','2026-12-03','2026-12-03')` = 'bulan-ini'; other -> 'pilih'.
+    12-01..12-03; bulan-lalu 11-01..11-30; `comparePresetOf('2026-12-01','2026-12-03','2026-12-03')` = 'bulan-ini'; other -> 'pilih';
+    ties: `comparePresetOf('2026-12-01','2026-12-01','2026-12-01')` = 'bulan-ini' and
+    `comparePresetOf('2026-12-01','2026-12-07','2026-12-07')` = 'bulan-ini'.
   - `compareRangeB('bulan-lalu', ...)`: 12-01..12-02 -> 11-01..11-02; 2026-03-01..03-31 -> 02-01..02-28; 2026-03-29..03-31
     -> 02-28..02-28; 2026-11-01..11-30 -> 10-01..10-31; 2026-01-15..01-20 -> 2025-12-15..12-20 **(Review Focus 3)**.
-    `'tahun-lalu'`: 2028-02-29..2028-03-01 -> 2027-02-28..2027-03-01; 2026-12-01..12-02 -> 2025-12-01..12-02.
+    `'tahun-lalu'`: 2028-02-29..2028-03-01 -> 2027-02-28..2027-03-01; 2026-12-01..12-02 -> 2025-12-01..12-02;
+    2029-02-01..2029-02-28 -> 2028-02-01..2028-02-29 (last day maps to last day, [CALL]).
     `'sebelumnya'`: 12-01..12-02 -> 11-29..11-30; 2026-11-01..11-30 -> 2026-10-02..10-31.
   - `change(110,100)` = {10, 0.1, false}; `(0,0)` = {0, null, false}; `(5,0)` = {5, null, true}; `(-20,-40)` = {20, 0.5, false};
     `(50,-50)` = {100, 2, false} **(Review Focus 2)**.
@@ -207,7 +224,8 @@ Pattern to copy: Jam Ramai (`docs/plans/2026-12-03-jam-ramai-plan.md`, `backend/
     `productRows(r, '', 'naik')` order P1 (diff 130000), P2 (50000), P3 (-60000); `'turun'` the reverse; search "parfum b"
     -> [P2]; `outletRows` MKS basketB null, pct null, isNew true.
   - Empty report (zeros, empty arrays): kpis avgBasket a/b null and change null; no NaN anywhere **(Review Focus 4)**.
-  - `hubDayFallbacks('compare','','','2026-12-03')` -> 12-01..12-03; export header keys in the order above.
+  - `hubDayFallbacks('compare','','','2026-12-03')` -> 12-01..12-03; export header keys in the order above; the
+    product export row for P1 in a `change(110,100)`-shaped case carries `% perubahan` = 10.
 - [ ] **Step 2: Run to verify they fail** — `corepack pnpm --filter @mandalika/backoffice exec vitest run src/screens/reports/periodCompare.test.ts`
   (in a fresh worktree `node node_modules/vitest/vitest.mjs run ...` from `apps/backoffice`).
 - [ ] **Step 3: Implement.**
@@ -233,8 +251,10 @@ URL query read through a second `useListState` schema in `Reports.tsx`: `pb` (mo
 `pbSampai`. Shown B range = `compareRangeB(pb, A)`, or `pbDari..pbSampai` when `pb = pilih`. Editing a B date writes
 `pb=pilih` plus both B dates (the edited one and the one shown); picking another B mode clears `pbDari`/`pbSampai`. A date
 edits on `compare` write both dates like `peak` (`peakDateEdit`). Range errors: A = existing `rangeError` path
-(`dateRangeError` + `peakRangeError` on `compare` too); B = the same two checks, prefixed "Periode B: "; either error
-hides the tab body.
+(`dateRangeError` + `peakRangeError` on `compare` too); B = the same two checks, prefixed "Periode B: ", run on the
+resolved B range for every mode (a valid 366-day A can shift to a 367-day B); either error hides the tab body. Never
+write A and B state in the same event handler (each `setState` rebuilds from the current URL and navigation is async,
+so a second write in the same event can drop the first).
 
 Tab layout (mirror `PeakHoursTab`): `usePolledQuery(fetch, [a.from, a.to, b.from, b.to, outletId], 300000)`; a line
 "Periode A: <tanggal> (<n> hari) · Periode B: <tanggal> (<m> hari)" with the existing Indonesian date formatter, then
@@ -273,5 +293,6 @@ sort). `ExportButton` with `filterSummary: compareFilterSummary(...)` as on Jam 
   totals equal `GET /reports/summary` `netSales` / `totalOrders` for each range. If the local load DB is available,
   time a 366-day Semua Outlet call (report the time; tune only with a plan if it exceeds 2 s).
 - [ ] **Step 4:** HANDOFF board entry (what, branch, gates; release: backend first, then Backoffice; no migration, no
-  OTA; rollback = previous backend revision) and the spec §3 line.
+  OTA; rollback = previous backend revision) and spec §5 notes: % uses |B| (so a negative B, an outlet with only
+  refunds, still reads up as positive) and the month-shift last-day rule. (The §3 refund-day decision is already recorded.)
 - [ ] **Step 5: Commit** — `test(period-compare): BO-PERIOD-COMPARE scenario` then `[CF-Pages-Skip] [skip ci] docs: HANDOFF Bandingkan Periode built`.
