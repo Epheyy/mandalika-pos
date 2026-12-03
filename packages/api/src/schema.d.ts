@@ -2475,6 +2475,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/period-compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bandingkan Periode, two periods side by side (view_reports; outlet-scoped like the other reports) */
+        get: operations["getPeriodCompare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sales-ratings": {
         parameters: {
             query?: never;
@@ -6726,6 +6743,46 @@ export interface components {
         };
         PeakHoursResponse: {
             data: components["schemas"]["PeakHoursReport"];
+        };
+        PeriodCompareSide: {
+            /** @description YYYY-MM-DD, echoed. */
+            dateFrom: string;
+            /** @description YYYY-MM-DD, echoed. */
+            dateTo: string;
+            /** Format: double */
+            netSales: number;
+            transactions: number;
+            itemsSold: number;
+        };
+        PeriodCompareOutletRow: {
+            outletId: string;
+            outletName: string;
+            /** Format: double */
+            netSalesA: number;
+            /** Format: double */
+            netSalesB: number;
+            transactionsA: number;
+            transactionsB: number;
+        };
+        PeriodCompareProductRow: {
+            productId: string;
+            productName: string;
+            quantityA: number;
+            quantityB: number;
+            /** Format: double */
+            revenueA: number;
+            /** Format: double */
+            revenueB: number;
+        };
+        /** @description Net sales follow Ringkasan netSales (a refund comes off the day it was refunded). Outlets and products are the union of both periods, zeros on the missing side. */
+        PeriodCompareReport: {
+            a: components["schemas"]["PeriodCompareSide"];
+            b: components["schemas"]["PeriodCompareSide"];
+            outlets: components["schemas"]["PeriodCompareOutletRow"][];
+            products: components["schemas"]["PeriodCompareProductRow"][];
+        };
+        PeriodCompareResponse: {
+            data: components["schemas"]["PeriodCompareReport"];
         };
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
@@ -13894,6 +13951,51 @@ export interface operations {
                 };
             };
             /** @description missing or unparseable date range, dateFrom after dateTo, or a span over 366 days */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or a non-admin with no active outlet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPeriodCompare: {
+        parameters: {
+            query: {
+                /** @description Period A, inclusive business day (YYYY-MM-DD). */
+                aFrom: string;
+                /** @description Period A, inclusive business day; at most 366 days after aFrom. */
+                aTo: string;
+                /** @description Period B, inclusive business day (YYYY-MM-DD). */
+                bFrom: string;
+                /** @description Period B, inclusive business day; at most 366 days after bFrom. */
+                bTo: string;
+                outletId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCompareResponse"];
+                };
+            };
+            /** @description a missing or unparseable date, a from after its to, or a period over 366 days */
             400: {
                 headers: {
                     [name: string]: unknown;

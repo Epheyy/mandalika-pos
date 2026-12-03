@@ -3157,6 +3157,49 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/PeakHoursReport' }
+    PeriodCompareSide:
+      type: object
+      required: [dateFrom, dateTo, netSales, transactions, itemsSold]
+      properties:
+        dateFrom: { type: string, description: "YYYY-MM-DD, echoed." }
+        dateTo: { type: string, description: "YYYY-MM-DD, echoed." }
+        netSales: { type: number, format: double }
+        transactions: { type: integer }
+        itemsSold: { type: integer }
+    PeriodCompareOutletRow:
+      type: object
+      required: [outletId, outletName, netSalesA, netSalesB, transactionsA, transactionsB]
+      properties:
+        outletId: { type: string }
+        outletName: { type: string }
+        netSalesA: { type: number, format: double }
+        netSalesB: { type: number, format: double }
+        transactionsA: { type: integer }
+        transactionsB: { type: integer }
+    PeriodCompareProductRow:
+      type: object
+      required: [productId, productName, quantityA, quantityB, revenueA, revenueB]
+      properties:
+        productId: { type: string }
+        productName: { type: string }
+        quantityA: { type: integer }
+        quantityB: { type: integer }
+        revenueA: { type: number, format: double }
+        revenueB: { type: number, format: double }
+    PeriodCompareReport:
+      type: object
+      required: [a, b, outlets, products]
+      description: Net sales follow Ringkasan netSales (a refund comes off the day it was refunded). Outlets and products are the union of both periods, zeros on the missing side.
+      properties:
+        a: { $ref: '#/components/schemas/PeriodCompareSide' }
+        b: { $ref: '#/components/schemas/PeriodCompareSide' }
+        outlets: { type: array, items: { $ref: '#/components/schemas/PeriodCompareOutletRow' } }
+        products: { type: array, items: { $ref: '#/components/schemas/PeriodCompareProductRow' } }
+    PeriodCompareResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/PeriodCompareReport' }
     SalesRatingList:
       type: object
       required: [data, meta, tagLabels]
@@ -7805,6 +7848,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PeakHoursResponse' }
         '400': { description: "missing or unparseable date range, dateFrom after dateTo, or a span over 366 days" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or a non-admin with no active outlet" }
+  /api/v1/reports/period-compare:
+    get:
+      operationId: getPeriodCompare
+      tags: [reports]
+      summary: Bandingkan Periode, two periods side by side (view_reports; outlet-scoped like the other reports)
+      parameters:
+        - { name: aFrom, in: query, required: true, description: "Period A, inclusive business day (YYYY-MM-DD).", schema: { type: string } }
+        - { name: aTo, in: query, required: true, description: "Period A, inclusive business day; at most 366 days after aFrom.", schema: { type: string } }
+        - { name: bFrom, in: query, required: true, description: "Period B, inclusive business day (YYYY-MM-DD).", schema: { type: string } }
+        - { name: bTo, in: query, required: true, description: "Period B, inclusive business day; at most 366 days after bFrom.", schema: { type: string } }
+        - { name: outletId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PeriodCompareResponse' }
+        '400': { description: "a missing or unparseable date, a from after its to, or a period over 366 days" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "no view_reports, or a non-admin with no active outlet" }
   /api/v1/reports/sales-ratings:
