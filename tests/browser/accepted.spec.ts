@@ -6,6 +6,7 @@ import { csvImportFlow } from './backoffice-import-scenarios'
 import { stockCardFlow } from './backoffice-stockcard-scenarios'
 import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
 import { peakHoursFlow } from './backoffice-peakhours-scenarios'
+import { periodCompareFlow } from './backoffice-periodcompare-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
 import { settingsGuardFlow } from './backoffice-settings-scenarios'
@@ -176,6 +177,12 @@ test('BO-LOGIN-HISTORY Riwayat Login shows labelled rows, Hasil filter reaches t
 test('BO-PEAK-HOURS Jam Ramai opens on the 4-week range, Ukuran changes a cell and survives a Periode change, CSV header matches the export columns', async ({ page }, info) => {
   const result = await peakHoursFlow(page as ScenarioPage)
   expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-PERIOD-COMPARE Bandingkan Periode sends A and B ranges, tiles go green up / red down, search narrows products, Tahun lalu moves B, CSV header matches the export columns', async ({ page }, info) => {
+  const result = await periodCompareFlow(page as ScenarioPage)
+  expect(result).toHaveLength(7)
   await evidence(info, result)
 })
 
