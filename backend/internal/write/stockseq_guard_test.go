@@ -347,7 +347,8 @@ var stockSQLPins = map[string][2]int{
 
 // stockHelperCallers: every stock-changing helper and the only functions allowed to call it.
 var stockHelperCallers = map[string][]string{
-	"addStockDelta":      {"cancelTransfer", "receiveTransfer"},
+	"addStockDelta":      {"cancelTransfer", "receiveTransferTx"},
+	"receiveTransferTx":  {"receiveTransfer"}, // the receive body; its callers must not touch stock themselves
 	"deductStockGuarded": {"sendTransfer"},
 	"applyCountDeltas":   {"finishCount"}, // S3: finishCount is the one caller (direct completion and an approved count); it bumps the stock seq last
 	"seedOutletStock":    {"CreateProduct"},

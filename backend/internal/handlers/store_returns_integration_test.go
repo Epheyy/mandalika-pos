@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
@@ -143,6 +144,10 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		return w.Code, w.Header(), w.Body.String()
 	}
 	_, _, _ = num, str, call
+	isCode := func(err error, want apperr.Code) bool {
+		got, ok := apperr.CodeOf(err)
+		return ok && got == want
+	}
 
 	// sqlState runs stmt in a transaction that is always rolled back and returns the SQLSTATE ("" = ok).
 	sqlState := func(stmt string, args ...any) string {
@@ -216,5 +221,103 @@ func TestStoreReturnsPostgres(t *testing.T) {
 			t.Errorf("action shipped: %q want 23514", got)
 		}
 		_ = tr
+	})
+
+	// receive_split_parity pins the tablet receive (ReceiveTransfer) across the Tx split: stock,
+	// received_* columns, TT number, ledger rows, outbox row, stock-seq bump, same-key replay and
+	// competing receipts. It passes on the code before the split and must keep passing.
+	t.Run("receive_split_parity", func(t *testing.T) {
+		setStock("warehouse", whW, p1, "M", 10)
+		setStock("warehouse", whW, p2, "L", 10)
+		setStock("outlet", outA, p1, "M", 10)
+		setStock("outlet", outA, p2, "L", 10)
+		tid, err := wr.CreateTransfer(ctx, adminU, write.TransferCreate{
+			Source: write.TransferLoc{Kind: "warehouse", ID: whW},
+			Dest:   write.TransferLoc{Kind: "outlet", ID: outA},
+			Items: []write.TransferItemInput{
+				{ProductID: p1, VariantSize: "M", Qty: 4}, {ProductID: p2, VariantSize: "L", Qty: 3}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := wr.SendTransfer(ctx, tid); err != nil {
+			t.Fatal(err)
+		}
+		seq := func() int {
+			return num(`SELECT coalesce((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)::int`, outA)
+		}
+		stock := func(pid, size string) int {
+			return num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size=$3`, outA, pid, size)
+		}
+		movements := func() int {
+			return num(`SELECT count(*)::int FROM stock_movements WHERE kind='transfer_in' AND ref_id=$1`, tid)
+		}
+		outbox := func() int {
+			return num(`SELECT count(*)::int FROM erp_outbox WHERE doc_key=$1`, "transfer_in:"+tid)
+		}
+		seqBefore := seq()
+		rcv := write.TransferReceive{
+			Items: []write.TransferReceiveItem{
+				{ProductID: p1, VariantSize: "M", ReceivedQty: 4}, {ProductID: p2, VariantSize: "L", ReceivedQty: 2}},
+			DiscrepancyReason: "kurang 1",
+		}
+		if err := wr.ReceiveTransfer(ctx, tid, rcv, write.ReceiveMeta{ReceivedVia: "pos", IdempotencyKey: "k1"}); err != nil {
+			t.Fatalf("receive: %v", err)
+		}
+		if g1, g2 := stock(p1, "M"), stock(p2, "L"); g1 != 14 || g2 != 12 {
+			t.Errorf("outlet A stock = %d / %d, want 14 / 12", g1, g2)
+		}
+		for _, w := range []struct {
+			pid, size    string
+			recv, differ int
+		}{{p1, "M", 4, 0}, {p2, "L", 2, -1}} {
+			if got := num(`SELECT received_qty FROM transfer_items WHERE transfer_id=$1 AND product_id=$2 AND variant_size=$3`, tid, w.pid, w.size); got != w.recv {
+				t.Errorf("%s received_qty = %d, want %d", w.size, got, w.recv)
+			}
+			if got := num(`SELECT difference FROM transfer_items WHERE transfer_id=$1 AND product_id=$2 AND variant_size=$3`, tid, w.pid, w.size); got != w.differ {
+				t.Errorf("%s difference = %d, want %d", w.size, got, w.differ)
+			}
+		}
+		if got := str(`SELECT status||'|'||received_via||'|'||received_idempotency_key FROM transfers WHERE id=$1`, tid); got != "completed|pos|k1" {
+			t.Errorf("transfer row = %q", got)
+		}
+		tt := str(`SELECT coalesce(tanda_terima_no,'') FROM transfers WHERE id=$1`, tid)
+		if !strings.HasPrefix(tt, "TT-") {
+			t.Errorf("tanda_terima_no = %q, want TT-...", tt)
+		}
+		if got := movements(); got != 2 {
+			t.Fatalf("transfer_in movements = %d, want 2", got)
+		}
+		if got := num(`SELECT count(*)::int FROM stock_movements WHERE kind='transfer_in' AND ref_id=$1 AND product_id=$2 AND 'variance'=ANY(flags) AND 'sent:3'=ANY(flags)`, tid, p2); got != 1 {
+			t.Errorf("P2/L variance+sent:3 flagged movements = %d, want 1", got)
+		}
+		if got := outbox(); got != 1 {
+			t.Errorf("erp_outbox rows = %d, want 1", got)
+		}
+		if got := seq(); got != seqBefore+1 {
+			t.Errorf("outlet A stock seq = %d, want %d", got, seqBefore+1)
+		}
+
+		// A replay with the same key is a no-op: nothing is reassigned or re-recorded.
+		seqAfter := seq()
+		if err := wr.ReceiveTransfer(ctx, tid, rcv, write.ReceiveMeta{ReceivedVia: "pos", IdempotencyKey: "k1"}); err != nil {
+			t.Fatalf("same-key replay: %v", err)
+		}
+		if got := str(`SELECT tanda_terima_no FROM transfers WHERE id=$1`, tid); got != tt {
+			t.Errorf("replay changed TT %q -> %q", tt, got)
+		}
+		if seq() != seqAfter || movements() != 2 || outbox() != 1 || stock(p1, "M") != 14 {
+			t.Errorf("replay changed seq/movements/outbox/stock")
+		}
+		// A different key, or no key, on a completed transfer is a competing receipt.
+		if err := wr.ReceiveTransfer(ctx, tid, rcv, write.ReceiveMeta{ReceivedVia: "pos", IdempotencyKey: "k2"}); !isCode(err, apperr.CompetingReceipt) {
+			t.Errorf("key k2: %v, want competing receipt", err)
+		}
+		if err := wr.ReceiveTransfer(ctx, tid, rcv, write.ReceiveMeta{ReceivedVia: "backoffice"}); !isCode(err, apperr.CompetingReceipt) {
+			t.Errorf("no key: %v, want competing receipt", err)
+		}
+		if seq() != seqAfter || movements() != 2 || outbox() != 1 {
+			t.Errorf("competing receipts changed seq/movements/outbox")
+		}
 	})
 }

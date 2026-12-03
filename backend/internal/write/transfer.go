@@ -45,6 +45,8 @@ type ReceiveMeta struct {
 	// nil for the backoffice receive. When set, received_by comes from the grant's
 	// approver, never from ReceivedBy.
 	Approval *ApprovalBinding
+	// viaReturn marks the warehouse check-in of a store return (set only by CheckInStoreReturnTx).
+	viaReturn bool
 }
 
 // loaded transfer row (locations are nil for the leg that is the other kind).
@@ -363,12 +365,13 @@ func (r *Repo) ReceiveTransfer(ctx context.Context, id string, rcv TransferRecei
 }
 
 func (r *Repo) receiveTransfer(ctx context.Context, id string, rcv TransferReceive, meta ReceiveMeta) error {
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
+	return r.inTx(ctx, func(tx pgx.Tx) error { return receiveTransferTx(ctx, tx, id, rcv, meta) })
+}
 
+// receiveTransferTx is the receive body inside the caller's transaction. It neither
+// begins, commits nor retries; the caller's commit applies it (a same-key replay leaves
+// the transaction read-only, so that commit is a no-op).
+func receiveTransferTx(ctx context.Context, tx pgx.Tx, id string, rcv TransferReceive, meta ReceiveMeta) error {
 	t, e := loadTransfer(ctx, tx, id)
 	if e != nil {
 		return e
@@ -385,7 +388,7 @@ func (r *Repo) receiveTransfer(ctx context.Context, id string, rcv TransferRecei
 			return e
 		}
 		if meta.IdempotencyKey != "" && existing != nil && *existing == meta.IdempotencyKey {
-			return tx.Commit(ctx) // already applied by this receive
+			return nil // already applied by this receive
 		}
 		return errCompetingReceipt(t.status)
 	}
@@ -474,7 +477,7 @@ func (r *Repo) receiveTransfer(ctx context.Context, id string, rcv TransferRecei
 			return e
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // CancelTransfer voids a draft (no stock effect) or reverses an in_transit
