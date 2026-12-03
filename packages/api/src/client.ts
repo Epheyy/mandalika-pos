@@ -49,6 +49,13 @@ export type StockIoSummary = S['StockIoSummary']
 export type StockIoInput = S['StockIoInput']
 export type StockIoLineInput = S['StockIoLineInput']
 export type StockIoReasonCode = S['StockIoReasonCode']
+export type StoreReturn = S['StoreReturn']
+export type StoreReturnLine = S['StoreReturnLine']
+export type StoreReturnEvent = S['StoreReturnEvent']
+export type StoreReturnInput = S['StoreReturnInput']
+export type StoreReturnLineInput = S['StoreReturnLineInput']
+export type StoreReturnReasonCode = S['StoreReturnReasonCode']
+export type StoreReturnDecisionInput = S['StoreReturnDecisionInput']
 export type StockIoDirection = S['StockIoDirection']
 export type StockIoStatus = S['StockIoStatus']
 export type GoLiveCheck = S['GoLiveCheck']
@@ -641,6 +648,12 @@ export interface Api {
   cancelStockIo: (id: string, input: { note?: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   approveStockIo: (id: string, input: { note?: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   rejectStockIo: (id: string, input: { note: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
+  createStoreReturn: (input: StoreReturnInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  updateStoreReturn: (id: string, input: StoreReturnInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  submitStoreReturn: (id: string, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  approveStoreReturn: (id: string, input: StoreReturnDecisionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  rejectStoreReturn: (id: string, input: InventoryRejectInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
+  cancelStoreReturn: (id: string, input: InventoryCancelInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StoreReturn>
   getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
   getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
   /** Stock health of one location: in transit, 30-day sales, days of inventory, dead stock. */
@@ -1295,6 +1308,18 @@ export function createClient(opts: ClientOptions): Api {
       data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/approve`, input, idemWith(idempotencyKey, reqOpts)),
     rejectStockIo: (id, input, idempotencyKey, reqOpts) =>
       data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
+    createStoreReturn: (input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns`, input, idemWith(idempotencyKey, reqOpts)),
+    updateStoreReturn: (id, input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('PUT', `${API}/inventory/store-returns/${id}`, input, idemWith(idempotencyKey, reqOpts)),
+    submitStoreReturn: (id, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/submit`, undefined, idemWith(idempotencyKey, reqOpts)),
+    approveStoreReturn: (id, input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/approve`, input, idemWith(idempotencyKey, reqOpts)),
+    rejectStoreReturn: (id, input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
+    cancelStoreReturn: (id, input, idempotencyKey, reqOpts) =>
+      data<StoreReturn>('POST', `${API}/inventory/store-returns/${id}/cancel`, input, idemWith(idempotencyKey, reqOpts)),
     getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
     getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
     getStockHealth: (params, reqOpts) =>

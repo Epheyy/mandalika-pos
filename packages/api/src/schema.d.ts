@@ -3437,6 +3437,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/store-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a draft Retur ke Gudang in the active outlet (request_stock) */
+        post: operations["createStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/store-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the lines of a draft Retur ke Gudang (request_stock) */
+        put: operations["updateStoreReturn"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/store-returns/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a draft Retur ke Gudang for approval (request_stock) */
+        post: operations["submitStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/store-returns/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a submitted Retur (manage_inventory and the approver rule; never its creator or submitter; no PIN; always required) */
+        post: operations["approveStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/store-returns/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a submitted Retur with a note; rejected is final (manage_inventory and the approver rule) */
+        post: operations["rejectStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/store-returns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a Retur before it is sent (its creator) */
+        post: operations["cancelStoreReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/go-live-check": {
         parameters: {
             query?: never;
@@ -8200,6 +8312,122 @@ export interface components {
         StockRequisitionListResponse: {
             data: components["schemas"]["StockRequisition"][];
             meta?: components["schemas"]["Meta"];
+        };
+        /** @enum {string} */
+        StoreReturnReasonCode: "damaged" | "wrong_item" | "wrong_variant" | "overstock" | "not_as_ordered" | "unsellable" | "defective" | "near_expiry" | "other";
+        /** @enum {string} */
+        StoreReturnStatus: "draft" | "submitted" | "approved" | "sent" | "checked_in" | "rejected" | "cancelled";
+        StoreReturnLineInput: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            qty: number;
+            reasonCode: components["schemas"]["StoreReturnReasonCode"];
+            /** @description Required when reasonCode is other. */
+            note?: string;
+        };
+        /** @description Create or replace a draft Retur ke Gudang. The outlet is the caller's active outlet (X-Outlet-Id for an admin). One line per SKU. */
+        StoreReturnInput: {
+            /** Format: uuid */
+            warehouseId: string;
+            note?: string;
+            lines: components["schemas"]["StoreReturnLineInput"][];
+        };
+        /** @description Approval of a Retur ke Gudang. The approver is the logged-in user; no PIN is asked. */
+        StoreReturnDecisionInput: {
+            note?: string;
+        };
+        StoreReturnLine: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            variantSize: string;
+            sku?: string;
+            qty: number;
+            reasonCode: components["schemas"]["StoreReturnReasonCode"];
+            note?: string;
+            /** @description Counted at the warehouse check-in. */
+            goodQty?: number;
+            damagedQty?: number;
+            missingQty?: number;
+        };
+        /** @description One append-only history event of a Retur ke Gudang. */
+        StoreReturnEvent: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            action: "created" | "updated" | "submitted" | "approved" | "rejected" | "cancelled" | "sent" | "checked_in";
+            /** Format: uuid */
+            actorId?: string;
+            actorName?: string;
+            note?: string;
+            data?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            at: string;
+        };
+        StoreReturnTransferLink: {
+            /** Format: uuid */
+            id: string;
+            transferNo: string;
+            status: string;
+            suratJalanNo?: string;
+            tandaTerimaNo?: string;
+        };
+        StoreReturn: {
+            /** Format: uuid */
+            id: string;
+            /** @description RT-YYYY-NNNNN */
+            number: string;
+            status: components["schemas"]["StoreReturnStatus"];
+            /** Format: uuid */
+            outletId: string;
+            outletName: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+            note?: string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: uuid */
+            decidedBy?: string;
+            decidedByName?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decisionNote?: string;
+            /** Format: uuid */
+            sentBy?: string;
+            /** Format: date-time */
+            sentAt?: string;
+            transfer?: components["schemas"]["StoreReturnTransferLink"];
+            /** Format: uuid */
+            checkedInBy?: string;
+            checkedInByName?: string;
+            /** Format: date-time */
+            checkedInAt?: string;
+            checkInNote?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            lineCount: number;
+            totalQty: number;
+            /** @description Present on the detail read. */
+            lines?: components["schemas"]["StoreReturnLine"][];
+            /** @description Present on the detail read. */
+            events?: components["schemas"]["StoreReturnEvent"][];
+        };
+        StoreReturnResponse: {
+            data: components["schemas"]["StoreReturn"];
         };
     };
     responses: {
@@ -16107,6 +16335,293 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description document status does not allow this action, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreReturnInput"];
+            };
+        };
+        responses: {
+            /** @description created draft */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description invalid body, or no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreReturnInput"];
+            };
+        };
+        responses: {
+            /** @description updated draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description invalid body, or no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur is not a draft, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description no active outlet, or the Retur is invalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    approveStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StoreReturnDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rejectStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryRejectInput"];
+            };
+        };
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description invalid body, or the note is blank */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelStoreReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One uuid per form submit, reused on retry; the same key with the same body replays the stored response, with a different body returns 409. Required because a double-submit would create or apply a second document. */
+                "Idempotency-Key": components["parameters"]["RequiredWriteIdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InventoryCancelInput"];
+            };
+        };
+        responses: {
+            /** @description updated Retur */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReturnResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

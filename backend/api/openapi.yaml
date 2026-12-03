@@ -4698,6 +4698,109 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/StockRequisition' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    StoreReturnReasonCode:
+      type: string
+      enum: [damaged, wrong_item, wrong_variant, overstock, not_as_ordered, unsellable, defective, near_expiry, other]
+    StoreReturnStatus:
+      type: string
+      enum: [draft, submitted, approved, sent, checked_in, rejected, cancelled]
+    StoreReturnLineInput:
+      type: object
+      required: [productId, variantSize, qty, reasonCode]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        qty: { type: integer, minimum: 1 }
+        reasonCode: { $ref: '#/components/schemas/StoreReturnReasonCode' }
+        note: { type: string, description: Required when reasonCode is other. }
+    StoreReturnInput:
+      type: object
+      required: [warehouseId, lines]
+      description: Create or replace a draft Retur ke Gudang. The outlet is the caller's active outlet (X-Outlet-Id for an admin). One line per SKU.
+      properties:
+        warehouseId: { type: string, format: uuid }
+        note: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/StoreReturnLineInput' } }
+    StoreReturnDecisionInput:
+      type: object
+      description: Approval of a Retur ke Gudang. The approver is the logged-in user; no PIN is asked.
+      properties:
+        note: { type: string }
+    StoreReturnLine:
+      type: object
+      required: [id, position, productId, productName, variantSize, qty, reasonCode]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        variantSize: { type: string }
+        sku: { type: string }
+        qty: { type: integer }
+        reasonCode: { $ref: '#/components/schemas/StoreReturnReasonCode' }
+        note: { type: string }
+        goodQty: { type: integer, description: Counted at the warehouse check-in. }
+        damagedQty: { type: integer }
+        missingQty: { type: integer }
+    StoreReturnEvent:
+      type: object
+      required: [id, action, at]
+      description: One append-only history event of a Retur ke Gudang.
+      properties:
+        id: { type: integer, format: int64 }
+        action: { type: string, enum: [created, updated, submitted, approved, rejected, cancelled, sent, checked_in] }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        note: { type: string }
+        data: { type: object, additionalProperties: true }
+        at: { type: string, format: date-time }
+    StoreReturnTransferLink:
+      type: object
+      required: [id, transferNo, status]
+      properties:
+        id: { type: string, format: uuid }
+        transferNo: { type: string }
+        status: { type: string }
+        suratJalanNo: { type: string }
+        tandaTerimaNo: { type: string }
+    StoreReturn:
+      type: object
+      required: [id, number, status, outletId, outletName, warehouseId, warehouseName, createdBy, createdAt, updatedAt, lineCount, totalQty]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, description: "RT-YYYY-NNNNN" }
+        status: { $ref: '#/components/schemas/StoreReturnStatus' }
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        warehouseId: { type: string, format: uuid }
+        warehouseName: { type: string }
+        note: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        submittedAt: { type: string, format: date-time }
+        decidedBy: { type: string, format: uuid }
+        decidedByName: { type: string }
+        decidedAt: { type: string, format: date-time }
+        decisionNote: { type: string }
+        sentBy: { type: string, format: uuid }
+        sentAt: { type: string, format: date-time }
+        transfer: { $ref: '#/components/schemas/StoreReturnTransferLink' }
+        checkedInBy: { type: string, format: uuid }
+        checkedInByName: { type: string }
+        checkedInAt: { type: string, format: date-time }
+        checkInNote: { type: string }
+        cancelledAt: { type: string, format: date-time }
+        lineCount: { type: integer }
+        totalQty: { type: integer }
+        lines: { type: array, description: Present on the detail read., items: { $ref: '#/components/schemas/StoreReturnLine' } }
+        events: { type: array, description: Present on the detail read., items: { $ref: '#/components/schemas/StoreReturnEvent' } }
+    StoreReturnResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/StoreReturn' }
   responses:
     Unauthorized:
       description: unauthenticated
@@ -9040,6 +9143,142 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "document status does not allow this action, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns:
+    post:
+      operationId: createStoreReturn
+      tags: [catalog]
+      summary: Create a draft Retur ke Gudang in the active outlet (request_stock)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreReturnInput' }
+      responses:
+        '201':
+          description: created draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "invalid body, or no active outlet", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency-Key reused with a different request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateStoreReturn
+      tags: [catalog]
+      summary: Replace the lines of a draft Retur ke Gudang (request_stock)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreReturnInput' }
+      responses:
+        '200':
+          description: updated draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "invalid body, or no active outlet", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur is not a draft, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/submit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: submitStoreReturn
+      tags: [catalog]
+      summary: Submit a draft Retur ke Gudang for approval (request_stock)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "no active outlet, or the Retur is invalid", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: approveStoreReturn
+      tags: [catalog]
+      summary: Approve a submitted Retur (manage_inventory and the approver rule; never its creator or submitter; no PIN; always required)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StoreReturnDecisionInput' }
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "invalid body", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: rejectStoreReturn
+      tags: [catalog]
+      summary: Reject a submitted Retur with a note; rejected is final (manage_inventory and the approver rule)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryRejectInput' }
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "invalid body, or the note is blank", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/store-returns/{id}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelStoreReturn
+      tags: [catalog]
+      summary: Cancel a Retur before it is sent (its creator)
+      parameters:
+        - $ref: '#/components/parameters/RequiredWriteIdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryCancelInput' }
+      responses:
+        '200':
+          description: updated Retur
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoreReturnResponse' }
+        '400': { description: "invalid body", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: "the Retur status does not allow this action, the approver took part in the Retur, or Idempotency-Key reused with a different request", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/inventory/go-live-check:
     get:
       operationId: getGoLiveCheck

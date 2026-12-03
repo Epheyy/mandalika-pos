@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -105,9 +107,24 @@ func TestStoreReturnsPostgres(t *testing.T) {
 	tokMgrAll := issue(mgrAll, "manager", "", inv...)
 	tokMgrA, tokMgrB := issue(mgrA, "manager", outA, inv...), issue(mgrB, "manager", outB, inv...)
 	tokClerk := issue(clerkA, "cashier", outA, "request_stock")
+	reqStock := []string{"manage_inventory", "request_stock"}
+	tokMgrAReq, tokMgrBReq := issue(mgrA, "manager", outA, reqStock...), issue(mgrB, "manager", outB, reqStock...)
 	_, _, _, _, _, _ = tokAdmin, tokAdmin2, tokMgrAll, tokMgrA, tokMgrB, tokClerk
 	router := chi.NewRouter()
 	router.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}))
+	// The Retur routes as server.go groups them (R8): request_stock writes, manage_inventory decisions.
+	router.Group(func(r chi.Router) {
+		r.Use(mw.RequirePermission("request_stock"))
+		r.Post("/inventory/store-returns", h.CreateStoreReturn)
+		r.Put("/inventory/store-returns/{id}", h.UpdateStoreReturn)
+		r.Post("/inventory/store-returns/{id}/submit", h.SubmitStoreReturn)
+	})
+	router.Group(func(r chi.Router) {
+		r.Use(mw.RequirePermission("manage_inventory"))
+		r.Post("/inventory/store-returns/{id}/approve", h.ApproveStoreReturn)
+		r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
+	})
+	router.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
 
 	num := func(sql string, args ...any) int {
 		t.Helper()
@@ -437,6 +454,253 @@ func TestStoreReturnsPostgres(t *testing.T) {
 		_, _, out = call("GET", "/transfers/"+plainID, tokAdmin, "", nil)
 		if strings.Contains(out, "storeReturn") {
 			t.Errorf("plain transfer JSON has storeReturn: %s", out)
+		}
+	})
+
+	// ── Task 4: draft, submit, approve, reject, pre-send cancel (HTTP through the real middleware) ──
+	srPost := func(path, token, key string, body any) (int, string) {
+		code, _, out := call("POST", path, token, key, body)
+		return code, out
+	}
+	type srEnv struct {
+		Data struct {
+			ID, Number, Status string
+			Lines              []struct {
+				Position int
+				Qty      int
+			}
+			Events []struct{ Action string }
+		} `json:"data"`
+	}
+	srDecode := func(out string) srEnv {
+		t.Helper()
+		var e srEnv
+		if err := json.Unmarshal([]byte(out), &e); err != nil {
+			t.Fatalf("decode %q: %v", out, err)
+		}
+		return e
+	}
+	srBody := func(lines ...map[string]any) map[string]any {
+		return map[string]any{"warehouseId": whW, "note": "retur uji", "lines": lines}
+	}
+	srLineDamaged := map[string]any{"productId": p1, "variantSize": "M", "qty": 5, "reasonCode": "damaged"}
+	srLineOther := map[string]any{"productId": p2, "variantSize": "L", "qty": 2, "reasonCode": "other", "note": "tidak laku"}
+	srStatus := func(id string) string { return str(`SELECT status FROM store_returns WHERE id=$1`, id) }
+	srCreate := func(token, key string) string {
+		t.Helper()
+		code, out := srPost("/inventory/store-returns", token, key, srBody(srLineDamaged))
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, out)
+		}
+		return srDecode(out).Data.ID
+	}
+	srSubmit := func(token, key, id string) {
+		t.Helper()
+		if code, out := srPost("/inventory/store-returns/"+id+"/submit", token, key, nil); code != http.StatusOK {
+			t.Fatalf("submit: %d %s", code, out)
+		}
+	}
+
+	t.Run("draft_create_numbered", func(t *testing.T) {
+		wantNo := regexp.MustCompile(`^RT-` + strconv.Itoa(time.Now().Year()) + `-\d{5}$`)
+		code, out := srPost("/inventory/store-returns", tokClerk, "sr-create-1", srBody(srLineDamaged, srLineOther))
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, out)
+		}
+		e := srDecode(out)
+		if !wantNo.MatchString(e.Data.Number) || !strings.HasSuffix(e.Data.Number, "00001") {
+			t.Errorf("number = %q, want RT-<year>-00001", e.Data.Number)
+		}
+		if e.Data.Status != "draft" || len(e.Data.Lines) != 2 || e.Data.Lines[0].Position != 1 || e.Data.Lines[1].Position != 2 {
+			t.Errorf("draft = %+v", e.Data)
+		}
+		if len(e.Data.Events) != 1 || e.Data.Events[0].Action != "created" {
+			t.Errorf("events = %+v, want [created]", e.Data.Events)
+		}
+		code, out2 := srPost("/inventory/store-returns", tokClerk, "sr-create-1", srBody(srLineDamaged, srLineOther))
+		if code != http.StatusCreated || srDecode(out2).Data.ID != e.Data.ID {
+			t.Errorf("replay: %d %s, want 201 with id %s", code, out2, e.Data.ID)
+		}
+		if got := num(`SELECT count(*)::int FROM store_returns WHERE number=$1`, e.Data.Number); got != 1 {
+			t.Errorf("rows with number = %d, want 1", got)
+		}
+		if got := num(`SELECT count(*)::int FROM store_returns WHERE created_by=$1`, clerkA); got != 1 {
+			t.Errorf("clerk's store_returns rows = %d, want 1 (replay made a second)", got)
+		}
+		if code, out := srPost("/inventory/store-returns", tokClerk, "", srBody(srLineDamaged)); code != http.StatusBadRequest {
+			t.Errorf("no key: %d %s, want 400", code, out)
+		}
+	})
+
+	t.Run("draft_update_submit", func(t *testing.T) {
+		id := srCreate(tokClerk, "sr-upd-create")
+		put := func(token, key string, body any) (int, string) {
+			code, _, out := call("PUT", "/inventory/store-returns/"+id, token, key, body)
+			return code, out
+		}
+		repl := srBody(map[string]any{"productId": p1, "variantSize": "L", "qty": 3, "reasonCode": "wrong_item"})
+		code, out := put(tokClerk, "sr-upd-1", repl)
+		if code != http.StatusOK {
+			t.Fatalf("update: %d %s", code, out)
+		}
+		e := srDecode(out)
+		if len(e.Data.Lines) != 1 || e.Data.Lines[0].Qty != 3 {
+			t.Errorf("lines after update = %+v", e.Data.Lines)
+		}
+		if code, out := put(tokMgrBReq, "sr-upd-2", repl); code != http.StatusNotFound {
+			t.Errorf("other outlet update: %d %s, want 404", code, out)
+		}
+		srSubmit(tokClerk, "sr-upd-submit", id)
+		if got := srStatus(id); got != "submitted" {
+			t.Errorf("status = %s, want submitted", got)
+		}
+		if code, out := put(tokClerk, "sr-upd-3", repl); code != http.StatusConflict {
+			t.Errorf("update after submit: %d %s, want 409", code, out)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='updated'`, id); got != 1 {
+			t.Errorf("updated events = %d, want 1", got)
+		}
+	})
+
+	t.Run("approve_four_eyes_and_scope", func(t *testing.T) {
+		r1 := srCreate(tokClerk, "sr-ap-create")
+		srSubmit(tokClerk, "sr-ap-submit", r1)
+		approve := func(token, key, id string) (int, string) {
+			return srPost("/inventory/store-returns/"+id+"/approve", token, key, map[string]any{})
+		}
+		if code, out := approve(tokClerk, "sr-ap-1", r1); code != http.StatusForbidden {
+			t.Errorf("clerk approving: %d %s, want 403", code, out)
+		}
+		code, out := approve(tokMgrB, "sr-ap-2", r1)
+		if code != http.StatusForbidden || !strings.Contains(out, "tidak berwenang") {
+			t.Errorf("mgrB approving: %d %s, want 403 tidak berwenang", code, out)
+		}
+		if got := srStatus(r1); got != "submitted" {
+			t.Errorf("status after refusals = %s, want submitted", got)
+		}
+		r2 := srCreate(tokMgrAReq, "sr-ap-create2")
+		srSubmit(tokMgrAReq, "sr-ap-submit2", r2)
+		code, out = approve(tokMgrA, "sr-ap-3", r2)
+		if code != http.StatusConflict || !strings.Contains(out, write.ErrApprovalSelf.Error()) {
+			t.Errorf("self approval: %d %s, want 409 %q", code, out, write.ErrApprovalSelf.Error())
+		}
+		if code, out := approve(tokMgrA, "sr-ap-4", r1); code != http.StatusOK {
+			t.Fatalf("mgrA approving: %d %s", code, out)
+		}
+		if got := srStatus(r1); got != "approved" {
+			t.Errorf("status = %s, want approved", got)
+		}
+		if got := str(`SELECT decided_by::text FROM store_returns WHERE id=$1`, r1); got != mgrA {
+			t.Errorf("decided_by = %s, want %s", got, mgrA)
+		}
+	})
+
+	t.Run("approve_ignores_setting", func(t *testing.T) {
+		var was bool
+		if err := pool.QueryRow(ctx, `SELECT inventory_approval_required FROM app_settings WHERE id=1`).Scan(&was); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { exec(`UPDATE app_settings SET inventory_approval_required=$1 WHERE id=1`, was) })
+		exec(`UPDATE app_settings SET inventory_approval_required=false WHERE id=1`)
+		setStock("outlet", outA, p1, "M", 10)
+		seq := func() int {
+			return num(`SELECT coalesce((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)::int`, outA)
+		}
+		moves := func() int { return num(`SELECT count(*)::int FROM stock_movements WHERE location_id=$1`, outA) }
+		seq0, mov0 := seq(), moves()
+		id := srCreate(tokClerk, "sr-set-create")
+		srSubmit(tokClerk, "sr-set-submit", id)
+		if got := srStatus(id); got != "submitted" {
+			t.Errorf("status with approval off = %s, want submitted", got)
+		}
+		if got := num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size='M'`, outA, p1); got != 10 {
+			t.Errorf("A stock = %d, want 10", got)
+		}
+		if seq() != seq0 || moves() != mov0 {
+			t.Errorf("submit changed seq or movements")
+		}
+		if code, out := srPost("/inventory/store-returns/"+id+"/approve", tokMgrA, "sr-set-approve", map[string]any{}); code != http.StatusOK {
+			t.Errorf("approve: %d %s", code, out)
+		}
+	})
+
+	t.Run("reject_needs_note", func(t *testing.T) {
+		id := srCreate(tokClerk, "sr-rj-create")
+		srSubmit(tokClerk, "sr-rj-submit", id)
+		path := "/inventory/store-returns/" + id + "/reject"
+		code, out := srPost(path, tokMgrA, "sr-rj-1", map[string]any{"note": "  "})
+		if code != http.StatusBadRequest || !strings.Contains(out, "Catatan penolakan wajib diisi.") {
+			t.Errorf("blank note: %d %s, want 400 Catatan penolakan wajib diisi.", code, out)
+		}
+		if got := srStatus(id); got != "submitted" {
+			t.Errorf("status after blank note = %s, want submitted", got)
+		}
+		if code, out := srPost(path, tokMgrA, "sr-rj-2", map[string]any{"note": "stok gudang penuh"}); code != http.StatusOK {
+			t.Fatalf("reject: %d %s", code, out)
+		}
+		if got := srStatus(id); got != "rejected" {
+			t.Errorf("status = %s, want rejected", got)
+		}
+		if got := str(`SELECT decision_note FROM store_returns WHERE id=$1`, id); got != "stok gudang penuh" {
+			t.Errorf("decision_note = %q", got)
+		}
+		if got := num(`SELECT count(*)::int FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 AND action='rejected'`, id); got != 1 {
+			t.Errorf("rejected events = %d, want 1", got)
+		}
+	})
+
+	t.Run("cancel_pre_send", func(t *testing.T) {
+		cancel := func(token, key, id string) int {
+			code, _ := srPost("/inventory/store-returns/"+id+"/cancel", token, key, map[string]any{})
+			return code
+		}
+		draft := srCreate(tokClerk, "sr-cn-create1")
+		if code := cancel(tokClerk, "sr-cn-1", draft); code != http.StatusOK || srStatus(draft) != "cancelled" {
+			t.Errorf("cancel draft: %d status %s", code, srStatus(draft))
+		}
+		if got := str(`SELECT cancelled_by::text FROM store_returns WHERE id=$1`, draft); got != clerkA {
+			t.Errorf("cancelled_by = %s, want %s", got, clerkA)
+		}
+		appr := srCreate(tokClerk, "sr-cn-create2")
+		srSubmit(tokClerk, "sr-cn-submit2", appr)
+		if code, out := srPost("/inventory/store-returns/"+appr+"/approve", tokMgrA, "sr-cn-approve2", map[string]any{}); code != http.StatusOK {
+			t.Fatalf("approve: %d %s", code, out)
+		}
+		if code := cancel(tokMgrA, "sr-cn-2", appr); code != http.StatusForbidden {
+			t.Errorf("mgrA cancelling another's approved: %d, want 403", code)
+		}
+		if got := srStatus(appr); got != "approved" {
+			t.Errorf("status after refused cancel = %s", got)
+		}
+		if code := cancel(tokClerk, "sr-cn-3", appr); code != http.StatusOK || srStatus(appr) != "cancelled" {
+			t.Errorf("creator cancelling approved: %d status %s", code, srStatus(appr))
+		}
+	})
+
+	t.Run("doc_events_trail", func(t *testing.T) {
+		id := srCreate(tokClerk, "sr-ev-create")
+		if code, _, out := call("PUT", "/inventory/store-returns/"+id, tokClerk, "sr-ev-update", srBody(srLineOther)); code != http.StatusOK {
+			t.Fatalf("update: %d %s", code, out)
+		}
+		srSubmit(tokClerk, "sr-ev-submit", id)
+		if code, out := srPost("/inventory/store-returns/"+id+"/approve", tokMgrA, "sr-ev-approve", map[string]any{}); code != http.StatusOK {
+			t.Fatalf("approve: %d %s", code, out)
+		}
+		rows, err := pool.Query(ctx, `SELECT action FROM inventory_doc_events WHERE doc_type='store_return' AND doc_id=$1 ORDER BY id`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var got []string
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, a)
+		}
+		if strings.Join(got, ",") != "created,updated,submitted,approved" {
+			t.Errorf("actions = %v", got)
 		}
 	})
 }

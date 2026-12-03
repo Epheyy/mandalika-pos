@@ -1,0 +1,141 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mandalika/pos-backend/internal/api"
+	"github.com/mandalika/pos-backend/internal/httpx"
+	"github.com/mandalika/pos-backend/internal/read"
+	"github.com/mandalika/pos-backend/internal/write"
+)
+
+// Retur ke Gudang writes. Create, edit and submit take the outlet from the active outlet (never
+// the body); approve, reject and cancel act on the Retur's own outlet, and the write layer
+// decides who may (approver rule and four-eyes; the creator for a cancel). No PIN is asked.
+// Every write needs an Idempotency-Key and answers the Retur as read with CrossAll.
+
+// storeReturnOutcome builds the {"data": Retur} body of a Retur write.
+func storeReturnOutcome(id *string) func(context.Context, read.RowQuerier) (json.RawMessage, error) {
+	return func(ctx context.Context, q read.RowQuerier) (json.RawMessage, error) {
+		v, err := read.StoreReturnOn(ctx, q, read.Scope{CrossAll: true}, *id)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(api.StoreReturnResponse{Data: v})
+	}
+}
+
+// storeReturnWrite runs one keyed Retur write; do is the effect inside the receipt transaction.
+func (h *Handlers) storeReturnWrite(w http.ResponseWriter, r *http.Request, action string, payload any,
+	status int, id *string, do func(ctx context.Context, tx pgx.Tx) error) {
+	h.keyedMutated(w, r, keyedWrite{
+		OpType: "bo.store_return." + action, Payload: payload, Status: status,
+		Unkeyed: func() error { return errKeyRequired },
+		Effect:  do,
+		Outcome: storeReturnOutcome(id),
+		OnErr:   stockIOErr(r),
+	})
+}
+
+// outletWrite is shared with Permintaan Barang: the key, then the active outlet.
+
+func (h *Handlers) CreateStoreReturn(w http.ResponseWriter, r *http.Request) {
+	outlet, ok := outletWrite(w, r)
+	if !ok {
+		return
+	}
+	in, ok := decodeWrite[write.StoreReturnInput](w, r)
+	if !ok {
+		return
+	}
+	uid, id := callerUserID(r), ""
+	h.storeReturnWrite(w, r, "create", map[string]any{"outletId": outlet, "body": in},
+		http.StatusCreated, &id, func(ctx context.Context, tx pgx.Tx) (e error) {
+			id, e = h.Write.CreateStoreReturnTx(ctx, tx, outlet, uid, in)
+			return e
+		})
+}
+
+func (h *Handlers) UpdateStoreReturn(w http.ResponseWriter, r *http.Request) {
+	outlet, ok := outletWrite(w, r)
+	if !ok {
+		return
+	}
+	in, ok := decodeWrite[write.StoreReturnInput](w, r)
+	if !ok {
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "update", map[string]any{"id": id, "outletId": outlet, "body": in},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.UpdateStoreReturnTx(ctx, tx, id, outlet, uid, in)
+		})
+}
+
+func (h *Handlers) SubmitStoreReturn(w http.ResponseWriter, r *http.Request) {
+	outlet, ok := outletWrite(w, r)
+	if !ok {
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "submit", map[string]any{"id": id, "outletId": outlet},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.SubmitStoreReturnTx(ctx, tx, id, outlet, uid)
+		})
+}
+
+func (h *Handlers) ApproveStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !requireIdempotencyKey(w, r) {
+		return
+	}
+	note, ok := decodeStockIONote(w, r)
+	if !ok {
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "approve", map[string]any{"id": id, "note": note},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.ApproveStoreReturnTx(ctx, tx, id, uid, note)
+		})
+}
+
+func (h *Handlers) RejectStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !requireIdempotencyKey(w, r) {
+		return
+	}
+	// A missing or blank note is refused by the write layer after the eligibility check.
+	note, ok := decodeStockIONote(w, r)
+	if !ok {
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "reject", map[string]any{"id": id, "note": note},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.RejectStoreReturnTx(ctx, tx, id, uid, note)
+		})
+}
+
+func (h *Handlers) CancelStoreReturn(w http.ResponseWriter, r *http.Request) {
+	if !requireIdempotencyKey(w, r) {
+		return
+	}
+	note, ok := decodeStockIONote(w, r)
+	if !ok {
+		return
+	}
+	viewer := ctxOutlet(r)
+	if viewer == "" {
+		httpx.Err(w, http.StatusBadRequest, msgStockIONoOutlet)
+		return
+	}
+	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	h.storeReturnWrite(w, r, "cancel", map[string]any{"id": id, "note": note},
+		http.StatusOK, &id, func(ctx context.Context, tx pgx.Tx) error {
+			return h.Write.CancelStoreReturnTx(ctx, tx, id, viewer, uid, note)
+		})
+}

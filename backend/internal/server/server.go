@@ -468,6 +468,22 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Post("/requisitions/{id}/submit", h.SubmitRequisition)
 				r.Post("/requisitions/{id}/cancel", h.CancelRequisition)
 			})
+			// Retur ke Gudang, outlet side (request_stock; own outlet from the request context).
+			r.Group(func(r chi.Router) {
+				r.Use(mw.RequirePermission("request_stock"))
+				r.Post("/inventory/store-returns", h.CreateStoreReturn)
+				r.Put("/inventory/store-returns/{id}", h.UpdateStoreReturn)
+				r.Post("/inventory/store-returns/{id}/submit", h.SubmitStoreReturn)
+			})
+			// Retur ke Gudang decisions (manage_inventory plus the approver rule in the write layer).
+			r.Group(func(r chi.Router) {
+				r.Use(mw.RequirePermission("manage_inventory"))
+				r.With(mw.RateLimit(c, "invapprove", 20, time.Minute)).
+					Post("/inventory/store-returns/{id}/approve", h.ApproveStoreReturn)
+				r.Post("/inventory/store-returns/{id}/reject", h.RejectStoreReturn)
+			})
+			// Cancel: the write layer allows the creator only before send.
+			r.Post("/inventory/store-returns/{id}/cancel", h.CancelStoreReturn)
 			// Permintaan Barang, warehouse side (manage_inventory).
 			r.Group(func(r chi.Router) {
 				r.Use(mw.RequirePermission("manage_inventory"))
