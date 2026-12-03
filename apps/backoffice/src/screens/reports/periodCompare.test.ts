@@ -15,11 +15,13 @@ import {
   periodDays,
   periodNotes,
   productRows,
+  resolveRangeB,
   shiftMonthsClamped,
   toCompareOutletExport,
   toCompareProductExport,
 } from './periodCompare'
 import { hubDayFallbacks } from './peakHours'
+import { dateRangeError } from './reportFilters'
 
 const report: PeriodCompareReport = {
   a: { dateFrom: '2026-11-23', dateTo: '2026-11-29', netSales: 320000, transactions: 3, itemsSold: 6 },
@@ -209,5 +211,40 @@ describe('hubDayFallbacks compare', () => {
   it('defaults to month to date', () => {
     expect(hubDayFallbacks('compare', '', '', '2026-12-03')).toEqual({ from: '2026-12-01', to: '2026-12-03' })
     expect(hubDayFallbacks('compare', '2026-12-02', '', '2026-12-03')).toEqual({ from: '2026-12-03', to: '2026-12-03' })
+  })
+})
+
+describe('resolveRangeB', () => {
+  const a = { from: '2026-12-01', to: '2026-12-03' }
+  const bulanLalu = { from: '2026-11-01', to: '2026-11-03' }
+  it('treats an empty or unknown mode as bulan-lalu and ignores the B dates', () => {
+    expect(resolveRangeB('', '', '', a)).toEqual({ range: bulanLalu, error: null })
+    expect(resolveRangeB('ngawur', '2020-01-01', '2020-01-02', a)).toEqual({ range: bulanLalu, error: null })
+    expect(resolveRangeB('sebelumnya', '2020-01-01', '2020-01-02', a).range).toEqual(compareRangeB('sebelumnya', a))
+  })
+  it('pilih uses the given dates', () => {
+    expect(resolveRangeB('pilih', '2026-10-01', '2026-10-05', a)).toEqual({
+      range: { from: '2026-10-01', to: '2026-10-05' },
+      error: null,
+    })
+  })
+  it('pilih with a missing date gives the prefixed message', () => {
+    const r = resolveRangeB('pilih', '', '', a)
+    expect(r.range).toEqual({ from: '', to: '' })
+    expect(r.error).toBe('Periode B: Pilih tanggal Dari dan Sampai.')
+  })
+  it('pilih with from after to gives the prefixed range message', () => {
+    expect(resolveRangeB('pilih', '2026-10-05', '2026-10-01', a).error).toBe(
+      `Periode B: ${dateRangeError('2026-10-05', '2026-10-01')}`,
+    )
+  })
+  it('pilih over 366 days gives the prefixed max message', () => {
+    expect(resolveRangeB('pilih', '2025-01-01', '2026-01-02', a).error).toBe('Periode B: Rentang maksimal 366 hari.')
+  })
+  it('a mode-derived B can exceed 366 days', () => {
+    const fits = { from: '2024-03-31', to: '2025-03-30' } // 365 days; B = 2024-02-29..2025-02-28 = 366 days
+    expect(resolveRangeB('bulan-lalu', '', '', fits).error).toBeNull()
+    const over = { from: '2024-03-01', to: '2025-03-01' } // 366 days; B = 2024-02-01..2025-02-01 = 367 days
+    expect(resolveRangeB('bulan-lalu', '', '', over).error).toBe('Periode B: Rentang maksimal 366 hari.')
   })
 })

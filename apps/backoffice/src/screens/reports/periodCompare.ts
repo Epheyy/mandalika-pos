@@ -2,6 +2,8 @@
 // Days are Jakarta YYYY-MM-DD strings. Money follows the server's net-sales rule; nothing here re-derives it.
 import type { PeriodCompareReport } from '@mandalika/api'
 import { shiftDay } from '../../lib/businessDay'
+import { peakRangeError } from './peakHours'
+import { dateRangeError } from './reportFilters'
 
 export type DayRange = { from: string; to: string }
 export type ComparePresetA = 'hari-ini' | 'kemarin' | '7-hari' | 'bulan-ini' | 'bulan-lalu' | 'pilih'
@@ -99,6 +101,24 @@ export function compareRangeB(m: Exclude<CompareModeB, 'pilih'>, a: DayRange): D
     from: shiftMonthsClamped(a.from, months),
     to: wholeMonths ? shiftToMonthEnd(a.to, months) : shiftMonthsClamped(a.to, months),
   }
+}
+
+const isModeB = (v: string): v is Exclude<CompareModeB, 'pilih'> =>
+  v === 'bulan-lalu' || v === 'sebelumnya' || v === 'tahun-lalu'
+
+/**
+ * The B range the hub shows and validates. An unknown or empty `pb` is the default (bulan-lalu); 'pilih' takes the
+ * typed dates as given. The error covers every mode: a valid 366-day A can shift to a 367-day B.
+ */
+export function resolveRangeB(
+  pb: string,
+  pbDari: string,
+  pbSampai: string,
+  a: DayRange,
+): { range: DayRange; error: string | null } {
+  const range = pb === 'pilih' ? { from: pbDari, to: pbSampai } : compareRangeB(isModeB(pb) ? pb : 'bulan-lalu', a)
+  const problem = dateRangeError(range.from, range.to) ?? peakRangeError(range.from, range.to)
+  return { range, error: problem === null ? null : `Periode B: ${problem}` }
 }
 
 export function periodNotes(a: DayRange, b: DayRange): string[] {

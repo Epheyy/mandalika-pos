@@ -17,6 +17,8 @@ import { VoidReportTab } from './reports/VoidReportTab'
 import { SalesPerformanceTab } from './reports/SalesPerformanceTab'
 import { PeakHoursTab } from './reports/PeakHoursTab'
 import { PEAK_PRESET_LABEL, PEAK_PRESET_ORDER, hubDayFallbacks, peakDateEdit, peakPresetOf, peakPresetRange, peakRangeError, type PeakPreset } from './reports/peakHours'
+import { PeriodBControls, PeriodCompareTab } from './reports/PeriodCompareTab'
+import { COMPARE_A_LABEL, COMPARE_A_ORDER, COMPARE_B_ORDER, comparePresetOf, compareRangeA, resolveRangeB, type CompareModeB, type ComparePresetA } from './reports/periodCompare'
 import { OversellTab } from './reports/OversellTab'
 import { useOversellOpenCount } from './reports/useOversellOpenCount'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
@@ -32,7 +34,7 @@ import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
 
-type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'oversell'
+type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'compare' | 'oversell'
 
 interface HubState {
   dari: string
@@ -52,6 +54,20 @@ const HUB_SCHEMA: ListSchema<HubState> = {
   status: { key: 'status', default: '' },
   bayar: { key: 'bayar', default: '' },
   hal: PAGE_ONLY_SCHEMA.hal,
+}
+
+interface PeriodBState {
+  pb: string
+  pbDari: string
+  pbSampai: string
+  [key: string]: string
+}
+
+// Bandingkan Periode's Periode B (Periode A is the hub's dari/sampai). pb = a CompareModeB; '' dates = not set.
+const PB_SCHEMA: ListSchema<PeriodBState> = {
+  pb: { key: 'pb', default: 'bulan-lalu' },
+  pbDari: { key: 'pbDari', default: '' },
+  pbSampai: { key: 'pbSampai', default: '' },
 }
 
 const EXPORT_STATUSES = ['completed', 'partially_refunded', 'refunded'] as const
@@ -89,17 +105,29 @@ export default function Reports() {
   const dateTo = dayOf(state.sampai, fallback.to)
   const fStatus = enumOf<string>(state.status, EXPORT_STATUSES, '')
   const fPay = paymentOf(state.bayar)
-  const rangeError = datesInert
-    ? null
-    : dateRangeError(dateFrom, dateTo) ?? (tab === 'peak' ? peakRangeError(dateFrom, dateTo) : null)
+  const [pbState, setPb] = useListState(PB_SCHEMA)
+  const isRanged = tab === 'peak' || tab === 'compare'
+  const aError = datesInert ? null : dateRangeError(dateFrom, dateTo) ?? (isRanged ? peakRangeError(dateFrom, dateTo) : null)
+  // Periode B hangs off A, so it is only derived once A is valid; A's error is shown first, B's after.
+  const rb = tab === 'compare' && !aError
+    ? resolveRangeB(pbState.pb, pbState.pbDari, pbState.pbSampai, { from: dateFrom, to: dateTo })
+    : { range: { from: pbState.pbDari, to: pbState.pbSampai }, error: null }
+  const rangeError = aError ?? rb.error
+  const pbMode: CompareModeB = COMPARE_B_ORDER.includes(pbState.pb as CompareModeB) ? (pbState.pb as CompareModeB) : 'bulan-lalu'
 
   // On the peak tab an edit writes both dates (the other one as currently shown), or the 4-week default, which only
   // exists while both are absent, would collapse the untouched side to today.
   const editDate = (side: 'dari' | 'sampai', value: string) => {
-    if (tab !== 'peak') return void setState({ [side]: dayToQuery(value), hal: 1 }, { replace: true })
+    if (!isRanged) return void setState({ [side]: dayToQuery(value), hal: 1 }, { replace: true })
     const r = peakDateEdit(side, value, dateFrom, dateTo)
     setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
   }
+
+  // B writes touch only B's keys and never share a handler with an A write (each setState rebuilds from the URL).
+  const pickB = (next: CompareModeB) =>
+    setPb(next === 'pilih' ? { pb: next, pbDari: rb.range.from, pbSampai: rb.range.to } : { pb: next, pbDari: '', pbSampai: '' }, { replace: true })
+  const editB = (side: 'dari' | 'sampai', value: string) =>
+    setPb({ pb: 'pilih', pbDari: side === 'dari' ? value : rb.range.from, pbSampai: side === 'sampai' ? value : rb.range.to }, { replace: true })
 
   // An outlet switch can leave a page number that does not exist in the new scope; the tabs that remount on the
   // outlet keep their race protection, this puts hal back to 1 (replace: Back must not return to the old page).
@@ -157,6 +185,21 @@ export default function Reports() {
             {PEAK_PRESET_ORDER.map((p) => <option key={p} value={p}>{PEAK_PRESET_LABEL[p]}</option>)}
           </Select>
         )}
+        {tab === 'compare' && (
+          <Select
+            label="Periode A"
+            value={comparePresetOf(dateFrom, dateTo, today)}
+            onChange={(e) => {
+              const next = e.target.value as ComparePresetA
+              if (next === 'pilih') return
+              const r = compareRangeA(next, today)
+              setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
+            }}
+            className="w-auto"
+          >
+            {COMPARE_A_ORDER.map((p) => <option key={p} value={p}>{COMPARE_A_LABEL[p]}</option>)}
+          </Select>
+        )}
         <Input
           type="date"
           label="Dari"
@@ -175,6 +218,7 @@ export default function Reports() {
           onChange={(e) => editDate('sampai', e.target.value)}
           className="w-auto"
         />
+        {tab === 'compare' && <PeriodBControls range={rb.range} mode={pbMode} onMode={pickB} onEdit={editB} />}
         {tab === 'export' && (
           <>
             <Select
@@ -229,6 +273,15 @@ export default function Reports() {
         <PeakHoursTab
           dateFrom={dateFrom}
           dateTo={dateTo}
+          outletId={outletId ?? ''}
+          outletName={outletId ? (outlets.find((o) => o.id === outletId)?.name ?? 'Outlet terpilih') : null}
+        />
+      )}
+
+      {tab === 'compare' && !rangeError && (
+        <PeriodCompareTab
+          a={{ from: dateFrom, to: dateTo }}
+          b={rb.range}
           outletId={outletId ?? ''}
           outletName={outletId ? (outlets.find((o) => o.id === outletId)?.name ?? 'Outlet terpilih') : null}
         />
