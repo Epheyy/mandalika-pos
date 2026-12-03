@@ -3284,6 +3284,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-levels/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Low-stock or overstock list as CSV, same filters as the list, no paging (manage_inventory)
+         * @description UTF-8 CSV (stok-rendah.csv or stok-berlebih.csv) with a header row. More than 100000 rows answers 413. Cells starting with = + - @ are guarded.
+         */
+        get: operations["exportStockLevels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/stock-levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Variants at or under their Min (kind=low) or above their Maks (kind=over), with the order suggestion (manage_inventory)
+         * @description Read-only. Counts only, no cost or stock value.
+         */
+        get: operations["listStockLevels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-io/{id}": {
         parameters: {
             query?: never;
@@ -7840,6 +7880,62 @@ export interface components {
             deadDays: number;
             /** @description The saved dead-stock cut-off (Pengaturan). */
             savedDeadDays: number;
+        };
+        /** @description One variant of one outlet on the low or over list. Low rows carry min, minSource, target and saran; over rows carry maxLevel and over. No cost or value fields. */
+        StockLevelRow: {
+            /** Format: uuid */
+            outletId: string;
+            outletName: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            variantSize: string;
+            sku: string;
+            barcode?: string;
+            /** @description Units on hand at the outlet. */
+            stock: number;
+            /** @description Units on transfers in transit to the outlet. */
+            inTransit: number;
+            /** @description Units asked for (requests, draft transfers) and not yet in transit. */
+            outstanding: number;
+            soldLast30: number;
+            sellingDays: number;
+            /** @description The outlet's lead time, else the company default. */
+            leadTimeDays: number;
+            /** @description The saved PAR. Absent when none. */
+            parLevel?: number;
+            /** @description The saved Maks. Absent when none. */
+            maxLevel?: number;
+            /** @description Low rows: the Min the stock is at or under. */
+            min?: number;
+            /**
+             * @description Low rows: where min comes from.
+             * @enum {string}
+             */
+            minSource?: "par" | "computed";
+            /** @description Low rows: the stock level the suggestion aims for. */
+            target?: number;
+            /** @description Low rows: units to order. */
+            saran?: number;
+            /** @description Over rows: units above Maks. */
+            over?: number;
+            /** @description On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold. */
+            daysOfInventory?: number;
+        };
+        /** @description Totals over the whole filtered list, every page. */
+        StockLevelsSummary: {
+            variants: number;
+            /** @description Distinct outlets in the list. */
+            outlets: number;
+            /** @description Sum of saran (low list); 0 for the over list. */
+            saranUnits: number;
+        };
+        StockLevelsResponse: {
+            data: components["schemas"]["StockLevelRow"][];
+            meta: components["schemas"]["Meta"];
+            summary: components["schemas"]["StockLevelsSummary"];
+            /** @enum {string} */
+            kind: "low" | "over";
         };
         GoLiveCheckResponse: {
             data: components["schemas"]["GoLiveCheck"];
@@ -15571,6 +15667,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeadStockResponse"];
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportStockLevels: {
+        parameters: {
+            query: {
+                kind: "low" | "over";
+                /** @description An outlet id, or all (same scope rules as the dead-stock list). */
+                outletId?: string;
+                /** @description Substring match on product name, SKU or barcode. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file (UTF-8, header row) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description over 100000 rows */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStockLevels: {
+        parameters: {
+            query: {
+                kind: "low" | "over";
+                /** @description An outlet id, or all (same scope rules as the dead-stock list). */
+                outletId?: string;
+                /** @description Substring match on product name, SKU or barcode. */
+                q?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description rows of the page, with totals over all pages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockLevelsResponse"];
                 };
             };
             /** @description invalid filter */

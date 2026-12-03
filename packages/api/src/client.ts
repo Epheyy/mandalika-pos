@@ -58,6 +58,9 @@ export type StockHealthResponse = S['StockHealthResponse']
 export type DeadStockRow = S['DeadStockRow']
 export type DeadStockSummary = S['DeadStockSummary']
 export type DeadStockResponse = S['DeadStockResponse']
+export type StockLevelRow = S['StockLevelRow']
+export type StockLevelsSummary = S['StockLevelsSummary']
+export type StockLevelsResponse = S['StockLevelsResponse']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -244,6 +247,8 @@ export type MovementSkuParams = Query<'listMovementSkus'>
 export type StockHealthParams = Query<'getStockHealth'>
 export type DeadStockParams = Query<'listDeadStock'>
 export type DeadStockExportParams = Query<'exportDeadStock'>
+export type StockLevelsParams = Query<'listStockLevels'>
+export type StockLevelsExportParams = Query<'exportStockLevels'>
 export type ListAdjustmentRequestsParams = Query<'listAdjustmentRequests'>
 export type ListRequisitionsParams = Query<'listRequisitions'>
 export interface OversellReportParams {
@@ -641,6 +646,10 @@ export interface Api {
   listDeadStock: (params: DeadStockParams, opts?: RequestOptions) => Promise<DeadStockResponse>
   /** The dead-stock list as CSV text, same filters, no paging. */
   exportDeadStock: (params: DeadStockExportParams) => Promise<string>
+  /** Low-stock (kind=low) or overstock (kind=over) variants, a page at a time, with totals over all pages. */
+  listStockLevels: (params: StockLevelsParams, opts?: RequestOptions) => Promise<StockLevelsResponse>
+  /** The low or over list as CSV text, same filters, no paging. */
+  exportStockLevels: (params: StockLevelsExportParams) => Promise<string>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1289,6 +1298,9 @@ export function createClient(opts: ClientOptions): Api {
     listDeadStock: (params, reqOpts) =>
       request<DeadStockResponse>('GET', `${API}/inventory/dead-stock${qsMulti(params)}`, undefined, reqOpts),
     exportDeadStock: (params) => requestCsv(`${API}/inventory/dead-stock/export${qsMulti(params)}`),
+    listStockLevels: (params, reqOpts) =>
+      request<StockLevelsResponse>('GET', `${API}/inventory/stock-levels${qsMulti(params)}`, undefined, reqOpts),
+    exportStockLevels: (params) => requestCsv(`${API}/inventory/stock-levels/export${qsMulti(params)}`),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),

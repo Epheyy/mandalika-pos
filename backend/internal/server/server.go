@@ -375,6 +375,8 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Get("/inventory/stock-health", h.GetStockHealth)
 				r.Get("/inventory/dead-stock", h.ListDeadStock)
 				r.Get("/inventory/dead-stock/export", h.ExportDeadStock)
+				r.Get("/inventory/stock-levels", h.ListStockLevels)
+				r.Get("/inventory/stock-levels/export", h.ExportStockLevels)
 				r.Put("/inventory/outlet-par", h.SetOutletPar)
 				r.Put("/inventory/outlet-max", h.SetOutletMax)
 				r.Get("/inventory/overview", h.InventoryOverview)

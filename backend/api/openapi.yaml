@@ -4399,6 +4399,50 @@ components:
         summary: { $ref: '#/components/schemas/DeadStockSummary' }
         deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
         savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
+    StockLevelRow:
+      type: object
+      description: >
+        One variant of one outlet on the low or over list. Low rows carry min, minSource, target and saran; over rows
+        carry maxLevel and over. No cost or value fields.
+      required: [outletId, outletName, productId, productName, variantSize, sku, stock, inTransit, outstanding, soldLast30, sellingDays, leadTimeDays]
+      properties:
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        variantSize: { type: string }
+        sku: { type: string }
+        barcode: { type: string }
+        stock: { type: integer, description: "Units on hand at the outlet." }
+        inTransit: { type: integer, description: "Units on transfers in transit to the outlet." }
+        outstanding: { type: integer, description: "Units asked for (requests, draft transfers) and not yet in transit." }
+        soldLast30: { type: integer, minimum: 0 }
+        sellingDays: { type: integer, minimum: 1, maximum: 30 }
+        leadTimeDays: { type: integer, description: "The outlet's lead time, else the company default." }
+        parLevel: { type: integer, description: "The saved PAR. Absent when none." }
+        maxLevel: { type: integer, description: "The saved Maks. Absent when none." }
+        min: { type: integer, description: "Low rows: the Min the stock is at or under." }
+        minSource: { type: string, enum: [par, computed], description: "Low rows: where min comes from." }
+        target: { type: integer, description: "Low rows: the stock level the suggestion aims for." }
+        saran: { type: integer, minimum: 0, description: "Low rows: units to order." }
+        over: { type: integer, minimum: 1, description: "Over rows: units above Maks." }
+        daysOfInventory: { type: integer, minimum: 0, description: "On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold." }
+    StockLevelsSummary:
+      type: object
+      description: Totals over the whole filtered list, every page.
+      required: [variants, outlets, saranUnits]
+      properties:
+        variants: { type: integer }
+        outlets: { type: integer, description: "Distinct outlets in the list." }
+        saranUnits: { type: integer, description: "Sum of saran (low list); 0 for the over list." }
+    StockLevelsResponse:
+      type: object
+      required: [data, meta, summary, kind]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StockLevelRow' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+        summary: { $ref: '#/components/schemas/StockLevelsSummary' }
+        kind: { type: string, enum: [low, over] }
     GoLiveCheckResponse:
       type: object
       required: [data]
@@ -8776,6 +8820,47 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DeadStockResponse' }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/inventory/stock-levels/export:
+    get:
+      operationId: exportStockLevels
+      tags: [catalog]
+      summary: Low-stock or overstock list as CSV, same filters as the list, no paging (manage_inventory)
+      description: >
+        UTF-8 CSV (stok-rendah.csv or stok-berlebih.csv) with a header row. More than 100000 rows answers 413.
+        Cells starting with = + - @ are guarded.
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [low, over] } }
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all (same scope rules as the dead-stock list).", schema: { type: string } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+      responses:
+        '200':
+          description: CSV file (UTF-8, header row)
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: over 100000 rows, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/stock-levels:
+    get:
+      operationId: listStockLevels
+      tags: [catalog]
+      summary: Variants at or under their Min (kind=low) or above their Maks (kind=over), with the order suggestion (manage_inventory)
+      description: Read-only. Counts only, no cost or stock value.
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [low, over] } }
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all (same scope rules as the dead-stock list).", schema: { type: string } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: rows of the page, with totals over all pages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockLevelsResponse' }
         '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/inventory/stock-io/{id}:
