@@ -1,6 +1,6 @@
 # Inventory min/max (slice 2 of the post-Stock-In/Out order): design spec
 
-Status: draft for the owner's approval (2026-12-03). Slice 1 (reports without cost) is live
+Status: **APPROVED** by the owner 2026-12-03 ("Yes, approve it", relayed by the parent session). Slice 1 (reports without cost) is live
 (backend `00254-vib`, Backoffice `aa08ee43`); its spec is `docs/plans/2026-12-02-inventory-reports-spec.md`.
 Tags: **[OWNER]** = the owner decided; **[CLAUDE]** = my call, open to correction.
 
