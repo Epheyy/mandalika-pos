@@ -376,6 +376,11 @@ func receiveTransferTx(ctx context.Context, tx pgx.Tx, id string, rcv TransferRe
 	if e != nil {
 		return e
 	}
+	if !meta.viaReturn {
+		if e := refuseReturnTransfer(ctx, tx, id); e != nil {
+			return e
+		}
+	}
 
 	// A transfer that is already completed was received by someone. By THIS exact
 	// receive key it is a duplicate → succeed as a no-op (so the POS outbox acks
@@ -483,19 +488,53 @@ func receiveTransferTx(ctx context.Context, tx pgx.Tx, id string, rcv TransferRe
 // CancelTransfer voids a draft (no stock effect) or reverses an in_transit
 // transfer (restore each line's sent qty to the source, bump source outlet leg).
 func (r *Repo) CancelTransfer(ctx context.Context, id string) error {
-	return retryBusy(ctx, func() error { return r.inTx(ctx, func(tx pgx.Tx) error { return r.cancelTransfer(ctx, tx, id, "") }) })
+	return retryBusy(ctx, func() error {
+		return r.inTx(ctx, func(tx pgx.Tx) error { return r.cancelTransfer(ctx, tx, id, "", false) })
+	})
 }
 
 // CancelTransferTx is CancelTransfer inside the caller's transaction (an idempotency
 // receipt claim). It neither begins, commits nor retries. actor as in SendTransferTx.
 func (r *Repo) CancelTransferTx(ctx context.Context, tx pgx.Tx, id, actor string) error {
-	return r.cancelTransfer(ctx, tx, id, actor)
+	return r.cancelTransfer(ctx, tx, id, actor, false)
 }
 
-func (r *Repo) cancelTransfer(ctx context.Context, tx pgx.Tx, id, actor string) error {
+// refuseReturnTransfer refuses a generic receive or cancel on a transfer a Retur owns. A plain read, never a lock:
+// the Retur paths lock the Retur row first, then the transfer, so locking it here would invert the order.
+func refuseReturnTransfer(ctx context.Context, tx pgx.Tx, transferID string) error {
+	var number string
+	err := tx.QueryRow(ctx, `SELECT number FROM store_returns WHERE transfer_id=$1`, transferID).Scan(&number)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return apperr.Wrap(apperr.Conflict, &ReturnTransferError{Number: number})
+}
+
+// ReturnTransferError is the refusal of a generic receive or cancel on a Retur's transfer.
+type ReturnTransferError struct{ Number string }
+
+func (e *ReturnTransferError) Error() string {
+	return fmt.Sprintf("Transfer ini bagian dari Retur %s; pakai Retur ke Gudang.", e.Number)
+}
+
+// IsReturnTransferRefusal reports whether err is that refusal; handlers answer it with 409.
+func IsReturnTransferRefusal(err error) bool {
+	var e *ReturnTransferError
+	return errors.As(err, &e)
+}
+
+func (r *Repo) cancelTransfer(ctx context.Context, tx pgx.Tx, id, actor string, viaReturn bool) error {
 	t, e := loadTransfer(ctx, tx, id)
 	if e != nil {
 		return e
+	}
+	if !viaReturn {
+		if e := refuseReturnTransfer(ctx, tx, id); e != nil {
+			return e
+		}
 	}
 	if _, e := transferTransition(t.status, "cancel"); e != nil {
 		return e

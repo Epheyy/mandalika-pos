@@ -104,6 +104,11 @@ func (h *Handlers) mutationFailed(w http.ResponseWriter, r *http.Request, err er
 		httpx.Err(w, http.StatusConflict, safeDomainText(r, http.StatusConflict, err))
 		return true
 	}
+	if write.IsReturnTransferRefusal(err) {
+		// A generic receive/cancel on a Retur's transfer: 409 naming the Retur.
+		httpx.Err(w, http.StatusConflict, safeDomainText(r, http.StatusConflict, err))
+		return true
+	}
 	if write.IsStockGuardRefusal(err) {
 		// A D13 refusal (stocked variant, or a rename onto leftover rows): 409 with its message.
 		httpx.Err(w, http.StatusConflict, safeDomainText(r, http.StatusConflict, err))

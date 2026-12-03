@@ -4442,6 +4442,15 @@ export interface components {
             tandaTerimaNo?: string | null;
             senderLetterhead?: components["schemas"]["Letterhead"];
             receiverLetterhead?: components["schemas"]["Letterhead"];
+            /** @description Present when a Retur ke Gudang owns this transfer; receive and cancel go through the Retur. */
+            storeReturn?: components["schemas"]["StoreReturnRef"];
+        };
+        StoreReturnRef: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            status: "draft" | "submitted" | "approved" | "sent" | "checked_in" | "rejected" | "cancelled";
         };
         TransferListResponse: {
             data: components["schemas"]["Transfer"][];

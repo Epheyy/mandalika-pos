@@ -39,6 +39,8 @@ const transferObj = `json_build_object(
   'note', t.note, 'discrepancyReason', t.discrepancy_reason,
   'createdAt', t.created_at, 'sentAt', t.sent_at,
   'receivedAt', t.received_at, 'cancelledAt', t.cancelled_at,
+  'storeReturn', (SELECT json_build_object('id', sr.id, 'number', sr.number, 'status', sr.status)
+                  FROM store_returns sr WHERE sr.transfer_id = t.id),
   'items', COALESCE((SELECT json_agg(json_build_object(
      'productId', ti.product_id, 'productName', p.name,
      'variantSize', ti.variant_size, 'sku', v.sku,

@@ -320,4 +320,123 @@ func TestStoreReturnsPostgres(t *testing.T) {
 			t.Errorf("competing receipts changed seq/movements/outbox")
 		}
 	})
+	// seedReturnTransfer makes an in_transit A -> W transfer and a Retur in `sent` straight in SQL
+	// (the Retur writer is a later task). Number RT-SEED-0001 sits outside the doc_sequences range.
+	seedReturnTransfer := func(retNo string) (transferID, returnID string) {
+		t.Helper()
+		setStock("outlet", outA, p1, "M", 10)
+		setStock("warehouse", whW, p1, "M", 0)
+		tid, err := wr.CreateTransfer(ctx, adminU, write.TransferCreate{
+			Source: write.TransferLoc{Kind: "outlet", ID: outA},
+			Dest:   write.TransferLoc{Kind: "warehouse", ID: whW},
+			Items:  []write.TransferItemInput{{ProductID: p1, VariantSize: "M", Qty: 3}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := wr.SendTransfer(ctx, tid); err != nil {
+			t.Fatal(err)
+		}
+		rid := str(`INSERT INTO store_returns(number,status,outlet_id,warehouse_id,created_by,transfer_id)
+			VALUES($1,'sent',$2,$3,$4,$5) RETURNING id::text`, retNo, outA, whW, adminU, tid)
+		return tid, rid
+	}
+
+	t.Run("generic_receive_cancel_refused", func(t *testing.T) {
+		router.Post("/transfers/{id}/receive", h.ReceiveTransfer)
+		router.Post("/transfers/{id}/cancel", h.CancelTransfer)
+		tid, _ := seedReturnTransfer("RT-SEED-0001")
+		const want = "Transfer ini bagian dari Retur RT-SEED-0001; pakai Retur ke Gudang."
+		stockA := func() int {
+			return num(`SELECT stock FROM outlet_variant_stock WHERE outlet_id=$1 AND product_id=$2 AND variant_size='M'`, outA, p1)
+		}
+		seq := func() int {
+			return num(`SELECT coalesce((SELECT seq FROM outlet_stock_seq WHERE outlet_id=$1),0)::int`, outA)
+		}
+		moves := func() int { return num(`SELECT count(*)::int FROM stock_movements WHERE ref_id=$1`, tid) }
+		stock0, seq0, mov0 := stockA(), seq(), moves()
+		recvBody := map[string]any{"items": []map[string]any{{"productId": p1, "variantSize": "M", "receivedQty": 3}}}
+		for _, c := range []struct{ name, path, key string }{
+			{"receive", "/transfers/" + tid + "/receive", ""},
+			{"cancel keyed", "/transfers/" + tid + "/cancel", "sr-cancel-1"},
+			{"cancel unkeyed", "/transfers/" + tid + "/cancel", ""},
+		} {
+			var body any
+			if strings.HasSuffix(c.path, "/receive") {
+				body = recvBody
+			}
+			code, _, out := call("POST", c.path, tokAdmin, c.key, body)
+			if code != http.StatusConflict || !strings.Contains(out, want) {
+				t.Errorf("%s: %d %s, want 409 %q", c.name, code, out, want)
+			}
+		}
+		err := wr.ReceiveTransfer(ctx, tid, write.TransferReceive{Items: []write.TransferReceiveItem{{ProductID: p1, VariantSize: "M", ReceivedQty: 3}}},
+			write.ReceiveMeta{ReceivedVia: "pos", IdempotencyKey: "x"})
+		if !isCode(err, apperr.Conflict) || err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("tablet receive: %v, want Conflict %q", err, want)
+		}
+		if got := str(`SELECT status FROM transfers WHERE id=$1`, tid); got != "in_transit" {
+			t.Errorf("transfer status = %s, want in_transit", got)
+		}
+		if stockA() != stock0 || seq() != seq0 || moves() != mov0 {
+			t.Errorf("refused calls changed stock/seq/movements")
+		}
+
+		// Regression: a plain transfer still receives and cancels.
+		plain := func() string {
+			id, err := wr.CreateTransfer(ctx, adminU, write.TransferCreate{
+				Source: write.TransferLoc{Kind: "outlet", ID: outA},
+				Dest:   write.TransferLoc{Kind: "warehouse", ID: whW},
+				Items:  []write.TransferItemInput{{ProductID: p1, VariantSize: "M", Qty: 1}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := wr.SendTransfer(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		pid := plain()
+		if err := wr.ReceiveTransfer(ctx, pid, write.TransferReceive{Items: []write.TransferReceiveItem{{ProductID: p1, VariantSize: "M", ReceivedQty: 1}}},
+			write.ReceiveMeta{ReceivedVia: "backoffice"}); err != nil {
+			t.Errorf("plain receive: %v", err)
+		}
+		pid2 := plain()
+		if err := wr.CancelTransfer(ctx, pid2); err != nil {
+			t.Errorf("plain cancel: %v", err)
+		}
+	})
+
+	t.Run("transfer_read_store_return", func(t *testing.T) {
+		router.Get("/transfers/{id}", h.Transfer)
+		tid, rid := seedReturnTransfer("RT-SEED-0002")
+		code, _, out := call("GET", "/transfers/"+tid, tokAdmin, "", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET: %d %s", code, out)
+		}
+		var env struct {
+			Data struct {
+				StoreReturn *struct{ ID, Number, Status string } `json:"storeReturn"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(out), &env); err != nil {
+			t.Fatal(err)
+		}
+		if sr := env.Data.StoreReturn; sr == nil || sr.ID != rid || sr.Number != "RT-SEED-0002" || sr.Status != "sent" {
+			t.Errorf("storeReturn = %+v, want {%s RT-SEED-0002 sent}", sr, rid)
+		}
+		plainID, err := wr.CreateTransfer(ctx, adminU, write.TransferCreate{
+			Source: write.TransferLoc{Kind: "outlet", ID: outA},
+			Dest:   write.TransferLoc{Kind: "warehouse", ID: whW},
+			Items:  []write.TransferItemInput{{ProductID: p1, VariantSize: "M", Qty: 1}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, out = call("GET", "/transfers/"+plainID, tokAdmin, "", nil)
+		if strings.Contains(out, "storeReturn") {
+			t.Errorf("plain transfer JSON has storeReturn: %s", out)
+		}
+	})
 }

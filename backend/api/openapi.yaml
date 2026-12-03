@@ -897,6 +897,16 @@ components:
         tandaTerimaNo:      { type: string, nullable: true }
         senderLetterhead:   { $ref: '#/components/schemas/Letterhead', nullable: true }
         receiverLetterhead: { $ref: '#/components/schemas/Letterhead', nullable: true }
+        storeReturn:
+          $ref: '#/components/schemas/StoreReturnRef'
+          description: Present when a Retur ke Gudang owns this transfer; receive and cancel go through the Retur.
+    StoreReturnRef:
+      type: object
+      required: [id, number, status]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        status: { type: string, enum: [draft, submitted, approved, sent, checked_in, rejected, cancelled] }
     TransferListResponse:
       type: object
       required: [data, meta]
