@@ -46,8 +46,8 @@ type PeriodFigures struct {
 // Products follow ReportSummary's prod rule without the top-10 limit (line subtotal pro-rated by the
 // units refunded, a fully returned line of a part-refunded sale left out); itemsSold is the sum of
 // those quantities. Only scope and dates are honoured. Totals are SQL numeric sums, not Go float sums.
-// The SQL keeps no materialised sale set and pre-aggregates refunded units per line, so the large
-// scans (orders, order_items) can run in parallel.
+// The SQL keeps no materialised sale set and pre-aggregates refunded units only for the lines of
+// partially refunded sales in the period, so the large scans (orders, order_items) can run in parallel.
 func (r *Repo) PeriodFigures(ctx context.Context, scope Scope, dateFrom, dateTo string) (PeriodFigures, error) {
 	f := OrderFilter{Scope: scope, DateFrom: dateFrom, DateTo: dateTo}
 	sf, rf := f, f
@@ -81,7 +81,11 @@ prod AS (
                   ELSE x.subtotal * (x.quantity - x.rq) / x.quantity END) AS rev
   FROM (SELECT it.product_id, it.product_name, it.quantity, it.subtotal, COALESCE(rr.rq, 0) AS rq
         FROM order_items it JOIN orders o ON o.id = it.order_id
-        LEFT JOIN (SELECT ri.order_item_id, SUM(ri.quantity) AS rq FROM order_refund_items ri GROUP BY ri.order_item_id) rr
+        LEFT JOIN (SELECT ri.order_item_id, SUM(ri.quantity) AS rq
+                   FROM order_refund_items ri
+                   WHERE ri.order_item_id IN (SELECT it2.id FROM order_items it2 JOIN orders o ON o.id = it2.order_id
+                                              %[1]s AND o.status = 'partially_refunded')
+                   GROUP BY ri.order_item_id) rr
           ON rr.order_item_id = it.id AND o.status = 'partially_refunded'
         %[1]s AND o.status IN ('completed','partially_refunded')) x
   WHERE x.rq = 0 OR x.quantity > x.rq
