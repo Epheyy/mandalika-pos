@@ -2557,6 +2557,21 @@ components:
           minimum: 7
           maximum: 365
           description: "Dead-stock cut-off in days. Absent on update = untouched."
+        leadTimeDays:
+          type: integer
+          minimum: 1
+          maximum: 60
+          description: "Company default lead time in days for restock suggestions. Absent on update = untouched."
+        coverDays:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: "Days of sales a restock request should cover. Absent on update = untouched."
+        safetyDays:
+          type: integer
+          minimum: 0
+          maximum: 30
+          description: "Safety stock in days of sales. Absent on update = untouched."
         inventoryApprovalRequired:
           type: boolean
           description: "When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice."

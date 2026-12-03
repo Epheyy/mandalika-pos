@@ -9,6 +9,9 @@ import {
   voidWindowError,
   loginHistoryDaysError,
   deadStockDaysError,
+  leadTimeDaysError,
+  coverDaysError,
+  safetyDaysError,
 } from './inputRules'
 
 describe('loyalty rate rules', () => {
@@ -85,4 +88,20 @@ describe('deadStockDaysError', () => {
   it('accepts 7, 90 and 365', () => {
     for (const v of [7, 90, 365]) expect(deadStockDaysError(v)).toBeNull()
   })
+})
+
+describe('Saran stok day rules', () => {
+  const cases: [string, (v: number) => string | null, number[], number[], string][] = [
+    ['leadTimeDaysError', leadTimeDaysError, [0, 61, NaN, 2.5], [1, 3, 60], 'Lead time harus 1–60 hari.'],
+    ['coverDaysError', coverDaysError, [0, 91, NaN, 2.5], [1, 14, 90], 'Hari cakupan harus 1–90 hari.'],
+    ['safetyDaysError', safetyDaysError, [-1, 31, NaN, 2.5], [0, 3, 30], 'Stok pengaman harus 0–30 hari.'],
+  ]
+  for (const [name, fn, bad, good, msg] of cases) {
+    it(`${name} rejects out of range, NaN and fractions`, () => {
+      for (const v of bad) expect(fn(v)).toBe(msg)
+    })
+    it(`${name} accepts the range`, () => {
+      for (const v of good) expect(fn(v)).toBeNull()
+    })
+  }
 })

@@ -6065,6 +6065,12 @@ export interface components {
             loginHistoryDays?: number;
             /** @description Dead-stock cut-off in days. Absent on update = untouched. */
             deadStockDays?: number;
+            /** @description Company default lead time in days for restock suggestions. Absent on update = untouched. */
+            leadTimeDays?: number;
+            /** @description Days of sales a restock request should cover. Absent on update = untouched. */
+            coverDays?: number;
+            /** @description Safety stock in days of sales. Absent on update = untouched. */
+            safetyDays?: number;
             /** @description When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice. */
             inventoryApprovalRequired?: boolean;
         };

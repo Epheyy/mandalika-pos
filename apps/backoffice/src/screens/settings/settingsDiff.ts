@@ -8,7 +8,7 @@ import { isCashMethod, resolveReceiptFlags } from '@mandalika/types'
  * cannot revert another admin's saved changes.
  */
 
-export type CardId = 'tax' | 'payments' | 'split' | 'void' | 'receipt' | 'stock' | 'shift' | 'approval' | 'transfer' | 'docs' | 'recipe' | 'loginHistory' | 'deadstock'
+export type CardId = 'tax' | 'payments' | 'split' | 'void' | 'receipt' | 'stock' | 'shift' | 'approval' | 'transfer' | 'docs' | 'recipe' | 'loginHistory' | 'deadstock' | 'saranstok'
 export type TabId = 'locations' | 'transaksi' | 'struk' | 'operasional' | 'recipe'
 
 export const CARD_TAB: Record<CardId, TabId> = {
@@ -21,6 +21,7 @@ export const CARD_TAB: Record<CardId, TabId> = {
   shift: 'operasional',
   approval: 'operasional',
   deadstock: 'operasional',
+  saranstok: 'operasional',
   transfer: 'operasional',
   docs: 'operasional',
   loginHistory: 'operasional',
@@ -41,6 +42,7 @@ export const CARD_TITLE: Record<CardId, string> = {
   shift: 'Pengaturan shift',
   approval: 'Persetujuan stok',
   deadstock: 'Stok mati',
+  saranstok: 'Saran stok',
   transfer: 'Persetujuan penerimaan transfer',
   docs: 'Dokumen pengiriman',
   recipe: 'Resep & bahan',
@@ -64,7 +66,7 @@ export const ALWAYS_KEYS = [
 ] as const
 
 /** Keys the server leaves untouched when absent: sent only when the admin changed them. */
-export const PRESENT_ONLY_KEYS = ['recipesEnabled', 'inventoryApprovalRequired', 'splitTenderEnabled', 'documents', 'voidWindowDays', 'loginHistoryDays', 'deadStockDays'] as const
+export const PRESENT_ONLY_KEYS = ['recipesEnabled', 'inventoryApprovalRequired', 'splitTenderEnabled', 'documents', 'voidWindowDays', 'loginHistoryDays', 'deadStockDays', 'leadTimeDays', 'coverDays', 'safetyDays'] as const
 
 export const DEFAULT_SETTINGS: AppSettings = {
   taxEnabled: true,
@@ -100,6 +102,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voidWindowDays: 7,
   loginHistoryDays: 180,
   deadStockDays: 90,
+  leadTimeDays: 3,
+  coverDays: 14,
+  safetyDays: 3,
 }
 
 const DOC_KEYS = ['brandName', 'logoUrl', 'addressLines', 'phone', 'npwp'] as const
@@ -174,6 +179,9 @@ const FIELDS: FieldSpec[] = [
   { path: 'voidWindowDays', card: 'void', label: 'Batas waktu pembatalan', kind: 'num', unit: ' hari', fallback: 7 },
   { path: 'loginHistoryDays', card: 'loginHistory', label: 'Simpan riwayat login', kind: 'num', unit: ' hari', fallback: 180 },
   { path: 'deadStockDays', card: 'deadstock', label: 'Batas stok mati', kind: 'num', unit: ' hari', fallback: 90 },
+  { path: 'leadTimeDays', card: 'saranstok', label: 'Lead time', kind: 'num', unit: ' hari', fallback: 3 },
+  { path: 'coverDays', card: 'saranstok', label: 'Hari cakupan', kind: 'num', unit: ' hari', fallback: 14 },
+  { path: 'safetyDays', card: 'saranstok', label: 'Stok pengaman', kind: 'num', unit: ' hari', fallback: 3 },
   { path: 'inventoryApprovalRequired', card: 'approval', label: 'Wajib persetujuan stok', kind: 'bool' },
   { path: 'documents.brandName', card: 'docs', label: 'Nama merek dokumen', kind: 'text' },
   { path: 'documents.logoUrl', card: 'docs', label: 'Logo dokumen', kind: 'text' },
@@ -432,6 +440,9 @@ export function buildSaveBody(rawFresh: Partial<AppSettings>, fresh: AppSettings
   if (touched('voidWindowDays')) body.voidWindowDays = merged.voidWindowDays
   if (touched('loginHistoryDays')) body.loginHistoryDays = merged.loginHistoryDays
   if (touched('deadStockDays')) body.deadStockDays = merged.deadStockDays
+  if (touched('leadTimeDays')) body.leadTimeDays = merged.leadTimeDays
+  if (touched('coverDays')) body.coverDays = merged.coverDays
+  if (touched('safetyDays')) body.safetyDays = merged.safetyDays
   if (touched('documents')) body.documents = { ...merged.documents }
   return body as unknown as AppSettings
 }

@@ -17,6 +17,12 @@ export const MIN_LOGIN_HISTORY_DAYS = 30
 export const MAX_LOGIN_HISTORY_DAYS = 730
 export const MIN_DEAD_STOCK_DAYS = 7
 export const MAX_DEAD_STOCK_DAYS = 365
+export const MIN_LEAD_TIME_DAYS = 1
+export const MAX_LEAD_TIME_DAYS = 60
+export const MIN_COVER_DAYS = 1
+export const MAX_COVER_DAYS = 90
+export const MIN_SAFETY_DAYS = 0
+export const MAX_SAFETY_DAYS = 30
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -61,6 +67,23 @@ export function deadStockDaysError(v: number): string | null {
     return `Batas stok mati harus ${MIN_DEAD_STOCK_DAYS}–${MAX_DEAD_STOCK_DAYS} hari.`
   }
   return null
+}
+
+const wholeInRange = (v: number, lo: number, hi: number) => isNum(v) && Number.isInteger(v) && v >= lo && v <= hi
+
+/** Restock lead time in days: a whole number 1-60 (server: app_settings.lead_time_days). */
+export function leadTimeDaysError(v: number): string | null {
+  return wholeInRange(v, MIN_LEAD_TIME_DAYS, MAX_LEAD_TIME_DAYS) ? null : `Lead time harus ${MIN_LEAD_TIME_DAYS}–${MAX_LEAD_TIME_DAYS} hari.`
+}
+
+/** Days of sales a restock request covers: a whole number 1-90 (server: app_settings.cover_days). */
+export function coverDaysError(v: number): string | null {
+  return wholeInRange(v, MIN_COVER_DAYS, MAX_COVER_DAYS) ? null : `Hari cakupan harus ${MIN_COVER_DAYS}–${MAX_COVER_DAYS} hari.`
+}
+
+/** Safety stock in days of sales: a whole number 0-30 (server: app_settings.safety_days). */
+export function safetyDaysError(v: number): string | null {
+  return wholeInRange(v, MIN_SAFETY_DAYS, MAX_SAFETY_DAYS) ? null : `Stok pengaman harus ${MIN_SAFETY_DAYS}–${MAX_SAFETY_DAYS} hari.`
 }
 
 /** Goods-in quantity text: empty or 0 is "no line" (skipped, as the on-screen hint says); anything else must be a whole number above 0. */
