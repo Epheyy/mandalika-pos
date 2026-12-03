@@ -118,33 +118,46 @@ func TestDocEventsAppendOnlyGuardRejectsBadShapes(t *testing.T) {
 	}
 }
 
-// Migration 0069 creates inventory_doc_events and may run any DDL on it. Migrations 0072 and 0106
-// may each run exactly one pair of statements on it: DROP/ADD of the doc_type CHECK (0072 adds
-// 'app_setting', 0106 adds 'stock_io'). Any other DDL on the table in those files, or anywhere
+// Migration 0069 creates inventory_doc_events and may run any DDL on it. Migrations 0072, 0106
+// and 0114 may each run exact DROP/ADD pairs of a CHECK on it: doc_type (0072 adds 'app_setting',
+// 0106 adds 'stock_io', 0114 adds 'store_return') and, in 0114 only, action ('sent', 'checked_in'). Any other DDL on the table in those files, or anywhere
 // else, is a violation.
 const (
 	docEventCreateMigration = "internal/db/migrations/0069_inventory_doc_events.sql"
 	docEventWidenMigration  = "internal/db/migrations/0072_inventory_approvals.sql"
 	docEventStockIOWiden    = "internal/db/migrations/0106_stock_io.sql"
+	// Renumbering the migration means renaming this constant's file too.
+	docEventStoreReturnWiden = "internal/db/migrations/0114_store_returns.sql"
 )
 
-// docTypeCheckPattern builds the allowance for one widening migration: the DROP of the doc_type
-// CHECK immediately followed by the ADD of the same-named CHECK with exactly this IN-list. A lone
-// DROP, or a CHECK with any other body, does not match and so stays a violation.
-func docTypeCheckPattern(inList string) *regexp.Regexp {
+// docEventCheckPattern builds one allowance: the DROP of the named CHECK immediately followed by
+// the ADD of the same-named CHECK on that column with exactly this IN-list. A lone DROP, or a
+// CHECK with any other body, does not match and so stays a violation.
+func docEventCheckPattern(constraint, column, inList string) *regexp.Regexp {
 	return regexp.MustCompile(
-		`(?is)ALTER\s+TABLE\s+inventory_doc_events\s+DROP\s+CONSTRAINT\s+inventory_doc_events_doc_type_check\s*;\s*` +
-			`ALTER\s+TABLE\s+inventory_doc_events\s+ADD\s+CONSTRAINT\s+inventory_doc_events_doc_type_check\s+` +
-			`CHECK\s*\(\s*doc_type\s+IN\s*\(\s*` + inList + `\s*\)\s*\)\s*;`)
+		`(?is)ALTER\s+TABLE\s+inventory_doc_events\s+DROP\s+CONSTRAINT\s+` + constraint + `\s*;\s*` +
+			`ALTER\s+TABLE\s+inventory_doc_events\s+ADD\s+CONSTRAINT\s+` + constraint + `\s+` +
+			`CHECK\s*\(\s*` + column + `\s+IN\s*\(\s*` + inList + `\s*\)\s*\)\s*;`)
 }
 
-// docTypeWidenAllowance maps each widening migration to its own exact allowance. 0072 adds
-// 'app_setting'; 0106 adds 'stock_io'. Neither file may use the other's pattern.
-var docTypeWidenAllowance = map[string]*regexp.Regexp{
-	docEventWidenMigration: docTypeCheckPattern(
-		`'stock_count'\s*,\s*'adjustment_request'\s*,\s*'requisition'\s*,\s*'outlet_giveaway'\s*,\s*'app_setting'`),
-	docEventStockIOWiden: docTypeCheckPattern(
-		`'stock_count'\s*,\s*'adjustment_request'\s*,\s*'requisition'\s*,\s*'outlet_giveaway'\s*,\s*'app_setting'\s*,\s*'stock_io'`),
+func docTypeCheckPattern(inList string) *regexp.Regexp {
+	return docEventCheckPattern("inventory_doc_events_doc_type_check", "doc_type", inList)
+}
+
+// docTypeWidenAllowance maps each widening migration to its own exact allowances. 0072 adds
+// 'app_setting'; 0106 adds 'stock_io'; 0114 adds 'store_return' to doc_type and 'sent',
+// 'checked_in' to the action CHECK. No file may use another file's patterns.
+var docTypeWidenAllowance = map[string][]*regexp.Regexp{
+	docEventWidenMigration: {docTypeCheckPattern(
+		`'stock_count'\s*,\s*'adjustment_request'\s*,\s*'requisition'\s*,\s*'outlet_giveaway'\s*,\s*'app_setting'`)},
+	docEventStockIOWiden: {docTypeCheckPattern(
+		`'stock_count'\s*,\s*'adjustment_request'\s*,\s*'requisition'\s*,\s*'outlet_giveaway'\s*,\s*'app_setting'\s*,\s*'stock_io'`)},
+	docEventStoreReturnWiden: {
+		docTypeCheckPattern(
+			`'stock_count'\s*,\s*'adjustment_request'\s*,\s*'requisition'\s*,\s*'outlet_giveaway'\s*,\s*'app_setting'\s*,\s*'stock_io'\s*,\s*'store_return'`),
+		docEventCheckPattern("inventory_doc_events_action_check", "action",
+			`'created'\s*,\s*'updated'\s*,\s*'submitted'\s*,\s*'approved'\s*,\s*'rejected'\s*,\s*'cancelled'\s*,\s*'applied'\s*,\s*'imported'\s*,\s*'fulfilled'\s*,\s*'refulfilled'\s*,\s*'sent'\s*,\s*'checked_in'`),
+	},
 }
 
 // docEventFileViolation applies the per-file DDL allowance, then the append-only rules.
@@ -153,7 +166,10 @@ func docEventFileViolation(name, src string) string {
 		return docEventViolation(src, true)
 	}
 	if allowed, ok := docTypeWidenAllowance[name]; ok {
-		return docEventViolation(allowed.ReplaceAllString(src, ""), false)
+		for _, re := range allowed {
+			src = re.ReplaceAllString(src, "")
+		}
+		return docEventViolation(src, false)
 	}
 	return docEventViolation(src, false)
 }
@@ -205,6 +221,48 @@ ALTER TABLE inventory_doc_events ADD CONSTRAINT inventory_doc_events_doc_type_ch
 		{"the 0106 pair in 0072 is a violation", docEventWidenMigration, widen, true},
 		{"the 0106 pair in another file is a violation", "internal/db/migrations/0107_other.sql", widen, true},
 		{"the 0072 pair is still allowed in 0072", docEventWidenMigration, widen0072, false},
+	}
+	for _, c := range cases {
+		if got := docEventFileViolation(c.file, c.src) != ""; got != c.bad {
+			t.Errorf("%s: flagged=%v want %v", c.name, got, c.bad)
+		}
+	}
+}
+
+func TestDocEventsDDLAllowanceOfMigration0114IsExact(t *testing.T) {
+	typePair := `ALTER TABLE inventory_doc_events DROP CONSTRAINT inventory_doc_events_doc_type_check;
+ALTER TABLE inventory_doc_events ADD CONSTRAINT inventory_doc_events_doc_type_check
+  CHECK (doc_type IN ('stock_count','adjustment_request','requisition','outlet_giveaway','app_setting','stock_io','store_return'));
+`
+	actionPair := `ALTER TABLE inventory_doc_events DROP CONSTRAINT inventory_doc_events_action_check;
+ALTER TABLE inventory_doc_events ADD CONSTRAINT inventory_doc_events_action_check
+  CHECK (action IN ('created','updated','submitted','approved','rejected','cancelled','applied','imported',
+                    'fulfilled','refulfilled','sent','checked_in'));
+`
+	typePair0106 := `ALTER TABLE inventory_doc_events DROP CONSTRAINT inventory_doc_events_doc_type_check;
+ALTER TABLE inventory_doc_events ADD CONSTRAINT inventory_doc_events_doc_type_check
+  CHECK (doc_type IN ('stock_count','adjustment_request','requisition','outlet_giveaway','app_setting','stock_io'));
+`
+	actionNoCheckedIn := strings.Replace(actionPair, "'sent','checked_in'", "'sent'", 1)
+	if actionNoCheckedIn == actionPair {
+		t.Fatal("test setup: the action list was not shortened")
+	}
+	widen0072 := `ALTER TABLE inventory_doc_events DROP CONSTRAINT inventory_doc_events_doc_type_check;
+ALTER TABLE inventory_doc_events ADD CONSTRAINT inventory_doc_events_doc_type_check
+  CHECK (doc_type IN ('stock_count','adjustment_request','requisition','outlet_giveaway','app_setting'));`
+	cases := []struct {
+		name, file, src string
+		bad             bool
+	}{
+		{"the exact two pairs are allowed in 0114", docEventStoreReturnWiden, typePair + actionPair, false},
+		{"the 0106 doc_type list in 0114 is a violation", docEventStoreReturnWiden, typePair0106 + actionPair, true},
+		{"the action pair without checked_in is a violation", docEventStoreReturnWiden, typePair + actionNoCheckedIn, true},
+		{"the doc_type pair in another file", "internal/db/migrations/0115_other.sql", typePair, true},
+		{"the action pair in another file", "internal/db/migrations/0115_other.sql", actionPair, true},
+		{"the action pair in 0106", docEventStockIOWiden, actionPair, true},
+		{"an extra ADD COLUMN in 0114", docEventStoreReturnWiden, typePair + actionPair + "ALTER TABLE inventory_doc_events ADD COLUMN x int;", true},
+		{"the 0072 pair is still allowed in 0072", docEventWidenMigration, widen0072, false},
+		{"the 0106 pair is still allowed in 0106", docEventStockIOWiden, typePair0106, false},
 	}
 	for _, c := range cases {
 		if got := docEventFileViolation(c.file, c.src) != ""; got != c.bad {
