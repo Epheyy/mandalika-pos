@@ -2458,6 +2458,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/peak-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jam Ramai, sales by weekday and hour slot (view_reports; outlet-scoped like the other reports) */
+        get: operations["getPeakHours"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sales-ratings": {
         parameters: {
             query?: never;
@@ -6688,6 +6705,27 @@ export interface components {
             businessDate: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        PeakHoursCell: {
+            /** @description ISO weekday of the sale's business date (1 = Senin .. 7 = Minggu). */
+            weekday: number;
+            /** @description Local hour of the capture time in the outlet zone; 24-47 = after midnight of the business day. */
+            hourSlot: number;
+            transactions: number;
+            /** Format: double */
+            netSales: number;
+        };
+        /** @description Only non-empty cells. Money follows ReportSummary.totalSales (each sale minus all its refunds). */
+        PeakHoursReport: {
+            cells: components["schemas"]["PeakHoursCell"][];
+            /** @description How many Senin..Minggu fall in the period. */
+            weekdayDays: number[];
+            transactions: number;
+            /** Format: double */
+            netSales: number;
+        };
+        PeakHoursResponse: {
+            data: components["schemas"]["PeakHoursReport"];
         };
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
@@ -13815,6 +13853,47 @@ export interface operations {
                 };
             };
             /** @description missing or unparseable date range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or a non-admin with no active outlet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPeakHours: {
+        parameters: {
+            query: {
+                /** @description Inclusive business day (YYYY-MM-DD, outlet zone). */
+                dateFrom: string;
+                /** @description Inclusive business day (YYYY-MM-DD, outlet zone); at most 366 days after dateFrom. */
+                dateTo: string;
+                outletId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeakHoursResponse"];
+                };
+            };
+            /** @description missing or unparseable date range, dateFrom after dateTo, or a span over 366 days */
             400: {
                 headers: {
                     [name: string]: unknown;

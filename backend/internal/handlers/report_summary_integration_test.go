@@ -480,6 +480,7 @@ func TestReportSummaryPostgres(t *testing.T) {
 		})
 	})
 	runRefundDateBasis(t, ctx, pool, h, secret, exec)
+	runPeakHours(t, ctx, pool, secret, exec)
 	if path := os.Getenv("MANDALIKA_A27_TEST_OUTPUT"); path != "" {
 		raw, err := json.MarshalIndent(evidence, "", "  ")
 		if err != nil {

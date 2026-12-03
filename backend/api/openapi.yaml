@@ -3135,6 +3135,28 @@ components:
         flagSameNetwork: { type: boolean }
         businessDate: { type: string, format: date }
         createdAt: { type: string, format: date-time }
+    PeakHoursCell:
+      type: object
+      required: [weekday, hourSlot, transactions, netSales]
+      properties:
+        weekday: { type: integer, minimum: 1, maximum: 7, description: "ISO weekday of the sale's business date (1 = Senin .. 7 = Minggu)." }
+        hourSlot: { type: integer, minimum: 0, maximum: 47, description: "Local hour of the capture time in the outlet zone; 24-47 = after midnight of the business day." }
+        transactions: { type: integer }
+        netSales: { type: number, format: double }
+    PeakHoursReport:
+      type: object
+      required: [cells, weekdayDays, transactions, netSales]
+      description: Only non-empty cells. Money follows ReportSummary.totalSales (each sale minus all its refunds).
+      properties:
+        cells: { type: array, items: { $ref: '#/components/schemas/PeakHoursCell' } }
+        weekdayDays: { type: array, minItems: 7, maxItems: 7, items: { type: integer }, description: "How many Senin..Minggu fall in the period." }
+        transactions: { type: integer }
+        netSales: { type: number, format: double }
+    PeakHoursResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/PeakHoursReport' }
     SalesRatingList:
       type: object
       required: [data, meta, tagLabels]
@@ -7765,6 +7787,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SalesPerformanceReport' }
         '400': { description: "missing or unparseable date range" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or a non-admin with no active outlet" }
+  /api/v1/reports/peak-hours:
+    get:
+      operationId: getPeakHours
+      tags: [reports]
+      summary: Jam Ramai, sales by weekday and hour slot (view_reports; outlet-scoped like the other reports)
+      parameters:
+        - { name: dateFrom, in: query, required: true, description: "Inclusive business day (YYYY-MM-DD, outlet zone).", schema: { type: string } }
+        - { name: dateTo, in: query, required: true, description: "Inclusive business day (YYYY-MM-DD, outlet zone); at most 366 days after dateFrom.", schema: { type: string } }
+        - { name: outletId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PeakHoursResponse' }
+        '400': { description: "missing or unparseable date range, dateFrom after dateTo, or a span over 366 days" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "no view_reports, or a non-admin with no active outlet" }
   /api/v1/reports/sales-ratings:

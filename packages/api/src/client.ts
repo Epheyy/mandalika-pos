@@ -188,6 +188,7 @@ export type ReceiptPageSettings = S['ReceiptPageSettings']
 export type SalesRatingListResult = ListResult<SalesRating> & { tagLabels?: S['SalesRatingList']['tagLabels'] }
 export type SalesPerformanceReport = S['SalesPerformanceReport']
 export type SalesPerformanceRow = S['SalesPerformanceRow']
+export type PeakHoursReport = S['PeakHoursReport']
 export type SalesRating = S['SalesRating']
 export type SalesStaff = S['SalesStaff']
 export type SalesStaffInput = S['SalesStaffInput']
@@ -536,6 +537,8 @@ export interface Api {
   updateWaReceiptTemplate: (template: string) => Promise<WaReceiptTemplate>
   /** Performa Sales report (view_reports). */
   getSalesPerformance: (o: { dateFrom: string; dateTo: string; outletId?: string }) => Promise<SalesPerformanceReport>
+  /** Jam Ramai report (view_reports); omit outletId for "Semua outlet". */
+  getPeakHours: (o: { dateFrom: string; dateTo: string; outletId?: string }) => Promise<PeakHoursReport>
   /** Ratings behind Performa Sales (view_reports); `salesmanId` is a sales staff id (also matches its linked user's orders), a user id, or `none`. */
   listSalesRatings: (p?: Record<string, string | number | boolean>) => Promise<SalesRatingListResult>
   /** Digital receipt page texts (manage_settings). Plain responses, not wrapped in {data}. */
@@ -1163,6 +1166,7 @@ export function createClient(opts: ClientOptions): Api {
     updateWaReceiptTemplate: (template) => data<WaReceiptTemplate>('PUT', `${API}/settings/wa-receipt-template`, { template }),
     // qsMulti drops an undefined outletId ("Semua outlet"); qs would send the text "undefined".
     getSalesPerformance: (o) => request<SalesPerformanceReport>('GET', `${API}/reports/sales-performance` + qsMulti(o)),
+    getPeakHours: (o) => data<PeakHoursReport>('GET', `${API}/reports/peak-hours` + qsMulti(o)),
     getReceiptPageSettings: () => request<ReceiptPageSettings>('GET', `${API}/settings/receipt-page`),
     updateReceiptPageSettings: (text, version) => request<ReceiptPageSettings>('PUT', `${API}/settings/receipt-page`, { text, version }),
     previewReceiptPage: (text, rated) => request<S['ReceiptPagePreview']>('POST', `${API}/settings/receipt-page/preview`, { text, rated }),

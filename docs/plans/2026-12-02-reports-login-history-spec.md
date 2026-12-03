@@ -30,9 +30,13 @@ Three slices, each its own branch, PR, gates and release go-ahead:
 
 - **Business day:** a sale belongs to its shift's opening day (`orders.business_date`, stamped by the
   0059 trigger in the outlet's time zone). Date pickers pick business days, as in every report.
-- **Net sales (same as Ringkasan and Performa Sales):** the sales of the period (status `completed`,
-  `partially_refunded`, `refunded`; voids are `cancelled` and excluded), each at `total` minus all of its
-  refunds. So a later refund lowers the period it was sold in, exactly like Ringkasan today.
+- **Net sales:** the sales of the period (status `completed`, `partially_refunded`, `refunded`; voids are
+  `cancelled` and excluded), each at `total` minus all of its refunds, so a later refund lowers the period (and
+  hour) it was sold in. This is `ReportSummary.totalSales`. **Correction (Opus plan review 2026-12-03):** it is NOT
+  what the Ringkasan dashboard's "Penjualan" or Laporan Unduh's "Penjualan Bersih" show (those subtract refunds on the
+  refund day, `netSales`); the two differ when a refund falls outside the period. **Owner 2026-12-03 ("Yes, build
+  it"):** Jam Ramai uses this per-sale rule (footnote "Refund dikurangkan dari jam penjualannya."). For Bandingkan
+  Periode the recommendation is Ringkasan's refund-day rule, so its numbers match Ringkasan; confirm when it is planned.
 - **Transactions:** sales with status `completed` or `partially_refunded` (a fully refunded sale is not
   counted). This is exactly Ringkasan's "Transaksi" (`total_orders` in `read/reports.go`) and Performa
   Sales' count (checked in source 2026-12-02). **Rata-rata keranjang** = net sales / transactions

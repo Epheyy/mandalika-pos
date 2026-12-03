@@ -15,6 +15,8 @@ import { RefundReportTab } from './reports/RefundReportTab'
 import { BundleReportTab } from './reports/BundleReportTab'
 import { VoidReportTab } from './reports/VoidReportTab'
 import { SalesPerformanceTab } from './reports/SalesPerformanceTab'
+import { PeakHoursTab } from './reports/PeakHoursTab'
+import { PEAK_PRESET_LABEL, PEAK_PRESET_ORDER, hubDayFallbacks, peakDateEdit, peakPresetOf, peakPresetRange, peakRangeError, type PeakPreset } from './reports/peakHours'
 import { OversellTab } from './reports/OversellTab'
 import { useOversellOpenCount } from './reports/useOversellOpenCount'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
@@ -30,7 +32,7 @@ import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
 
-type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'oversell'
+type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'oversell'
 
 interface HubState {
   dari: string
@@ -81,11 +83,23 @@ export default function Reports() {
   // Stok Minus can ignore the range (its "Ikuti rentang tanggal" switch); the date fields are then inert.
   const [oversellFollowsRange, setOversellFollowsRange] = useState(true)
   const datesInert = tab === 'oversell' && !oversellFollowsRange
-  const dateFrom = dayOf(state.dari, today)
-  const dateTo = dayOf(state.sampai, today)
+  // Jam Ramai opens on the last 4 weeks when neither date is in the URL; every other tab on today.
+  const fallback = hubDayFallbacks(tab, state.dari, state.sampai, today)
+  const dateFrom = dayOf(state.dari, fallback.from)
+  const dateTo = dayOf(state.sampai, fallback.to)
   const fStatus = enumOf<string>(state.status, EXPORT_STATUSES, '')
   const fPay = paymentOf(state.bayar)
-  const rangeError = datesInert ? null : dateRangeError(dateFrom, dateTo)
+  const rangeError = datesInert
+    ? null
+    : dateRangeError(dateFrom, dateTo) ?? (tab === 'peak' ? peakRangeError(dateFrom, dateTo) : null)
+
+  // On the peak tab an edit writes both dates (the other one as currently shown), or the 4-week default, which only
+  // exists while both are absent, would collapse the untouched side to today.
+  const editDate = (side: 'dari' | 'sampai', value: string) => {
+    if (tab !== 'peak') return void setState({ [side]: dayToQuery(value), hal: 1 }, { replace: true })
+    const r = peakDateEdit(side, value, dateFrom, dateTo)
+    setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
+  }
 
   // An outlet switch can leave a page number that does not exist in the new scope; the tabs that remount on the
   // outlet keep their race protection, this puts hal back to 1 (replace: Back must not return to the old page).
@@ -128,13 +142,28 @@ export default function Reports() {
 
       {tab !== 'orders' && (
       <Card className="p-4 flex flex-wrap gap-3 items-end">
+        {tab === 'peak' && (
+          <Select
+            label="Periode"
+            value={peakPresetOf(dateFrom, dateTo, today)}
+            onChange={(e) => {
+              const next = e.target.value as PeakPreset
+              if (next === 'pilih') return
+              const r = peakPresetRange(next, today)
+              setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
+            }}
+            className="w-auto"
+          >
+            {PEAK_PRESET_ORDER.map((p) => <option key={p} value={p}>{PEAK_PRESET_LABEL[p]}</option>)}
+          </Select>
+        )}
         <Input
           type="date"
           label="Dari"
           disabled={datesInert}
           value={dateFrom}
           max={dateTo || undefined}
-          onChange={(e) => setState({ dari: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
+          onChange={(e) => editDate('dari', e.target.value)}
           className="w-auto"
         />
         <Input
@@ -143,7 +172,7 @@ export default function Reports() {
           disabled={datesInert}
           value={dateTo}
           min={dateFrom || undefined}
-          onChange={(e) => setState({ sampai: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
+          onChange={(e) => editDate('sampai', e.target.value)}
           className="w-auto"
         />
         {tab === 'export' && (
@@ -192,6 +221,16 @@ export default function Reports() {
           dateTo={dateTo}
           outletId={outletId ?? ''}
           onPickMonth={(from, to) => setState({ dari: dayToQuery(from), sampai: dayToQuery(to), hal: 1 }, { replace: true })}
+        />
+      )}
+
+      {/* No remount key: Ukuran/Tampilan live in the tab and must survive a range or outlet change; its polled query refetches on those deps and clears the old data. */}
+      {tab === 'peak' && !rangeError && (
+        <PeakHoursTab
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          outletId={outletId ?? ''}
+          outletName={outletId ? (outlets.find((o) => o.id === outletId)?.name ?? 'Outlet terpilih') : null}
         />
       )}
 
