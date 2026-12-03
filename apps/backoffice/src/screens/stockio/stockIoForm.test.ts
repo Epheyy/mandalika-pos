@@ -10,7 +10,9 @@ import {
   lineError,
   needsApproval,
   overStockWarning,
+  RETURN_HINT,
   resolveOutletZone,
+  returnHint,
   toInput,
   totals,
   withDirection,
@@ -224,5 +226,19 @@ describe('isDraftBackdated', () => {
     // 16:30Z is 00:30 on the 11th in WITA, but still 23:30 on the 10th in WIB.
     expect(isDraftBackdated('2026-12-10', 'Asia/Makassar', '2026-12-10T16:30:00Z')).toBe(true)
     expect(isDraftBackdated('2026-12-10', 'Asia/Jakarta', '2026-12-10T16:30:00Z')).toBe(false)
+  })
+})
+
+describe('returnHint', () => {
+  it('points damaged and expired write-outs to Retur ke Gudang', () => {
+    expect(RETURN_HINT).toBe('Barang dikirim balik ke gudang? Pakai Retur ke Gudang.')
+    expect(returnHint('out', 'damaged')).toBe(RETURN_HINT)
+    expect(returnHint('out', 'expired')).toBe(RETURN_HINT)
+  })
+  it('stays silent for other reasons and for stock in', () => {
+    expect(returnHint('out', 'lost')).toBeNull()
+    expect(returnHint('in', 'other')).toBeNull()
+    expect(returnHint('in', 'damaged' as never)).toBeNull()
+    expect(returnHint('out', '')).toBeNull()
   })
 })

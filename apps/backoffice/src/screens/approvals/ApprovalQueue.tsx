@@ -40,6 +40,7 @@ const KIND_OPTIONS = [
   { value: 'adjustment', label: 'Penyesuaian' },
   { value: 'count', label: 'Opname' },
   { value: 'stock_io', label: 'Stok Masuk/Keluar' },
+  { value: 'store_return', label: 'Retur ke Gudang' },
 ]
 
 const locLabel = (t: string) => (t === 'warehouse' ? 'Gudang' : 'Outlet')

@@ -31,12 +31,14 @@ import {
   lineError,
   overStockWarning,
   resolveOutletZone,
+  returnHint,
   toInput,
   totals,
   withDirection,
   type FormLine,
 } from './stockIoForm'
 import type { StockIoPrefill } from './stockIoRoute'
+import { storeReturnHash } from '../storereturns/storeReturnRoute'
 
 const MAX_LINES = 500
 const GIFT_HINT = 'Barang yang diberikan bersama penjualan sudah dikurangi otomatis (hadiah per penjualan). Jangan dicatat lagi di sini.'
@@ -366,6 +368,11 @@ export function StockIoForm({ outletId, draft, prefill, onCancel, onSaved }: Sto
                         {REASONS_BY_DIRECTION[l.direction].map((r) => <option key={r} value={r}>{STOCK_IO_REASON[r].label}</option>)}
                       </select>
                       {isGiftHint(l) && <p className="mt-1 text-xs text-ink-700">{GIFT_HINT}</p>}
+                      {returnHint(l.direction, l.reasonCode) && (
+                        <p className="mt-1 text-xs text-ink-700">
+                          <a className="underline" href={storeReturnHash({ kind: 'create' })}>{returnHint(l.direction, l.reasonCode)}</a>
+                        </p>
+                      )}
                       {over && <p className="mt-1 text-xs font-bold text-warn-strong">{over}</p>}
                     </td>
                     <td className="px-3 py-2 min-w-[180px]">

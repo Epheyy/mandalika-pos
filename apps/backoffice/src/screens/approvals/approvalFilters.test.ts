@@ -25,3 +25,11 @@ describe('approvalFilters', () => {
     expect(approvalFilterOf({ outlet: 'x', jenis: 'y' })).toEqual({})
   })
 })
+
+describe('store_return kind', () => {
+  it('is accepted by the filter and labelled Retur ke Gudang', () => {
+    expect(kindOf('store_return')).toBe('store_return')
+    expect(approvalFilterOf({ outlet: '', jenis: 'store_return' })).toEqual({ kind: 'store_return' })
+    expect(approvalTypeLabel('store_return')).toBe('Retur ke Gudang')
+  })
+})

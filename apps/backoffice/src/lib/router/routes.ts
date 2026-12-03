@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   RefreshCw,
   ClipboardList,
+  Undo2,
   LayoutDashboard,
   Package,
   Settings,
@@ -33,6 +34,7 @@ export type NavId =
   | 'warehouses'
   | 'approvals'
   | 'requisitions'
+  | 'storeReturns'
   | 'users'
   | 'salesStaff'
   | 'syncReview'
@@ -139,6 +141,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'warehouses', path: 'inventori', label: 'Inventori', section: 'produk-stok', icon: Warehouse, perm: 'manage_inventory', load: () => import('../../screens/Warehouses'), tabs: INVENTORY_TABS },
   { id: 'approvals', path: 'persetujuan-stok', label: 'Persetujuan Stok', section: 'produk-stok', icon: ClipboardCheck, perm: 'manage_inventory', load: () => import('../../screens/approvals/ApprovalQueue') },
   { id: 'requisitions', path: 'permintaan-barang', label: 'Permintaan Barang', section: 'produk-stok', icon: ClipboardList, perm: 'request_stock', load: () => import('../../screens/requisitions/RequisitionList') },
+  { id: 'storeReturns', path: 'retur-gudang', label: 'Retur ke Gudang', section: 'produk-stok', icon: Undo2, perm: 'request_stock', load: () => import('../../screens/storereturns/StoreReturnList') },
   { id: 'users', path: 'pengguna', label: 'Pengguna', section: 'operasional', icon: UserCog, perm: 'manage_users', load: () => import('../../screens/Users'), tabs: USER_TABS },
   { id: 'salesStaff', path: 'tim-sales', label: 'Tim Sales', section: 'operasional', icon: UsersIcon, perm: 'manage_sales_staff', load: () => import('../../screens/SalesStaff') },
   { id: 'syncReview', path: 'tinjauan-sinkron', label: 'Tinjauan Sinkron', section: 'operasional', icon: RefreshCw, perm: 'resolve_sync_review', load: () => import('../../screens/syncReview/SyncReview'), tabs: SYNC_REVIEW_TABS },

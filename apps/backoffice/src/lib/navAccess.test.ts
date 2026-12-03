@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny } from './navAccess'
+import { canCheckInReturns, canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny } from './navAccess'
 
 describe('canVoidAny', () => {
   it('lets the admin and a user holding void_any void; nobody else', () => {
@@ -90,5 +90,22 @@ describe('canEditCatalogue', () => {
     expect(canEditCatalogue({ role: 'manager' })).toBe(false)
     expect(canEditCatalogue({ role: 'cashier', allOutlets: true })).toBe(false)
     expect(canEditCatalogue(null)).toBe(false)
+  })
+})
+
+describe('Retur ke Gudang access', () => {
+  it('shows the screen to requesters and the warehouse, not to others', () => {
+    expect(canSeeNav('storeReturns', 'request_stock', { role: 'cashier', permissions: ['request_stock'] })).toBe(true)
+    expect(canSeeNav('storeReturns', 'request_stock', { role: 'manager', permissions: ['manage_inventory'] })).toBe(true)
+    expect(canSeeNav('storeReturns', 'request_stock', { role: 'manager', permissions: ['manage_stock_count'] })).toBe(false)
+    expect(canSeeNav('storeReturns', 'request_stock', { role: 'admin', permissions: [] })).toBe(true)
+    expect(canSeeNav('storeReturns', 'request_stock', null)).toBe(false)
+  })
+  it('lets only the admin and an All-outlets manager see Retur masuk', () => {
+    expect(canCheckInReturns({ role: 'admin' })).toBe(true)
+    expect(canCheckInReturns({ role: 'manager', allOutlets: true })).toBe(true)
+    expect(canCheckInReturns({ role: 'manager', allOutlets: false, outletIds: ['o1'] })).toBe(false)
+    expect(canCheckInReturns({ role: 'cashier', allOutlets: true })).toBe(false)
+    expect(canCheckInReturns(null)).toBe(false)
   })
 })

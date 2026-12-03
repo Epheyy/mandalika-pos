@@ -12,6 +12,9 @@ import { Card } from '../../ui/Card'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
+import { storeReturnHash } from '../storereturns/storeReturnRoute'
+import { navigate } from '../../lib/router/navigate'
+import { transferLockedByReturn, transferReturnBanner } from './transferReturn'
 import { ReceiveModal } from './ReceiveModal'
 import { SuratJalanPanel } from './SuratJalanPanel'
 import {
@@ -100,6 +103,8 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
     )
   }
   const copy = asking?.copy ?? null
+  // A transfer of a Retur ke Gudang is received and cancelled through the Retur (the server refuses both here with 409).
+  const locked = transferLockedByReturn(t)
 
   return (
     <div className="space-y-5">
@@ -116,7 +121,7 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
                 Kirim
               </Button>
             )}
-            {t.status === 'in_transit' && (
+            {!locked && t.status === 'in_transit' && (
               <Button
                 variant={t.dest.kind === 'outlet' ? 'secondary' : 'primary'}
                 icon={<PackageCheck className="w-4 h-4" />}
@@ -125,7 +130,7 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
                 {t.dest.kind === 'outlet' ? 'Terima paksa' : 'Terima'}
               </Button>
             )}
-            {(t.status === 'draft' || t.status === 'in_transit') && (
+            {!locked && (t.status === 'draft' || t.status === 'in_transit') && (
               <button
                 type="button"
                 onClick={() => ask('cancel', t)}
@@ -138,6 +143,18 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
           </>
         }
       />
+
+      {t.storeReturn && (
+        <Card className="p-4 flex flex-wrap items-center gap-3 text-sm text-ink-700">
+          <span>{transferReturnBanner(t.storeReturn.number)}</span>
+          <Button
+            size="sm" variant="secondary"
+            onClick={() => void navigate(storeReturnHash({ kind: 'detail', id: t.storeReturn!.id }))}
+          >
+            Buka Retur
+          </Button>
+        </Card>
+      )}
 
       {t.suratJalanNo && <SuratJalanPanel transfer={t} />}
 

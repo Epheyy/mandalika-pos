@@ -8,6 +8,7 @@ import { formatMovementTime } from './stockCardFormat'
 import type { DocRef } from './documentRef'
 import { StockIoDetailBody } from '../stockio/StockIoDetail'
 import { outletOpts } from '../stockio/outletOpts'
+import { storeReturnHash } from '../storereturns/storeReturnRoute'
 
 const TITLE: Record<DocRef['type'], string> = {
   adjustment: 'Pengajuan Penyesuaian',
@@ -87,6 +88,9 @@ function useDocumentBody(doc: DocRef, zone: string) {
           <div className="space-y-2">
             <Row k="Nomor" v={t.transferNo} />
             <Row k="Status" v={t.status} />
+            {t.storeReturn && (
+              <Row k="Retur" v={<a className="underline" href={storeReturnHash({ kind: 'detail', id: t.storeReturn.id })}>{t.storeReturn.number}</a>} />
+            )}
             <Row k="Dari → Ke" v={`${t.source.name ?? t.source.kind} → ${t.dest.name ?? t.dest.kind}`} />
             <Row k="Dikirim" v={when(t.sentAt, zone)} />
             <Row k="Diterima" v={when(t.receivedAt, zone)} />

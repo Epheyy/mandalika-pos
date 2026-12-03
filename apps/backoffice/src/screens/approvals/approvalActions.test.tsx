@@ -23,6 +23,7 @@ const NAMES = [
   'getStockIo', 'getAdjustmentRequest', 'getStockCount',
   'approveStockIo', 'approveAdjustmentRequest', 'approveStockCount',
   'rejectStockIo', 'rejectAdjustmentRequest', 'rejectStockCount',
+  'getStoreReturn', 'approveStoreReturn', 'rejectStoreReturn',
 ] as const
 
 function stub() {
@@ -62,6 +63,17 @@ describe('approval detail routes each document type to its own API', () => {
     const body = s.mocks.approveStockCount.mock.calls[0][1] as Record<string, unknown>
     expect(body).not.toHaveProperty('pin')
     expect(body).toEqual({ note: 'x' })
+  })
+
+  it('store_return: loads, approves and rejects through the store-return calls, one key each, no outlet header', async () => {
+    const s = stub()
+    await loadApprovalDetail(s.api, mk('store_return'))
+    await approveApprovalItem(s.api, mk('store_return'), 'ok', 'k1')
+    await rejectApprovalItem(s.api, mk('store_return'), 'no', 'k2')
+    expect(s.called()).toEqual(['getStoreReturn', 'approveStoreReturn', 'rejectStoreReturn'])
+    expect(s.mocks.getStoreReturn).toHaveBeenCalledWith('doc-1')
+    expect(s.mocks.approveStoreReturn).toHaveBeenCalledWith('doc-1', { note: 'ok' }, 'k1')
+    expect(s.mocks.rejectStoreReturn).toHaveBeenCalledWith('doc-1', { note: 'no' }, 'k2')
   })
 
   it('ApprovalDetail fetches a stock_io item through getStockIo, not the count call', async () => {

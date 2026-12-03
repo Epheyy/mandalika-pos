@@ -106,6 +106,13 @@ export function overStockWarning(l: FormLine): string | null {
   return `Qty keluar melebihi stok kini (${l.stockNow}). Stok akan minus.`
 }
 
+/** Shown under a damaged/expired write-out: stock that goes back to the warehouse belongs in a Retur ke Gudang. */
+export const RETURN_HINT = 'Barang dikirim balik ke gudang? Pakai Retur ke Gudang.'
+
+export function returnHint(direction: StockIoDirection, reasonCode: StockIoReasonCode | ''): string | null {
+  return direction === 'out' && (reasonCode === 'damaged' || reasonCode === 'expired') ? RETURN_HINT : null
+}
+
 export function isGiftHint(l: FormLine): boolean {
   return l.direction === 'out' && l.reasonCode === 'gift_promo'
 }

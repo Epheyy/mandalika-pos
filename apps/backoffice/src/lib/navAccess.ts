@@ -26,7 +26,7 @@ export function canSeeNav(id: string, perm: string, user: NavUser | null): boole
   if (id === 'errors' || id === 'crossLookups' || id === 'erpOutbox' || id === 'users') return false
   const perms = user.permissions || []
   if (id === 'warehouses' || id === 'approvals') return perms.includes('manage_inventory') || perms.includes('manage_stock_count')
-  if (id === 'requisitions') return perms.includes('request_stock') || perms.includes('manage_inventory')
+  if (id === 'requisitions' || id === 'storeReturns') return perms.includes('request_stock') || perms.includes('manage_inventory')
   if (id === 'reports') return perms.includes('view_reports') || perms.includes('view_transactions')
   return perms.includes(perm)
 }
@@ -52,4 +52,11 @@ export function canEditBundles(user: NavUser | null): boolean {
 /** Login-history retention (Pengaturan > Operasional): admin only, as the server enforces. */
 export function canEditLoginHistory(user: NavUser | null): boolean {
   return user?.role === 'admin'
+}
+
+/** Retur masuk (warehouse check-in of store returns): the admin, or a manager covering all outlets. The server re-reads this from the DB. */
+export function canCheckInReturns(user: NavUser | null): boolean {
+  if (!user) return false
+  if (user.role === 'admin') return true
+  return user.role === 'manager' && user.allOutlets === true
 }

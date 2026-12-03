@@ -28,6 +28,8 @@ export const EVENT_LABEL: Record<string, string> = {
   fulfilled: 'Transfer dibuat',
   refulfilled: 'Transfer dibuat ulang',
   applied: 'Diposting',
+  sent: 'Dikirim',
+  checked_in: 'Diterima gudang',
 }
 
 export const fmtDateTime = (s?: string | null) =>

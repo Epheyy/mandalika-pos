@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { AdjustmentRequest, ApprovalQueueItem, StockCount, StockIoDocument } from '@mandalika/api'
+import type { AdjustmentRequest, ApprovalQueueItem, StockCount, StockIoDocument, StoreReturn } from '@mandalika/api'
 import { format, parseISO } from 'date-fns'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
@@ -18,6 +18,7 @@ import { adjustmentStrip, type AdjustmentStrip } from './approvalStrip'
 import { ApproveModal } from './ApproveModal'
 import { approvalTypeLabel } from './approvalFilters'
 import { StockIoDetailBody } from '../stockio/StockIoDetail'
+import { StoreReturnDetailBody } from '../storereturns/StoreReturnDetail'
 import { approveApprovalItem, loadApprovalDetail, rejectApprovalItem } from './approvalActions'
 
 interface ApprovalDetailProps {
@@ -114,12 +115,13 @@ function CountBody({ c }: { c: StockCount }) {
   )
 }
 
-/** Detail + actions for one queue item (adjustment request, submitted stock count or Stok Masuk/Keluar document). */
+/** Detail + actions for one queue item (adjustment request, submitted stock count, Stok Masuk/Keluar document or Retur ke Gudang). */
 export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
   const { user } = useAuth()
   const isAdj = item.type === 'adjustment'
   const isIo = item.type === 'stock_io'
-  const dq = usePolledQuery<AdjustmentRequest | StockCount | StockIoDocument>(
+  const isReturn = item.type === 'store_return'
+  const dq = usePolledQuery<AdjustmentRequest | StockCount | StockIoDocument | StoreReturn>(
     () => loadApprovalDetail(api, item),
     [item.id, item.type],
     30000,
@@ -179,7 +181,7 @@ export function ApprovalDetail({ item, onClose, onDone }: ApprovalDetailProps) {
           {isOwn && <Badge tone="warning">Pengajuan Anda sendiri. Tidak bisa disetujui oleh pengaju.</Badge>}
           {dq.error && <p role="alert" className="text-sm text-danger">{dq.error}</p>}
           {!d && !dq.error && <p className="text-sm text-ink-500">Memuat...</p>}
-          {d && (isIo ? <StockIoDetailBody doc={d as StockIoDocument} /> : isAdj ? <AdjustmentBody r={d as AdjustmentRequest} /> : <CountBody c={d as StockCount} />)}
+          {d && (isReturn ? <StoreReturnDetailBody ret={d as StoreReturn} /> : isIo ? <StockIoDetailBody doc={d as StockIoDocument} /> : isAdj ? <AdjustmentBody r={d as AdjustmentRequest} /> : <CountBody c={d as StockCount} />)}
           {rejecting && (
             <Textarea
               label="Alasan penolakan *"
