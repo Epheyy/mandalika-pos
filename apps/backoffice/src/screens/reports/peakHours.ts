@@ -179,3 +179,43 @@ export function toPeakExportRows(r: PeakHoursReport): Record<string, unknown>[] 
     }
   })
 }
+
+/** The whole period as one figure for the view (the heatmap's Total/Total corner). */
+export function grandTotal(r: PeakHoursReport, measure: PeakMeasure, view: PeakView): number | null {
+  return measureOf(r.cells.reduce<Totals>(add, ZERO), measure, view, periodDays(r))
+}
+
+/** Heatmap shade 0 (no sales) or 1..5 from value / max. */
+export function shadeStep(value: number | null, max: number): 0 | 1 | 2 | 3 | 4 | 5 {
+  if (value === null || value <= 0 || max <= 0) return 0
+  return Math.min(5, Math.max(1, Math.ceil((value / max) * 5))) as 1 | 2 | 3 | 4 | 5
+}
+
+/** Hub day fallbacks (used when dari/sampai are absent): Jam Ramai opens on the last 4 weeks, others on today. */
+export function hubDayFallbacks(tab: string, dari: string, sampai: string, today: string): { from: string; to: string } {
+  if (tab === 'peak' && dari === '' && sampai === '') {
+    const r = peakPresetRange('4-minggu', today)
+    return { from: r.from, to: r.to }
+  }
+  return { from: today, to: today }
+}
+
+const PRESETS_SHOWN = ['7-hari', '4-minggu', 'bulan-ini', 'bulan-lalu'] as const
+
+/** The preset whose range equals from..to, else 'pilih'. */
+export function peakPresetOf(from: string, to: string, today: string): PeakPreset {
+  for (const p of PRESETS_SHOWN) {
+    const r = peakPresetRange(p, today)
+    if (r.from === from && r.to === to) return p
+  }
+  return 'pilih'
+}
+
+const MAX_PEAK_DAYS = 366
+const dayNumber = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000
+
+/** Jam Ramai needs both dates and at most 366 days inclusive (from <= to is the hub's own rangeError). */
+export function peakRangeError(from: string, to: string): string | null {
+  if (from === '' || to === '') return 'Pilih tanggal Dari dan Sampai.'
+  return dayNumber(to) - dayNumber(from) + 1 > MAX_PEAK_DAYS ? 'Rentang maksimal 366 hari.' : null
+}

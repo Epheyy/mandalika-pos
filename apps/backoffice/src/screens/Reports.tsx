@@ -15,6 +15,8 @@ import { RefundReportTab } from './reports/RefundReportTab'
 import { BundleReportTab } from './reports/BundleReportTab'
 import { VoidReportTab } from './reports/VoidReportTab'
 import { SalesPerformanceTab } from './reports/SalesPerformanceTab'
+import { PeakHoursTab } from './reports/PeakHoursTab'
+import { hubDayFallbacks, peakRangeError } from './reports/peakHours'
 import { OversellTab } from './reports/OversellTab'
 import { useOversellOpenCount } from './reports/useOversellOpenCount'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
@@ -30,7 +32,7 @@ import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
 
-type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'oversell'
+type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'oversell'
 
 interface HubState {
   dari: string
@@ -81,11 +83,15 @@ export default function Reports() {
   // Stok Minus can ignore the range (its "Ikuti rentang tanggal" switch); the date fields are then inert.
   const [oversellFollowsRange, setOversellFollowsRange] = useState(true)
   const datesInert = tab === 'oversell' && !oversellFollowsRange
-  const dateFrom = dayOf(state.dari, today)
-  const dateTo = dayOf(state.sampai, today)
+  // Jam Ramai opens on the last 4 weeks when neither date is in the URL; every other tab on today.
+  const fallback = hubDayFallbacks(tab, state.dari, state.sampai, today)
+  const dateFrom = dayOf(state.dari, fallback.from)
+  const dateTo = dayOf(state.sampai, fallback.to)
   const fStatus = enumOf<string>(state.status, EXPORT_STATUSES, '')
   const fPay = paymentOf(state.bayar)
-  const rangeError = datesInert ? null : dateRangeError(dateFrom, dateTo)
+  const rangeError = datesInert
+    ? null
+    : dateRangeError(dateFrom, dateTo) ?? (tab === 'peak' ? peakRangeError(dateFrom, dateTo) : null)
 
   // An outlet switch can leave a page number that does not exist in the new scope; the tabs that remount on the
   // outlet keep their race protection, this puts hal back to 1 (replace: Back must not return to the old page).
@@ -192,6 +198,16 @@ export default function Reports() {
           dateTo={dateTo}
           outletId={outletId ?? ''}
           onPickMonth={(from, to) => setState({ dari: dayToQuery(from), sampai: dayToQuery(to), hal: 1 }, { replace: true })}
+        />
+      )}
+
+      {tab === 'peak' && !rangeError && (
+        <PeakHoursTab
+          key={`${outletId}|${dateFrom}|${dateTo}`}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          outletId={outletId ?? ''}
+          onPickRange={(from, to) => setState({ dari: dayToQuery(from), sampai: dayToQuery(to), hal: 1 }, { replace: true })}
         />
       )}
 

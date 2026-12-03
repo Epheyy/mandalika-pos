@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PeakHoursReport } from '@mandalika/api'
-import { buildPeakGrid, busiest, peakPresetRange, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
+import { buildPeakGrid, busiest, grandTotal, hubDayFallbacks, peakPresetOf, peakRangeError, peakPresetRange, shadeStep, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
 
 const cell = (weekday: number, hourSlot: number, transactions: number, netSales: number) => ({ weekday, hourSlot, transactions, netSales })
 
@@ -89,6 +89,10 @@ describe('busiest', () => {
     const r: PeakHoursReport = { ...fixture, cells: [cell(3, 9, 1, 10), cell(2, 9, 1, 20), cell(1, 12, 1, 20), cell(1, 11, 1, 20)] }
     expect(busiest(r, 'total')).toMatchObject({ weekday: 1, slot: 11 })
   })
+  it('lets the higher net win a transaction tie even when it sits later in the week and day', () => {
+    const r: PeakHoursReport = { ...fixture, cells: [cell(1, 9, 2, 10), cell(6, 21, 2, 99)] }
+    expect(busiest(r, 'total')).toMatchObject({ weekday: 6, slot: 21, netSales: 99 })
+  })
   it('differs between views: perDay normalises by day count', () => {
     const r: PeakHoursReport = { ...fixture, cells: [cell(1, 10, 4, 100000), cell(2, 19, 4, 140000)] }
     expect(busiest(r, 'perDay')).toMatchObject({ weekday: 2, slot: 19, transactions: 1, netSales: 35000 })
@@ -146,5 +150,51 @@ describe('slotLabel / export', () => {
     expect(rows[0]).toMatchObject({ Hari: 'Senin', Jam: '09', Transaksi: 1, 'Penjualan bersih': 50000, 'Rata-rata keranjang': 50000 })
     expect(rows[0]['Rata-rata transaksi per hari']).toBeCloseTo(0.2)
     expect(rows[5]['Rata-rata penjualan per hari']).toBeCloseTo(18000)
+  })
+})
+
+describe('grandTotal', () => {
+  it('divides the period total by the period day count in perDay (net 450000 / 30)', () => {
+    expect(grandTotal(fixture, 'netSales', 'perDay')).toBeCloseTo(15000)
+    expect(grandTotal(fixture, 'transactions', 'perDay')).toBeCloseTo(8 / 30)
+    expect(grandTotal(fixture, 'netSales', 'total')).toBe(450000)
+    expect(grandTotal(fixture, 'avgBasket', 'perDay')).toBeCloseTo(450000 / 8)
+  })
+  it('is null for an empty report', () => {
+    expect(grandTotal(empty, 'netSales', 'perDay')).toBeNull()
+  })
+})
+
+describe('shadeStep', () => {
+  it('maps value / max onto 0 (empty) and 1..5', () => {
+    expect(shadeStep(null, 10)).toBe(0)
+    expect(shadeStep(0, 10)).toBe(0)
+    expect(shadeStep(5, 0)).toBe(0)
+    expect(shadeStep(0.1, 10)).toBe(1)
+    expect(shadeStep(2, 10)).toBe(1)
+    expect(shadeStep(2.1, 10)).toBe(2)
+    expect(shadeStep(5, 10)).toBe(3)
+    expect(shadeStep(7, 10)).toBe(4)
+    expect(shadeStep(10, 10)).toBe(5)
+  })
+})
+
+describe('hub range helpers', () => {
+  it('defaults the peak tab to the last 4 weeks only when dari and sampai are both empty', () => {
+    expect(hubDayFallbacks('peak', '', '', '2026-12-03')).toEqual({ from: '2026-11-06', to: '2026-12-03' })
+    expect(hubDayFallbacks('peak', '2026-11-01', '', '2026-12-03')).toEqual({ from: '2026-12-03', to: '2026-12-03' })
+    expect(hubDayFallbacks('sales', '', '', '2026-12-03')).toEqual({ from: '2026-12-03', to: '2026-12-03' })
+  })
+  it('names the preset matching the range, else pilih', () => {
+    expect(peakPresetOf('2026-11-06', '2026-12-03', '2026-12-03')).toBe('4-minggu')
+    expect(peakPresetOf('2026-11-27', '2026-12-03', '2026-12-03')).toBe('7-hari')
+    expect(peakPresetOf('2026-11-01', '2026-11-30', '2026-12-03')).toBe('bulan-lalu')
+    expect(peakPresetOf('2026-11-02', '2026-12-03', '2026-12-03')).toBe('pilih')
+  })
+  it('rejects spans over 366 days inclusive', () => {
+    expect(peakRangeError('2025-01-01', '2025-12-31')).toBeNull()
+    expect(peakRangeError('2025-01-01', '2026-01-01')).toBeNull()
+    expect(peakRangeError('2025-01-01', '2026-01-02')).toBe('Rentang maksimal 366 hari.')
+    expect(peakRangeError('', '2025-12-31')).toBe('Pilih tanggal Dari dan Sampai.')
   })
 })
