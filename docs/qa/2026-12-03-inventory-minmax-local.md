@@ -46,7 +46,7 @@ Every new screen is shown beside the existing element it should match, same view
 | Shot | Reference in the same image | Verdict |
 |---|---|---|
 | `daftar-stok-1366.jpg`, `daftar-stok-1440.jpg` | Stok rendah and Stok berlebih above the existing Stok mati | Same pill tabs, FilterBar, summary line, card table, header style (small caps grey), bold product, mono SKU, number tones. No drift in style. DENSITY note below. |
-| `stok-rendah-nama-panjang-1366.jpg` | (worst case) a 76-character name | The name wraps to six lines in its column (row about 165 px); nothing overflows or scrolls. |
+| `stok-rendah-nama-panjang-1366.jpg` | (worst case, OLD layout with a SKU column; superseded) a 76-character name | Taken before the owner moved the SKU under the product name (2026-12-04); kept for history only. Current worst case (104-char name + 64-char SKU without spaces) overflows and clips Saran; realistic data fits, see daftar-stok-1366/1440.jpg. |
 | `pengaturan-1366.jpg`, `pengaturan-1440.jpg` | Persetujuan stok and Stok mati cards above Saran stok | Same card radius, heading, label weight, input and hint style. Pass. |
 | `form-outlet-1366.jpg`, `form-outlet-1440.jpg` | Zona Waktu above Lead time (hari) | Same bold label, input radius and hint style. Pass. |
 | `par-maks-1366.jpg`, `par-maks-1440.jpg` | slice 1's outlet table (PAR alone) below | PAR and Maks stack with small grey labels; same input style as before. Pass. |
