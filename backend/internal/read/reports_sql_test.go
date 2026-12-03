@@ -66,6 +66,9 @@ func TestReportSummarySQLShape(t *testing.T) {
 			if !strings.Contains(sql, "FROM orders o JOIN order_items it") {
 				t.Fatal("without a method filter topProducts reads orders directly (parallel workers)")
 			}
+			if !strings.Contains(sql, "FROM so o JOIN order_items it") {
+				t.Fatal("the part-refunded sales come from the materialised sale set, not another orders scan")
+			}
 		})
 	}
 }

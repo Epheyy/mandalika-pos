@@ -112,9 +112,9 @@ prod AS (
                               ELSE x.subtotal * (x.quantity - x.rq) / x.quantity END)
                 FROM (SELECT it.product_id, it.product_name, it.quantity, it.subtotal,
                              COALESCE(SUM(ri.quantity), 0) AS rq
-                        FROM %[3]s JOIN order_items it ON it.order_id = o.id
+                        FROM %[5]s JOIN order_items it ON it.order_id = o.id
                         LEFT JOIN order_refund_items ri ON ri.order_item_id = it.id
-                        %[4]s AND o.status = 'partially_refunded'
+                        %[6]s AND o.status = 'partially_refunded'
                         GROUP BY it.id) x
                 WHERE x.rq = 0 OR x.quantity > x.rq  -- a fully returned line of a part-refunded order is gone
                 GROUP BY x.product_id) pp
@@ -146,7 +146,8 @@ SELECT json_build_object(
   'byPaymentMethod',pay.by_pm,'grossByPaymentMethod',gpay.by_pm,
   'refundsByPaymentMethod',rpay.by_pm,
   'topProducts',prod.top,'dailySales',daily.rows)
-FROM agg, ragg, pay, gpay, rpay, prod, daily`, sale.ctes, refundWhere, sale.prodSrc, sale.prodWhere)
+FROM agg, ragg, pay, gpay, rpay, prod, daily`, sale.ctes, refundWhere, sale.prodSrc, sale.prodWhere,
+		sale.partSrc, sale.partWhere)
 	return sql, args
 }
 
@@ -183,9 +184,10 @@ func echoSummaryWindow(v api.ReportSummary, f OrderFilter) (api.ReportSummary, e
 
 // summarySale is the sale side of ReportSummary's statement: CTEs defining agg (totals), sd (one
 // row per sale day: d, s, n, g, gn), pay and gpay (the by-method maps), and the sale rows
-// topProducts reads (prodSrc, aliased o, under prodWhere).
+// topProducts reads (prodSrc, aliased o, under prodWhere; partSrc under partWhere for the part-refunded
+// sales, a few of them).
 type summarySale struct {
-	ctes, prodSrc, prodWhere string
+	ctes, prodSrc, prodWhere, partSrc, partWhere string
 }
 
 // summarySaleCTEs renders the sale side (C6a): wholeSaleCTEs without a method filter or under the
@@ -210,9 +212,9 @@ func summarySaleCTEs(f OrderFilter, saleWhere string, args *[]any) summarySale {
 //     nets exactly 0: pay sums every row and the condition only decides whether a method appears
 //     (a fully refunded split order still keeps its +QRIS / -cash rows). gpay sums the payment lines.
 //
-// topProducts reads orders under saleWhere itself, so its join of the completed sales with
+// topProducts reads orders under saleWhere itself for the completed sales, so their join with
 // order_items, the largest of the statement, runs on parallel workers (a CTE scan would keep it on
-// one process). The sale side deliberately stays on the materialised so: a parallel hash keeps its
+// one process); the few part-refunded sales come from so. The sale side deliberately stays on the materialised so: a parallel hash keeps its
 // shared memory until the statement ends, and adding a second big one (orders x order_tenders) over
 // a year of load data overflowed Docker's default 64 MB /dev/shm.
 func wholeSaleCTEs(saleWhere string) summarySale {
@@ -259,7 +261,8 @@ gpay AS (
   SELECT COALESCE(json_object_agg(payment_method, s),'{}'::json) AS by_pm
   FROM (SELECT method AS payment_method, SUM(g) AS s FROM sm GROUP BY method HAVING bool_or(has_line)) t
 )`, saleWhere, tenderlines.SetLines("so", []string{"status"}))
-	return summarySale{ctes: ctes, prodSrc: "orders o", prodWhere: saleWhere}
+	// The part-refunded sales are few: that branch reads so instead of scanning orders again.
+	return summarySale{ctes: ctes, prodSrc: "orders o", prodWhere: saleWhere, partSrc: "so o", partWhere: "WHERE true"}
 }
 
 // methodSaleCTEs renders the sale side under a method filter (D-66).
@@ -320,7 +323,7 @@ sd AS (
 )`, lineSrc)
 	return summarySale{
 		ctes:    so + ",\n" + summaryLinesCTE("so") + ",\n" + sb + ",\n" + rest,
-		prodSrc: "sb o", prodWhere: "WHERE o.has_line",
+		prodSrc: "sb o", prodWhere: "WHERE o.has_line", partSrc: "sb o", partWhere: "WHERE o.has_line",
 	}
 }
 

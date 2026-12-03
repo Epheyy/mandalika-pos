@@ -13,7 +13,7 @@ of alternating old/new runs in one process. Nothing ran against run.app or pages
 | Part | Time | Why |
 |---|---|---|
 | topProducts (`prod`) | 13.4 s | The materialised sale set `sb` was estimated at 5k rows for 990k, so the join with `order_items` ran as 990,834 index probes, then an external sort of 2.5M lines (187 MB on disk). The correlated refund-units subquery also kept it off parallel workers. |
-| JIT compile | 4.9 s | The statement costs far above `jit_above_cost`; 255 functions compiled. |
+| JIT compile | 4.9 s | The statement costs far above `jit_above_cost`; 255 functions compiled. JIT is on in this container; the live database's setting was not checked, so this part of the gain may not apply there. |
 | byPaymentMethod (`sbl` -> `pay`) | 5.8 s | A per-(order, method) aggregate of 1.04M groups, spilled to disk (95 MB). |
 | sale set `sb` | 2.2 s (+ JIT) | One scan plus a second scan of `orders` for the refund semi-join, 1.04M rows materialised. |
 
@@ -25,7 +25,8 @@ The request deadline is 25 s, hence the 503.
    health use). Pure win; it also stops pgx's cached statement drifting to a generic plan after five runs.
 2. **topProducts in two pre-aggregated parts:** lines of completed sales (nearly all) aggregate by product without the refund
    items; lines of partially refunded sales keep `rq` = every refund item of the line (any refund day). Without a method filter
-   it reads `orders` under the sale filter directly, so the big join runs on parallel workers. Numeric sums are exact, so adding
+   the completed part reads `orders` under the sale filter directly, so the big join runs on parallel workers; the few
+   part-refunded sales come from the materialised sale set (no extra scan of `orders`). Numeric sums are exact, so adding
    the two parts equals one sum over all lines.
 3. **Sale side without a method filter (or under `split`):** a lean materialised sale set `so` (five columns, no refund join);
    daily sums from `so` with the sale set's refunds netted per sale day (agg is the sum of the days); the by-method maps from
@@ -52,8 +53,9 @@ legacy instants, q by cashier and by order number, quarter one outlet). Compared
 | inside a rolled-back transaction: a third of the refunded sales turned partially refunded (half the amount, a third of their refund items dropped, a third reduced by one unit), a fifth of those with a second refund of Rp 1.000 paid in QRIS three days later, then ANALYZE | 16/16 identical (raw SQL JSON too) |
 
 Postgres gates (`python scripts/ci/postgres_gate.py --only a27,sp,rl,vd,xo,cr,bn,bd,au --go-runner docker`): all nine pass,
-A27 (with the refund-date and Jam Ramai subtests) and SP (subtest 13 compares the summary with the older statement on split,
-refunded, cancelled, partially refunded and tenderless fixtures) included. Opus review of the SQL: no input found where a value
+A27 (with the refund-date, Jam Ramai and Bandingkan Periode parity subtests) and SP (subtest 13 compares the summary with the
+older statement on split, refunded, cancelled, partially refunded and tenderless fixtures) included; A27, SP and RL re-run on the
+final version. The 16-shape comparison above was also re-run on the final version, plain and with partially refunded sales. Opus review of the SQL: no input found where a value
 or a map key differs; its comment fixes are applied.
 
 **Not changed, for the owner:** topProducts orders by revenue only, with no tie-break, before and after this change. Two products
@@ -63,18 +65,34 @@ changes output where ties exist.
 
 ## Speed
 
-Statement only (harness, old with the server's JIT default as deployed, new with its prelude), three alternating rounds,
-min / median / max:
+Statement only (harness, old with this container's default `jit = on`, new with its prelude), alternating old/new rounds,
+min / median / max. Final version:
 
 | Range, scope | Before | After |
 |---|---|---|
-| 366 days, Semua Outlet | 29.9 / 31.9 / 73.6 s | 8.1 / 9.8 / 10.1 s |
+| 366 days, Semua Outlet | 18.4 / 19.5 / 19.9 s | 5.0 / 5.2 / 10.5 s |
+| 366 days, Semua Outlet, status refunded | 1.45 / 1.49 / 1.55 s | 1.19 / 1.19 / 1.21 s |
+| 366 days, Semua Outlet, Split-Payment (matches no sale here) | 0.79 / 0.85 / 1.24 s | 1.15 / 1.24 / 1.33 s **(slower)** |
+| with partially refunded sales: 366 days, status partially_refunded | 1.53 / 1.54 / 1.78 s | 1.10 / 1.11 / 1.14 s |
+| with partially refunded sales: 366 days, Split-Payment | 0.76 / 0.81 / 1.01 s | 1.12 / 1.16 / 1.20 s **(slower)** |
+
+The Split-Payment rows are the cost of the parallel product join: when the sale set is (nearly) empty but the filter cannot use
+an index, the completed-sales part still scans `orders` once more than before (about +0.35 s here). Any filter that matches many
+sales gains far more.
+
+Measured on the version just before the part-refunded branch moved to the sale set (that change only removes a scan):
+
+| Range, scope | Before | After |
+|---|---|---|
 | no dates, Semua Outlet | 24.0 / 27.6 / 31.6 s | 4.6 / 8.1 / 11.7 s |
 | October, Semua Outlet | 2.9 / 3.3 / 4.5 s | 1.8 / 2.6 / 2.7 s |
 | 366 days, Load Outlet 01 | 2.2 / 2.7 / 3.6 s | 1.4 / 1.7 / 1.7 s |
 | one day, Load Outlet 01 | 9 / 11 / 48 ms | 10 / 10 / 10 ms |
 | October, Load Outlet 01, cash | 0.91 / 0.97 / 2.5 s | 0.73 / 0.85 / 1.4 s |
 | 366 days, Semua Outlet, cash (method filter) | 38.0 / 46.1 / 50.3 s | 34.4 / 41.0 / 43.7 s |
+| with partially refunded sales: 366 days, cash | 24.6 / 25.6 / 103.4 s | 20.2 / 21.3 / 26.9 s |
+| with partially refunded sales: October, qris | 0.73 / 3.46 / 4.43 s | 0.80 / 0.83 / 0.84 s |
+| with partially refunded sales: October, Load Outlet 01, cash | 0.70 / 0.71 / 1.21 s | 0.53 / 0.69 / 0.91 s |
 
 Single EXPLAIN runs of the new full-year statement: topProducts 2.4 s (on parallel workers), the sale side 3-5 s, refunds and
 daily under 1 s; peak /dev/shm about 37 MB.
@@ -91,7 +109,8 @@ of the 200 responses were identical):
 | one day, Load Outlet 01 | 0.19 / 0.01 / 0.01 s | 0.01 / 0.02 / 0.01 s |
 | 366 days, Semua Outlet, cash | 24.5 s / **503** / **503** | **503** / **503** / **503** |
 
-By the volume ratio, a full year of Semua Outlet should take about 1.5-2 s at today's real volume.
+(API runs were on the version before the part-refunded branch moved to the sale set.) By the volume ratio, a full year of
+Semua Outlet should take about 1.5-2 s at today's real volume.
 
 A localhost-only test admin with a generated password was created for this run and deleted afterwards (with its login events
 and refresh tokens).
@@ -104,7 +123,5 @@ and refresh tokens).
   set, which the planner estimates at a few hundred rows. Rebuilding it the way the unfiltered path was rebuilt is its own
   change: per-day sums of the method's lines and refunds, order counts from a "has a line in the method" test, and the maps
   from the same per-(method, rid) sums restricted to the method.
-- **Partial index, to propose to the owner, not added:** `CREATE INDEX CONCURRENTLY ... ON orders (business_date) WHERE
-  status = 'partially_refunded'`. topProducts' part-refunded branch scans `orders` for that status (no index today): about
-  0.1-0.2 s on this copy, which has none. The index would make it an index scan for any range. Bandingkan Periode's product
-  part has the same scan.
+- **No index needed:** an early version scanned `orders` for partially refunded sales on every call (no index on status); the
+  final version reads them from the materialised sale set, so the partial index considered at the start is not proposed.
