@@ -146,6 +146,21 @@ func runPeriodCompare(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sec
 		check("A mks", get(mks, aFrom, aTo), figs{50000, 1, 1, []read.PeriodOutletFigures{oM(50000, 1)},
 			[]read.PeriodProductFigures{prod(p2, "Parfum B", 1, 50000)}})
 		check("B mks", get(mks, bFrom, bTo), figs{0, 0, 0, []read.PeriodOutletFigures{}, []read.PeriodProductFigures{}})
+		// Refund-only window: refund #1 lands on 2026-12-01 with no sale in that window, so the outlet
+		// has a refunds side but no sales side (FULL OUTER JOIN) and a negative net.
+		var rday string
+		if err := pool.QueryRow(ctx, `SELECT refund_business_date::text FROM order_refunds WHERE order_id=$1`, part3).Scan(&rday); err != nil {
+			t.Fatal(err)
+		}
+		if rday != "2026-12-01" {
+			t.Fatalf("refund #1 refund_business_date=%s want 2026-12-01", rday)
+		}
+		ro := get(all, "2026-12-01", "2026-12-01")
+		check("refund only", ro, figs{-50000, 0, 0, []read.PeriodOutletFigures{oJ(-50000, 0)}, []read.PeriodProductFigures{}})
+		parity("refund only", all, "2026-12-01", "2026-12-01", ro.NetSales, ro.Transactions)
+		for _, o := range ro.Outlets {
+			parity("refund only "+o.OutletName, read.Scope{OutletID: o.OutletID}, "2026-12-01", "2026-12-01", o.NetSales, o.Transactions)
+		}
 		check("future", get(all, "2026-12-07", "2026-12-13"), figs{0, 0, 0, []read.PeriodOutletFigures{}, []read.PeriodProductFigures{}})
 	})
 }
