@@ -2,8 +2,6 @@ import { useState } from 'react'
 import type { DeadStockResponse, DeadStockRow, Outlet } from '@mandalika/api'
 import { PackageX } from 'lucide-react'
 import { api } from '../../api'
-import { useAuth } from '../../auth'
-import { useOutlet } from '../../outlet'
 import { downloadCsvText } from '../../lib/csvUtils'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
 import { navigate } from '../../lib/router/navigate'
@@ -15,7 +13,8 @@ import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { resolveOutletZone } from '../stockio/stockIoForm'
-import { DAFTAR_SCHEMA, LIST_KINDS, cardLinkFor, deadStockQuery, lastSoldListLabel, listKind, outletSelectValue, scopeOutletId, summaryLine } from './daftarStok'
+import { DaftarSearch, OutletScopeSelect, identityColumns, useDaftarScope } from './daftarScope'
+import { DAFTAR_SCHEMA, LIST_KINDS, cardLinkFor, deadStockQuery, lastSoldListLabel, listKind, summaryLine } from './daftarStok'
 import type { DaftarState } from './daftarStok'
 import { lastCountedLabel } from './lastCounted'
 import { StockLevelsList } from './StockLevelsList'
@@ -38,13 +37,11 @@ export function DaftarStok() {
 }
 
 function DeadStockList({ state, setState }: { state: DaftarState; setState: SetState }) {
-  const { outlets, outletId, allowCombined, canSwitch } = useOutlet()
-  const { user } = useAuth()
   const page = Math.max(1, state.hal)
 
-  // The select and the query share this scope. A user with no switch has one outlet: the server clamps to it, so no outlet is sent.
-  const scope = scopeOutletId(outletId, allowCombined, user?.outletId ?? null)
-  const query = deadStockQuery(state, allowCombined, canSwitch && scope ? scope : null)
+  // The select and the query share one scope; see useDaftarScope.
+  const { activeOutletId, allowCombined, outletValue, exportOutletLabel } = useDaftarScope(state)
+  const query = deadStockQuery(state, allowCombined, activeOutletId)
   const q = usePolledQuery<DeadStockResponse>(
     () => api.listDeadStock(query),
     [query.outletId, query.deadDays, query.q, query.page, query.limit],
@@ -65,11 +62,7 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
   const zoneOf = (rowOutletId: string) => resolveOutletZone(zoneQ.data, rowOutletId, zoneQ.error !== null) ?? DEFAULT_TIMEZONE
 
   const columns: Column<DeadStockRow>[] = [
-    { id: 'outlet', header: 'Outlet', cell: (r) => r.outletName },
-    { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
-    { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
-    { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono">{r.sku || '—'}</span> },
-    { id: 'stok', header: 'Stok', align: 'right', cell: (r) => <span className="font-black">{r.stock}</span> },
+    ...identityColumns<DeadStockRow>(),
     { id: 'perjalanan', header: 'Dalam perjalanan', align: 'right', cell: (r) => inTransitLabel(r.inTransit) },
     { id: 'terjual', header: 'Terakhir terjual', cell: (r) => lastSoldListLabel(r.daysSinceSale) },
     { id: 'dihitung', header: 'Terakhir dihitung', cell: (r) => lastCountedLabel(r.lastCountedAt, zoneOf(r.outletId), nowIso) },
@@ -81,8 +74,6 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
     downloadCsvText(text, 'stok-mati.csv')
   }
 
-  const outletName = (id: string) => outlets.find((o) => o.id === id)?.name ?? 'Outlet terpilih'
-  const outletValue = outletSelectValue(state, allowCombined, scope)
   const activeCount = [state.outlet, state.batas, state.q].filter((v) => v !== '').length
 
   return (
@@ -94,7 +85,7 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
           <ExportButton
             rowCount={q.data ? total : null}
             filterSummary={[
-              query.outletId === 'all' ? 'Semua outlet' : query.outletId ? outletName(query.outletId) : 'Outlet Anda',
+              exportOutletLabel(query.outletId),
               `Batas ${q.data?.deadDays ?? batasValue} hari`,
               ...(query.q ? [`Cari "${query.q}"`] : []),
             ]}
@@ -103,17 +94,7 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
         }
       >
         <FilterBar.Chips label="Jenis daftar" items={LIST_KINDS} value="mati" onChange={(daftar) => setState({ daftar, hal: 1 })} />
-        {canSwitch && (
-          <FilterBar.Select
-            label="Outlet"
-            value={outletValue}
-            onChange={(v) => setState({ outlet: v, hal: 1 })}
-            options={[
-              ...(allowCombined ? [{ value: '', label: 'Semua outlet' }] : []),
-              ...outlets.map((o) => ({ value: o.id, label: o.name })),
-            ]}
-          />
-        )}
+        <OutletScopeSelect value={outletValue} onChange={(v) => setState({ outlet: v, hal: 1 })} />
         <FilterBar.Select
           label="Batas"
           value={batasValue}
@@ -125,12 +106,7 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
           }
           disabled={knownSaved === null}
         />
-        <FilterBar.Search
-          label="Cari produk, SKU, atau barcode"
-          placeholder="Cari..."
-          value={state.q}
-          onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })}
-        />
+        <DaftarSearch value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} />
       </FilterBar>
 
       {q.data && <p className="text-sm font-bold text-ink-700">{summaryLine(q.data.summary)}</p>}
