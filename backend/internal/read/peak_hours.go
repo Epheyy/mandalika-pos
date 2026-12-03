@@ -7,8 +7,8 @@ import (
 )
 
 // PeakHoursCell and PeakHoursReport mirror the OpenAPI schemas of the same name field for field.
-// oapi-codegen prunes schemas no operation references, so internal/api has no such types until the
-// route lands; the handler then converts with PeakHoursReport(report) (identical fields).
+// oapi-codegen prunes schemas no operation references, so internal/api had no such types when this
+// file landed; the handler converts cell by cell with api.PeakHoursCell(c) (identical fields).
 type PeakHoursCell struct {
 	Weekday      int     `json:"weekday"`
 	HourSlot     int     `json:"hourSlot"`
@@ -55,7 +55,13 @@ func WeekdayOccurrences(dateFrom, dateTo string) ([7]int, error) {
 // order_business_date rule). slot = local hour, +24 when the capture falls on the day after the
 // business day (a shift still open past midnight), capped at 47 so a long-open shift stays on the
 // grid. Only non-empty cells are returned.
+//
+// Only f.Scope, f.DateFrom and f.DateTo are honoured: PaymentMethod, Status and Q would change the
+// sale set, so they are dropped on purpose (the report totals must equal ReportSummary's
+// totalOrders / totalSales for the same range and scope). The report totals come from SQL numeric
+// sums (a GROUPING SETS grand-total row), not from adding the float64 cells in Go.
 func (r *Repo) PeakHours(ctx context.Context, f OrderFilter) (PeakHoursReport, error) {
+	f = OrderFilter{Scope: f.Scope, DateFrom: f.DateFrom, DateTo: f.DateTo}
 	out := PeakHoursReport{Cells: []PeakHoursCell{}, WeekdayDays: make([]int, 7)}
 	days, err := WeekdayOccurrences(f.DateFrom, f.DateTo)
 	if err != nil {
@@ -83,25 +89,31 @@ WITH sb AS (
 loc AS (
   SELECT status, net_total, business_date, cap AT TIME ZONE timezone AS lt FROM sb
 )
-SELECT extract(isodow FROM business_date)::int AS wd,
-       (extract(hour FROM lt) + 24 * LEAST(1, GREATEST(0, lt::date - business_date)))::int AS slot,
+SELECT wd, slot,
        COUNT(*) FILTER (WHERE status IN ('completed','partially_refunded')) AS txns,
        COALESCE(SUM(net_total), 0)::float8 AS net
-FROM loc
-GROUP BY wd, slot
+FROM (SELECT extract(isodow FROM business_date)::int AS wd,
+             (extract(hour FROM lt) + 24 * LEAST(1, GREATEST(0, lt::date - business_date)))::int AS slot,
+             status, net_total
+      FROM loc) x
+GROUP BY GROUPING SETS ((wd, slot), ())
 ORDER BY wd, slot`, where), args...)
 	if err != nil {
 		return out, fmt.Errorf("peak hours: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var wd, slot *int
 		var c PeakHoursCell
-		if err := rows.Scan(&c.Weekday, &c.HourSlot, &c.Transactions, &c.NetSales); err != nil {
+		if err := rows.Scan(&wd, &slot, &c.Transactions, &c.NetSales); err != nil {
 			return out, fmt.Errorf("peak hours scan: %w", err)
 		}
+		if wd == nil || slot == nil { // the () grand-total row
+			out.Transactions, out.NetSales = c.Transactions, c.NetSales
+			continue
+		}
+		c.Weekday, c.HourSlot = *wd, *slot
 		out.Cells = append(out.Cells, c)
-		out.Transactions += c.Transactions
-		out.NetSales += c.NetSales
 	}
 	if err := rows.Err(); err != nil {
 		return out, err

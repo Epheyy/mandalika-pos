@@ -7706,6 +7706,24 @@ paths:
         '400': { description: "missing or unparseable date range" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "no view_reports, or a non-admin with no active outlet" }
+  /api/v1/reports/peak-hours:
+    get:
+      operationId: getPeakHours
+      tags: [reports]
+      summary: Jam Ramai, sales by weekday and hour slot (view_reports; outlet-scoped like the other reports)
+      parameters:
+        - { name: dateFrom, in: query, required: true, description: "Inclusive business day (YYYY-MM-DD, outlet zone).", schema: { type: string } }
+        - { name: dateTo, in: query, required: true, description: "Inclusive business day (YYYY-MM-DD, outlet zone); at most 366 days after dateFrom.", schema: { type: string } }
+        - { name: outletId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PeakHoursResponse' }
+        '400': { description: "missing or unparseable date range, dateFrom after dateTo, or a span over 366 days" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or a non-admin with no active outlet" }
   /api/v1/reports/sales-ratings:
     get:
       operationId: listSalesRatings

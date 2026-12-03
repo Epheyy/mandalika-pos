@@ -2,18 +2,26 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/config"
+	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 )
 
 // runPeakHours is the Jam Ramai gate (a subtest of TestReportSummaryPostgres): sales grouped by
 // ISO weekday of business_date and hour slot of the capture time in the outlet zone,
 // money = ReportSummary.totalSales rule (sale minus ALL its refunds, refund comes off the sale's hour).
-func runPeakHours(t *testing.T, ctx context.Context, pool *pgxpool.Pool, exec func(string, ...any)) {
+func runPeakHours(t *testing.T, ctx context.Context, pool *pgxpool.Pool, secret []byte, exec func(string, ...any)) {
 	const outJ = "00000000-0000-4000-8900-000000000001"
 	const outM = "00000000-0000-4000-8900-000000000002"
 	const cashier = "00000000-0000-4000-8900-000000000009"
@@ -104,6 +112,83 @@ func runPeakHours(t *testing.T, ctx context.Context, pool *pgxpool.Pool, exec fu
 		cells, tx, net, _ = peak(all, "2026-12-07", "2026-12-13")
 		if len(cells) != 0 || tx != 0 || net != 0 {
 			t.Fatalf("empty window: %+v %d %v", cells, tx, net)
+		}
+	})
+	t.Run("peak_hours_http", func(t *testing.T) {
+		h := &Handlers{Repo: read.New(pool)}
+		authWrap := mw.RequireAuth(&config.Config{AccessSecret: secret})
+		router := chi.NewRouter()
+		router.With(authWrap, mw.RequirePermission("view_reports")).Get("/reports/peak-hours", h.PeakHours)
+		router.With(authWrap, mw.RequirePermission("view_reports")).Get("/reports/sales-performance", h.SalesPerformance)
+		get := func(path, role, outlet string) (int, []byte) {
+			t.Helper()
+			tok, err := auth.IssueAccess(secret, time.Hour, cashier, role, outlet, []string{"view_reports"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			return w.Code, w.Body.Bytes()
+		}
+		const base = "/reports/peak-hours?"
+		for name, c := range map[string]struct {
+			query string
+			code  int
+			msg   string
+		}{
+			"missing dateTo":       {"dateFrom=2026-11-23", 400, ""},
+			"from after to":        {"dateFrom=2026-11-29&dateTo=2026-11-23", 400, `Tanggal "Dari" lebih akhir dari "Sampai". Ubah rentang tanggal agar data tampil.`},
+			"367 days":             {"dateFrom=2025-01-01&dateTo=2026-01-02", 400, "Rentang maksimal 366 hari."},
+			"366 days":             {"dateFrom=2025-01-01&dateTo=2026-01-01", 200, ""},
+			"mks manager asks jkt": {"dateFrom=2026-11-23&dateTo=2026-11-29&outletId=" + outJ, 403, ""},
+		} {
+			role, outlet := "admin", ""
+			if name == "mks manager asks jkt" {
+				role, outlet = "manager", outM
+			}
+			code, body := get(base+c.query, role, outlet)
+			if code != c.code {
+				t.Fatalf("%s: %d %s", name, code, body)
+			}
+			if c.msg != "" {
+				var e struct{ Error string }
+				if json.Unmarshal(body, &e) != nil || e.Error != c.msg {
+					t.Fatalf("%s: message %s", name, body)
+				}
+			}
+		}
+		// The same 403 guard as sales-performance.
+		if code, body := get("/reports/sales-performance?dateFrom=2026-11-23&dateTo=2026-11-29&outletId="+outJ, "manager", outM); code != 403 {
+			t.Fatalf("sales-performance control: %d %s", code, body)
+		}
+		code, body := get(base+"dateFrom=2026-11-23&dateTo=2026-11-29", "admin", "")
+		if code != 200 {
+			t.Fatalf("%d %s", code, body)
+		}
+		var r struct {
+			Data struct {
+				Cells []struct {
+					Weekday, HourSlot, Transactions int
+					NetSales                        float64
+				}
+				WeekdayDays  []int
+				Transactions int
+				NetSales     float64
+			}
+		}
+		if err := json.Unmarshal(body, &r); err != nil {
+			t.Fatal(err)
+		}
+		got := [][4]float64{}
+		for _, c := range r.Data.Cells {
+			got = append(got, [4]float64{float64(c.Weekday), float64(c.HourSlot), float64(c.Transactions), c.NetSales})
+		}
+		want := [][4]float64{{1, 9, 1, 50000}, {1, 10, 1, 100000}, {2, 19, 1, 140000}, {3, 14, 1, 40000}, {5, 24, 1, 30000}}
+		if !reflect.DeepEqual(got, want) || r.Data.Transactions != 5 || r.Data.NetSales != 360000 ||
+			!reflect.DeepEqual(r.Data.WeekdayDays, []int{1, 1, 1, 1, 1, 1, 1}) {
+			t.Fatalf("body %s", body)
 		}
 	})
 }
