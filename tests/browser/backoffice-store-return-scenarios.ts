@@ -104,7 +104,12 @@ export const storeReturnFlow = async (page: ScenarioPage) => {
   await page.getByRole('cell', { name: 'RT-2026-00001' }).waitFor()
   check((await page.getByRole('row', { name: /RT-2026-00001/ }).textContent())?.includes('Dikirim') === true, 'the row carries the Dikirim chip')
   check(await navItem(page, 'storeReturns').isVisible(), 'the sidebar lists Retur ke Gudang')
+  const incomingRequest = page.waitForRequest((r) => {
+    const u = new URL(r.url())
+    return u.pathname.endsWith('/inventory/store-returns') && u.searchParams.get('status') === 'sent' && u.searchParams.get('outletId') === 'all'
+  })
   await page.getByRole('tab', { name: 'Retur masuk' }).click()
+  await incomingRequest
   await page.getByRole('cell', { name: 'RT-2026-00001' }).waitFor()
   check(listCalls.some((q) => q.get('status') === 'sent' && q.get('outletId') === 'all'), `Retur masuk asks status=sent&outletId=all: ${listCalls.map(String)}`)
   results.push({ step: 'list-and-retur-masuk-tab' })
@@ -142,7 +147,9 @@ export const storeReturnFlow = async (page: ScenarioPage) => {
   await deepLink(page, '#/persetujuan-stok')
   await page.getByRole('cell', { name: 'RT-2026-00002' }).waitFor()
   check((await page.getByRole('row', { name: /RT-2026-00002/ }).textContent())?.includes('Retur ke Gudang') === true, 'the queue row names the kind')
+  const kindRequest = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/inventory/approvals') && new URL(r.url()).searchParams.get('kind') === 'store_return')
   await page.getByLabel('Jenis').selectOption('store_return')
+  await kindRequest
   await page.waitForFunction(() => location.hash.includes('jenis=store_return'))
   check(approvalCalls.some((q) => q.get('kind') === 'store_return'), `queue asks kind=store_return: ${approvalCalls.map(String)}`)
   results.push({ step: 'persetujuan-stok-lists-retur' })
