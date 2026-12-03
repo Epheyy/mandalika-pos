@@ -115,7 +115,7 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
   `prevInterval` rule), "Hari yang sama bulan lalu" (default; Dec 1-2 vs Nov 1-2, a fair month-to-date
   comparison; days past the end of a shorter month are clamped), "Tahun lalu" (same dates a year back),
   "Pilih sendiri". Both periods max 366 days.
-- **Change:** Selisih = A - B; % = (A - B) / B, shown as "baru" when B is 0 and A is not, blank when
+- **Change:** Selisih = A - B; % = (A - B) / |B| (see the section 5 notes), shown as "baru" when B is 0 and A is not, blank when
   both are 0. Up is green, down is red (semantic colours from the theme).
 - **Any two ranges are computed [CALL]:** each period shows its length in days; when the lengths differ
   a note says so ("Periode A 2 hari, Periode B 7 hari"); overlapping ranges are allowed with a note.
@@ -135,6 +135,9 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
 
 ### Built behaviour worth knowing (Bandingkan Periode)
 
+- **Refund note under the tiles:** besides "Refund dikurangkan pada hari refund, sama seperti Ringkasan." the tab
+  says "Item terjual dan Per produk: unit yang direfund dikurangkan dari periode penjualannya." (the product rule takes
+  partially refunded units off the sale's own period and leaves fully refunded sales out).
 - **% change uses |B|:** % = (A - B) / |B|. A negative B (an outlet whose only activity in B was refunds) still reads
   "up" when A is higher; the sign of the change follows A - B, never the sign of B. B = 0 stays "baru" / blank as above.
 - **"Hari yang sama bulan lalu" / "Tahun lalu" (owner call):** both ends of A move back one month (12 months for

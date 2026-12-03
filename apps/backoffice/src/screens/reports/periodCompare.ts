@@ -3,7 +3,7 @@
 import type { PeriodCompareReport } from '@mandalika/api'
 import { shiftDay } from '../../lib/businessDay'
 import { peakRangeError } from './peakHours'
-import { dateRangeError } from './reportFilters'
+import { dateRangeError, isDay } from './reportFilters'
 
 export type DayRange = { from: string; to: string }
 export type ComparePresetA = 'hari-ini' | 'kemarin' | '7-hari' | 'bulan-ini' | 'bulan-lalu' | 'pilih'
@@ -117,6 +117,8 @@ export function resolveRangeB(
   a: DayRange,
 ): { range: DayRange; error: string | null } {
   const range = pb === 'pilih' ? { from: pbDari, to: pbSampai } : compareRangeB(isModeB(pb) ? pb : 'bulan-lalu', a)
+  // A typed or URL-carried B date that is not a real day would otherwise do NaN math below (or reach the server).
+  if (pb === 'pilih' && !(isDay(range.from) && isDay(range.to))) return { range, error: 'Periode B: Pilih tanggal Dari dan Sampai.' }
   const problem = dateRangeError(range.from, range.to) ?? peakRangeError(range.from, range.to)
   return { range, error: problem === null ? null : `Periode B: ${problem}` }
 }
@@ -149,7 +151,9 @@ export function productRows(r: PeriodCompareReport, search: string, sort: Compar
     .filter((p) => q === '' || p.productName.toLowerCase().includes(q))
     .map((p) => withChange(p, p.revenueA, p.revenueB))
   const key = (p: CompareProductRow) => (sort === 'penjualan-a' ? -p.revenueA : sort === 'naik' ? -p.diff : p.diff)
-  return rows.sort((x, y) => key(x) - key(y) || x.productName.localeCompare(y.productName))
+  // Ties follow the server's order: A desc, then B desc, then name.
+  const tieB = (x: CompareProductRow, y: CompareProductRow) => (sort === 'penjualan-a' ? y.revenueB - x.revenueB : 0)
+  return rows.sort((x, y) => key(x) - key(y) || tieB(x, y) || x.productName.localeCompare(y.productName))
 }
 
 export function outletRows(r: PeriodCompareReport): CompareOutletRow[] {
@@ -159,7 +163,7 @@ export function outletRows(r: PeriodCompareReport): CompareOutletRow[] {
       basketA: basket(o.netSalesA, o.transactionsA),
       basketB: basket(o.netSalesB, o.transactionsB),
     }))
-    .sort((x, y) => y.netSalesA - x.netSalesA || x.outletName.localeCompare(y.outletName))
+    .sort((x, y) => y.netSalesA - x.netSalesA || y.netSalesB - x.netSalesB || x.outletName.localeCompare(y.outletName))
 }
 
 export type CompareKpi = {
@@ -218,6 +222,8 @@ export function toCompareOutletExport(rows: CompareOutletRow[]): Record<string, 
   }))
 }
 
-export function compareFilterSummary(a: DayRange, b: DayRange, outletName: string | null): string[] {
-  return [outletName ?? 'Semua Outlet', `Periode A: ${a.from} sampai ${a.to}`, `Periode B: ${b.from} sampai ${b.to}`]
+export function compareFilterSummary(a: DayRange, b: DayRange, outletName: string | null, search = ''): string[] {
+  const summary = [outletName ?? 'Semua Outlet', `Periode A: ${a.from} sampai ${a.to}`, `Periode B: ${b.from} sampai ${b.to}`]
+  const q = search.trim()
+  return q === '' ? summary : [...summary, `Cari produk: ${q}`]
 }

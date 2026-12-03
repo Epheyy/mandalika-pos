@@ -3,7 +3,7 @@ import type { PeriodCompareReport } from '@mandalika/api'
 import { GitCompareArrows } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { exportToCSV, exportToXLSX } from '../../lib/csvUtils'
+import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
@@ -91,6 +91,11 @@ const PRODUCT_COLUMNS: Column<CompareProductRow>[] = [
   { id: 'diff', header: 'Selisih', align: 'right', cell: (r) => <ChangeText change={r} fmt={money} /> },
 ]
 
+/** File name base: module + outlet label + both ranges (+ the product search); the export adds today's date. */
+function exportName(base: string, a: DayRange, b: DayRange, outletName: string | null, search = ''): string {
+  return buildExportName(base, [outletName ?? 'Semua Outlet', `A ${a.from}..${a.to}`, `B ${b.from}..${b.to}`, search.trim()])
+}
+
 function ExportPair({ rows, name, filterSummary }: { rows: Record<string, unknown>[]; name: string; filterSummary: string[] }) {
   const props = { rowCount: rows.length, filterSummary, disabled: rows.length === 0 }
   return (
@@ -101,16 +106,27 @@ function ExportPair({ rows, name, filterSummary }: { rows: Record<string, unknow
   )
 }
 
+/** Cari / Urutkan / Tampilkan semua; owned by the tab so they survive a range or outlet change. */
+export interface ProductViewState {
+  search: string
+  sort: CompareSort
+  showAll: boolean
+  setSearch: (v: string) => void
+  setSort: (v: CompareSort) => void
+  setShowAll: (v: boolean) => void
+}
+
 interface ProductCardProps {
   report: PeriodCompareReport
-  filterSummary: string[]
+  a: DayRange
+  b: DayRange
+  outletName: string | null
+  view: ProductViewState
 }
 
 /** "Per produk": search and sort apply to the table and to the export; only the table honours the 50-row limit. */
-function ProductCard({ report, filterSummary }: ProductCardProps) {
-  const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<CompareSort>('penjualan-a')
-  const [showAll, setShowAll] = useState(false)
+function ProductCard({ report, a, b, outletName, view }: ProductCardProps) {
+  const { search, sort, showAll, setSearch, setSort, setShowAll } = view
   const rows = productRows(report, search, sort)
   const shown = showAll ? rows : rows.slice(0, PRODUCT_LIMIT)
   return (
@@ -121,7 +137,11 @@ function ProductCard({ report, filterSummary }: ProductCardProps) {
         <Select label="Urutkan" value={sort} onChange={(e) => setSort(e.target.value as CompareSort)} className="w-auto">
           {SORT_ORDER.map((s) => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
         </Select>
-        <ExportPair rows={toCompareProductExport(rows)} name={PRODUCT_EXPORT} filterSummary={filterSummary} />
+        <ExportPair
+          rows={toCompareProductExport(rows)}
+          name={exportName(PRODUCT_EXPORT, a, b, outletName, search)}
+          filterSummary={compareFilterSummary(a, b, outletName, search)}
+        />
       </div>
       <DataTable caption="Per produk" columns={PRODUCT_COLUMNS} rows={shown} rowKey={(r) => r.productId} empty="Tidak ada produk yang cocok" />
       {!showAll && rows.length > PRODUCT_LIMIT && (
@@ -142,12 +162,14 @@ interface ViewProps {
   a: DayRange
   b: DayRange
   showOutlets: boolean
-  filterSummary: string[]
+  /** The active outlet's name for the export summary and file names; null = all outlets. */
+  outletName: string | null
+  productView: ProductViewState
   onRetry: () => void
 }
 
 /** Tiles, per-outlet table and per-product card (presentational). */
-export function PeriodCompareView({ report, loading, error, a, b, showOutlets, filterSummary, onRetry }: ViewProps) {
+export function PeriodCompareView({ report, loading, error, a, b, showOutlets, outletName, productView, onRetry }: ViewProps) {
   if (error && !report) {
     return (
       <p role="alert" className="text-sm font-bold text-danger">
@@ -168,17 +190,24 @@ export function PeriodCompareView({ report, loading, error, a, b, showOutlets, f
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {kpis(report).map((k) => <KpiTile key={k.key} kpi={k} />)}
       </div>
-      <p className="text-xs text-ink-700">Refund dikurangkan pada hari refund, sama seperti Ringkasan.</p>
+      <div className="space-y-0.5 text-xs text-ink-700">
+        <p>Refund dikurangkan pada hari refund, sama seperti Ringkasan.</p>
+        <p>Item terjual dan Per produk: unit yang direfund dikurangkan dari periode penjualannya.</p>
+      </div>
       {showOutlets && (
         <Card className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="mr-auto text-base font-black text-ink-900">Per outlet</h3>
-            <ExportPair rows={toCompareOutletExport(outlets)} name={OUTLET_EXPORT} filterSummary={filterSummary} />
+            <ExportPair
+              rows={toCompareOutletExport(outlets)}
+              name={exportName(OUTLET_EXPORT, a, b, outletName)}
+              filterSummary={compareFilterSummary(a, b, outletName)}
+            />
           </div>
           <DataTable caption="Per outlet" columns={OUTLET_COLUMNS} rows={outlets} rowKey={(r) => r.outletId} />
         </Card>
       )}
-      <ProductCard report={report} filterSummary={filterSummary} />
+      <ProductCard report={report} a={a} b={b} outletName={outletName} view={productView} />
     </>
   )
 }
@@ -191,17 +220,19 @@ interface BControlsProps {
   onMode: (next: CompareModeB) => void
   /** Editing a date switches to Pilih sendiri with both dates. */
   onEdit: (side: 'dari' | 'sampai', value: string) => void
+  /** Periode A is invalid, so B has nothing to hang off: the controls are inert. */
+  disabled?: boolean
 }
 
 /** The Periode B select and its Dari/Sampai inputs, for the hub's date card. */
-export function PeriodBControls({ range, mode, onMode, onEdit }: BControlsProps) {
+export function PeriodBControls({ range, mode, onMode, onEdit, disabled = false }: BControlsProps) {
   return (
     <>
-      <Select label="Periode B" value={mode} onChange={(e) => onMode(e.target.value as CompareModeB)} className="w-auto">
+      <Select label="Periode B" value={mode} disabled={disabled} onChange={(e) => onMode(e.target.value as CompareModeB)} className="w-auto">
         {COMPARE_B_ORDER.map((m) => <option key={m} value={m}>{COMPARE_B_LABEL[m]}</option>)}
       </Select>
-      <Input type="date" label="Dari B" value={range.from} max={range.to || undefined} onChange={(e) => onEdit('dari', e.target.value)} className="w-auto" />
-      <Input type="date" label="Sampai B" value={range.to} min={range.from || undefined} onChange={(e) => onEdit('sampai', e.target.value)} className="w-auto" />
+      <Input type="date" label="Dari B" disabled={disabled} value={range.from} max={range.to || undefined} onChange={(e) => onEdit('dari', e.target.value)} className="w-auto" />
+      <Input type="date" label="Sampai B" disabled={disabled} value={range.to} min={range.from || undefined} onChange={(e) => onEdit('sampai', e.target.value)} className="w-auto" />
     </>
   )
 }
@@ -209,17 +240,23 @@ export function PeriodBControls({ range, mode, onMode, onEdit }: BControlsProps)
 interface TabProps {
   a: DayRange
   b: DayRange
+  /** The request's outlet filter (the switcher choice); '' = none, the server then scopes the caller itself. */
   outletId: string
-  /** The outlet's name for the export summary; null = all outlets. */
+  /** Whether a single outlet is active (switcher choice or the caller's own outlet); Per outlet shows only when not. */
+  hasActiveOutlet: boolean
+  /** The active outlet's name for the export summary and file names; null = all outlets. */
   outletName: string | null
 }
 
 /**
  * Laporan > Bandingkan Periode: Periode A against Periode B. Both ranges, and their validation, live in the hub's
- * date card. Cari/Urutkan/Tampilkan semua are local state and survive a range change; the polled query refetches on
- * its deps and drops the old data itself.
+ * date card. Cari/Urutkan/Tampilkan semua live here, above the polled query, so they survive a range or outlet
+ * change even though the query refetches on its deps and drops the old data (the card remounts under "Memuat…").
  */
-export function PeriodCompareTab({ a, b, outletId, outletName }: TabProps) {
+export function PeriodCompareTab({ a, b, outletId, hasActiveOutlet, outletName }: TabProps) {
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<CompareSort>('penjualan-a')
+  const [showAll, setShowAll] = useState(false)
   // Two 366-day aggregations: poll every 5 minutes, not the 12-second default.
   const rq = usePolledQuery<PeriodCompareReport>(
     () => api.getPeriodCompare({ aFrom: a.from, aTo: a.to, bFrom: b.from, bTo: b.to, outletId: outletId || undefined }),
@@ -234,8 +271,9 @@ export function PeriodCompareTab({ a, b, outletId, outletName }: TabProps) {
         error={rq.error}
         a={a}
         b={b}
-        showOutlets={outletId === ''}
-        filterSummary={compareFilterSummary(a, b, outletName)}
+        showOutlets={!hasActiveOutlet}
+        outletName={outletName}
+        productView={{ search, sort, showAll, setSearch, setSort, setShowAll }}
         onRetry={() => void rq.refetch()}
       />
     </div>

@@ -14003,7 +14003,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
-            /** @description no view_reports, or a non-admin with no active outlet */
+            /** @description no view_reports, or outletId outside the caller's outlet coverage */
             403: {
                 headers: {
                     [name: string]: unknown;

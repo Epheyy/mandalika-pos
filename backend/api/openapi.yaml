@@ -7869,7 +7869,7 @@ paths:
               schema: { $ref: '#/components/schemas/PeriodCompareResponse' }
         '400': { description: "a missing or unparseable date, a from after its to, or a period over 366 days" }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "no view_reports, or a non-admin with no active outlet" }
+        '403': { description: "no view_reports, or outletId outside the caller's outlet coverage" }
   /api/v1/reports/sales-ratings:
     get:
       operationId: listSalesRatings

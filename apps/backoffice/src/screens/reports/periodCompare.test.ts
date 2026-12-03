@@ -149,6 +149,20 @@ describe('report views', () => {
     expect(productRows(report, '', 'naik')[0]).toMatchObject({ diff: 130000, isNew: false })
     expect(productRows(report, '', 'naik')[1]).toMatchObject({ isNew: true, pct: null })
   })
+  it('breaks equal Penjualan A ties by Penjualan B desc, then name (as the server does)', () => {
+    const prod = (productId: string, productName: string, revenueB: number) => ({
+      productId, productName, quantityA: 1, quantityB: 1, revenueA: 100000, revenueB,
+    })
+    const tied = { ...report, products: [prod('t1', 'Zeta', 10), prod('t2', 'Alfa', 10), prod('t3', 'Beta', 50)] }
+    expect(productRows(tied, '', 'penjualan-a').map((p) => p.productId)).toEqual(['t3', 't2', 't1'])
+  })
+  it('breaks equal outlet Penjualan A ties by Penjualan B desc, then name', () => {
+    const out = (outletId: string, outletName: string, netSalesB: number) => ({
+      outletId, outletName, netSalesA: 100000, netSalesB, transactionsA: 1, transactionsB: 1,
+    })
+    const tied = { ...report, outlets: [out('x1', 'Zeta', 10), out('x2', 'Alfa', 10), out('x3', 'Beta', 50)] }
+    expect(outletRows(tied).map((o) => o.outletId)).toEqual(['x3', 'x2', 'x1'])
+  })
   it('outletRows', () => {
     const rows = outletRows(report)
     expect(rows.find((o) => o.outletId === 'o2')).toMatchObject({ basketA: 50000, basketB: null, pct: null, isNew: true, diff: 50000 })
@@ -204,6 +218,13 @@ describe('exports', () => {
       'Periode B: 2026-11-01 sampai 2026-11-03',
     ])
     expect(compareFilterSummary(a, b, 'JKT')[0]).toBe('JKT')
+    expect(compareFilterSummary(a, b, null, '   ')).toHaveLength(3)
+    expect(compareFilterSummary(a, b, 'JKT', ' oud ')).toEqual([
+      'JKT',
+      'Periode A: 2026-12-01 sampai 2026-12-03',
+      'Periode B: 2026-11-01 sampai 2026-11-03',
+      'Cari produk: oud',
+    ])
   })
 })
 
@@ -232,6 +253,13 @@ describe('resolveRangeB', () => {
     const r = resolveRangeB('pilih', '', '', a)
     expect(r.range).toEqual({ from: '', to: '' })
     expect(r.error).toBe('Periode B: Pilih tanggal Dari dan Sampai.')
+  })
+  it('pilih with a date that is not a YYYY-MM-DD day gives the pick-dates message', () => {
+    const msg = 'Periode B: Pilih tanggal Dari dan Sampai.'
+    expect(resolveRangeB('pilih', '2026-1-5', '2026-10-05', a).error).toBe(msg)
+    expect(resolveRangeB('pilih', 'foo', '2026-10-05', a).error).toBe(msg)
+    expect(resolveRangeB('pilih', '2026-10-01', 'foo', a).error).toBe(msg)
+    expect(resolveRangeB('pilih', '2026-13-45', '2026-10-05', a).error).toBe(msg)
   })
   it('pilih with from after to gives the prefixed range message', () => {
     expect(resolveRangeB('pilih', '2026-10-05', '2026-10-01', a).error).toBe(

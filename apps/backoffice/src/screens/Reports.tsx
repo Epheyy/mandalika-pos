@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AppSettings, Outlet } from '@mandalika/api'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { useOutlet } from '../outlet'
+import { useActiveOutletId, useOutlet } from '../outlet'
 import { localDay } from '../lib/businessDay'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { paymentFilterOptions } from '../lib/paymentOptions'
@@ -75,6 +75,8 @@ const EXPORT_STATUSES = ['completed', 'partially_refunded', 'refunded'] as const
 export default function Reports() {
   const { user } = useAuth()
   const { outletId } = useOutlet()
+  // The outlet in force (switcher choice, else the user's own); the request keeps using the raw choice.
+  const activeOutletId = useActiveOutletId()
 
   const isAdmin = user?.role === 'admin'
   const perms = user?.permissions ?? []
@@ -218,7 +220,7 @@ export default function Reports() {
           onChange={(e) => editDate('sampai', e.target.value)}
           className="w-auto"
         />
-        {tab === 'compare' && <PeriodBControls range={rb.range} mode={pbMode} onMode={pickB} onEdit={editB} />}
+        {tab === 'compare' && <PeriodBControls range={rb.range} mode={pbMode} onMode={pickB} onEdit={editB} disabled={aError !== null} />}
         {tab === 'export' && (
           <>
             <Select
@@ -283,7 +285,8 @@ export default function Reports() {
           a={{ from: dateFrom, to: dateTo }}
           b={rb.range}
           outletId={outletId ?? ''}
-          outletName={outletId ? (outlets.find((o) => o.id === outletId)?.name ?? 'Outlet terpilih') : null}
+          hasActiveOutlet={activeOutletId !== null}
+          outletName={activeOutletId ? (outlets.find((o) => o.id === activeOutletId)?.name ?? 'Outlet terpilih') : null}
         />
       )}
 

@@ -142,8 +142,8 @@ export const periodCompareFlow = async (page: ScenarioPage) => {
   check(yearAgo.get('aFrom') === aRange.from && yearAgo.get('aTo') === aRange.to, 'A changed with Periode B')
   await expect(page.getByLabel('Dari B', { exact: true })).toHaveValue(lastYear.from)
   await expect(page.getByLabel('Sampai B', { exact: true })).toHaveValue(lastYear.to)
-  // Not asserted: whether Cari produk survives the range change (today the card remounts and the box is empty).
-  await page.getByLabel('Cari produk', { exact: true }).fill('oud')
+  // Cari produk survives the range change: the box still holds the search and the new response is narrowed too.
+  await expect(page.getByLabel('Cari produk', { exact: true })).toHaveValue('oud')
   await expect(productTable.getByRole('row')).toHaveCount(2)
   results.push({ step: 'tahun-lalu', query: yearAgo.toString() })
 
@@ -159,7 +159,7 @@ export const periodCompareFlow = async (page: ScenarioPage) => {
   for await (const chunk of (await download.createReadStream()) as AsyncIterable<Buffer>) chunks.push(chunk)
   const saved = Buffer.concat(chunks).toString('utf8').replace(/^﻿/, '')
   const lines = saved.split(/\r?\n/)
-  check(download.suggestedFilename().startsWith('bandingkan-periode-produk'), `file name ${download.suggestedFilename()}`)
+  check(/^bandingkan-periode-produk_semua-outlet_a-.+_b-.+_oud_\d{4}-\d{2}-\d{2}\.csv$/.test(download.suggestedFilename()), `file name ${download.suggestedFilename()}`)
   check(lines[0] === EXPORT_HEADER, `csv header ${lines[0]}`)
   check(lines.filter(Boolean).length === 2, `csv rows ${lines.filter(Boolean).length}`)
   results.push({ step: 'csv', file: download.suggestedFilename() })

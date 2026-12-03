@@ -33,7 +33,8 @@ type PeriodFigures struct {
 
 // PeriodFigures reads one period (business days dateFrom..dateTo, YYYY-MM-DD) with Ringkasan's own
 // rules, so each period's totals equal ReportSummary.netSales / totalOrders for the same range and
-// scope.
+// scope. An empty dateFrom or dateTo means unbounded on that side, so callers must validate both
+// dates first (the handler does).
 //
 // Net sales = gross of the sale set (completed, partially_refunded, refunded; business_date in the
 // period) minus every refund whose refund_business_date is in the period, whichever period the sale
