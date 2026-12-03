@@ -6623,6 +6623,27 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        PeakHoursCell: {
+            /** @description ISO weekday of the sale's business date (1 = Senin .. 7 = Minggu). */
+            weekday: number;
+            /** @description Local hour of the capture time in the outlet zone; 24-47 = after midnight of the business day. */
+            hourSlot: number;
+            transactions: number;
+            /** Format: double */
+            netSales: number;
+        };
+        /** @description Only non-empty cells. Money follows ReportSummary.totalSales (each sale minus all its refunds). */
+        PeakHoursReport: {
+            cells: components["schemas"]["PeakHoursCell"][];
+            /** @description How many Senin..Minggu fall in the period. */
+            weekdayDays: number[];
+            transactions: number;
+            /** Format: double */
+            netSales: number;
+        };
+        PeakHoursResponse: {
+            data: components["schemas"]["PeakHoursReport"];
+        };
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
             meta: components["schemas"]["Meta"];
