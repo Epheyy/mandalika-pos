@@ -201,9 +201,9 @@ export default function Reports() {
         />
       )}
 
+      {/* No remount key: Ukuran/Tampilan live in the tab and must survive a range or outlet change; its polled query refetches on those deps and clears the old data. */}
       {tab === 'peak' && !rangeError && (
         <PeakHoursTab
-          key={`${outletId}|${dateFrom}|${dateTo}`}
           dateFrom={dateFrom}
           dateTo={dateTo}
           outletId={outletId ?? ''}

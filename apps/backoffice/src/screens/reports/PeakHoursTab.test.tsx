@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { PeakHoursReport } from '@mandalika/api'
@@ -32,5 +34,16 @@ describe('PeakHoursView', () => {
   })
   it('shows the empty state without cells', () => {
     expect(view({ ...report, cells: [], transactions: 0, netSales: 0 })).toContain('Belum ada penjualan pada periode ini')
+  })
+})
+
+// No DOM harness in this package (render tests use react-dom/server), so a rerender cannot be driven here. The tab
+// keeps Ukuran/Tampilan in local state and usePolledQuery refetches on its deps, so the hub must not key (remount) it.
+describe('Reports hub wiring', () => {
+  it('mounts PeakHoursTab without a remount key', () => {
+    const src = readFileSync(resolve(__dirname, '../Reports.tsx'), 'utf8')
+    const open = src.indexOf('<PeakHoursTab')
+    expect(open).toBeGreaterThan(-1)
+    expect(src.slice(open, src.indexOf('/>', open))).not.toMatch(/\bkey=/)
   })
 })
