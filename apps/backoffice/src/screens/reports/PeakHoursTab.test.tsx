@@ -12,8 +12,8 @@ const report: PeakHoursReport = {
   transactions: 10,
   netSales: 6_280_000,
 }
-const view = (r: PeakHoursReport | undefined, v: 'perDay' | 'total' = 'total') =>
-  renderToStaticMarkup(<PeakHoursView report={r} loading={false} error={null} measure="transactions" view={v} onRetry={() => {}} />)
+const view = (r: PeakHoursReport | undefined, v: 'perDay' | 'total' = 'total', extra: { loading?: boolean; error?: string | null } = {}) =>
+  renderToStaticMarkup(<PeakHoursView report={r} loading={extra.loading ?? false} error={extra.error ?? null} measure="transactions" view={v} onRetry={() => {}} />)
 
 describe('PeakHoursView', () => {
   it('renders the busiest line, heatmap rows, slot-24 footnote and both tables', () => {
@@ -31,6 +31,20 @@ describe('PeakHoursView', () => {
   })
   it('omits the footnote when no slot reaches 24', () => {
     expect(view({ ...report, cells: report.cells.slice(0, 2) })).not.toContain('lewat tengah malam')
+  })
+  it('adds the outlet time-zone footnote under the heatmap', () => {
+    expect(view(report)).toContain('Jam mengikuti zona waktu masing-masing outlet.')
+  })
+  it('shows the loading state', () => {
+    const out = view(undefined, 'total', { loading: true })
+    expect(out).toContain('Memuat')
+    expect(out).not.toContain('Jam ramai: hari dan jam')
+  })
+  it('shows the error state with a retry button', () => {
+    const out = view(undefined, 'total', { error: 'timeout' })
+    expect(out).toContain('role="alert"')
+    expect(out).toContain('Gagal memuat data. timeout')
+    expect(out).toContain('Coba lagi')
   })
   it('shows the empty state without cells', () => {
     expect(view({ ...report, cells: [], transactions: 0, netSales: 0 })).toContain('Belum ada penjualan pada periode ini')

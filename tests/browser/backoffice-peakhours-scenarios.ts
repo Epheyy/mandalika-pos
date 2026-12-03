@@ -2,6 +2,7 @@
 // slot 24 footnote, Ukuran "Penjualan bersih" changes a cell and survives a Periode change, and Unduh CSV saves
 // a file whose header row is the export column order. Also captures Performa Sales at the same width for the
 // design-fidelity side by side (synthetic API, no real backend).
+import { expect } from '@playwright/test'
 import type { ScenarioPage } from './fixture'
 import { openBackoffice, openTab } from './fixture'
 import { SHOT_VIEWPORTS, captureShot } from './shots'
@@ -88,13 +89,28 @@ export const peakHoursFlow = async (page: ScenarioPage) => {
   await page.getByRole('tab', { name: 'Penjualan bersih', exact: true }).click()
   const after = (await senin10.innerText()).trim()
   check(before !== after && before.length > 0 && after.length > 0, `cell text did not change: ${before} -> ${after}`)
+  const ukuranTab = page.getByRole('tab', { name: 'Penjualan bersih', exact: true })
+  const selected = () => ukuranTab.getAttribute('aria-selected')
+
+  // Editing only Sampai on the default range keeps Dari (both sides go into the URL), and Ukuran survives it.
+  const sampaiCalls = peakCalls.length
+  const newTo = new Date(Date.parse(first.get('dateTo')!) - 3 * DAY_MS).toISOString().slice(0, 10)
+  await page.getByLabel('Sampai', { exact: true }).fill(newTo)
+  const sampaiOnly = await waitForCall(peakCalls, sampaiCalls)
+  check(sampaiOnly.get('dateFrom') === first.get('dateFrom') && sampaiOnly.get('dateTo') === newTo, `Sampai-only edit sent ${sampaiOnly.toString()}`)
+  await expect.poll(selected).toBe('true')
+
+  // The Periode preset lives in the hub's date card (left of Dari/Sampai).
   const callsBefore = peakCalls.length
   await page.getByLabel('Periode', { exact: true }).selectOption('7-hari')
   const sevenDay = await waitForCall(peakCalls, callsBefore)
   check(daysBetween(sevenDay.get('dateFrom')!, sevenDay.get('dateTo')!) === 6, `7-hari range ${sevenDay.toString()}`)
   await grid.waitFor()
-  check(await page.getByRole('tab', { name: 'Penjualan bersih', exact: true }).getAttribute('aria-selected') === 'true', 'Ukuran reset after a Periode change')
-  check((await grid.getByRole('cell', { name: /^Senin 10:00,/ }).innerText()).trim() === after, 'cell no longer shows Penjualan bersih after the Periode change')
+  // Poll, then re-check after a pause, so a late reset of Ukuran cannot slip through.
+  await expect.poll(selected).toBe('true')
+  await expect.poll(async () => (await grid.getByRole('cell', { name: /^Senin 10:00,/ }).innerText()).trim()).toBe(after)
+  await page.waitForTimeout(500)
+  check(await selected() === 'true', 'Ukuran reset after a Periode change')
   results.push({ step: 'ukuran', before, after, sevenDay: sevenDay.toString() })
 
   if (process.env.A34C_RUN_DIR) await captureShot(page, 'jam-ramai', ['bo-desktop'])

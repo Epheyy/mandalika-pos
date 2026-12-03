@@ -4,17 +4,15 @@ import { Clock } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { compactRupiah } from '../../lib/axisFormat'
-import { localDay } from '../../lib/businessDay'
 import { exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
-import { Select } from '../../ui/Field'
 import { Tabs } from '../../ui/Tabs'
 import {
-  WEEKDAYS, buildPeakGrid, busiest, grandTotal, peakPresetOf, peakPresetRange, perDayRows, perHourRows, shadeStep, slotLabel,
-  toPeakExportRows, type PeakMeasure, type PeakPreset, type PeakTableRow, type PeakView,
+  WEEKDAYS, buildPeakGrid, busiest, grandTotal, peakCellMoney, peakFilterSummary, perDayRows, perHourRows, shadeStep, slotLabel,
+  toPeakExportRows, type PeakMeasure, type PeakTableRow, type PeakView,
 } from './peakHours'
 
 const EXPORT_NAME = 'jam-ramai'
@@ -28,14 +26,6 @@ const SHADES = [
   'var(--color-brand-strong)',
 ] as const
 
-const PRESET_LABEL: Record<PeakPreset, string> = {
-  '7-hari': '7 hari terakhir',
-  '4-minggu': '4 minggu terakhir',
-  'bulan-ini': 'Bulan ini',
-  'bulan-lalu': 'Bulan lalu',
-  pilih: 'Pilih sendiri',
-}
-const PRESET_ORDER: PeakPreset[] = ['7-hari', '4-minggu', 'bulan-ini', 'bulan-lalu', 'pilih']
 const MEASURE_TABS: { id: PeakMeasure; label: string }[] = [
   { id: 'transactions', label: 'Transaksi' },
   { id: 'netSales', label: 'Penjualan bersih' },
@@ -49,12 +39,14 @@ const VIEW_TABS: { id: PeakView; label: string }[] = [
 const count = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
 const percent = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1, style: 'percent' })
 const trx = (n: number) => count.format(n)
-const rupiah = (n: number | null) => (n === null ? '' : compactRupiah(n))
+// Full Rupiah for aria-label/title; the cells themselves show the short form without the Rp prefix.
+const fullRupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+const rupiah = (n: number | null) => (n === null ? '' : fullRupiah.format(n))
 const hourRange = (slot: number) => `${slotLabel(slot)}:00-${slotLabel(slot + 1)}:00`
 
 function cellText(v: number | null, measure: PeakMeasure): string {
   if (v === null) return ''
-  return measure === 'transactions' ? trx(v) : compactRupiah(v)
+  return measure === 'transactions' ? trx(v) : peakCellMoney(v)
 }
 
 /** Title/aria text carrying all three measures for one cell, in the active view. */
@@ -81,12 +73,15 @@ export function PeakHeatmap({ report, measure, view }: HeatmapProps) {
     netSales: buildPeakGrid(report, 'netSales', view),
     avgBasket: buildPeakGrid(report, 'avgBasket', view),
   }
-  const template = `5.5rem repeat(${g.slots.length}, minmax(3rem, 1fr)) 4.75rem`
+  // Flexible columns: ~16 slots plus Total fit a 1440px card; beyond that the min width makes the wrapper scroll.
+  const n = g.slots.length
+  const template = `5.5rem repeat(${n}, minmax(2.5rem, 1fr)) 4.75rem`
+  const minWidth = `${10.25 + n * 2.5 + (n + 1) * 0.25}rem`
   const grand = grandTotal(report, measure, view)
   const head = 'px-1 py-1.5 text-center text-xs font-bold text-ink-700'
   return (
     <div className="overflow-x-auto">
-      <div role="table" aria-label="Jam ramai: hari dan jam" className="min-w-max">
+      <div role="table" aria-label="Jam ramai: hari dan jam" style={{ minWidth }}>
         <div role="row" className="grid gap-1" style={{ gridTemplateColumns: template }}>
           <span role="columnheader" className={head}>Hari</span>
           {g.slots.map((s) => <span key={s} role="columnheader" className={head}>{slotLabel(s)}</span>)}
@@ -105,7 +100,7 @@ export function PeakHeatmap({ report, measure, view }: HeatmapProps) {
                   aria-label={label}
                   title={label}
                   data-shade={step}
-                  className={`flex h-9 items-center justify-center rounded-md px-0.5 text-[11px] font-bold ${step === 0 ? 'bg-paper-1' : ''} ${step === 5 ? 'text-on-brand' : 'text-ink-900'}`}
+                  className={`flex h-9 items-center justify-center rounded-md px-0.5 text-[11px] font-bold ${step === 0 ? 'bg-paper-1' : ''} ${step >= 4 ? 'text-on-brand' : 'text-ink-900'}`}
                   style={step > 0 ? { background: SHADES[step] } : undefined}
                 >
                   {cellText(v, measure)}
@@ -171,6 +166,7 @@ export function PeakHoursView({ report, loading, error, measure, view, onRetry }
       )}
       <Card className="space-y-3 p-4">
         <PeakHeatmap report={report} measure={measure} view={view} />
+        <p className="text-xs text-ink-700">Jam mengikuti zona waktu masing-masing outlet.</p>
         {hasPastMidnight && <p className="text-xs text-ink-700">24 = lewat tengah malam, masih shift hari itu</p>}
       </Card>
       <h3 className="text-base font-black text-ink-900">Per jam</h3>
@@ -185,44 +181,34 @@ interface TabProps {
   dateFrom: string
   dateTo: string
   outletId: string
-  onPickRange: (from: string, to: string) => void
+  /** The outlet's name for the export summary; null = all outlets. */
+  outletName: string | null
 }
 
-/** Laporan > Jam Ramai (remounted by the hub on date/outlet change): sales by weekday x hour. */
-export function PeakHoursTab({ dateFrom, dateTo, outletId, onPickRange }: TabProps) {
+/**
+ * Laporan > Jam Ramai: sales by weekday x hour. The period (presets, Dari/Sampai) lives in the hub's date card.
+ * The hub deliberately does not key this tab: Ukuran/Tampilan are local state and must survive a range or outlet
+ * change; the polled query refetches on its deps and drops the old data itself.
+ */
+export function PeakHoursTab({ dateFrom, dateTo, outletId, outletName }: TabProps) {
   const [measure, setMeasure] = useState<PeakMeasure>('transactions')
   const [view, setView] = useState<PeakView>('perDay')
-  const [today] = useState(() => localDay())
   // 366 days of aggregation is heavy: poll every 5 minutes, not the 12-second default.
   const rq = usePolledQuery<PeakHoursReport>(
     () => api.getPeakHours({ dateFrom, dateTo, outletId: outletId || undefined }),
     [dateFrom, dateTo, outletId],
     300000,
   )
-  const preset = peakPresetOf(dateFrom, dateTo, today)
   const rows = rq.data ? toPeakExportRows(rq.data) : []
   const exportProps = {
     rowCount: rq.data ? rows.length : null,
-    filterSummary: [`${dateFrom} sampai ${dateTo}`],
+    filterSummary: peakFilterSummary(dateFrom, dateTo, outletName),
     disabled: !rq.data || rows.length === 0,
   }
   return (
     <div className="space-y-5">
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <Select
-            label="Periode"
-            value={preset}
-            onChange={(e) => {
-              const next = e.target.value as PeakPreset
-              if (next === 'pilih') return
-              const r = peakPresetRange(next, today)
-              onPickRange(r.from, r.to)
-            }}
-            className="w-auto"
-          >
-            {PRESET_ORDER.map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
-          </Select>
           <div className="space-y-1">
             <p className="text-xs font-bold text-ink-700">Ukuran</p>
             <Tabs value={measure} onChange={setMeasure} tabs={MEASURE_TABS} scope="peak-ukuran" label="Ukuran" />

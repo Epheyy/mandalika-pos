@@ -8,7 +8,7 @@ import (
 
 // PeakHoursCell and PeakHoursReport mirror the OpenAPI schemas of the same name field for field.
 // oapi-codegen prunes schemas no operation references, so internal/api had no such types when this
-// file landed; the handler converts cell by cell with api.PeakHoursCell(c) (identical fields).
+// file landed; the handler converts field by field into the API response types.
 type PeakHoursCell struct {
 	Weekday      int     `json:"weekday"`
 	HourSlot     int     `json:"hourSlot"`

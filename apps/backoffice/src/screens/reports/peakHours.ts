@@ -121,6 +121,7 @@ export function buildPeakGrid(r: PeakHoursReport, measure: PeakMeasure, view: Pe
 export function busiest(r: PeakHoursReport, view: PeakView): PeakBusiest | null {
   let best: PeakBusiest | null = null
   for (const c of r.cells) {
+    if (c.transactions <= 0) continue
     const s = scaled(c, view, weekdayCount(r, c.weekday))
     if (s === null) continue
     const cand: PeakBusiest = { weekday: c.weekday, slot: c.hourSlot, transactions: s.transactions, netSales: s.netSales }
@@ -180,9 +181,9 @@ export function toPeakExportRows(r: PeakHoursReport): Record<string, unknown>[] 
   })
 }
 
-/** The whole period as one figure for the view (the heatmap's Total/Total corner). */
+/** The whole period as one figure for the view (the heatmap's Total/Total corner), from the server's own totals. */
 export function grandTotal(r: PeakHoursReport, measure: PeakMeasure, view: PeakView): number | null {
-  return measureOf(r.cells.reduce<Totals>(add, ZERO), measure, view, periodDays(r))
+  return measureOf({ transactions: r.transactions, netSales: r.netSales }, measure, view, periodDays(r))
 }
 
 /** Heatmap shade 0 (no sales) or 1..5 from value / max. */
@@ -198,6 +199,40 @@ export function hubDayFallbacks(tab: string, dari: string, sampai: string, today
     return { from: r.from, to: r.to }
   }
   return { from: today, to: today }
+}
+
+export const PEAK_PRESET_LABEL: Record<PeakPreset, string> = {
+  '7-hari': '7 hari terakhir',
+  '4-minggu': '4 minggu terakhir',
+  'bulan-ini': 'Bulan ini',
+  'bulan-lalu': 'Bulan lalu',
+  pilih: 'Pilih sendiri',
+}
+export const PEAK_PRESET_ORDER: PeakPreset[] = ['7-hari', '4-minggu', 'bulan-ini', 'bulan-lalu', 'pilih']
+
+/**
+ * A Dari/Sampai edit on the peak tab. Both sides go into the URL (the edited one plus the one currently shown), so
+ * the 4-week default, which only exists while both are absent, cannot collapse to today on the untouched side.
+ */
+export function peakDateEdit(side: 'dari' | 'sampai', value: string, shownFrom: string, shownTo: string): { from: string; to: string } {
+  return side === 'dari' ? { from: value, to: shownTo } : { from: shownFrom, to: value }
+}
+
+const oneDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+
+/** Compact money for a heatmap cell, no "Rp" ("200 rb", "1,2 jt"); the full Rupiah stays in the aria-label. */
+export function peakCellMoney(v: number): string {
+  const abs = Math.abs(v)
+  const sign = v < 0 ? '-' : ''
+  if (abs >= 1_000_000_000) return `${sign}${oneDecimal.format(abs / 1_000_000_000)} M`
+  if (abs >= 1_000_000) return `${sign}${oneDecimal.format(abs / 1_000_000)} jt`
+  if (abs >= 1_000) return `${sign}${oneDecimal.format(abs / 1_000)} rb`
+  return `${sign}${oneDecimal.format(abs)}`
+}
+
+/** Export filter lines: the outlet (null = all) and the dates. */
+export function peakFilterSummary(dateFrom: string, dateTo: string, outletName: string | null): string[] {
+  return [outletName ?? 'Semua Outlet', `${dateFrom} sampai ${dateTo}`]
 }
 
 const PRESETS_SHOWN = ['7-hari', '4-minggu', 'bulan-ini', 'bulan-lalu'] as const

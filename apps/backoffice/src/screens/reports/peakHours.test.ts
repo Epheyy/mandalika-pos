@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PeakHoursReport } from '@mandalika/api'
-import { buildPeakGrid, busiest, grandTotal, hubDayFallbacks, peakPresetOf, peakRangeError, peakPresetRange, shadeStep, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
+import { buildPeakGrid, busiest, grandTotal, hubDayFallbacks, peakCellMoney, peakDateEdit, peakFilterSummary, peakPresetOf, peakRangeError, peakPresetRange, shadeStep, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
 
 const cell = (weekday: number, hourSlot: number, transactions: number, netSales: number) => ({ weekday, hourSlot, transactions, netSales })
 
@@ -196,5 +196,47 @@ describe('hub range helpers', () => {
     expect(peakRangeError('2025-01-01', '2026-01-01')).toBeNull()
     expect(peakRangeError('2025-01-01', '2026-01-02')).toBe('Rentang maksimal 366 hari.')
     expect(peakRangeError('', '2025-12-31')).toBe('Pilih tanggal Dari dan Sampai.')
+  })
+})
+
+describe('peakDateEdit', () => {
+  it('writes both sides when only Sampai changes on the default range', () => {
+    expect(peakDateEdit('sampai', '2026-11-30', '2026-11-06', '2026-12-03')).toEqual({ from: '2026-11-06', to: '2026-11-30' })
+  })
+  it('writes both sides when only Dari changes on the default range', () => {
+    expect(peakDateEdit('dari', '2026-11-10', '2026-11-06', '2026-12-03')).toEqual({ from: '2026-11-10', to: '2026-12-03' })
+  })
+  it('keeps a cleared input as empty', () => {
+    expect(peakDateEdit('sampai', '', '2026-11-06', '2026-12-03')).toEqual({ from: '2026-11-06', to: '' })
+  })
+})
+
+describe('peakCellMoney', () => {
+  it('drops the Rp prefix', () => {
+    expect(peakCellMoney(200000)).toBe('200 rb')
+    expect(peakCellMoney(1200000)).toBe('1,2 jt')
+    expect(peakCellMoney(750)).toBe('750')
+    expect(peakCellMoney(1_500_000_000)).toBe('1,5 M')
+  })
+})
+
+describe('peakFilterSummary', () => {
+  it('names the outlet and the dates', () => {
+    expect(peakFilterSummary('2026-11-06', '2026-12-03', 'MV Outlet')).toEqual(['MV Outlet', '2026-11-06 sampai 2026-12-03'])
+    expect(peakFilterSummary('2026-11-06', '2026-12-03', null)).toEqual(['Semua Outlet', '2026-11-06 sampai 2026-12-03'])
+  })
+})
+
+describe('server totals and zero cells', () => {
+  it('grandTotal uses the report totals, not the cell sum', () => {
+    const r: PeakHoursReport = { ...fixture, transactions: 10, netSales: 600000 }
+    expect(grandTotal(r, 'netSales', 'total')).toBe(600000)
+    expect(grandTotal(r, 'transactions', 'perDay')).toBeCloseTo(10 / 30)
+    expect(grandTotal(r, 'avgBasket', 'total')).toBe(60000)
+  })
+  it('busiest skips zero-transaction cells and is null when only those remain', () => {
+    const r: PeakHoursReport = { ...fixture, cells: [cell(1, 9, 0, 500), cell(2, 10, 2, 100)] }
+    expect(busiest(r, 'total')).toMatchObject({ weekday: 2, slot: 10 })
+    expect(busiest({ ...fixture, cells: [cell(1, 9, 0, 500)] }, 'total')).toBeNull()
   })
 })
