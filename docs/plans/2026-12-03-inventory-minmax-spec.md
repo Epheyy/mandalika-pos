@@ -167,6 +167,29 @@ Optional **Lead time (hari)** field, 1-60, placeholder "Default perusahaan: 3"; 
   a hand-made draft transfer counted; negative on hand; Saran never above Maks - stock; outlet override
   vs company lead time; a restricted Manajer passing an uncovered outlet gets 403.
 
+### What was chosen (built 2026-12-04)
+
+- **Endpoints:** `PUT /inventory/outlet-max?id=<outlet>` (own endpoint on the no-bump transaction: `OutletPar.ParLevel` is a
+  pointer, so riding on `setOutletPar` would clear PAR, and the PAR path bumps the content version) and
+  `GET /inventory/stock-levels?kind=low|over` plus `GET /inventory/stock-levels/export` (CSV). The list is a sibling read
+  (`read.StockLevels`) that calls slice 1's `StockHealth` for average and in transit. Settings keys `leadTimeDays`,
+  `coverDays`, `safetyDays` on the app settings, `leadTimeDays` on the outlet; migration `0113_inventory_min_max.sql`.
+- **Rulings R1-R13** (plan, "Rulings"): R1 own Maks endpoint; R2 PAR <= Maks enforced in the upsert (no DB CHECK), same message both
+  ways; R3 a calculated Min is capped at Maks; R4 Stok rendah sorts days of inventory ascending (no sales last), then Saran
+  descending, then names; Stok berlebih by Lebih descending; R5 keys come from `StockHealth`; R6 copy not in the spec
+  (`Lead time harus 1-60 hari.`, `Hari cakupan harus 1-90 hari.`, `Stok pengaman harus 0-30 hari.`, `Maks harus 0 atau lebih.`,
+  `kind harus low atau over`); R7 full-word headers, abbreviate only if 1366 overflows (the owner picks); R8 `Jual/hari` one
+  decimal, `Hari persediaan` reuses slice 1's label; R9 CSV names and columns (`stok-rendah.csv`, `stok-berlebih.csv`);
+  R10 a row click opens Kartu Stok over the last 30 days; R11 `PUT /inventory/outlet-par` gets the same outlet-coverage check as Maks;
+  R12 inactive products stay listed, as in Stok mati; R13 the section 6 mock rows corrected to the section 5 formula (31, `3 (hitung)`).
+- **Owner's layout choice (2026-12-03, "Stack PAR and Maks"):** one column "PAR / Maks" in the outlet stock table, PAR input on top and
+  Maks below with small labels, instead of a new column (a new column overflowed 1366 by 104 px).
+- **Speed (target 1 s):** the lists run `StockHealth` with `SkipProbes` yes (the dead-stock probes are not needed here); the over
+  list pre-filters keys with `OverMaxOnly` (Maks set and stock above it) before computing health; the sales CTE has a static
+  `occurred_at >= now - 31 days` bound so the ledger index is used. Warm 0.3-0.7 s on the load DB; the cold first call is 1.0-5.5 s
+  (`docs/qa/2026-12-03-inventory-minmax-explain.md`).
+- **T7-B:** the export button keeps the shared label "Unduh CSV" (as on Stok mati) instead of "Ekspor CSV".
+
 ## 9. Should these levels feed the logistics app? (note, no build now)
 
 Probably yes, later: PAR, Maks and Saran are what a delivery planner needs per outlet. The natural link is

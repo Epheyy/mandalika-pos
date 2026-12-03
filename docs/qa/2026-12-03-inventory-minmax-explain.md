@@ -5,7 +5,9 @@ Statements measured: `Repo.StockLevels` (`backend/internal/read/stock_levels.go`
 `REPEATABLE READ READ ONLY` transaction, the `StockHealth` statement (stock, in transit, sales, refunds; probes skipped) and the
 three level inputs (settings, PAR/Maks, Diminta). The SQL and arguments were captured from the real calls (a pgx query/batch
 tracer around the real repo method, FINAL code at commit 65ba30e0), then run as `EXPLAIN (ANALYZE, BUFFERS)` with the same
-arguments, `jit` off, `plan_cache_mode = force_custom_plan`, `max_parallel_workers_per_gather = 0`. Nothing was rewritten by hand.
+arguments, `jit` off, `plan_cache_mode = force_custom_plan`. Nothing was rewritten by hand. Two columns below were measured under different
+settings: the hand `EXPLAIN` runs used `max_parallel_workers_per_gather = 0`; the wall times are the real Go call, whose session prelude
+sets only `jit` and `plan_cache_mode` (`read/order_search.go`), so they ran at the server's default `max_parallel_workers_per_gather`.
 
 ## Data
 
@@ -17,8 +19,10 @@ over 30 outlets, over 481 rows. Busiest outlet `cc61f0d9-d04a-35f6-1687-e54ce1fc
 
 ## Timings
 
-Wall = the real `StockLevels` call in Go including scan, sort and paging, on one pooled connection. Warm = runs 2-4 of four
-consecutive calls (min-max); the EXPLAIN column is the main statement's `Execution Time` (the level inputs add about 10 ms together).
+Wall = the real `StockLevels` call in Go including scan, sort and paging, on one pooled connection, default parallel workers.
+Warm = runs 2-4 of four consecutive calls (min-max), run set 1. The EXPLAIN column is the main statement's `Execution Time` of a
+**single** `EXPLAIN (ANALYZE, BUFFERS)` run (not a min or median of several), parallel workers 0 (the level inputs add about 10 ms together);
+expect a few tens of ms of run-to-run noise, more on the search rows (360-667 ms wall in one set).
 
 | Case (page 1 of 50) | Target | Warm wall | EXPLAIN main statement | Result |
 |---|---|---|---|---|
@@ -31,12 +35,16 @@ consecutive calls (min-max); the EXPLAIN column is the main statement's `Executi
 | over, busiest outlet | <= 1,000 ms | 81-83 ms | 80 ms | ok |
 | over export (all outlets, 481 rows, no limit) | none | 455-464 ms | 491 ms | |
 
-Cold (labelled): the first call right after `docker compose up` recreated the container (empty shared_buffers and OS cache),
-**low, all outlets, page 1: 5,539 ms** (the same call warm: 587-628 ms). Right after it the other cases were already warm
-(over all outlets 459 ms, low export 722 ms, low busiest outlet 160 ms). **That cold first read is over 1,000 ms**: it is
-disk reads of the ledger (EXPLAIN shows `Buffers: shared hit=81,727 read=27,049`), not the plan. Task 5's earlier cold
-reading was 1.0-2.8 s after the pages had been evicted by a gate run; a full container restart is worse. On the real
-deployment (Postgres with a cache that holds the 31-day slice) only the first call after a restart pays it.
+Cold (labelled): the first call right after `docker compose up` recreated the container (empty shared_buffers; the OS cache was
+not necessarily empty), **low, all outlets, page 1: 5,539 ms**. The same call warm, run set 2 (four calls right after the cold one):
+587-628 ms; this is a second run set, so it differs a little from the 599-619 ms of run set 1 in the table (same call, same data).
+Right after the cold call the other cases were already warm (over all outlets 459 ms, low export 722 ms, low busiest outlet 160 ms).
+In that call `EXPLAIN` shows `Buffers: shared hit=81,727 read=27,049`; `read=` counts blocks that were not in shared_buffers,
+which can come from the OS cache or from disk, so these numbers do not separate the two. Task 5's earlier cold readings of 1.0-2.8 s
+came after the cache had been evicted by a gate run, not after a restart. Together: a cold first call measured **1.0-5.5 s**.
+
+**The 1,000 ms target is met WARM only.** The cold first call is over the target on this data; it is an open owner decision
+(accept it, or add a precomputed daily sales rollup), not something this branch resolves.
 
 ## Plans (the main statement, low all outlets, page 1)
 
@@ -54,4 +62,4 @@ Full plan texts were captured to the session scratchpad and are not committed; r
 ## Result
 
 Every list is under 1,000 ms warm (worst 667 ms, one noisy search run). No index or migration was needed beyond 0113.
-The only figure above target is the cold first read after a container restart (5.5 s), explained above.
+The figures above target are the cold first reads (1.0-5.5 s, see above): an open owner decision.
