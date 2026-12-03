@@ -23,6 +23,12 @@ const RECEIPT = row(1, 'receipt', 5, 5, { refType: 'goods_receipt', refId: RECEI
 const SHORTAGE = row(2, 'sale', -7, -2, { flags: ['shortage'], recordedAt: '2026-01-05T02:00:00Z' })
 const GIVEAWAY = row(3, 'sale', -1, -3, { isGiveaway: true, refNumber: 'INV-3' })
 const SUMMARY = { opening: 0, totalIn: 5, totalOut: 8, closing: -3 }
+// the Pergerakan Total row (server sums over every SKU of the search, all pages): distinctive numbers, not the row's
+const TOTALS = { opening: 11, buckets: { masuk: 47, penjualan: -29, refund: 2, transfer: 0, penyesuaian: -4, hadiah: -3 }, masukGaransi: 5, closing: 24 }
+const DEAD_ROW = {
+  outletId: OUTLET, outletName: 'MV Outlet', productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD',
+  stock: 4, inTransit: 0, stockedSince: '2026-01-03T05:00:00Z',
+}
 
 export const stockCardFlow = async (page: ScenarioPage) => {
   const results: object[] = []
@@ -32,6 +38,8 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   const summaryCalls: URLSearchParams[] = []
   const exportCalls: URLSearchParams[] = []
   const skuCalls: URLSearchParams[] = []
+  const deadCalls: URLSearchParams[] = []
+  const movementOutletHeaders: Array<string | undefined> = []
   const receiptPosts: Array<{ query: URLSearchParams; body: Record<string, unknown>; key: string | undefined }> = []
   const adjustPosts: Array<{ query: URLSearchParams; body: Record<string, unknown>; key: string | undefined }> = []
   let denySummary = true
@@ -55,6 +63,13 @@ export const stockCardFlow = async (page: ScenarioPage) => {
       return route.fulfill({ json: {
         data: [{ productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD', opening: 0, closing: -3, buckets: { masuk: 5, penjualan: -7, refund: 0, transfer: 0, penyesuaian: 0, hadiah: -1 }, masukGaransi: 5, inByKind: { receipt: 5 }, outByKind: { sale: 8 } }],
         meta: { total: 1, page: 1, limit: 25 },
+        totals: TOTALS,
+      } })
+    }
+    if (path.endsWith('/inventory/dead-stock')) {
+      deadCalls.push(url.searchParams)
+      return route.fulfill({ json: {
+        data: [DEAD_ROW], meta: { total: 1, page: 1, limit: 25 }, summary: { variants: 1, units: 4, outlets: 1 }, deadDays: 90, savedDeadDays: 90,
       } })
     }
     if (path.endsWith(`/inventory/goods-receipts/${RECEIPT_ID}`)) {
@@ -87,6 +102,7 @@ export const stockCardFlow = async (page: ScenarioPage) => {
     if (path.endsWith('/inventory/movements')) {
       const q = url.searchParams
       listCalls.push(q)
+      movementOutletHeaders.push(req.headers()['x-outlet-id'])
       if (q.get('giveaway') === 'true') return route.fulfill({ json: { data: [GIVEAWAY], summary: SUMMARY } })
       if (q.get('cursor') === 'c1') return route.fulfill({ json: { data: [RECEIPT] } })
       return route.fulfill({ json: { data: [GIVEAWAY, SHORTAGE], nextCursor: 'c1', summary: SUMMARY } })
@@ -107,6 +123,10 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   for (const h of ['Masuk', 'Penjualan', 'Refund', 'Transfer', 'Penyesuaian', 'Hadiah']) await page.getByRole('columnheader', { name: h, exact: true }).waitFor()
   await summaryRow.getByText('-7', { exact: true }).waitFor()
   check(summaryCalls.some((q) => q.get('locationType') === 'outlet' && q.get('locationId') === OUTLET && !!q.get('from') && !!q.get('to')), 'summary query')
+  // the Total row carries the server totals (all pages), not a sum of the visible row
+  const totalRow = page.getByRole('row', { name: /^Total/ })
+  await totalRow.waitFor()
+  for (const n of ['11', '+47', '-29', '24']) await totalRow.getByText(n, { exact: true }).first().waitFor()
   results.push({ step: 'ringkasan', calls: summaryCalls.length })
 
   await summaryRow.click()
@@ -185,5 +205,18 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   check(download.suggestedFilename().startsWith('kartu-stok_') && saved.includes('mv-1,sale,-3'), `download ${download.suggestedFilename()}`)
   check(exportCalls.length === 1 && exportCalls[0].get('giveaway') === 'true' && !!exportCalls[0].get('from') && !!exportCalls[0].get('to'), 'export query')
   results.push({ step: 'csv', file: download.suggestedFilename() })
+
+  // Daftar Stok: the dead-stock list of the outlet; a row opens that SKU's Kartu Stok at that outlet
+  await page.evaluate(() => { window.location.hash = '#/inventori/stok/daftar-stok' })
+  await page.getByText('1 varian · 4 unit · 1 outlet', { exact: true }).waitFor()
+  await page.getByText('Belum pernah terjual', { exact: true }).waitFor()
+  check(deadCalls.length > 0 && deadCalls.every((q) => q.get('outletId') === 'all'), `dead-stock query ${deadCalls.map(String)}`)
+  const movementsBefore = movementOutletHeaders.length
+  await page.getByRole('row', { name: /Canvas Bag/ }).click()
+  await page.getByText('Saldo Akhir').first().waitFor()
+  const deadCard = new URL(page.url()).hash
+  check(deadCard.startsWith('#/inventori/stok/kartu-stok?') && deadCard.includes(`lokasi=outlet%3A${OUTLET}`) && deadCard.includes(`sku=${PRODUCT}%7CStd`), `daftar row url ${deadCard}`)
+  check(movementOutletHeaders.slice(movementsBefore).includes(OUTLET), `movements x-outlet-id ${movementOutletHeaders.slice(movementsBefore)}`)
+  results.push({ step: 'daftar-stok-row-opens-card', hash: deadCard })
   return results
 }

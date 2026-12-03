@@ -3,6 +3,7 @@ package read
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -289,16 +290,20 @@ func (r *Repo) MovementLedgerSummaryAll(ctx context.Context, w SeqWindow, locTyp
 	return rows, err
 }
 
-func (r *Repo) movementLedgerSummary(ctx context.Context, w SeqWindow, locType, locID, q string, offset int, limit *int) ([]api.MovementLedgerSummaryRow, int, error) {
+// movementSummaryCTE is the shared head of the Pergerakan queries: the window rows (rng), the per-SKU
+// first/last/previous balances, the groups (grp) and sel, the SKUs matching q with their opening and
+// closing. The rows and the totals both read it, so they can never drift apart. args holds $1..$n up
+// to the q argument; callers append their own after it.
+func movementSummaryCTE(w SeqWindow, locType, locID, q string) (cte string, args []any) {
 	inRange, args := windowSQL(w, "m.location_type=$1 AND m.location_id=$2", []any{locType, locID})
 	args = append(args, w.Before)
 	prevCond := fmt.Sprintf("m.seq < $%d", len(args))
 	if !w.Resolved {
 		prevCond = "false"
 	}
-	args = append(args, "%"+likeEscape(strings.TrimSpace(q))+"%", offset, limit)
-	qArg, offArg, limArg := len(args)-2, len(args)-1, len(args)
-	sql := fmt.Sprintf(`
+	args = append(args, "%"+likeEscape(strings.TrimSpace(q))+"%")
+	qArg := len(args)
+	cte = fmt.Sprintf(`
 WITH rng AS (
   SELECT m.product_id, m.variant_size, m.kind, m.qty, m.qty_before, m.qty_after, m.seq,
          (m.dedupe_key LIKE 'giveaway:%%' OR m.dedupe_key LIKE 'void:%%:giveaway:%%') AS giveaway,
@@ -320,28 +325,42 @@ prev AS (SELECT DISTINCT ON (product_id, variant_size) product_id, variant_size,
 grp AS (SELECT product_id, variant_size, kind, giveaway, warranty, COALESCE(src_wh, false) AS src_wh,
              SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END) AS qin, SUM(CASE WHEN qty < 0 THEN -qty ELSE 0 END) AS qout
            FROM rng GROUP BY 1,2,3,4,5,6),
+skus AS (SELECT product_id, variant_size FROM firsts UNION SELECT product_id, variant_size FROM prev),
+sel AS (
+  SELECT s.product_id, s.variant_size, COALESCE(p.name, '') AS name, p.name AS sort_name,
+         COALESCE(v.sku, '') AS sku, v.barcode,
+         COALESCE(f.qty_before, pv.qty_after, 0) AS opening, COALESCE(l.qty_after, pv.qty_after, 0) AS closing
+  FROM skus s
+  LEFT JOIN firsts f ON f.product_id=s.product_id AND f.variant_size=s.variant_size
+  LEFT JOIN lasts l ON l.product_id=s.product_id AND l.variant_size=s.variant_size
+  LEFT JOIN prev pv ON pv.product_id=s.product_id AND pv.variant_size=s.variant_size
+  LEFT JOIN products p ON p.id=s.product_id
+  LEFT JOIN LATERAL (SELECT sku, barcode FROM product_variants pv2
+                     WHERE pv2.product_id=s.product_id AND pv2.size=s.variant_size LIMIT 1) v ON true
+  WHERE ($%[3]d = '%%%%' OR p.name ILIKE $%[3]d OR v.sku ILIKE $%[3]d OR v.barcode ILIKE $%[3]d)
+)`, inRange, prevCond, qArg)
+	return cte, args
+}
+
+func (r *Repo) movementLedgerSummary(ctx context.Context, w SeqWindow, locType, locID, q string, offset int, limit *int) ([]api.MovementLedgerSummaryRow, int, error) {
+	cte, args := movementSummaryCTE(w, locType, locID, q)
+	args = append(args, offset, limit)
+	offArg, limArg := len(args)-1, len(args)
+	sql := cte + fmt.Sprintf(`,
 gagg AS (SELECT product_id, variant_size,
            jsonb_agg(jsonb_build_object('kind', kind, 'giveaway', giveaway, 'warranty', warranty,
                                         'srcWh', src_wh, 'qin', qin, 'qout', qout)) AS groups
-         FROM grp GROUP BY 1,2),
-skus AS (SELECT product_id, variant_size FROM firsts UNION SELECT product_id, variant_size FROM prev)
+         FROM grp GROUP BY 1,2)
 SELECT json_build_object(
-  'productId', s.product_id, 'productName', COALESCE(p.name, ''), 'variantSize', s.variant_size,
-  'sku', COALESCE(v.sku, ''), 'barcode', v.barcode,
-  'opening', COALESCE(f.qty_before, pv.qty_after, 0), 'closing', COALESCE(l.qty_after, pv.qty_after, 0),
+  'productId', s.product_id, 'productName', s.name, 'variantSize', s.variant_size,
+  'sku', s.sku, 'barcode', s.barcode,
+  'opening', s.opening, 'closing', s.closing,
   'groups', COALESCE(k.groups, '[]'::jsonb)
 ), COUNT(*) OVER ()
-FROM skus s
-LEFT JOIN firsts f ON f.product_id=s.product_id AND f.variant_size=s.variant_size
-LEFT JOIN lasts l ON l.product_id=s.product_id AND l.variant_size=s.variant_size
-LEFT JOIN prev pv ON pv.product_id=s.product_id AND pv.variant_size=s.variant_size
+FROM sel s
 LEFT JOIN gagg k ON k.product_id=s.product_id AND k.variant_size=s.variant_size
-LEFT JOIN products p ON p.id=s.product_id
-LEFT JOIN LATERAL (SELECT sku, barcode FROM product_variants pv2
-                   WHERE pv2.product_id=s.product_id AND pv2.size=s.variant_size LIMIT 1) v ON true
-WHERE ($%[3]d = '%%%%' OR p.name ILIKE $%[3]d OR v.sku ILIKE $%[3]d OR v.barcode ILIKE $%[3]d)
-ORDER BY p.name, s.variant_size, s.product_id
-OFFSET $%[4]d LIMIT $%[5]d`, inRange, prevCond, qArg, offArg, limArg)
+ORDER BY s.sort_name, s.variant_size, s.product_id
+OFFSET $%d LIMIT $%d`, offArg, limArg)
 	raws, total, err := listJSON[summaryRowRaw](ctx, r.Pool, sql, args...)
 	if err != nil {
 		return nil, 0, err
@@ -356,6 +375,33 @@ OFFSET $%[4]d LIMIT $%[5]d`, inRange, prevCond, qArg, offArg, limArg)
 		out = append(out, row)
 	}
 	return out, total, nil
+}
+
+// MovementLedgerTotals is the Total row of Pergerakan: opening and closing summed over every SKU
+// matching q (not just one page), and the groups summed across SKUs and folded once through the
+// same bucket mapping as the rows, so opening + buckets = closing holds here too.
+func (r *Repo) MovementLedgerTotals(ctx context.Context, w SeqWindow, locType, locID, q string) (api.MovementLedgerTotals, error) {
+	var out api.MovementLedgerTotals
+	cte, args := movementSummaryCTE(w, locType, locID, q)
+	var opening, closing int64
+	var raw []byte
+	err := r.Pool.QueryRow(ctx, cte+`
+SELECT (SELECT COALESCE(SUM(opening), 0) FROM sel), (SELECT COALESCE(SUM(closing), 0) FROM sel),
+  (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', kind, 'giveaway', giveaway, 'warranty', warranty,
+                                                 'srcWh', src_wh, 'qin', qin, 'qout', qout)), '[]'::jsonb)
+   FROM (SELECT g.kind, g.giveaway, g.warranty, g.src_wh, SUM(g.qin) AS qin, SUM(g.qout) AS qout
+         FROM grp g JOIN sel s ON s.product_id=g.product_id AND s.variant_size=g.variant_size
+         GROUP BY 1,2,3,4) x)`, args...).Scan(&opening, &closing, &raw)
+	if err != nil {
+		return out, fmt.Errorf("movement totals: %w", err)
+	}
+	var groups []summaryGroup
+	if err := json.Unmarshal(raw, &groups); err != nil {
+		return out, fmt.Errorf("movement totals groups: %w", err)
+	}
+	out.Opening, out.Closing = int(opening), int(closing)
+	out.Buckets, out.MasukGaransi, _, _, err = foldGroups(ledger.LocationType(locType), groups)
+	return out, err
 }
 
 // likeEscape escapes LIKE metacharacters so a search term matches literally.

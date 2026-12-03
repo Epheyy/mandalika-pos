@@ -322,7 +322,12 @@ func (h *Handlers) LedgerMovementSummary(w http.ResponseWriter, r *http.Request)
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.MovementLedgerSummaryResponse{Data: rows, Meta: *meta(total, p, l)})
+	totals, err := h.Repo.MovementLedgerTotals(r.Context(), f.Window, f.LocationType, f.LocationID, r.URL.Query().Get("q"))
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.MovementLedgerSummaryResponse{Data: rows, Meta: *meta(total, p, l), Totals: totals})
 }
 
 // MovementSkus is the SKU picker of the kartu stok: variants matching q (name, SKU or barcode)

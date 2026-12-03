@@ -3207,6 +3207,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock health of one location, per variant - in transit, 30-day sales, days of inventory, dead stock (manage_inventory)
+         * @description An outlet answers every variant it holds plus the variants in transit to it. A warehouse answers the variants in transit to it, with inTransit only. Read-only; an outlet reaches only its own location unless admin.
+         */
+        get: operations["getStockHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dead-stock/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dead stock across outlets as CSV, same filters as the list, no paging (manage_inventory)
+         * @description UTF-8 CSV (stok-mati.csv) with a header row; dates are YYYY-MM-DD in the outlet's timezone; cells starting with = + - @ are guarded. More than 100000 rows answers 413.
+         */
+        get: operations["exportDeadStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dead-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dead stock across outlets - never-sold first by stocked-since, then by days since the last sale (manage_inventory)
+         * @description Read-only. Counts and dates only, no cost or stock value.
+         */
+        get: operations["listDeadStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-io/{id}": {
         parameters: {
             query?: never;
@@ -6003,6 +6063,8 @@ export interface components {
             voidWindowDays?: number;
             /** @description Days the sign-in history (Riwayat Login) is kept. Absent on update = untouched; only an admin may change it. */
             loginHistoryDays?: number;
+            /** @description Dead-stock cut-off in days. Absent on update = untouched. */
+            deadStockDays?: number;
             /** @description When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice. */
             inventoryApprovalRequired?: boolean;
         };
@@ -7363,9 +7425,18 @@ export interface components {
             };
             closing: number;
         };
+        /** @description The Total row of Pergerakan: the same fields as a row, summed over every SKU matching the search (all pages). */
+        MovementLedgerTotals: {
+            opening: number;
+            buckets: components["schemas"]["MovementBuckets"];
+            /** @description Part of buckets.masuk that came in as warranty replacements (Garansi). */
+            masukGaransi: number;
+            closing: number;
+        };
         MovementLedgerSummaryResponse: {
             data: components["schemas"]["MovementLedgerSummaryRow"][];
             meta: components["schemas"]["Meta"];
+            totals: components["schemas"]["MovementLedgerTotals"];
         };
         MovementSku: {
             /** Format: uuid */
@@ -7653,6 +7724,88 @@ export interface components {
         };
         LastCountedResponse: {
             data: components["schemas"]["LastCountedRow"][];
+        };
+        /** @description Stock health of one variant at one location. An outlet row always carries soldLast30, sellingDays and dead; a warehouse row carries only productId, variantSize and inTransit. */
+        StockHealthRow: {
+            /** Format: uuid */
+            productId: string;
+            variantSize: string;
+            /** @description Units on transfers that are in transit to this location. */
+            inTransit: number;
+            /** @description Outlet only. Net units sold in the 30 outlet days ending today (sales and giveaways, minus refunds, voided sales excluded), never below 0. */
+            soldLast30?: number;
+            /** @description Outlet only. Days the outlet has been selling inside that 30-day window, the divisor of the daily average. */
+            sellingDays?: number;
+            /** @description Outlet only. On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold. */
+            daysOfInventory?: number;
+            /**
+             * Format: date-time
+             * @description Outlet only. When the variant last sold (a giveaway does not count). Absent when it never sold.
+             */
+            lastSoldAt?: string;
+            /** @description Outlet only. Outlet days from lastSoldAt to today. Absent with lastSoldAt. */
+            daysSinceSale?: number;
+            /** @description Outlet only. On hand, no sale or giveaway inside the dead-stock cut-off, and the current stocked spell is at least that old. */
+            dead?: boolean;
+        };
+        StockHealthResponse: {
+            data: components["schemas"]["StockHealthRow"][];
+            /** @description The dead-stock cut-off used for this answer (the request's, else the saved one). */
+            deadDays: number;
+            /** @description The saved dead-stock cut-off (Pengaturan). */
+            savedDeadDays: number;
+            /** @description Length of the sales window in outlet days (30). */
+            windowDays: number;
+        };
+        /** @description One variant at one outlet that counts as dead stock. No cost or value fields. */
+        DeadStockRow: {
+            /** Format: uuid */
+            outletId: string;
+            outletName: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            variantSize: string;
+            sku: string;
+            barcode?: string;
+            /** @description Units on hand at the outlet. */
+            stock: number;
+            /** @description Units on transfers in transit to the outlet. */
+            inTransit: number;
+            /**
+             * Format: date-time
+             * @description Start of the current stocked spell.
+             */
+            stockedSince: string;
+            /**
+             * Format: date-time
+             * @description When the variant last sold (a giveaway does not count). Absent when it never sold.
+             */
+            lastSoldAt?: string;
+            /** @description Outlet days from lastSoldAt to today. Absent with lastSoldAt. */
+            daysSinceSale?: number;
+            /**
+             * Format: date-time
+             * @description Completion time of the newest completed stock count of this outlet that counted the variant. Absent when never counted.
+             */
+            lastCountedAt?: string;
+        };
+        /** @description Totals over the whole filtered list, every page. */
+        DeadStockSummary: {
+            variants: number;
+            /** @description Sum of stock. */
+            units: number;
+            /** @description Distinct outlets in the list. */
+            outlets: number;
+        };
+        DeadStockResponse: {
+            data: components["schemas"]["DeadStockRow"][];
+            meta: components["schemas"]["Meta"];
+            summary: components["schemas"]["DeadStockSummary"];
+            /** @description The dead-stock cut-off used for this answer (the request's, else the saved one). */
+            deadDays: number;
+            /** @description The saved dead-stock cut-off (Pengaturan). */
+            savedDeadDays: number;
         };
         GoLiveCheckResponse: {
             data: components["schemas"]["GoLiveCheck"];
@@ -15240,6 +15393,127 @@ export interface operations {
                 };
             };
             /** @description no active outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getStockHealth: {
+        parameters: {
+            query: {
+                locationType: components["schemas"]["InventoryLocationType"];
+                locationId: string;
+                /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
+                deadDays?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description stock health rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockHealthResponse"];
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportDeadStock: {
+        parameters: {
+            query?: {
+                /** @description An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403. */
+                outletId?: string;
+                /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
+                deadDays?: number;
+                /** @description Substring match on product name, SKU or barcode. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV file (UTF-8, header row) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description over 100000 rows */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDeadStock: {
+        parameters: {
+            query?: {
+                /** @description An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403. */
+                outletId?: string;
+                /** @description Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value. */
+                deadDays?: number;
+                /** @description Substring match on product name, SKU or barcode. */
+                q?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description dead-stock rows of the page, with totals over all pages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadStockResponse"];
+                };
+            };
+            /** @description invalid filter */
             400: {
                 headers: {
                     [name: string]: unknown;

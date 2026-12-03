@@ -84,6 +84,9 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 		// LoginHistoryDays: absent leaves the stored value untouched; outside 30-730 is refused;
 		// only an admin may change it.
 		LoginHistoryDays *int `json:"loginHistoryDays"`
+		// DeadStockDays: absent leaves the stored value untouched (an older Backoffice that does
+		// not know the field must not reset it while the backend is released first); outside 7-365 is refused.
+		DeadStockDays *int `json:"deadStockDays"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return err
@@ -105,6 +108,9 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 	}
 	if s.VoidWindowDays != nil && (*s.VoidWindowDays < 1 || *s.VoidWindowDays > 30) {
 		return errors.New("Batas waktu pembatalan harus 1–30 hari.")
+	}
+	if s.DeadStockDays != nil && (*s.DeadStockDays < 7 || *s.DeadStockDays > 365) {
+		return errors.New("Batas stok mati harus 7–365 hari.")
 	}
 
 	if s.LoginHistoryDays != nil && (*s.LoginHistoryDays < 30 || *s.LoginHistoryDays > 730) {
@@ -190,6 +196,11 @@ func (r *Repo) UpdateAppSettingsBy(ctx context.Context, actor string, isAdmin bo
 		if s.LoginHistoryDays != nil {
 			if _, e := t.Exec(ctx, `UPDATE app_settings SET login_history_days=$1 WHERE id=1`, *s.LoginHistoryDays); e != nil {
 				return fmt.Errorf("update login_history_days: %w", e)
+			}
+		}
+		if s.DeadStockDays != nil {
+			if _, e := t.Exec(ctx, `UPDATE app_settings SET dead_stock_days=$1 WHERE id=1`, *s.DeadStockDays); e != nil {
+				return fmt.Errorf("update dead_stock_days: %w", e)
 			}
 		}
 		if s.InventoryApprovalRequired != nil {

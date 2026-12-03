@@ -53,6 +53,11 @@ export type StockIoDirection = S['StockIoDirection']
 export type StockIoStatus = S['StockIoStatus']
 export type GoLiveCheck = S['GoLiveCheck']
 export type LastCountedRow = S['LastCountedRow']
+export type StockHealthRow = S['StockHealthRow']
+export type StockHealthResponse = S['StockHealthResponse']
+export type DeadStockRow = S['DeadStockRow']
+export type DeadStockSummary = S['DeadStockSummary']
+export type DeadStockResponse = S['DeadStockResponse']
 export type StockCountItem = S['StockCountItem']
 export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
@@ -203,6 +208,7 @@ export type GoodsReceiptDetail = S['GoodsReceiptDetail']
 export type StockMovementSummary = S['StockMovementSummary']
 export type StockMovementPage = S['StockMovementPage']
 export type MovementLedgerSummaryRow = S['MovementLedgerSummaryRow']
+export type MovementLedgerTotals = S['MovementLedgerTotals']
 export type MovementLedgerSummaryResponse = S['MovementLedgerSummaryResponse']
 export type MovementSku = S['MovementSku']
 export type MovementSkuResponse = S['MovementSkuResponse']
@@ -234,6 +240,9 @@ export type StockMovementExportParams = Query<'exportStockMovements'>
 export type MovementLedgerSummaryParams = Query<'getMovementLedgerSummary'>
 export type MovementLedgerSummaryExportParams = Query<'exportMovementLedgerSummary'>
 export type MovementSkuParams = Query<'listMovementSkus'>
+export type StockHealthParams = Query<'getStockHealth'>
+export type DeadStockParams = Query<'listDeadStock'>
+export type DeadStockExportParams = Query<'exportDeadStock'>
 export type ListAdjustmentRequestsParams = Query<'listAdjustmentRequests'>
 export type ListRequisitionsParams = Query<'listRequisitions'>
 export interface OversellReportParams {
@@ -593,14 +602,14 @@ export interface Api {
   getMovementSummary: (params: { kind: 'outlet' | 'warehouse'; id: string; from: string; to: string; page?: number; limit?: number }) => Promise<MovementSummaryResponse>
 
   // inventory controls: kartu stok, giveaway, adjustment requests, approvals queue, requisitions
-  listStockMovements: (params: StockMovementParams) => Promise<StockMovementPage>
+  listStockMovements: (params: StockMovementParams, opts?: RequestOptions) => Promise<StockMovementPage>
   /** The kartu stok as CSV text, same filters as the list. */
-  exportStockMovements: (params: StockMovementExportParams) => Promise<string>
+  exportStockMovements: (params: StockMovementExportParams, opts?: RequestOptions) => Promise<string>
   getMovementLedgerSummary: (params: MovementLedgerSummaryParams) => Promise<MovementLedgerSummaryResponse>
   /** Pergerakan (per-SKU summary with the six buckets) as CSV text, same filters as the summary. */
   exportMovementLedgerSummary: (params: MovementLedgerSummaryExportParams) => Promise<string>
   /** The kartu stok SKU picker: variants matching q that have a ledger row at the location. */
-  listMovementSkus: (params: MovementSkuParams) => Promise<MovementSkuResponse>
+  listMovementSkus: (params: MovementSkuParams, opts?: RequestOptions) => Promise<MovementSkuResponse>
   /** One goods receipt with its lines, read-only (opened from a kartu stok row). */
   listGoodsReceipts: (params?: ListGoodsReceiptsParams) => Promise<ListResult<GoodsReceiptListItem>>
   getGoodsReceipt: (id: string) => Promise<GoodsReceiptDetail>
@@ -624,6 +633,12 @@ export interface Api {
   rejectStockIo: (id: string, input: { note: string }, idempotencyKey: string, opts?: RequestOptions) => Promise<StockIoDocument>
   getGoLiveCheck: (opts?: RequestOptions) => Promise<GoLiveCheck>
   getLastCounted: (opts?: RequestOptions) => Promise<LastCountedRow[]>
+  /** Stock health of one location: in transit, 30-day sales, days of inventory, dead stock. */
+  getStockHealth: (params: StockHealthParams, opts?: RequestOptions) => Promise<StockHealthResponse>
+  /** Dead stock across outlets (or one), a page at a time, with totals over all pages. */
+  listDeadStock: (params: DeadStockParams, opts?: RequestOptions) => Promise<DeadStockResponse>
+  /** The dead-stock list as CSV text, same filters, no paging. */
+  exportDeadStock: (params: DeadStockExportParams) => Promise<string>
   listRequisitions: (params?: ListRequisitionsParams, opts?: RequestOptions) => Promise<ListResult<StockRequisition>>
   getRequisition: (id: string, opts?: RequestOptions) => Promise<StockRequisition>
   createRequisition: (input: StockRequisitionInput, idempotencyKey: string, opts?: RequestOptions) => Promise<StockRequisition>
@@ -1221,17 +1236,17 @@ export function createClient(opts: ClientOptions): Api {
       request<IngredientOverviewResponse>('GET', `${API}/inventory/ingredient-overview`),
     getMovementSummary: (params) =>
       request<MovementSummaryResponse>('GET', `${API}/inventory/movement-summary${qs(params as Record<string, string | number>)}`),
-    listStockMovements: (params) =>
-      request<StockMovementPage>('GET', `${API}/inventory/movements${qsMulti(params)}`),
-    exportStockMovements: (params) => requestCsv(`${API}/inventory/movements/export${qsMulti(params)}`),
+    listStockMovements: (params, reqOpts) =>
+      request<StockMovementPage>('GET', `${API}/inventory/movements${qsMulti(params)}`, undefined, reqOpts),
+    exportStockMovements: (params, reqOpts) => requestCsv(`${API}/inventory/movements/export${qsMulti(params)}`, reqOpts),
     getMovementLedgerSummary: (params) =>
       request<MovementLedgerSummaryResponse>('GET', `${API}/inventory/movements/summary${qsMulti(params)}`),
     exportMovementLedgerSummary: (params) => requestCsv(`${API}/inventory/movements/summary/export${qsMulti(params)}`),
     listGoodsReceipts: (params) =>
       request<ListResult<GoodsReceiptListItem>>('GET', `${API}/inventory/goods-receipts${qsMulti(params ?? {})}`),
     getGoodsReceipt: (id) => request<GoodsReceiptDetail>('GET', `${API}/inventory/goods-receipts/${id}`),
-    listMovementSkus: (params) =>
-      request<MovementSkuResponse>('GET', `${API}/inventory/movements/skus${qsMulti(params)}`),
+    listMovementSkus: (params, reqOpts) =>
+      request<MovementSkuResponse>('GET', `${API}/inventory/movements/skus${qsMulti(params)}`, undefined, reqOpts),
     getOutletGiveaway: (outletId) => data<OutletGiveaway>('GET', `${API}/outlets/${outletId}/giveaway`),
     setOutletGiveaway: (outletId, input, idempotencyKey) =>
       data<OutletGiveaway>('PUT', `${API}/outlets/${outletId}/giveaway`, input, idemRequired(idempotencyKey)),
@@ -1264,6 +1279,11 @@ export function createClient(opts: ClientOptions): Api {
       data<StockIoDocument>('POST', `${API}/inventory/stock-io/${id}/reject`, input, idemWith(idempotencyKey, reqOpts)),
     getGoLiveCheck: (reqOpts) => data<GoLiveCheck>('GET', `${API}/inventory/go-live-check`, undefined, reqOpts),
     getLastCounted: (reqOpts) => data<LastCountedRow[]>('GET', `${API}/inventory/last-counted`, undefined, reqOpts),
+    getStockHealth: (params, reqOpts) =>
+      request<StockHealthResponse>('GET', `${API}/inventory/stock-health${qsMulti(params)}`, undefined, reqOpts),
+    listDeadStock: (params, reqOpts) =>
+      request<DeadStockResponse>('GET', `${API}/inventory/dead-stock${qsMulti(params)}`, undefined, reqOpts),
+    exportDeadStock: (params) => requestCsv(`${API}/inventory/dead-stock/export${qsMulti(params)}`),
     listRequisitions: (params, reqOpts) =>
       request<ListResult<StockRequisition>>('GET', `${API}/requisitions${qsMulti(params ?? {})}`, undefined, reqOpts),
     getRequisition: (id, reqOpts) => data<StockRequisition>('GET', `${API}/requisitions/${id}`, undefined, reqOpts),

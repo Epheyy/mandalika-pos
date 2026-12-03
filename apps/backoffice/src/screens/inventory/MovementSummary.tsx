@@ -1,5 +1,6 @@
-import type { MovementLedgerSummaryResponse, MovementLedgerSummaryRow } from '@mandalika/api'
+import type { MovementLedgerSummaryResponse, MovementLedgerSummaryRow, MovementLedgerTotals } from '@mandalika/api'
 import { BarChart2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { api } from '../../api'
 import { downloadCsvText } from '../../lib/csvUtils'
 import { navigate } from '../../lib/router/navigate'
@@ -35,6 +36,79 @@ const SCHEMA: ListSchema<{ lokasi: string; dari: string; sampai: string; q: stri
 const rowKey = (r: MovementLedgerSummaryRow) => `${r.productId}|${r.variantSize}`
 const skuName = (r: MovementLedgerSummaryRow) => `${r.productName} · ${r.variantSize}${r.sku ? ` (${r.sku})` : ''}`
 
+const TOTAL_LABEL = 'Total'
+const isTotalRow = (r: MovementLedgerSummaryRow) => r.productId === ''
+
+/** The Total row as a summary row, so it renders through the same columns and the same Cek saldo mark. */
+function totalAsRow(t: MovementLedgerTotals): MovementLedgerSummaryRow {
+  return { productId: '', productName: TOTAL_LABEL, variantSize: '', sku: '', inByKind: {}, outByKind: {}, ...t }
+}
+
+const COLUMNS: Column<MovementLedgerSummaryRow>[] = [
+  { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
+  { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
+  { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono">{r.sku || (isTotalRow(r) ? '' : '—')}</span> },
+  { id: 'awal', header: 'Saldo Awal', align: 'right', cell: (r) => r.opening },
+  ...BUCKET_COLUMNS.map(
+    (c): Column<MovementLedgerSummaryRow> => ({
+      id: c.key,
+      header: c.label,
+      align: 'right',
+      cell: (r) => (
+        <span
+          className={r.buckets[c.key] < 0 ? 'text-danger' : r.buckets[c.key] > 0 ? 'text-ok' : 'text-ink-500'}
+          title={c.key === 'masuk' && r.masukGaransi !== 0 ? `${c.hint}. Di antaranya Garansi: ${r.masukGaransi}` : c.hint}
+        >
+          {formatSigned(r.buckets[c.key])}
+        </span>
+      ),
+    }),
+  ),
+  { id: 'akhir', header: 'Saldo Akhir', align: 'right', cell: (r) => <span className="font-black">{r.closing}</span> },
+  {
+    id: 'cek',
+    header: 'Cek saldo',
+    cell: (r) => {
+      const diff = bucketsDiff(r)
+      return diff === 0 ? (
+        <StatusBadge tone="ok" label="Sesuai" hint="Saldo Awal + kolom pergerakan = Saldo Akhir" />
+      ) : (
+        <StatusBadge tone="danger" label={`Selisih ${formatSigned(diff)} unit`} hint="Saldo Awal + kolom pergerakan tidak sama dengan Saldo Akhir" />
+      )
+    },
+  },
+]
+
+interface MovementSummaryTableProps {
+  rows: MovementLedgerSummaryRow[]
+  /** Absent from an older backend (the generated type says required): the Total row is then hidden. */
+  totals?: MovementLedgerTotals
+  loading: boolean
+  error: string | null
+  onRetry: () => void
+  onRowClick: (r: MovementLedgerSummaryRow) => void
+  footer: ReactNode
+}
+
+/** The Pergerakan table with its Total row (over all pages and the search, from the server). */
+export function MovementSummaryTable({ rows, totals, loading, error, onRetry, onRowClick, footer }: MovementSummaryTableProps) {
+  return (
+    <DataTable
+      caption="Pergerakan stok per SKU"
+      columns={COLUMNS}
+      rows={rows}
+      rowKey={rowKey}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
+      empty={<EmptyState icon={<BarChart2 />} title="Tidak ada pergerakan stok dalam rentang waktu ini" />}
+      onRowClick={onRowClick}
+      totalRow={totals ? totalAsRow(totals) : undefined}
+      footer={footer}
+    />
+  )
+}
+
 /** Ringkasan pergerakan per SKU, built on the stock ledger (saldo awal, masuk, keluar, saldo akhir). */
 export function MovementSummary() {
   const [state, setState] = useListState(SCHEMA)
@@ -57,7 +131,7 @@ export function MovementSummary() {
             page,
             limit: pageSize,
           })
-        : Promise.resolve({ data: [], meta: { total: 0, page: 1, limit: pageSize } }),
+        : Promise.resolve({ data: [], meta: { total: 0, page: 1, limit: pageSize } } as unknown as MovementLedgerSummaryResponse),
     [where?.type, where?.id, fromDay, toDay, state.q, page, pageSize],
     SUMMARY_REFRESH_MS,
   )
@@ -88,41 +162,6 @@ export function MovementSummary() {
         label: skuName(r),
       }),
     )
-
-  const columns: Column<MovementLedgerSummaryRow>[] = [
-    { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
-    { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
-    { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono">{r.sku || '—'}</span> },
-    { id: 'awal', header: 'Saldo Awal', align: 'right', cell: (r) => r.opening },
-    ...BUCKET_COLUMNS.map(
-      (c): Column<MovementLedgerSummaryRow> => ({
-        id: c.key,
-        header: c.label,
-        align: 'right',
-        cell: (r) => (
-          <span
-            className={r.buckets[c.key] < 0 ? 'text-danger' : r.buckets[c.key] > 0 ? 'text-ok' : 'text-ink-500'}
-            title={c.key === 'masuk' && r.masukGaransi !== 0 ? `${c.hint}. Di antaranya Garansi: ${r.masukGaransi}` : c.hint}
-          >
-            {formatSigned(r.buckets[c.key])}
-          </span>
-        ),
-      }),
-    ),
-    { id: 'akhir', header: 'Saldo Akhir', align: 'right', cell: (r) => <span className="font-black">{r.closing}</span> },
-    {
-      id: 'cek',
-      header: 'Cek saldo',
-      cell: (r) => {
-        const diff = bucketsDiff(r)
-        return diff === 0 ? (
-          <StatusBadge tone="ok" label="Sesuai" hint="Saldo Awal + kolom pergerakan = Saldo Akhir" />
-        ) : (
-          <StatusBadge tone="danger" label={`Selisih ${formatSigned(diff)} unit`} hint="Saldo Awal + kolom pergerakan tidak sama dengan Saldo Akhir" />
-        )
-      },
-    },
-  ]
 
   const activeCount = [state.lokasi, state.dari, state.sampai, state.q].filter((v) => v !== '').length
 
@@ -183,15 +222,12 @@ export function MovementSummary() {
         </div>
       </dl>
 
-      <DataTable
-        caption="Pergerakan stok per SKU"
-        columns={columns}
+      <MovementSummaryTable
         rows={rows}
-        rowKey={rowKey}
+        totals={q.data?.totals}
         loading={q.loading && rows.length === 0}
         error={q.error}
         onRetry={() => void q.refetch()}
-        empty={<EmptyState icon={<BarChart2 />} title="Tidak ada pergerakan stok dalam rentang waktu ini" />}
         onRowClick={open}
         footer={
           <Pagination

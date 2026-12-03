@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { AppSettings } from '@mandalika/api'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { loginHistoryDaysError, receiptCopiesError, voidWindowError } from '../../lib/inputRules'
+import { deadStockDaysError, loginHistoryDaysError, receiptCopiesError, voidWindowError } from '../../lib/inputRules'
 import {
   applyChanges,
   buildSaveBody,
@@ -74,6 +74,11 @@ export function useSettingsDraft() {
     const loginInvalid = loginHistoryDaysError(stateRef.current.draft.loginHistoryDays ?? 180)
     if (loginInvalid) {
       setStatus({ kind: 'error', message: `Simpan riwayat login: ${loginInvalid}` })
+      return false
+    }
+    const deadInvalid = deadStockDaysError(stateRef.current.draft.deadStockDays ?? 90)
+    if (deadInvalid) {
+      setStatus({ kind: 'error', message: deadInvalid })
       return false
     }
     savingRef.current = true

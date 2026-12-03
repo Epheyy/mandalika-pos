@@ -666,7 +666,7 @@ func TestStockMovementsReadPostgres(t *testing.T) {
 			t.Fatalf("export: %d %s", ew.Code, ew.Body.String())
 		}
 		recs, err := csv.NewReader(strings.NewReader(ew.Body.String())).ReadAll()
-		if err != nil || len(recs) != 2 {
+		if err != nil || len(recs) != 3 || recs[2][0] != "Total" {
 			t.Fatalf("export csv: %v %q", err, ew.Body.String())
 		}
 		col := map[string]string{}
@@ -694,6 +694,104 @@ func TestStockMovementsReadPostgres(t *testing.T) {
 		}
 		if w403 := get("manager", mvOutletA, "/inventory/goods-receipts/"+warrantyReceipt); w403.Code != 403 {
 			t.Fatalf("receipt of another outlet for a manager: %d", w403.Code)
+		}
+	})
+
+	t.Run("totals_cover_all_pages_and_search", func(t *testing.T) {
+		const outD = "00000000-0000-4000-8f69-000000000d01"
+		prods := []string{"00000000-0000-4000-8f69-000000000d11", "00000000-0000-4000-8f69-000000000d12", "00000000-0000-4000-8f69-000000000d13"}
+		warrantyRcpt, supplyRcpt := "00000000-0000-4000-8f69-000000000d21", "00000000-0000-4000-8f69-000000000d22"
+		exec := func(sql string, args ...any) {
+			t.Helper()
+			if _, err := pool.Exec(ctx, sql, args...); err != nil {
+				t.Fatalf("%v: %s", err, sql)
+			}
+		}
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'MV outlet D')`, outD)
+		exec(`INSERT INTO goods_receipts(id,outlet_id,source) VALUES($1,$3,'warranty'),($2,$3,'supply')`, warrantyRcpt, supplyRcpt, outD)
+		chain := map[string]int{}
+		n := 0
+		put := func(prod, kind string, qty int, refType, refID string) {
+			t.Helper()
+			n++
+			var ref any
+			if refID != "" {
+				ref = refID
+			}
+			exec(`INSERT INTO stock_movements(document_id,dedupe_key,kind,location_type,location_id,product_id,variant_size,
+			  qty,qty_before,qty_after,ref_type,ref_id,occurred_at,flags,recorded_at)
+			  VALUES(gen_random_uuid(),$1,$2,'outlet',$3,$4,'M',$5,$6,$7,$8,$9,'2026-02-01T03:00:00Z','{}','2026-02-01T03:00:00Z')`,
+				fmt.Sprintf("mv-totals:%d", n), kind, outD, prod, qty, chain[prod], chain[prod]+qty, refType, ref)
+			chain[prod] += qty
+		}
+		for i, prod := range prods {
+			exec(`INSERT INTO products(id,name) VALUES($1,$2)`, prod, fmt.Sprintf("MV totals %d", i+1))
+			exec(`INSERT INTO product_variants(product_id,size,price,sku,barcode) VALUES($1,'M',100000,$2,$3)`, prod, fmt.Sprintf("MVT-%d", i+1), fmt.Sprintf("899100%d", i+1))
+			put(prod, "opening", 10*(i+1), "backfill", "")
+		}
+		put(prods[0], "receipt", 3, "goods_receipt", warrantyRcpt)
+		put(prods[1], "receipt", 5, "goods_receipt", supplyRcpt)
+		put(prods[1], "sale", -4, "order", "")
+		put(prods[2], "sale", -2, "order", "")
+		put(prods[2], "refund", 1, "order", "")
+		put(prods[2], "count", -3, "stock_count", "")
+
+		base := "/inventory/movements/summary?locationType=outlet&locationId=" + outD
+		sum := func(url string) api.MovementLedgerSummaryResponse {
+			t.Helper()
+			var resp api.MovementLedgerSummaryResponse
+			if w := admin(url); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &resp) != nil {
+				t.Fatalf("summary %s: %d %s", url, w.Code, w.Body.String())
+			}
+			return resp
+		}
+		add := func(a, b api.MovementLedgerTotals) api.MovementLedgerTotals {
+			return api.MovementLedgerTotals{Opening: a.Opening + b.Opening, Closing: a.Closing + b.Closing, MasukGaransi: a.MasukGaransi + b.MasukGaransi,
+				Buckets: api.MovementBuckets{Masuk: a.Buckets.Masuk + b.Buckets.Masuk, Penjualan: a.Buckets.Penjualan + b.Buckets.Penjualan,
+					Refund: a.Buckets.Refund + b.Buckets.Refund, Transfer: a.Buckets.Transfer + b.Buckets.Transfer,
+					Penyesuaian: a.Buckets.Penyesuaian + b.Buckets.Penyesuaian, Hadiah: a.Buckets.Hadiah + b.Buckets.Hadiah}}
+		}
+		asTotals := func(r api.MovementLedgerSummaryRow) api.MovementLedgerTotals {
+			return api.MovementLedgerTotals{Opening: r.Opening, Buckets: r.Buckets, MasukGaransi: r.MasukGaransi, Closing: r.Closing}
+		}
+		var want api.MovementLedgerTotals
+		for page := 1; page <= 3; page++ {
+			resp := sum(fmt.Sprintf("%s&limit=1&page=%d", base, page))
+			if len(resp.Data) != 1 {
+				t.Fatalf("page %d rows = %d", page, len(resp.Data))
+			}
+			want = add(want, asTotals(resp.Data[0]))
+			if page == 1 && resp.Totals.Closing == resp.Data[0].Closing {
+				t.Fatalf("totals follow the page: %+v", resp.Totals)
+			}
+		}
+		if want.MasukGaransi != 3 {
+			t.Fatalf("test data: garansi sum = %d, want 3", want.MasukGaransi)
+		}
+		for page := 1; page <= 3; page++ {
+			if got := sum(fmt.Sprintf("%s&limit=1&page=%d", base, page)).Totals; got != want {
+				t.Fatalf("page %d totals = %+v, want %+v", page, got, want)
+			}
+		}
+		b := want.Buckets
+		if want.Opening+b.Masuk+b.Penjualan+b.Refund+b.Transfer+b.Penyesuaian+b.Hadiah != want.Closing {
+			t.Fatalf("totals do not reconcile: %+v", want)
+		}
+		// a search narrows the totals to the matching SKU
+		one := sum(base + "&q=MVT-2")
+		if len(one.Data) != 1 || one.Totals != asTotals(one.Data[0]) {
+			t.Fatalf("q totals = %+v, rows %+v", one.Totals, one.Data)
+		}
+		// the CSV ends with the same Total row
+		ew := admin("/inventory/movements/summary/export?locationType=outlet&locationId=" + outD + "&from=2026-02-01&to=2026-02-01")
+		recs, err := csv.NewReader(strings.NewReader(ew.Body.String())).ReadAll()
+		if ew.Code != 200 || err != nil || len(recs) != 5 {
+			t.Fatalf("export: %d %v %q", ew.Code, err, ew.Body.String())
+		}
+		wantRow := []string{"Total", "", "", "", strconv.Itoa(want.Opening), strconv.Itoa(b.Masuk), strconv.Itoa(b.Penjualan), strconv.Itoa(b.Refund),
+			strconv.Itoa(b.Transfer), strconv.Itoa(b.Penyesuaian), strconv.Itoa(b.Hadiah), strconv.Itoa(want.Closing), strconv.Itoa(want.MasukGaransi)}
+		if got := recs[len(recs)-1]; strings.Join(got, ",") != strings.Join(wantRow, ",") {
+			t.Fatalf("csv total = %v, want %v", got, wantRow)
 		}
 	})
 

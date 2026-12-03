@@ -281,3 +281,15 @@ describe('server field coverage', () => {
     }
   })
 })
+
+describe('deadStockDays', () => {
+  it('settingsDiff reports a deadStockDays change and sends it only when touched', () => {
+    const base = normalize(SERVER)
+    expect(base.deadStockDays).toBe(90)
+    const draft = { ...base, deadStockDays: 120 }
+    const changes = diffSettings(base, draft)
+    expect(changes).toEqual([{ path: 'deadStockDays', card: 'deadstock', label: 'Batas stok mati', from: '90 hari', to: '120 hari' }])
+    expect((buildSaveBody(SERVER, base, draft, changes) as unknown as Record<string, unknown>).deadStockDays).toBe(120)
+    expect(buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>).not.toHaveProperty('deadStockDays')
+  })
+})

@@ -33,6 +33,7 @@ import {
   type SkuRef,
 } from './kartuStokUrl'
 import { useLocationParam } from './useLocationParam'
+import { outletOpts } from '../stockio/outletOpts'
 import type { LocationType } from './useLocations'
 import { DocumentModal } from './DocumentModal'
 import { docRefOf, refundLabel, type DocRef } from './documentRef'
@@ -40,6 +41,9 @@ import { GoodsInSlideOver } from '../warehouses/GoodsInSlideOver'
 import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
 
 const PAGE = 50
+
+/** An outlet card names its outlet: a card opened from Daftar Stok can be another outlet than the active one. */
+const locationOpts = (type: LocationType, id: string) => (type === 'outlet' ? outletOpts(id) : undefined)
 
 type PanelLocation = { kind: LocationType; id: string; name: string }
 
@@ -102,7 +106,7 @@ export function StockCard({ exportSlot }: { exportSlot?: HTMLElement | null }) {
         setSummary(undefined)
       }
       try {
-        const page = await api.listStockMovements({ ...base, limit: PAGE, cursor })
+        const page = await api.listStockMovements({ ...base, limit: PAGE, cursor }, locationOpts(base.locationType, base.locationId))
         if (mine !== generation.current) return
         setRows((prev) => (cursor ? [...prev, ...page.data] : page.data))
         setNextCursor(page.nextCursor)
@@ -123,7 +127,7 @@ export function StockCard({ exportSlot }: { exportSlot?: HTMLElement | null }) {
   const exportCsv = async () => {
     const base = params()
     if (!base) return
-    const text = await api.exportStockMovements(base)
+    const text = await api.exportStockMovements(base, locationOpts(base.locationType, base.locationId))
     downloadCsvText(text, `kartu-stok_${fromDay}_${toDay}.csv`)
   }
 
@@ -470,7 +474,7 @@ function SkuCombobox({ locationType, locationId, pickedLabel, onPick, onClear }:
     setActive(start.active)
     const t = setTimeout(() => {
       api
-        .listMovementSkus({ locationType, locationId, q })
+        .listMovementSkus({ locationType, locationId, q }, locationOpts(locationType, locationId))
         .then((r) => {
           if (stale) return
           setResults(r.data)

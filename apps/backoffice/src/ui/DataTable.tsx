@@ -51,6 +51,8 @@ export interface DataTableProps<Row> {
   columnPrefsKey?: string
   /** Default true; sticks to the page scroller (<main>). Turns itself off while the table scrolls sideways. */
   stickyHeader?: boolean
+  /** A bold last row in a <tfoot>, rendered through the same columns (a totals row). Hidden while loading or with no rows. */
+  totalRow?: Row
   /** <Pagination/> or "Muat lebih banyak". */
   footer?: ReactNode
   /** Fixed body-row height in px (mock: 52). This is the row's minimum height (a `<tr>` height never clips): keep cells on one line
@@ -120,6 +122,7 @@ export function DataTable<Row>({
   onSortChange,
   columnPrefsKey,
   stickyHeader = true,
+  totalRow,
   footer,
   rowHeight,
 }: DataTableProps<Row>) {
@@ -305,6 +308,17 @@ export function DataTable<Row>({
                 )
               })}
           </tbody>
+          {!loading && rows.length > 0 && totalRow !== undefined && (
+            <tfoot>
+              <tr className="border-t-2 border-paper-2 font-black">
+                {visible.map((c) => (
+                  <td key={c.id} style={cellStyle(c)} className={cn('bg-paper-0 px-4 py-3 align-middle text-ink-900', cellClass(c))}>
+                    {c.cell(totalRow)}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 

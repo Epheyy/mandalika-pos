@@ -2552,6 +2552,11 @@ components:
           minimum: 30
           maximum: 730
           description: "Days the sign-in history (Riwayat Login) is kept. Absent on update = untouched; only an admin may change it."
+        deadStockDays:
+          type: integer
+          minimum: 7
+          maximum: 365
+          description: "Dead-stock cut-off in days. Absent on update = untouched."
         inventoryApprovalRequired:
           type: boolean
           description: "When on, POST /inventory/adjust and POST /stock-counts/{id}/complete answer 409 approval_required. The server does not return it before the approvals slice."
@@ -4024,12 +4029,22 @@ components:
         inByKind: { type: object, additionalProperties: { type: integer }, description: "Incoming quantity per movement kind." }
         outByKind: { type: object, additionalProperties: { type: integer }, description: "Outgoing (absolute) quantity per movement kind." }
         closing: { type: integer }
+    MovementLedgerTotals:
+      type: object
+      required: [opening, buckets, masukGaransi, closing]
+      description: "The Total row of Pergerakan: the same fields as a row, summed over every SKU matching the search (all pages)."
+      properties:
+        opening: { type: integer }
+        buckets: { $ref: '#/components/schemas/MovementBuckets' }
+        masukGaransi: { type: integer, description: "Part of buckets.masuk that came in as warranty replacements (Garansi)." }
+        closing: { type: integer }
     MovementLedgerSummaryResponse:
       type: object
-      required: [data, meta]
+      required: [data, meta, totals]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/MovementLedgerSummaryRow' } }
         meta: { $ref: '#/components/schemas/Meta' }
+        totals: { $ref: '#/components/schemas/MovementLedgerTotals' }
     MovementSku:
       type: object
       required: [productId, productName, variantSize, sku]
@@ -4298,6 +4313,67 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/LastCountedRow' }
+    StockHealthRow:
+      type: object
+      description: >
+        Stock health of one variant at one location. An outlet row always carries soldLast30, sellingDays and
+        dead; a warehouse row carries only productId, variantSize and inTransit.
+      required: [productId, variantSize, inTransit]
+      properties:
+        productId: { type: string, format: uuid }
+        variantSize: { type: string }
+        inTransit: { type: integer, description: "Units on transfers that are in transit to this location." }
+        soldLast30: { type: integer, minimum: 0, description: "Outlet only. Net units sold in the 30 outlet days ending today (sales and giveaways, minus refunds, voided sales excluded), never below 0." }
+        sellingDays: { type: integer, minimum: 1, maximum: 30, description: "Outlet only. Days the outlet has been selling inside that 30-day window, the divisor of the daily average." }
+        daysOfInventory: { type: integer, minimum: 0, description: "Outlet only. On hand times sellingDays divided by soldLast30, in whole days. Absent when nothing was sold." }
+        lastSoldAt: { type: string, format: date-time, description: "Outlet only. When the variant last sold (a giveaway does not count). Absent when it never sold." }
+        daysSinceSale: { type: integer, minimum: 0, description: "Outlet only. Outlet days from lastSoldAt to today. Absent with lastSoldAt." }
+        dead: { type: boolean, description: "Outlet only. On hand, no sale or giveaway inside the dead-stock cut-off, and the current stocked spell is at least that old." }
+    StockHealthResponse:
+      type: object
+      required: [data, deadDays, savedDeadDays, windowDays]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/StockHealthRow' }
+        deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
+        savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
+        windowDays: { type: integer, description: "Length of the sales window in outlet days (30)." }
+    DeadStockRow:
+      type: object
+      description: One variant at one outlet that counts as dead stock. No cost or value fields.
+      required: [outletId, outletName, productId, productName, variantSize, sku, stock, inTransit, stockedSince]
+      properties:
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        variantSize: { type: string }
+        sku: { type: string }
+        barcode: { type: string }
+        stock: { type: integer, description: "Units on hand at the outlet." }
+        inTransit: { type: integer, description: "Units on transfers in transit to the outlet." }
+        stockedSince: { type: string, format: date-time, description: "Start of the current stocked spell." }
+        lastSoldAt: { type: string, format: date-time, description: "When the variant last sold (a giveaway does not count). Absent when it never sold." }
+        daysSinceSale: { type: integer, minimum: 0, description: "Outlet days from lastSoldAt to today. Absent with lastSoldAt." }
+        lastCountedAt: { type: string, format: date-time, description: "Completion time of the newest completed stock count of this outlet that counted the variant. Absent when never counted." }
+    DeadStockSummary:
+      type: object
+      description: Totals over the whole filtered list, every page.
+      required: [variants, units, outlets]
+      properties:
+        variants: { type: integer }
+        units: { type: integer, description: "Sum of stock." }
+        outlets: { type: integer, description: "Distinct outlets in the list." }
+    DeadStockResponse:
+      type: object
+      required: [data, meta, summary, deadDays, savedDeadDays]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/DeadStockRow' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+        summary: { $ref: '#/components/schemas/DeadStockSummary' }
+        deadDays: { type: integer, description: "The dead-stock cut-off used for this answer (the request's, else the saved one)." }
+        savedDeadDays: { type: integer, description: "The saved dead-stock cut-off (Pengaturan)." }
     GoLiveCheckResponse:
       type: object
       required: [data]
@@ -8600,6 +8676,68 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LastCountedResponse' }
         '400': { description: 'no active outlet', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/inventory/stock-health:
+    get:
+      operationId: getStockHealth
+      tags: [catalog]
+      summary: Stock health of one location, per variant - in transit, 30-day sales, days of inventory, dead stock (manage_inventory)
+      description: >
+        An outlet answers every variant it holds plus the variants in transit to it. A warehouse answers the
+        variants in transit to it, with inTransit only. Read-only; an outlet reaches only its own location unless admin.
+      parameters:
+        - { name: locationType, in: query, required: true, schema: { $ref: '#/components/schemas/InventoryLocationType' } }
+        - { name: locationId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+      responses:
+        '200':
+          description: stock health rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockHealthResponse' }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/inventory/dead-stock/export:
+    get:
+      operationId: exportDeadStock
+      tags: [catalog]
+      summary: Dead stock across outlets as CSV, same filters as the list, no paging (manage_inventory)
+      description: >
+        UTF-8 CSV (stok-mati.csv) with a header row; dates are YYYY-MM-DD in the outlet's timezone; cells starting
+        with = + - @ are guarded. More than 100000 rows answers 413.
+      parameters:
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403.", schema: { type: string } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+      responses:
+        '200':
+          description: CSV file (UTF-8, header row)
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: over 100000 rows, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/inventory/dead-stock:
+    get:
+      operationId: listDeadStock
+      tags: [catalog]
+      summary: Dead stock across outlets - never-sold first by stocked-since, then by days since the last sale (manage_inventory)
+      description: Read-only. Counts and dates only, no cost or stock value.
+      parameters:
+        - { name: outletId, in: query, required: false, description: "An outlet id, or all. Admins and all-outlets managers may pass all or any outlet. A restricted manager may name any covered outlet (all is ignored); an uncovered outlet id gets 403, a malformed one 400. Omitted means the active outlet; an admin or all-outlets manager with none gets every outlet, anyone else with none gets 403.", schema: { type: string } }
+        - { name: deadDays, in: query, required: false, description: "Dead-stock cut-off in days (7-365) for this view. Defaults to the saved value.", schema: { type: integer, minimum: 7, maximum: 365 } }
+        - { name: q, in: query, required: false, description: "Substring match on product name, SKU or barcode.", schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: dead-stock rows of the page, with totals over all pages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeadStockResponse' }
+        '400': { description: invalid filter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/inventory/stock-io/{id}:
     parameters:
