@@ -5,6 +5,7 @@ import { reviewResolveFlow } from './backoffice-review-scenarios'
 import { csvImportFlow } from './backoffice-import-scenarios'
 import { stockCardFlow } from './backoffice-stockcard-scenarios'
 import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
+import { peakHoursFlow } from './backoffice-peakhours-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
 import { settingsGuardFlow } from './backoffice-settings-scenarios'
@@ -168,6 +169,12 @@ test('BO-STOCK-CARD summary row opens the kartu stok, rows page, Hadiah chip fil
 
 test('BO-LOGIN-HISTORY Riwayat Login shows labelled rows, Hasil filter reaches the API, CSV header matches the export columns', async ({ page }, info) => {
   const result = await loginHistoryFlow(page as ScenarioPage)
+  expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-PEAK-HOURS Jam Ramai opens on the 4-week range, Ukuran changes a cell and survives a Periode change, CSV header matches the export columns', async ({ page }, info) => {
+  const result = await peakHoursFlow(page as ScenarioPage)
   expect(result).toHaveLength(4)
   await evidence(info, result)
 })
