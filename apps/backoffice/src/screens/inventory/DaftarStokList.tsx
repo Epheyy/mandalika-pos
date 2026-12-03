@@ -15,20 +15,29 @@ import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { resolveOutletZone } from '../stockio/stockIoForm'
-import { DAFTAR_SCHEMA, cardLinkFor, deadStockQuery, lastSoldListLabel, outletSelectValue, scopeOutletId, summaryLine } from './daftarStok'
+import { DAFTAR_SCHEMA, LIST_KINDS, cardLinkFor, deadStockQuery, lastSoldListLabel, listKind, outletSelectValue, scopeOutletId, summaryLine } from './daftarStok'
+import type { DaftarState } from './daftarStok'
 import { lastCountedLabel } from './lastCounted'
+import { StockLevelsList } from './StockLevelsList'
 import { deadDayOptions, inTransitLabel } from './stockHealth'
 
 // The list scans every outlet's ledger: refresh it slowly (the inputs refetch at once).
 const LIST_REFRESH_MS = 60_000
 const ZONES_REFRESH_MS = 600_000
-const LIST_KINDS = [{ id: 'mati', label: 'Stok mati' }] as const
 
 const rowKey = (r: DeadStockRow) => `${r.outletId}|${r.productId}|${r.variantSize}`
 
-/** Daftar Stok: the cross-outlet list of stock that has not sold for the cut-off. Today the one list is Stok mati. */
+type SetState = ReturnType<typeof useListState<DaftarState>>[1]
+
+/** Daftar Stok: the cross-outlet lists Stok mati (no sale for the cut-off), Stok rendah and Stok berlebih. */
 export function DaftarStok() {
   const [state, setState] = useListState(DAFTAR_SCHEMA)
+  const kind = listKind(state)
+  if (kind === 'mati') return <DeadStockList state={state} setState={setState} />
+  return <StockLevelsList kind={kind} state={state} setState={setState} />
+}
+
+function DeadStockList({ state, setState }: { state: DaftarState; setState: SetState }) {
   const { outlets, outletId, allowCombined, canSwitch } = useOutlet()
   const { user } = useAuth()
   const page = Math.max(1, state.hal)
@@ -93,7 +102,7 @@ export function DaftarStok() {
           />
         }
       >
-        <FilterBar.Chips label="Jenis daftar" items={LIST_KINDS} value="mati" onChange={() => {}} />
+        <FilterBar.Chips label="Jenis daftar" items={LIST_KINDS} value="mati" onChange={(daftar) => setState({ daftar, hal: 1 })} />
         {canSwitch && (
           <FilterBar.Select
             label="Outlet"
