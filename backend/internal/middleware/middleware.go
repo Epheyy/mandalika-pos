@@ -76,11 +76,19 @@ func RequireAuth(cfg *config.Config, opts ...AuthOption) func(http.Handler) http
 			}
 			ctx := context.WithValue(r.Context(), auth.CtxUserID, claims.UserID)
 			ctx = context.WithValue(ctx, auth.CtxRole, claims.Role)
-			// Active outlet: X-Outlet-Id header validated against token, else token outlet.
+			// Active outlet: X-Outlet-Id header validated against token, else token outlet. An
+			// admin or all-outlets manager has no default outlet: with no header the request is
+			// the combined view (scope() reads every outlet; a write must name one), also for an
+			// admin who has a home outlet (owner, 2026-12-04). That home only matters on the POS,
+			// which always sends its terminal's outlet.
 			cov := claims.Coverage()
+			wide := claims.Role == "admin" || cov.All
 			outlet := claims.OutletID
+			if wide {
+				outlet = ""
+			}
 			if h := r.Header.Get("X-Outlet-Id"); h != "" {
-				if claims.Role == "admin" || cov.All {
+				if wide {
 					// The header names the ACTIVE outlet (where reads are scoped and writes and sync
 					// land), so it must be an outlet id (the contract says format uuid). Anything else,
 					// "all" included, is refused here: it would otherwise reach uuid-typed queries, a

@@ -95,7 +95,9 @@ func (h *Handlers) invalidate(r *http.Request) {
 
 // scope resolves the outlet boundary from the validated token context plus an
 // ?outletId override ("all" = cross-outlet). Admins and all-outlets managers may name any
-// outlet or "all"; a restricted manager may name only an outlet they cover. Everyone else
+// outlet or "all"; with neither a header nor ?outletId their active outlet is empty (the
+// middleware never defaults them to a home outlet), so they read every outlet, whether or not
+// they have a home. A restricted manager may name only an outlet they cover. Everyone else
 // is clamped to the active outlet, and a caller with none resolves to read.NoOutlet,
 // never "" (the read repos treat an empty OutletID as every outlet): fail closed.
 func scope(r *http.Request) read.Scope {

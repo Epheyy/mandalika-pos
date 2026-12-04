@@ -26,11 +26,20 @@ func (h *Handlers) caller(r *http.Request) (callerID, error) {
 	if u, err := h.Store.ByID(r.Context(), uid); err == nil {
 		c.name = u.DisplayName
 		c.role, c.homeOutletID, c.coverage = u.Role, u.OutletID, u.Coverage()
-		if c.outletID == "" {
-			c.outletID = u.OutletID
-		}
+		c.outletID = writeOutlet(c.outletID, u.OutletID, c.coverage)
 	}
 	return c, nil
+}
+
+// writeOutlet is the outlet a write lands at: the request's active outlet, else (an
+// outlet-bound role on a token without one) the home outlet. An admin or all-outlets manager
+// never falls back to a home: with no X-Outlet-Id they are in the combined view and must pick
+// an outlet first, like an admin without a home (owner, 2026-12-04).
+func writeOutlet(active, home string, cov coverage.Coverage) string {
+	if active != "" || cov.All {
+		return active
+	}
+	return home
 }
 
 func decodeWrite[T any](w http.ResponseWriter, r *http.Request) (T, bool) {

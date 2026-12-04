@@ -78,6 +78,13 @@ func TestOutletActiveOutlet(t *testing.T) {
 		{"manager all query all", "manager", "", all, "", "outletId=all", 200, ""},
 		{"legacy manager header", "manager", "", coverage.Coverage{}, "C", "", 403, ""},
 		{"admin header", "admin", "", coverage.Coverage{}, anyOutlet, "", 200, anyOutlet},
+		{"admin no home no header", "admin", "", coverage.Coverage{}, "", "", 200, ""},
+		// An admin's home outlet never becomes the active outlet: with no header the request is
+		// the combined view (owner, 2026-12-04), as for an admin without a home.
+		{"admin with home no header", "admin", "A", coverage.Coverage{}, "", "", 200, ""},
+		{"admin with home query all", "admin", "A", coverage.Coverage{}, "", "outletId=all", 200, ""},
+		{"admin with home query named", "admin", "A", coverage.Coverage{}, "", "outletId=" + anyOutlet, 200, ""},
+		{"admin with home header", "admin", "A", coverage.Coverage{}, anyOutlet, "", 200, anyOutlet},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
