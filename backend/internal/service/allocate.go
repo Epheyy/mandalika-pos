@@ -358,7 +358,7 @@ func allocateOrderLines(items []OrderItem, pin PricingInput, total float64) (lin
 // resolveBundleLines on the line they honoured) and carries the promo config the buy
 // side of the group is matched against.
 type refundGroupInfo struct {
-	kind     string // "bundle" | "bxgy"
+	kind     string // "bundle" | "bxgy" | "spin"
 	promoID  string
 	bxgy     *BXGYConfig
 	bundle   *BundleConfig
@@ -370,7 +370,9 @@ type refundGroupInfo struct {
 // promo's reward line(s) plus every paid line on its buy side (all-or-nothing, D-34):
 //   - bundle: paid lines matching a slot (the freed unit and its anchors go back together);
 //   - bxgy separate-set: paid lines in the buy set (empty buy list = any line outside the
-//     get set, as bxgyBuyUnits).
+//     get set, as bxgyBuyUnits);
+//   - spin wheel: EVERY bundle line of the sale (all-or-nothing); the matched bundle lines
+//     drop their set:<n> key for the spin key, so no bundle can be returned alone.
 //
 // Groups that share a paid line are merged (union-find) into ONE group whose key is the
 // lexicographically smallest of the merged keys, so a paid anchor can never be returned
@@ -419,7 +421,7 @@ func refundGroups(items []OrderItem) []string {
 	// matches[i] = groups a paid line i belongs to; union every group it touches.
 	matches := make([][]int, len(items))
 	for i, it := range items {
-		if it.IsReward || it.BundleGroup > 0 {
+		if it.IsReward {
 			continue
 		}
 		for gi, g := range groups {
@@ -455,6 +457,12 @@ func refundGroups(items []OrderItem) []string {
 }
 
 func paidLineInGroup(g *refundGroupInfo, it OrderItem) bool {
+	if g.kind == "spin" {
+		return it.BundleGroup > 0
+	}
+	if it.BundleGroup > 0 { // a bundle piece never anchors a bundle or buy-X-get-Y group
+		return false
+	}
 	switch g.kind {
 	case "bundle":
 		return g.bundle != nil && bundleSlotIndex(g.bundle, it.ProductID, it.VariantSize) >= 0

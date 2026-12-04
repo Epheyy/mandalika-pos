@@ -87,9 +87,10 @@ export function discountComponents(i: Pick<SaleLineDataInput, 'cart' | 'appliedP
   return out
 }
 
-interface GroupInfo { kind: 'bundle' | 'bxgy'; promoId: string; promo: Promotion; key: string }
+interface GroupInfo { kind: 'bundle' | 'bxgy' | 'spin'; promoId: string; promo: Promotion; key: string }
 
 function paidLineInGroup(g: GroupInfo, it: CartItem): boolean {
+  if (g.kind === 'spin') return it.bundleGroup != null // a spin group holds every bundle line of the sale
   if (it.bundleGroup != null) return false
   if (g.kind === 'bundle') return (g.promo.bundleConfig?.slots ?? []).some((s) => keyMatchesLine(s.productKeys, it.productId, it.variantSize))
   const c = g.promo.bxgyConfig
@@ -104,7 +105,7 @@ function paidLineInGroup(g: GroupInfo, it: CartItem): boolean {
  *  member takes the lexicographically smallest key. Loyalty reward lines carry no group (D-35). */
 export function refundGroups(cart: readonly CartItem[], promoById: (id: string) => Promotion | undefined): (string | null)[] {
   const out = new Array<string | null>(cart.length).fill(null)
-  // A bundle's three pieces refund together: group `set:<bundleGroup>` (Go allocate.go), never merged with a promo group.
+  // A bundle's three pieces refund together: group `set:<bundleGroup>` (Go allocate.go); only a spin wheel group replaces it.
   cart.forEach((it, i) => {
     if (it.bundleGroup != null) out[i] = `set:${it.bundleGroup}`
   })
@@ -113,8 +114,8 @@ export function refundGroups(cart: readonly CartItem[], promoById: (id: string) 
   for (const it of cart) {
     if (!it.isReward || !it.rewardPromotionId || byPromo.has(it.rewardPromotionId)) continue
     const promo = promoById(it.rewardPromotionId)
-    if (!promo || (promo.type !== 'bundle' && promo.type !== 'buy_x_get_y')) continue
-    const kind = promo.type === 'bundle' ? 'bundle' : 'bxgy'
+    if (!promo || (promo.type !== 'bundle' && promo.type !== 'buy_x_get_y' && promo.type !== 'spin_wheel')) continue
+    const kind = promo.type === 'bundle' ? 'bundle' : promo.type === 'spin_wheel' ? 'spin' : 'bxgy'
     byPromo.set(promo.id, groups.length)
     groups.push({ kind, promoId: promo.id, promo, key: `${kind}:${promo.id}:1` })
   }
@@ -140,7 +141,7 @@ export function refundGroups(cart: readonly CartItem[], promoById: (id: string) 
     if (it.isReward) {
       const gi = it.rewardPromotionId ? byPromo.get(it.rewardPromotionId) : undefined
       if (gi !== undefined) out[i] = keyOf(gi)
-    } else if (it.bundleGroup == null && matches[i].length > 0) {
+    } else if (matches[i].length > 0) {
       out[i] = keyOf(matches[i][0])
     }
   })

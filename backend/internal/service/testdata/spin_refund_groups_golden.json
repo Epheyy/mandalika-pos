@@ -1,0 +1,342 @@
+[
+  {
+    "name": "three bundles and one prize share the spin group",
+    "promos": [
+      {
+        "id": "S",
+        "type": "spin_wheel"
+      }
+    ],
+    "lines": [
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 3,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 3,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 3,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "P1",
+        "variantSize": "30ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "S"
+      }
+    ],
+    "groups": [
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1"
+    ]
+  },
+  {
+    "name": "bundles only keep their set keys",
+    "promos": [],
+    "lines": [
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      }
+    ],
+    "groups": [
+      "set:1",
+      "set:1",
+      "set:1",
+      "set:2",
+      "set:2",
+      "set:2"
+    ]
+  },
+  {
+    "name": "two spin promos merge into the smallest key",
+    "promos": [
+      {
+        "id": "S1",
+        "type": "spin_wheel"
+      },
+      {
+        "id": "S2",
+        "type": "spin_wheel"
+      }
+    ],
+    "lines": [
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 2,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "P1",
+        "variantSize": "30ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "S1"
+      },
+      {
+        "productId": "P2",
+        "variantSize": "50ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "S2"
+      }
+    ],
+    "groups": [
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1",
+      "spin:S1:1"
+    ]
+  },
+  {
+    "name": "spin and buy-x-get-y on loose lines stay separate",
+    "promos": [
+      {
+        "id": "S",
+        "type": "spin_wheel"
+      },
+      {
+        "id": "B",
+        "type": "buy_x_get_y",
+        "bxgyConfig": {
+          "buyProductIds": [
+            "BUY"
+          ],
+          "getProductIds": [
+            "GET"
+          ]
+        }
+      }
+    ],
+    "lines": [
+      {
+        "productId": "A",
+        "variantSize": "120ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "ATOM",
+        "variantSize": "10ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "A",
+        "variantSize": "2ml",
+        "bundleGroup": 1,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "P1",
+        "variantSize": "30ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "S"
+      },
+      {
+        "productId": "BUY",
+        "variantSize": "50ml",
+        "bundleGroup": null,
+        "isReward": false,
+        "rewardPromotionId": null
+      },
+      {
+        "productId": "GET",
+        "variantSize": "50ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "B"
+      },
+      {
+        "productId": "LOOSE",
+        "variantSize": "50ml",
+        "bundleGroup": null,
+        "isReward": false,
+        "rewardPromotionId": null
+      }
+    ],
+    "groups": [
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "spin:S:1",
+      "bxgy:B:1",
+      "bxgy:B:1",
+      null
+    ]
+  },
+  {
+    "name": "offline-kept prize without bundles keys alone",
+    "promos": [
+      {
+        "id": "S",
+        "type": "spin_wheel"
+      }
+    ],
+    "lines": [
+      {
+        "productId": "P1",
+        "variantSize": "30ml",
+        "bundleGroup": null,
+        "isReward": true,
+        "rewardPromotionId": "S"
+      },
+      {
+        "productId": "LOOSE",
+        "variantSize": "50ml",
+        "bundleGroup": null,
+        "isReward": false,
+        "rewardPromotionId": null
+      }
+    ],
+    "groups": [
+      "spin:S:1",
+      null
+    ]
+  }
+]
