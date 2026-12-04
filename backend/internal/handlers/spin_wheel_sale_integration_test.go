@@ -57,6 +57,55 @@ func spinWheelSaleSubtests(t *testing.T, e bundleEnv) {
 	      VALUES($1,$2,100000,0,'BNSPIN1','bn-spin-1','OTHER'),($3,$4,150000,0,'BNSPIN2','bn-spin-2','OTHER')`, p1, p1Size, p2, p2Size)
 	exec(`INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock)
 	      VALUES($1,$2,$3,5),($1,$4,$5,5)`, e.outlet, p1, p1Size, p2, p2Size)
+	// Leave the shared BN database as found: later subtests rely on the earlier bundle prices and stock.
+	type priceRow struct {
+		group, line, size string
+		price             float64
+	}
+	var savedPrices []priceRow
+	rows, err := e.pool.Query(e.ctx, `SELECT group_id::text, line, size, price::float8 FROM bundle_prices`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r priceRow
+		if err := rows.Scan(&r.group, &r.line, &r.size, &r.price); err != nil {
+			t.Fatal(err)
+		}
+		savedPrices = append(savedPrices, r)
+	}
+	rows.Close()
+	type stockRow struct {
+		pid, size string
+		stock     int
+	}
+	var savedStock []stockRow
+	rows, err = e.pool.Query(e.ctx, `SELECT product_id::text, variant_size, stock FROM outlet_variant_stock WHERE outlet_id=$1`, e.outlet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r stockRow
+		if err := rows.Scan(&r.pid, &r.size, &r.stock); err != nil {
+			t.Fatal(err)
+		}
+		savedStock = append(savedStock, r)
+	}
+	rows.Close()
+	t.Cleanup(func() {
+		q := func(sql string, args ...any) {
+			if _, err := e.pool.Exec(e.ctx, sql, args...); err != nil {
+				t.Errorf("cleanup %q: %v", sql, err)
+			}
+		}
+		q(`DELETE FROM bundle_prices`)
+		for _, r := range savedPrices {
+			q(`INSERT INTO bundle_prices(group_id,line,size,price) VALUES($1::uuid,$2,$3,$4)`, r.group, r.line, r.size, r.price)
+		}
+		for _, r := range savedStock {
+			q(`UPDATE outlet_variant_stock SET stock=$4 WHERE outlet_id=$1 AND product_id=$2 AND variant_size=$3`, e.outlet, r.pid, r.size, r.stock)
+		}
+	})
 	exec(`DELETE FROM bundle_prices`)
 	exec(`INSERT INTO bundle_prices(line,size,price) VALUES('','120ml',795000),('EXTRAIT DE PARFUM','120ml',850000)`)
 

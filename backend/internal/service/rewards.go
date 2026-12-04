@@ -287,6 +287,9 @@ func (s *OrderService) resolveBundleLines(ctx context.Context, tx pgx.Tx, in *Cr
 			// taking) and flag the order for admin reconciliation.
 			slog.Warn("keeping unvalidated bundle reward line(s) (offline)", "promotion_id", promoID)
 			warns = append(warns, ViolationBundleInvalid)
+			for _, ln := range lines {
+				in.Items[ln.idx].rewardPromoOK = true
+			}
 			continue
 		}
 
@@ -307,6 +310,7 @@ func (s *OrderService) resolveBundleLines(ctx context.Context, tx pgx.Tx, in *Cr
 				})
 			}
 			it.group = &refundGroupInfo{kind: "bundle", promoID: promoID, bundle: cfg}
+			it.rewardPromoOK = true
 			it.Subtotal = math.Round(sub)
 			if ln.qty > 0 {
 				it.Price = math.Round(sub / float64(ln.qty))

@@ -148,6 +148,9 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		body, key       string
 		grants          int
 		rewardNet       float64
+		stampedLines    int    // order_items rows carrying a reward_promotion_id
+		stampedPromos   int    // ... of which name a promotion other than the case's
+		rewardGroup     string // refund_group of the stamped line
 	}
 	place := func(t *testing.T, c int, promoIDs, codes []string, fullPay bool) outcome {
 		t.Helper()
@@ -196,6 +199,12 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		if err = pool.QueryRow(ctx, `SELECT count(*),COALESCE(sum(reward_price),0) FROM promo_reward_grants WHERE order_id=(SELECT id FROM orders WHERE idempotency_key=$1)`, uuid).Scan(&o.grants, &o.rewardNet); err != nil {
 			t.Fatal(err)
 		}
+		if err = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE reward_promotion_id IS NOT NULL),
+			count(*) FILTER (WHERE reward_promotion_id IS NOT NULL AND reward_promotion_id::text <> $2),
+			COALESCE(max(refund_group) FILTER (WHERE reward_promotion_id IS NOT NULL),'')
+			FROM order_items WHERE order_id=(SELECT id FROM orders WHERE idempotency_key=$1)`, uuid, cases[c].PromoID).Scan(&o.stampedLines, &o.stampedPromos, &o.rewardGroup); err != nil {
+			t.Fatal(err)
+		}
 		return o
 	}
 	usage := func(t *testing.T, code string) (n int) {
@@ -221,6 +230,17 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 			// Reward and bundle lines: the same grants and net price whether the promotion came directly or by code.
 			if d.grants != c.Grants || d.rewardNet != c.RewardNet || l.grants != d.grants || l.rewardNet != d.rewardNet {
 				t.Fatalf("reward lines direct=%d/%v linked=%d/%v want %d/%v", d.grants, d.rewardNet, l.grants, l.rewardNet, c.Grants, c.RewardNet)
+			}
+			// A honoured reward/bundle-freed line stores its promotion id and joins the refund group of
+			// its kind; every other line, and every non-reward promo, stores NULL.
+			wantGroup := ""
+			if c.Grants > 0 {
+				wantGroup = map[string]string{"buy_x_get_y": "bxgy", "bundle": "bundle"}[c.Type] + ":" + c.PromoID + ":1"
+			}
+			for _, o := range []outcome{d, l} {
+				if o.stampedLines != c.Grants || o.stampedPromos != 0 || o.rewardGroup != wantGroup {
+					t.Fatalf("reward_promotion_id lines=%d other=%d group=%q, want %d/0/%q", o.stampedLines, o.stampedPromos, o.rewardGroup, c.Grants, wantGroup)
+				}
 			}
 			if len(d.appliedCodes) != 0 || len(l.appliedCodes) != 1 || l.appliedCodes[0] != c.Code {
 				t.Fatalf("code provenance direct=%v linked=%v", d.appliedCodes, l.appliedCodes)
