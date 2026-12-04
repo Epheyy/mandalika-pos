@@ -69,7 +69,9 @@ export function PromoFormSlideOver(p: PromoFormSlideOverProps) {
   const ready = p.load === 'ready'
   const days = form.activeDays ?? []
   const hasHours = !!form.activeFromHour || !!form.activeToHour
-  const showVariants = form.type !== 'buy_x_get_y' && form.type !== 'tiered' && form.type !== 'bundle' && form.type !== 'bundle_discount'
+  const showVariants = form.type !== 'buy_x_get_y' && form.type !== 'tiered' && form.type !== 'bundle' && form.type !== 'bundle_discount' && form.type !== 'spin_wheel'
+  // Spin Wheel is always combinable and never code-only (the server forces / refuses both), so it shows neither switch.
+  const isSpin = form.type === 'spin_wheel'
   const toggleDay = (d: number) => setForm((f) => ({ ...f, activeDays: (f.activeDays ?? []).includes(d) ? (f.activeDays ?? []).filter((x) => x !== d) : [...(f.activeDays ?? []), d] }))
 
   return (
@@ -145,8 +147,8 @@ export function PromoFormSlideOver(p: PromoFormSlideOverProps) {
               {p.outletsState === 'failed' && <p role="alert" className="text-xs font-semibold text-danger">Daftar outlet gagal dimuat. Outlet promosi ini tidak diubah; tutup dan buka lagi untuk memilih outlet.</p>}
             </Field>
             {form.type !== 'bundle_discount' && <Input label="Minimum Pembelian (Rp)" type="number" value={form.minPurchase || ''} onChange={(e) => setForm((f) => ({ ...f, minPurchase: e.target.value === '' ? null : parseFloat(e.target.value) || 0 }))} />}
-            <SwitchRow label="Bisa dikombinasikan dengan promosi lain" checked={form.combinable ?? false} onChange={(combinable) => setForm((f) => ({ ...f, combinable }))} />
-            <SwitchRow label="Hanya via kode" hint="Disembunyikan dari panel kasir." checked={form.codeOnly ?? false} onChange={(codeOnly) => setForm((f) => ({ ...f, codeOnly, autoApply: codeOnly ? false : f.autoApply }))} />
+            {!isSpin && <SwitchRow label="Bisa dikombinasikan dengan promosi lain" checked={form.combinable ?? false} onChange={(combinable) => setForm((f) => ({ ...f, combinable }))} />}
+            {!isSpin && <SwitchRow label="Hanya via kode" hint="Disembunyikan dari panel kasir." checked={form.codeOnly ?? false} onChange={(codeOnly) => setForm((f) => ({ ...f, codeOnly, autoApply: codeOnly ? false : f.autoApply }))} />}
             <div id={PROMO_FIELD.autoApply} tabIndex={-1}>
               <SwitchRow label="Terapkan otomatis" hint="Masuk ke keranjang kasir sendiri saat syaratnya terpenuhi; kasir tetap bisa menghapusnya. Tidak bisa digabung dengan Hanya via kode." checked={form.autoApply ?? false} onChange={(autoApply) => setForm((f) => ({ ...f, autoApply, codeOnly: autoApply ? false : f.codeOnly }))} />
               {byField[PROMO_FIELD.autoApply] && <p role="alert" className="mt-1 text-xs font-semibold text-danger">{byField[PROMO_FIELD.autoApply]}</p>}

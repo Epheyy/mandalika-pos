@@ -197,10 +197,13 @@ func validateSpinWheel(p Promotion) error {
 		return spinWheelRejected("Spin Wheel butuh minimal 1 hadiah")
 	}
 	seen := map[[2]string]bool{}
-	for _, pr := range c.Prizes {
-		if strings.TrimSpace(pr.ProductID) == "" || strings.TrimSpace(pr.VariantSize) == "" {
+	for i, pr := range c.Prizes {
+		// Trimmed in place (the slice is shared with the caller), so the duplicate check and the stored config agree.
+		pr.ProductID, pr.VariantSize = strings.TrimSpace(pr.ProductID), strings.TrimSpace(pr.VariantSize)
+		if pr.ProductID == "" || pr.VariantSize == "" {
 			return spinWheelRejected("Hadiah harus produk dan ukuran")
 		}
+		c.Prizes[i] = pr
 		k := [2]string{pr.ProductID, pr.VariantSize}
 		if seen[k] {
 			return spinWheelRejected("Hadiah spin wheel duplikat")

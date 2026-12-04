@@ -8,7 +8,7 @@ import { duplicateInput, promotionToInput } from './promotionForm'
 const PROMOTION_INPUT_KEYS = [
   'name', 'description', 'type', 'value', 'minPurchase', 'applicableProductIds', 'applicableVariantKeys',
   'applicableVariantSizes', 'outletIds', 'combinable', 'combinableWith', 'activeFromHour', 'activeToHour',
-  'activeDays', 'isActive', 'startDate', 'endDate', 'codeOnly', 'autoApply', 'bxgyConfig', 'tieredConfig', 'bundleConfig', 'bundleDiscountConfig',
+  'activeDays', 'isActive', 'startDate', 'endDate', 'codeOnly', 'autoApply', 'bxgyConfig', 'tieredConfig', 'bundleConfig', 'bundleDiscountConfig', 'spinWheelConfig',
 ] as const satisfies readonly (keyof PromotionInput)[]
 
 const P = '00000000-0000-4000-8300-000000000001'
@@ -43,6 +43,7 @@ const base: Promotion = {
   tieredConfig: null,
   bundleConfig: null,
   bundleDiscountConfig: null,
+  spinWheelConfig: null,
 }
 
 const FIXTURES: Record<string, Promotion> = {
@@ -67,6 +68,10 @@ const FIXTURES: Record<string, Promotion> = {
   bundle_discount: {
     ...base, type: 'bundle_discount', value: 10,
     bundleDiscountConfig: { kind: 'percentage', lines: ['EXTRAIT DE PARFUM'], sizes: ['110ml'] },
+  },
+  spin_wheel: {
+    ...base, type: 'spin_wheel', value: 0, combinable: true, codeOnly: false,
+    spinWheelConfig: { bundlesPerSpin: 3, prizes: [{ productId: P, variantSize: '30ml' }, { productId: R, variantSize: '50ml' }] },
   },
 }
 

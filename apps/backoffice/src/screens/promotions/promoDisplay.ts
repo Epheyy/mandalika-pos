@@ -27,6 +27,7 @@ export function promoValueLabel(p: Promotion): string {
     const kind = p.bundleDiscountConfig?.kind
     return `${kind === 'fixed' ? BRAND.currency.format(p.value) : `${p.value}%`} per bundle`
   }
+  if (p.type === 'spin_wheel') return `Putar tiap ${p.spinWheelConfig?.bundlesPerSpin ?? 0} bundel · ${p.spinWheelConfig?.prizes?.length ?? 0} hadiah`
   return String(p.value)
 }
 

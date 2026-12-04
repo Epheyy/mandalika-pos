@@ -1,10 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { Product, PromotionInput } from '@mandalika/api'
-import { Banknote, BarChart3, Gift, Package, Tags, Percent, ShoppingBag, type LucideIcon } from 'lucide-react'
+import { Banknote, BarChart3, Gift, Disc3, Package, Tags, Percent, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { cn } from '../../ui/cn'
 import { BundleDiscountFields } from './BundleDiscountFields'
+import { SpinWheelFields } from './SpinWheelFields'
 import { ProductVariantPicker } from '../customers/ProductVariantPicker'
 import {
   DEFAULT_BUNDLE,
@@ -24,6 +25,7 @@ const PROMO_TYPES: { value: PromoType; label: string; desc: string; icon: Lucide
   { value: 'tiered', label: 'Bertingkat', desc: 'Belanja lebih, hemat lebih (tier)', icon: BarChart3 },
   { value: 'bundle', label: 'Paket Bundel', desc: 'Beli satu set produk sekaligus dengan harga paket tetap; item termurah jadi GRATIS', icon: Package },
   { value: 'bundle_discount', label: 'Diskon Bundle', desc: 'Diskon persen atau nominal untuk bundle 1 botol besar + atomizer + vial', icon: Tags },
+  { value: 'spin_wheel', label: 'Spin Wheel', desc: 'Setiap beberapa bundel, pelanggan memutar roda dan dapat hadiah gratis', icon: Disc3 },
 ]
 
 function PromoTypePicker({ value, onChange }: { value: PromoType; onChange: (t: PromoType) => void }) {
@@ -153,6 +155,8 @@ export function PromoTypeFields({ form, setForm, products, errors, bundleLines =
           <Button variant="secondary" onClick={() => setTiers([...tiers, { minSubtotal: 0, kind: 'percentage', value: 10 }])}>+ Tambah tingkat</Button>
         </div>
       )}
+
+      {form.type === 'spin_wheel' && <SpinWheelFields form={form} setForm={setForm} products={products} errors={errors} />}
 
       {form.type === 'bundle_discount' && <BundleDiscountFields form={form} setForm={setForm} lines={bundleLines} sizes={bundleSizes} errors={errors} />}
 

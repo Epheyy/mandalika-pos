@@ -162,7 +162,7 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
           </Field>
           <Select label="Tautkan ke promosi" value={form.promotionId ?? ''} onChange={(e) => setForm((f) => ({ ...f, promotionId: e.target.value || undefined }))}>
             <option value="">— Tidak ditautkan —</option>
-            {p.promotions.map((promo) => <option key={promo.id} value={promo.id}>{promo.name}</option>)}
+            {p.promotions.filter((promo) => promo.type !== 'spin_wheel').map((promo) => <option key={promo.id} value={promo.id}>{promo.name}</option>)}
             {form.promotionId && !p.promotions.some((promo) => promo.id === form.promotionId) && <option value={form.promotionId}>Promosi tertaut</option>}
           </Select>
           <Field label="Khusus pelanggan (opsional)" hint="kosong = bisa dipakai siapa saja">

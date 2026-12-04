@@ -1,4 +1,4 @@
-import type { Promotion, PromotionInput } from '@mandalika/api'
+import type { Product, Promotion, PromotionInput } from '@mandalika/api'
 import { promotionKeyError } from './promotionKeyValidation'
 
 export type PromoType = PromotionInput['type']
@@ -27,6 +27,7 @@ export const PROMO_FIELD = {
   hours: 'promo-hours-from',
   maxApplications: 'promo-max-applications',
   autoApply: 'promo-auto-apply',
+  spinWheel: 'promo-spin-wheel',
 } as const
 
 export type BxgyConfig = NonNullable<PromotionInput['bxgyConfig']>
@@ -48,6 +49,36 @@ export type BundleDiscountConfig = NonNullable<PromotionInput['bundleDiscountCon
 /** Empty lines/sizes mean every line / every size. */
 export const DEFAULT_BUNDLE_DISCOUNT: BundleDiscountConfig = { kind: 'percentage', lines: [], sizes: [] }
 export const DEFAULT_BUNDLE: BundleConfig = { slots: [{ productKeys: [], quantity: 1 }], bundlePrice: 0, maxApplications: 0 }
+
+export type SpinWheelConfig = NonNullable<PromotionInput['spinWheelConfig']>
+export type SpinPrize = SpinWheelConfig['prizes'][number]
+export const DEFAULT_SPIN_WHEEL: SpinWheelConfig = { bundlesPerSpin: 2, prizes: [] }
+const SPIN_BUNDLES_MIN = 1
+const SPIN_BUNDLES_MAX = 20
+
+/** Picker keys ("pid" = every variant of the product, "pid|size" = that variant) to prizes, without duplicates. */
+export function spinPrizesFromKeys(keys: readonly string[], products: readonly Product[]): SpinPrize[] {
+  const out: SpinPrize[] = []
+  const seen = new Set<string>()
+  const add = (productId: string, variantSize: string) => {
+    const k = `${productId}|${variantSize}`
+    if (seen.has(k)) return
+    seen.add(k)
+    out.push({ productId, variantSize })
+  }
+  for (const key of keys) {
+    const cut = key.indexOf('|')
+    if (cut >= 0) {
+      add(key.slice(0, cut), key.slice(cut + 1))
+      continue
+    }
+    for (const v of products.find((p) => p.id === key)?.variants ?? []) add(key, v.size)
+  }
+  return out
+}
+
+/** Prizes back to picker keys ("pid|size"). */
+export const spinPrizeKeys = (prizes: readonly SpinPrize[] | undefined): string[] => (prizes ?? []).map((p) => `${p.productId}|${p.variantSize}`)
 
 export const EMPTY_PROMO: PromotionInput = {
   name: '', description: '', type: 'percentage', value: 0, minPurchase: 0,
@@ -86,6 +117,7 @@ export function promotionToInput(p: Promotion): PromotionInput {
     tieredConfig: p.tieredConfig ?? null,
     bundleConfig: p.bundleConfig ?? null,
     bundleDiscountConfig: p.bundleDiscountConfig ?? null,
+    spinWheelConfig: p.spinWheelConfig ?? null,
   }
 }
 
@@ -101,6 +133,8 @@ export function selectPromoType(f: PromotionInput, type: PromoType): PromotionIn
     tieredConfig: type === 'tiered' ? (f.tieredConfig ?? DEFAULT_TIERED) : f.tieredConfig,
     bundleConfig: type === 'bundle' ? (f.bundleConfig ?? DEFAULT_BUNDLE) : f.bundleConfig,
   }
+  // Spin Wheel is always combinable (the server forces it), has no value and cannot be code-only.
+  if (type === 'spin_wheel') return { ...next, spinWheelConfig: f.spinWheelConfig ?? DEFAULT_SPIN_WHEEL, combinable: true, codeOnly: false, value: 0 }
   if (type !== 'bundle_discount') return next
   return { ...next, bundleDiscountConfig: f.bundleDiscountConfig ?? DEFAULT_BUNDLE_DISCOUNT, combinable: true, minPurchase: null }
 }
@@ -190,6 +224,18 @@ function bundleDiscountProblem(form: PromotionInput): FormProblem | null {
   return null
 }
 
+/** Mirrors the server (write.validateSpinWheel): 1-20 bundles per spin and at least one prize. */
+function spinWheelProblems(form: PromotionInput): FormProblem[] {
+  const c = form.spinWheelConfig
+  const n = c?.bundlesPerSpin
+  const out: FormProblem[] = []
+  if (!Number.isInteger(n) || (n as number) < SPIN_BUNDLES_MIN || (n as number) > SPIN_BUNDLES_MAX) {
+    out.push({ fieldId: PROMO_FIELD.spinWheel, label: 'Bundel per putaran', message: 'Bundel per putaran harus 1–20.', kind: 'invalid' })
+  }
+  if ((c?.prizes ?? []).length === 0) out.push({ fieldId: PROMO_FIELD.products, label: 'Hadiah', message: 'Pilih minimal 1 hadiah.', kind: 'required' })
+  return out
+}
+
 /** Every problem that blocks a save, in form order. Empty means the form may be saved. */
 export function promotionProblems(form: PromotionInput): FormProblem[] {
   const out: FormProblem[] = []
@@ -203,6 +249,7 @@ export function promotionProblems(form: PromotionInput): FormProblem[] {
     const bd = bundleDiscountProblem(form)
     if (bd) out.push(bd)
   }
+  if (form.type === 'spin_wheel') out.push(...spinWheelProblems(form))
   const dateProblem = dateOrderProblem(form.startDate, form.endDate, PROMO_FIELD.endDate)
   if (dateProblem) out.push(dateProblem)
   add(PROMO_FIELD.hours, 'Jam aktif', hoursMessage(form))

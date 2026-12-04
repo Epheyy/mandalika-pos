@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// spinWheelLinkError refuses a discount code linked to a Spin Wheel promotion: spin promos are direct only (spec 8a).
+func spinWheelLinkError(promotionType string) error {
+	if promotionType == "spin_wheel" {
+		return spinWheelRejected("Spin Wheel tidak bisa ditautkan ke kode")
+	}
+	return nil
+}
+
+// checkCodeLink looks up the promotion a code links to (inside the write's own transaction) and refuses a spin one.
+// No link, or a link to nothing, passes: the foreign key owns that case.
+func checkCodeLink(ctx context.Context, t pgx.Tx, promotionID string) error {
+	if promotionID == "" {
+		return nil
+	}
+	var typ string
+	err := t.QueryRow(ctx, `SELECT type FROM promotions WHERE id=$1`, promotionID).Scan(&typ)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return spinWheelLinkError(typ)
+}
+
 type DiscountCode struct {
 	Code             string   `json:"code"`
 	PromotionID      string   `json:"promotionId"`
@@ -50,6 +75,9 @@ func (r *Repo) CreateDiscountCode(ctx context.Context, d DiscountCode) (string, 
 	}
 	var id string
 	err := r.tx(ctx, "discountCodes", func(t pgx.Tx) error {
+		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
+			return err
+		}
 		return t.QueryRow(ctx, `
 			INSERT INTO discount_codes (code, promotion_id, type, value,
 			  min_purchase, usage_limit, is_active, start_date, end_date, combinable,
@@ -163,6 +191,9 @@ func (r *Repo) CreateDiscountCodeBatchTx(ctx context.Context, t pgx.Tx, b Discou
 }
 
 func (r *Repo) insertDiscountCodeBatch(ctx context.Context, t pgx.Tx, b DiscountCodeBatch) ([]CreatedCode, error) {
+	if err := checkCodeLink(ctx, t, b.PromotionID); err != nil {
+		return nil, err
+	}
 	prefix := strings.ToUpper(b.Prefix)
 	out := make([]CreatedCode, 0, b.Count)
 	for i := 0; i < b.Count; i++ {
@@ -203,6 +234,9 @@ func (r *Repo) UpdateDiscountCode(ctx context.Context, id string, d DiscountCode
 		return err
 	}
 	return r.tx(ctx, "discountCodes", func(t pgx.Tx) error {
+		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
+			return err
+		}
 		ct, e := t.Exec(ctx, `
 			UPDATE discount_codes SET code=$1, promotion_id=$2, type=$3, value=$4,
 			  min_purchase=$5, usage_limit=$6, is_active=$7, start_date=$8,

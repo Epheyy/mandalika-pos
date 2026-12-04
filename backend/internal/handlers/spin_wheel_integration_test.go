@@ -83,6 +83,40 @@ func spinWheelSubtests(t *testing.T, e bundleEnv) {
 			t.Fatalf("reward_promotion_id nullable=%s", nullable)
 		}
 	})
+	t.Run("spin_promo_not_linkable_to_code", func(t *testing.T) {
+		cfg := &write.SpinWheelConfigInput{BundlesPerSpin: 2, Prizes: []write.SpinWheelPrizeInput{{ProductID: "P1", VariantSize: "30ml"}}}
+		spinID, err := e.wr.CreatePromotion(e.ctx, write.Promotion{Name: "Spin link test", Type: "spin_wheel", IsActive: false, SpinWheelConfig: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plainID, err := e.wr.CreatePromotion(e.ctx, write.Promotion{Name: "Plain link test", Type: "percentage", Value: 5, IsActive: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_, _ = e.pool.Exec(e.ctx, `DELETE FROM discount_codes WHERE code LIKE 'SPINLINK%'`)
+			_, _ = e.pool.Exec(e.ctx, `DELETE FROM promotions WHERE id IN ($1,$2)`, spinID, plainID)
+		}()
+		const msg = "Spin Wheel tidak bisa ditautkan ke kode"
+		code := write.DiscountCode{Code: "SPINLINK1", PromotionID: spinID, Type: "percentage", Value: 5, IsActive: true}
+		if _, err := e.wr.CreateDiscountCode(e.ctx, code); err == nil || err.Error() != msg {
+			t.Fatalf("create: err=%v", err)
+		}
+		okCode := write.DiscountCode{Code: "SPINLINK2", PromotionID: plainID, Type: "percentage", Value: 5, IsActive: true}
+		codeID, err := e.wr.CreateDiscountCode(e.ctx, okCode)
+		if err != nil {
+			t.Fatalf("linking a normal promotion must work: %v", err)
+		}
+		okCode.PromotionID = spinID
+		if err := e.wr.UpdateDiscountCode(e.ctx, codeID, okCode); err == nil || err.Error() != msg {
+			t.Fatalf("update: err=%v", err)
+		}
+		batch := write.DiscountCodeBatch{DiscountCode: write.DiscountCode{PromotionID: spinID, Type: "percentage", Value: 5, IsActive: true},
+			Count: 2, Prefix: "SPINLINK", SuffixLength: 6}
+		if _, err := e.wr.CreateDiscountCodeBatch(e.ctx, batch); err == nil || err.Error() != msg {
+			t.Fatalf("batch: err=%v", err)
+		}
+	})
 	spinWheelRefundSubtests(t, e)
 	spinWheelReportSubtests(t, e)
 	spinWheelSaleSubtests(t, e)
