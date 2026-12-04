@@ -11,7 +11,7 @@ import { ChevronDown } from 'lucide-react'
 import type { Outlet } from '@mandalika/api'
 import { api, authStore } from './api'
 import { useAuth } from './auth'
-import { activeOutletOf, outletCoverageOf, restoreChoice } from './lib/outletCoverage'
+import { activeOutletNameOf, activeOutletOf, outletCoverageOf, restoreChoice } from './lib/outletCoverage'
 import { readOutletPref, writeOutletPref } from './lib/outletPref'
 
 interface OutletState {
@@ -19,6 +19,8 @@ interface OutletState {
   outletId: string | null
   /** The outlet requests are scoped to (activeOutletOf): the choice, else the home outlet; null = the combined view. Label with this, request with outletId. */
   activeOutletId: string | null
+  /** The active outlet's name; null for the combined view or while it is not known. */
+  activeOutletName: string | null
   setOutletId: (id: string | null) => void
   outlets: Outlet[]
   isAdmin: boolean
@@ -126,10 +128,29 @@ export function OutletProvider({ children }: { children: ReactNode }) {
     }
   }, [canSwitch, userId, refreshOutlets, coverageUser])
 
+  // A user who cannot switch gets no outlet list (no switcher), but labels still name their home outlet: look it up
+  // once. Kept with its id, so a changed home outlet reads as unknown until the new name arrives.
+  const [homeOutlet, setHomeOutlet] = useState<{ id: string; name: string } | null>(null)
+  useEffect(() => {
+    if (canSwitch || !homeOutletId) return
+    let cancelled = false
+    api
+      .listOutlets()
+      .then((list) => {
+        const home = list.find((o) => o.id === homeOutletId)
+        if (!cancelled && home) setHomeOutlet({ id: home.id, name: home.name })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [canSwitch, homeOutletId])
+
   const activeOutletId = activeOutletOf(outletId, coverageUser)
+  const activeOutletName = activeOutletNameOf(activeOutletId, outlets, homeOutlet)
   const value = useMemo<OutletState>(
-    () => ({ outletId, activeOutletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets }),
-    [outletId, activeOutletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets],
+    () => ({ outletId, activeOutletId, activeOutletName, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets }),
+    [outletId, activeOutletId, activeOutletName, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets],
   )
   return <OutletCtx.Provider value={value}>{children}</OutletCtx.Provider>
 }

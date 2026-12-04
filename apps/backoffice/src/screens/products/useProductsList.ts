@@ -26,7 +26,7 @@ type ListPatch = Partial<ProductsListState>
  * matching row. It fetches on a filter change and polls only the visible page; the catalogue is never walked here.
  */
 export function useProductsList(categories: readonly Category[]) {
-  const { outletId, activeOutletId, outlets } = useOutlet()
+  const { outletId, activeOutletId, activeOutletName } = useOutlet()
   const [rawState, setRawState] = useListState(PRODUCTS_SCHEMA)
   const state = useMemo(() => normalizeProductsList(rawState), [rawState])
   // Keyed by content: opening the editor changes the URL but must not refetch (and blank) the list.
@@ -80,12 +80,12 @@ export function useProductsList(categories: readonly Category[]) {
       if (all.length === 0) return
       const exportRows = productExportRows(all, (id) => categoryName(id) ?? '')
       // The product list is outlet-scoped (X-Outlet-Id, else the home outlet); name the file by that scope.
-      const scope = exportScopeOf(activeOutletId, (id) => outlets.find((o) => o.id === id)?.name ?? null)
+      const scope = exportScopeOf(activeOutletId, activeOutletName)
       const name = buildExportName('produk', [scope, ...filterSummary])
       if (format === 'xlsx') exportToXLSX(exportRows, name)
       else exportToCSV(exportRows, name)
     },
-    [filter, activeOutletId, outlets, filterSummary, categoryName],
+    [filter, activeOutletId, activeOutletName, filterSummary, categoryName],
   )
 
   return {

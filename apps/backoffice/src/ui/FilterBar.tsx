@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CalendarDays, Search } from 'lucide-react'
 import { localDay } from '../lib/businessDay'
-import { activeOutletName } from '../lib/outletCoverage'
 import { useOptionalOutlet } from '../outlet'
 import { cn } from './cn'
 
@@ -51,7 +50,7 @@ export function FilterBar({ children, actions, onReset, activeCount }: FilterBar
 function Scope({ extra }: { extra?: string }) {
   const outlet = useOptionalOutlet()
   // The outlet the data is scoped to: a Manajer with no choice reads their home outlet, not "Semua outlet".
-  const name = activeOutletName(outlet?.activeOutletId ?? null, outlet?.outlets ?? []) ?? 'Semua outlet'
+  const name = outlet?.activeOutletId ? (outlet.activeOutletName ?? 'Outlet terpilih') : 'Semua outlet'
   return (
     <p className="self-center text-xs font-bold text-ink-700">
       Cakupan: {[name, extra].filter(Boolean).join(' · ')} · mengikuti pilihan di header

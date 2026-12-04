@@ -6,7 +6,6 @@ import { ClipboardCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { signed } from '../../lib/inventoryApproval'
-import { activeOutletName } from '../../lib/outletCoverage'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { useOutlet } from '../../outlet'
 import { Badge } from '../../ui/Badge'
@@ -48,7 +47,7 @@ const locLabel = (t: string) => (t === 'warehouse' ? 'Gudang' : 'Outlet')
 
 /** Persetujuan Stok: pending adjustment requests, submitted stock counts and Stok Masuk/Keluar documents, oldest first. */
 export default function ApprovalQueue() {
-  const { outletId: headerOutletId, activeOutletId, outlets } = useOutlet()
+  const { outletId: headerOutletId, activeOutletId, activeOutletName, outlets } = useOutlet()
   const [state, setState] = useListState(LIST_SCHEMA)
   const [selected, setSelected] = useState<ApprovalQueueItem | null>(null)
   const pageSize = PAGE_SIZES.includes(state.per) ? state.per : LIST_SCHEMA.per.default
@@ -78,7 +77,7 @@ export default function ApprovalQueue() {
   }
 
   // The outlet the queue is scoped to: a Manajer with no choice sees their home outlet, not "Semua outlet".
-  const scopeName = activeOutletName(activeOutletId, outlets)
+  const scopeName = activeOutletId ? (activeOutletName ?? 'Outlet terpilih') : null
   const outletOptions = [
     { value: '', label: scopeName ? `${scopeName} (sesuai header)` : 'Semua outlet' },
     ...outlets.map((o) => ({ value: o.id, label: o.name })),

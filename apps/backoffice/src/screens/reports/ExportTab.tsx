@@ -94,7 +94,7 @@ export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentM
 
   const exportName = (prefix: string) =>
     buildExportName(prefix, [
-      exportScopeOf(activeOutletId, outletName),
+      exportScopeOf(activeOutletId, outlets.find((o) => o.id === activeOutletId)?.name ?? null),
       filters.status || undefined,
       filters.payment || undefined,
       filters.dateFrom ? `dari-${filters.dateFrom}` : 'semua-tanggal',

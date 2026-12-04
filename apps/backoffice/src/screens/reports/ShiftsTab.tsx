@@ -4,7 +4,7 @@ import { ShoppingBag } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { exportToCSV, buildExportName } from '../../lib/csvUtils'
-import { exportScopeOf } from '../../lib/outletCoverage'
+import { activeOutletName, exportScopeOf } from '../../lib/outletCoverage'
 import { BRAND } from '../../lib/brand'
 import { Card } from '../../ui/Card'
 import { DataTable } from '../../ui/DataTable'
@@ -41,7 +41,7 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets 
     exportToCSV(
       shifts.map((s) => shiftCsvRow(s, outletName)),
       buildExportName('laporan-shift', [
-        exportScopeOf(activeOutletId, outletName),
+        exportScopeOf(activeOutletId, outlets.find((o) => o.id === activeOutletId)?.name ?? null),
         dateFrom ? `dari-${dateFrom}` : 'semua-tanggal',
         dateTo ? `sd-${dateTo}` : undefined,
       ]),
@@ -59,7 +59,7 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets 
         actions={
           <ExportButton
             rowCount={sq.data ? shifts.length : null}
-            filterSummary={[activeOutletId ? outletName(activeOutletId) : 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
+            filterSummary={[activeOutletName(activeOutletId, outlets) ?? 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
             disabled={sq.loading || !!sq.error || !sq.data}
             onExport={exportSh}
           />

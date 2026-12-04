@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Outlet } from '@mandalika/api'
-import { activeOutletName, activeOutletOf, coveredOutlets, exportScopeOf, outletCoverageOf, restoreChoice } from './outletCoverage'
+import { activeOutletName, activeOutletNameOf, activeOutletOf, coveredOutlets, exportScopeOf, outletCoverageOf, restoreChoice } from './outletCoverage'
 import { resolveOutletPref } from './outletPref'
 import { OutletSwitcherView } from '../outlet'
 
@@ -112,8 +112,10 @@ describe('activeOutletName', () => {
 })
 
 describe('exportScopeOf', () => {
-  const nameOf = (id: string) => all.find((o) => o.id === id)?.name ?? null
-  const scopeFor = (chosen: string | null, user: Parameters<typeof activeOutletOf>[1]) => exportScopeOf(activeOutletOf(chosen, user), nameOf)
+  const scopeFor = (chosen: string | null, user: Parameters<typeof activeOutletOf>[1]) => {
+    const active = activeOutletOf(chosen, user)
+    return exportScopeOf(active, activeOutletNameOf(active, all, null))
+  }
   it('names the home outlet of a single-outlet or covered manager with no choice, where the server scopes them', () => {
     expect(scopeFor(null, mgr(['A']))).toBe('Outlet A')
     expect(scopeFor(null, mgr(['B', 'C']))).toBe('Outlet B')
@@ -126,9 +128,28 @@ describe('exportScopeOf', () => {
     expect(scopeFor(null, { role: 'admin', outletId: null })).toBe('semua-outlet')
     expect(scopeFor(null, mgr([], true, null))).toBe('semua-outlet')
   })
-  it("leaves an unknown id to the caller's name lookup", () => {
-    expect(exportScopeOf('Z', nameOf)).toBeNull()
-    expect(exportScopeOf('Z', (id) => id)).toBe('Z')
+  it('leaves the outlet out (null) when its name is not known', () => {
+    expect(exportScopeOf('Z', null)).toBeNull()
+  })
+})
+
+describe('activeOutletNameOf', () => {
+  const home = { id: 'A', name: 'Outlet A' }
+  it('names the active outlet from the switcher list', () => {
+    expect(activeOutletNameOf('B', all, null)).toBe('Outlet B')
+  })
+  it('is null while a switcher list has not arrived', () => {
+    expect(activeOutletNameOf('B', [], null)).toBeNull()
+  })
+  it('names the home outlet of a user who cannot switch (no list) once its name has arrived', () => {
+    expect(activeOutletNameOf('A', [], home)).toBe('Outlet A')
+    expect(activeOutletNameOf('A', [], null)).toBeNull()
+  })
+  it('never shows a stale home name for another id', () => {
+    expect(activeOutletNameOf('B', [], home)).toBeNull()
+  })
+  it('is null for the combined view', () => {
+    expect(activeOutletNameOf(null, all, home)).toBeNull()
   })
 })
 

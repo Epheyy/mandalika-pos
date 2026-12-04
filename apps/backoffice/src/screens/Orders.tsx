@@ -92,7 +92,7 @@ const ORDERS_SCHEMA: ListSchema<OrdersListState> = {
 /** The transactions list/table/search/refund UI — no page header. */
 export function OrdersPanel() {
   const { user } = useAuth()
-  const { outletId, activeOutletId, outlets: ctxOutlets } = useOutlet()
+  const { outletId, activeOutletId, activeOutletName } = useOutlet()
   // Every filter, the date window and the page live in the URL (#/laporan/transaksi?status=refunded&hal=2).
   const [state, setState] = useListState(ORDERS_SCHEMA)
   const fStatus = enumOf<string>(state.status, TRANSAKSI_STATUSES, '')
@@ -173,7 +173,7 @@ export function OrdersPanel() {
         'Biaya Tambahan': o.surchargeAmount ?? 0,
         Total: o.total,
       }))
-      const scope = exportScopeOf(activeOutletId, (id) => ctxOutlets.find((o) => o.id === id)?.name ?? null)
+      const scope = exportScopeOf(activeOutletId, activeOutletName)
       const name = buildExportName('transaksi', [scope, fStatus || undefined, fPay || undefined, query.trim() || undefined])
       exportToXLSX(rows, name)
     } catch (e: unknown) {
