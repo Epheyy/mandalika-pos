@@ -272,6 +272,10 @@ func spinWheelRefundSubtests(t *testing.T, e bundleEnv) {
 				t.Errorf("prize row %s: isSpinPrize %v isGiveaway %v, want true/false", m.Kind, m.IsSpinPrize, m.IsGiveaway)
 			}
 			kinds[string(m.Kind)] += m.Qty
+			// Kartu Stok CSV "Tanda" column: spin prize rows read "Hadiah spin wheel", not "Hadiah".
+			if marks := movementCSVRow(m, time.UTC)[20]; marks != "Hadiah spin wheel" {
+				t.Errorf("CSV marks of %s prize row = %q, want %q", m.Kind, marks, "Hadiah spin wheel")
+			}
 			return nil
 		}); err != nil {
 			t.Fatal(err)

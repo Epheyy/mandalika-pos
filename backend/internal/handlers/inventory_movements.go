@@ -232,7 +232,9 @@ func movementCSVRow(m api.StockMovementRow, zone *time.Location) []string {
 		out = strconv.Itoa(-m.Qty)
 	}
 	var marks []string
-	if m.IsGiveaway {
+	if m.IsSpinPrize {
+		marks = append(marks, "Hadiah spin wheel")
+	} else if m.IsGiveaway {
 		marks = append(marks, "Hadiah")
 	}
 	for _, fl := range m.Flags {
