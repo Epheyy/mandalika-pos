@@ -473,4 +473,31 @@ func spinWheelReportSubtests(t *testing.T, e bundleEnv) {
 			t.Errorf("admin ?outletId=R2: total %v, want 1", n)
 		}
 	})
+
+	t.Run("spin_report_same_variant_two_names", func(t *testing.T) {
+		// Two grants of one promo+variant in one order whose product_name differs (a rename between the
+		// grants) must still net one returned unit once, not once per name group.
+		const outR3 = "00000000-0000-4000-8f06-0000000000a3"
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'BN report R3')`, outR3)
+		hID, hItem := sqlOrder(outR3, 5, "partially_refunded", bxgy, getSz, 2, 60000)
+		exec(`UPDATE promo_reward_grants SET product_name='RPT renamed'
+			WHERE id = (SELECT id FROM promo_reward_grants WHERE order_id=$1 ORDER BY id LIMIT 1)`, hID)
+		var hRef string
+		if err := e.pool.QueryRow(e.ctx, `INSERT INTO order_refunds(order_id,outlet_id,seq,scope,amount,computed_amount,payment_method,reason,ledger_document_key)
+			VALUES($1,$2,1,'partial',0,0,'cash','rusak','bn-report-refund-h') RETURNING id::text`, hID, outR3).Scan(&hRef); err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO order_refund_items(refund_id,order_item_id,quantity,amount,restocked) VALUES($1,$2,1,0,true)`, hRef, hItem)
+		code, out := get(admin, "/promo-reward-grants?outletId="+outR3)
+		if code != 200 {
+			t.Fatalf("report: %d", code)
+		}
+		sum := out["summary"].(map[string]any)
+		if n := num(sum["totalItems"]); n != 1 {
+			t.Errorf("totalItems %v, want 1 (2 granted, 1 returned)", n)
+		}
+		if v := num(sum["totalValue"]); v != 60000 {
+			t.Errorf("totalValue %v, want 60000", v)
+		}
+	})
 }

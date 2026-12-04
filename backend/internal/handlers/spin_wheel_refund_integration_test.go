@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,6 +297,27 @@ func spinWheelRefundSubtests(t *testing.T, e bundleEnv) {
 		f.Giveaway = &no
 		if prize, other := spinRows(f); prize != 0 || other != 0 {
 			t.Errorf("non-Hadiah filter: %d prize / %d other rows, want 0/0", prize, other)
+		}
+		// Paged giveaway=false takes the unfenced row-form predicate: same rows as the unpaged read, on the
+		// prize SKU (none) and across the whole outlet (bundle pieces only, no prize).
+		for _, pf := range []read.MovementFilter{f, {LocationType: "outlet", LocationID: e.outlet, Giveaway: &no}} {
+			var unpaged, paged []string
+			collect := func(limit int, into *[]string) {
+				if err := e.rd.ForEachMovement(e.ctx, pf, 0, limit, func(m api.StockMovementRow) error {
+					if m.IsSpinPrize {
+						t.Errorf("giveaway=false returned spin prize row %s", m.Id)
+					}
+					*into = append(*into, m.Id.String())
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			collect(0, &unpaged)
+			collect(500, &paged)
+			if strings.Join(unpaged, ",") != strings.Join(paged, ",") {
+				t.Errorf("giveaway=false paged rows %v != unpaged %v", paged, unpaged)
+			}
 		}
 	})
 }

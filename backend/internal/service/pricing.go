@@ -345,7 +345,7 @@ type BXGYConfig struct {
 
 // PromoSpec is the resolved promotion (from a Promotion or a DiscountCode).
 type PromoSpec struct {
-	Kind                 DiscountKind // percentage | fixed | bogo | buy_x_get_y | tiered
+	Kind                 DiscountKind // percentage | fixed | bogo | buy_x_get_y | tiered | bundle | bundle_discount | spin_wheel
 	Value                float64
 	ApplicableProductIDs []string // empty = applies to whole cart
 	IsBOGO               bool

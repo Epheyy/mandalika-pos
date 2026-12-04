@@ -388,6 +388,7 @@ func TestBuildDocumentStockIOReasonFlag(t *testing.T) {
 // payload needs no spin logic: LinePrice carries the 0 and no flag is added.
 func TestBuildDocumentSpinPrizeLineIsZeroPricedWithoutFlag(t *testing.T) {
 	prize := movement("prize", -1)
+	prize.DedupeKey = "sale:item-prize"
 	in := input("sale", prize)
 	in.Order = &OrderInfo{PaymentMethod: "cash", Total: 0, LinePrice: map[string]int64{"item-prize": 0}}
 	doc := mustBuild(t, in)

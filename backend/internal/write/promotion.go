@@ -352,11 +352,13 @@ func (r *Repo) CreatePromotion(ctx context.Context, p Promotion) (string, error)
 }
 
 // requireNoLinkedCodes refuses turning a promotion into a Spin Wheel while discount codes link to it (spec 8a: spin
-// promos are direct only). Lock order: the promotion row FOR UPDATE first, then the codes read. checkCodeLink takes the
-// same row FOR SHARE before inserting a link, so a link and a retype cannot both pass: one waits for the other.
+// promos are direct only). Lock order: the promotion row FOR NO KEY UPDATE first, then the codes read. checkCodeLink takes
+// the same row FOR SHARE before inserting a link, and NO KEY UPDATE conflicts with SHARE, so a link and a retype
+// cannot both pass: one waits for the other. NO KEY UPDATE (not UPDATE) leaves KEY SHARE free, so a concurrent
+// sale's promo_reward_grants FK check on this promotion is not blocked while an admin saves.
 func requireNoLinkedCodes(ctx context.Context, t pgx.Tx, id string) error {
 	var one int
-	err := t.QueryRow(ctx, `SELECT 1 FROM promotions WHERE id=$1 FOR UPDATE`, id).Scan(&one)
+	err := t.QueryRow(ctx, `SELECT 1 FROM promotions WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // the UPDATE below reports ErrNotFound
 	}

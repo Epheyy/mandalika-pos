@@ -74,4 +74,9 @@ describe('BxgyRewardModal spin mode', () => {
     const html = renderToStaticMarkup(BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 2 } }))
     expect(html).toContain('Stok tersedia: 3 unit')
   })
+  it('never shows negative stock when more is reserved than on hand', () => {
+    const html = renderToStaticMarkup(BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 7 } }))
+    expect(html).toContain('Stok 0')
+    expect(html).not.toContain('Stok -')
+  })
 })

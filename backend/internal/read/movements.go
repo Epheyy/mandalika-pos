@@ -111,8 +111,10 @@ func (r *Repo) LocationZone(ctx context.Context, locType, locID string) (*time.L
 }
 
 // movementWhere builds the WHERE of the row list over `stock_movements m` and its args.
-// withChips adds the kind/flag/giveaway narrowing; the cursor is added by the caller.
-func movementWhere(f MovementFilter, withChips bool) (string, []any) {
+// withChips adds the kind/flag/giveaway narrowing; the cursor is added by the caller. rowForm picks the
+// per-row spin lookup (spinRowJoinSQL) for the NOT Hadiah chip instead of the set join; every other
+// caller needs the set join (spinSetJoinSQL).
+func movementWhere(f MovementFilter, withChips, rowForm bool) (string, []any) {
 	args := []any{f.LocationType, f.LocationID}
 	add := func(v any) int {
 		args = append(args, v)
@@ -138,6 +140,8 @@ func movementWhere(f MovementFilter, withChips bool) (string, []any) {
 	if f.Giveaway != nil {
 		if *f.Giveaway {
 			where += " AND " + hadiahSetSQL
+		} else if rowForm {
+			where += " AND NOT (" + giveawayKeySQL + " OR " + spinRowPrizeSQL + ")"
 		} else {
 			where += " AND NOT " + hadiahSetSQL
 		}
@@ -206,12 +210,15 @@ LEFT JOIN erp_outbox eo ON eo.document_id=m.document_id`
 // rows (limit <= 0: no cap), starting after the cursor seq when afterSeq > 0. The saldo of a
 // row is its QtyAfter: the chain is continuous in seq order, not in occurred_at order.
 func (r *Repo) ForEachMovement(ctx context.Context, f MovementFilter, afterSeq int64, limit int, fn func(api.StockMovementRow) error) error {
-	where, args := movementWhere(f, true)
+	// The fence only pays off for the Hadiah chip (a set to cut) or an unpaged read; giveaway=false on a
+	// page looks the spin item up per row (a 366-day page 1 went from 7 ms to ~440 ms through the fence).
+	fenced := (f.Giveaway != nil && *f.Giveaway) || limit <= 0
+	where, args := movementWhere(f, true, !fenced)
 	if afterSeq > 0 {
 		args = append(args, afterSeq)
 		where += fmt.Sprintf(" AND m.seq < $%d", len(args))
 	}
-	sql := movementListSQL(where, f.Giveaway != nil || limit <= 0, limit)
+	sql := movementListSQL(where, fenced, limit)
 	rows, err := r.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return fmt.Errorf("movements query: %w", err)
@@ -277,7 +284,7 @@ func scanMovement(rows pgx.Rows) (api.StockMovementRow, error) {
 
 // CountMovements counts the filtered rows, stopping at max+1 (an export cap check).
 func (r *Repo) CountMovements(ctx context.Context, f MovementFilter, max int) (int, error) {
-	where, args := movementWhere(f, true)
+	where, args := movementWhere(f, true, false)
 	// With the Hadiah chip the spin prize set is joined inside a fence (see movementListSQL); without it
 	// the count never looks at spin prizes.
 	from := "stock_movements m"
@@ -300,7 +307,7 @@ func (r *Repo) CountMovements(ctx context.Context, f MovementFilter, max int) (i
 //   - with no row of the SKU in the window, both are qty_after of the SKU's last row with seq
 //     below the window (0 if none).
 func (r *Repo) MovementSaldo(ctx context.Context, f MovementFilter) (api.StockMovementSummary, error) {
-	where, args := movementWhere(f, false)
+	where, args := movementWhere(f, false, false)
 	var (
 		out     api.StockMovementSummary
 		n       int

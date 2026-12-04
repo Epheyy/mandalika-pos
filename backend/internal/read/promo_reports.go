@@ -47,7 +47,7 @@ type GrantReportFilters struct {
 // (migration 0115) have no ret match and count gross. $1..$5 are the filters, $6 the promotion type.
 const grantNetCTE = `WITH gg AS (
 	SELECT g.order_id, g.promotion_id, p.name AS promotion_name, p.type AS promotion_type, g.product_id,
-	       g.product_name, g.variant_size, o.order_number, o.created_at, COUNT(*) AS gross,
+	       MAX(g.product_name) AS product_name, g.variant_size, o.order_number, o.created_at, COUNT(*) AS gross,
 	       SUM(g.reward_value) AS value, MAX(g.full_price) AS full_price
 	FROM promo_reward_grants g
 	JOIN orders o     ON o.id = g.order_id AND o.status IN ('completed','partially_refunded')
@@ -58,7 +58,7 @@ const grantNetCTE = `WITH gg AS (
 	  AND ($4 = '' OR g.promotion_id::text = $4)
 	  AND ($5 = '' OR g.product_id::text = $5)
 	  AND ($6 = '' OR p.type = $6)
-	GROUP BY 1,2,3,4,5,6,7,8,9),
+	GROUP BY g.order_id, g.promotion_id, p.name, p.type, g.product_id, g.variant_size, o.order_number, o.created_at),
 ret AS (
 	SELECT oi.order_id, oi.reward_promotion_id, oi.product_id, oi.variant_size, SUM(ri.quantity) AS returned
 	FROM order_refund_items ri JOIN order_items oi ON oi.id = ri.order_item_id

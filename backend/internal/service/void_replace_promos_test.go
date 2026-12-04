@@ -91,9 +91,10 @@ func TestBreakdownLabelsIgnoreVersionStamps(t *testing.T) {
 	}
 }
 
-// A spin wheel prize carries refund group "spin:<promo>:1" and a promo_reward_grants row only for
-// BXGY/bundle rewards, so a Backoffice replacement cannot recover it as a reward line: the grant
-// comes back unrecovered and the prize stays a plain Rp0 line (flagged promo_not_reproduced).
+// A spin wheel prize carries refund group "spin:<promo>:1". Spin grants are recorded in promo_reward_grants,
+// but markRewardLines only recovers bxgy:/bundle: groups, so a Backoffice replacement cannot recover the prize
+// as a reward line: the grant comes back unrecovered and the prize stays a plain Rp0 line (flagged
+// promo_not_reproduced).
 func TestMarkRewardLinesIgnoresSpinGroup(t *testing.T) {
 	items := []OrderItem{{ProductID: "X", VariantSize: "std", Quantity: 1, Price: 0}}
 	grant := rewardGrantUnits{PromotionID: "S", ProductID: "X", VariantSize: "std", Units: 1}
