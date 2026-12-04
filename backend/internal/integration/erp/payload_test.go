@@ -383,3 +383,19 @@ func TestBuildDocumentStockIOReasonFlag(t *testing.T) {
 		t.Errorf("sale line flags = %v, want none", sale.Lines[0].Flags)
 	}
 }
+
+// A spin wheel prize is an ordinary order item priced Rp0 (refund group spin:<promo>:1). The ERP
+// payload needs no spin logic: LinePrice carries the 0 and no flag is added.
+func TestBuildDocumentSpinPrizeLineIsZeroPricedWithoutFlag(t *testing.T) {
+	prize := movement("prize", -1)
+	in := input("sale", prize)
+	in.Order = &OrderInfo{PaymentMethod: "cash", Total: 0, LinePrice: map[string]int64{"item-prize": 0}}
+	doc := mustBuild(t, in)
+	l := doc.Lines[0]
+	if l.UnitPrice == nil || *l.UnitPrice != 0 {
+		t.Errorf("spin prize unit_price = %v, want 0", l.UnitPrice)
+	}
+	if l.Reason != "sale" || len(l.Flags) != 0 {
+		t.Errorf("spin prize reason=%q flags=%v, want sale and no flags", l.Reason, l.Flags)
+	}
+}

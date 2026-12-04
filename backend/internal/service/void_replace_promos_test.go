@@ -90,3 +90,18 @@ func TestBreakdownLabelsIgnoreVersionStamps(t *testing.T) {
 		t.Fatalf("breakdownLabels = %v, want [Sale 10]", got)
 	}
 }
+
+// A spin wheel prize carries refund group "spin:<promo>:1" and a promo_reward_grants row only for
+// BXGY/bundle rewards, so a Backoffice replacement cannot recover it as a reward line: the grant
+// comes back unrecovered and the prize stays a plain Rp0 line (flagged promo_not_reproduced).
+func TestMarkRewardLinesIgnoresSpinGroup(t *testing.T) {
+	items := []OrderItem{{ProductID: "X", VariantSize: "std", Quantity: 1, Price: 0}}
+	grant := rewardGrantUnits{PromotionID: "S", ProductID: "X", VariantSize: "std", Units: 1}
+	got, unrecovered := markRewardLines(items, []string{"spin:S:1"}, []rewardGrantUnits{grant})
+	if got[0].IsReward || got[0].RewardPromotionID != "" {
+		t.Fatalf("spin line flagged as reward: %+v", got[0])
+	}
+	if len(unrecovered) != 1 || unrecovered[0] != grant {
+		t.Fatalf("unrecovered = %v, want the grant", unrecovered)
+	}
+}
