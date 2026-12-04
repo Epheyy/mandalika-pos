@@ -14,6 +14,7 @@ import { BRAND } from '../lib/brand'
 import { paymentFilterOptions } from '../lib/paymentOptions'
 import { isSplitOrder, methodLabel, orderMethodText, orderPaymentCsv, paymentLineRows, tenderWarningTitle } from '../lib/splitPayment'
 import { exportToXLSX, buildExportName } from '../lib/csvUtils'
+import { exportScopeOf } from '../lib/outletCoverage'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { Button } from '../ui/Button'
 import { Input, Select, fieldClass } from '../ui/Field'
@@ -91,7 +92,7 @@ const ORDERS_SCHEMA: ListSchema<OrdersListState> = {
 /** The transactions list/table/search/refund UI — no page header. */
 export function OrdersPanel() {
   const { user } = useAuth()
-  const { outletId, outlets: ctxOutlets } = useOutlet()
+  const { outletId, activeOutletId, activeOutletName } = useOutlet()
   // Every filter, the date window and the page live in the URL (#/laporan/transaksi?status=refunded&hal=2).
   const [state, setState] = useListState(ORDERS_SCHEMA)
   const fStatus = enumOf<string>(state.status, TRANSAKSI_STATUSES, '')
@@ -172,7 +173,7 @@ export function OrdersPanel() {
         'Biaya Tambahan': o.surchargeAmount ?? 0,
         Total: o.total,
       }))
-      const scope = outletId ? (ctxOutlets.find((o) => o.id === outletId)?.name ?? null) : 'semua-outlet'
+      const scope = exportScopeOf(activeOutletId, activeOutletName)
       const name = buildExportName('transaksi', [scope, fStatus || undefined, fPay || undefined, query.trim() || undefined])
       exportToXLSX(rows, name)
     } catch (e: unknown) {

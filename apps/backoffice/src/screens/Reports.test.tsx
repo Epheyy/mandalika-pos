@@ -7,20 +7,26 @@ import { activeOutletOf } from '../lib/outletCoverage'
 const s = vi.hoisted(() => ({
   user: null as Pick<User, 'role' | 'outletId' | 'outletIds' | 'allOutlets' | 'permissions'> | null,
   chosen: null as string | null,
-  tab: 'peak' as 'peak' | 'compare',
+  tab: 'peak' as 'peak' | 'compare' | 'export' | 'shifts',
 }))
 const outlets = [{ id: 'o1', name: 'Outlet Satu' }, { id: 'o2', name: 'Outlet Dua' }] as Outlet[]
 
 vi.mock('../auth', () => ({ useAuth: () => ({ user: s.user }) }))
 vi.mock('../outlet', () => ({
-  useOutlet: () => ({ outletId: s.chosen }),
+  useOutlet: () => ({ outletId: s.chosen, activeOutletId: activeOutletOf(s.chosen, s.user) }),
   useActiveOutletId: () => activeOutletOf(s.chosen, s.user),
 }))
 vi.mock('../hooks/usePolledQuery', () => ({
   usePolledQuery: () => ({ data: outlets, error: null, loading: false, refetch: async () => {} }),
 }))
 vi.mock('../lib/router/useScreenTabs', () => ({
-  useScreenTabs: () => ({ tabs: [{ key: 'peak', slug: 'jam-ramai', label: 'Jam Ramai' }, { key: 'compare', slug: 'bandingkan-periode', label: 'Bandingkan Periode' }], tab: s.tab }),
+  useScreenTabs: () => ({
+    tabs: [
+      { key: 'peak', slug: 'jam-ramai', label: 'Jam Ramai' }, { key: 'compare', slug: 'bandingkan-periode', label: 'Bandingkan Periode' },
+      { key: 'export', slug: 'unduh-data', label: 'Unduh data' }, { key: 'shifts', slug: 'shift', label: 'Shift' },
+    ],
+    tab: s.tab,
+  }),
 }))
 vi.mock('../lib/router/useListState', () => ({
   useListState: (schema: Record<string, { default: unknown }>) => [
@@ -37,6 +43,13 @@ vi.mock('./reports/PeakHoursTab', () => ({
 vi.mock('./reports/PeriodCompareTab', () => ({
   PeriodBControls: () => null,
   PeriodCompareTab: (p: { outletId: string; outletName: string | null }) => <output>{`compare name=${p.outletName ?? 'ALL'} req=${p.outletId || '-'}`}</output>,
+}))
+type ScopeProps = { outletId: string | null | undefined; activeOutletId: string | null }
+vi.mock('./reports/ExportTab', () => ({
+  ExportTab: (p: ScopeProps) => <output>{`export active=${p.activeOutletId ?? 'ALL'} req=${p.outletId || '-'}`}</output>,
+}))
+vi.mock('./reports/ShiftsTab', () => ({
+  ShiftsTab: (p: ScopeProps) => <output>{`shifts active=${p.activeOutletId ?? 'ALL'} req=${p.outletId || '-'}`}</output>,
 }))
 
 import Reports from './Reports'
@@ -60,5 +73,11 @@ describe('Reports hub outlet label', () => {
   })
   it('stays all outlets for admin with no choice', () => {
     expect(render(admin, null, 'peak')).toContain('peak name=ALL req=-')
+  })
+  it('hands Unduh data and Shift the active outlet for their export names, next to the raw choice for requests', () => {
+    expect(render(manager(['o1']), null, 'export')).toContain('export active=o1 req=-')
+    expect(render(manager(['o1']), null, 'shifts')).toContain('shifts active=o1 req=-')
+    expect(render(admin, null, 'export')).toContain('export active=ALL req=-')
+    expect(render(admin, 'o2', 'shifts')).toContain('shifts active=o2 req=o2')
   })
 })

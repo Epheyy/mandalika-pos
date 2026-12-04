@@ -49,7 +49,8 @@ export function FilterBar({ children, actions, onReset, activeCount }: FilterBar
 /** "Cakupan: {outlet} · mengikuti pilihan di header". Standalone (no provider) it reads "Semua outlet". */
 function Scope({ extra }: { extra?: string }) {
   const outlet = useOptionalOutlet()
-  const name = outlet?.outletId ? (outlet.outlets.find((o) => o.id === outlet.outletId)?.name ?? 'Outlet terpilih') : 'Semua outlet'
+  // The outlet the data is scoped to: a Manajer with no choice reads their home outlet, not "Semua outlet".
+  const name = outlet?.activeOutletId ? (outlet.activeOutletName ?? 'Outlet terpilih') : 'Semua outlet'
   return (
     <p className="self-center text-xs font-bold text-ink-700">
       Cakupan: {[name, extra].filter(Boolean).join(' · ')} · mengikuti pilihan di header
