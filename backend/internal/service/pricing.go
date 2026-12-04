@@ -354,6 +354,7 @@ type PromoSpec struct {
 	Bundle               *BundleConfig
 	ID                   string // promotion id; set by loadPromoSpec (empty for an unlinked code)
 	BundleDiscount       *BundleDiscountConfig
+	SpinWheel            *SpinWheelConfig
 }
 
 type PricingInput struct {
@@ -546,6 +547,10 @@ func calcPromotionDiscount(p *PromoSpec, items []LineItem, sub float64) float64 
 	}
 	if p.Kind == DiscountBundleDiscount {
 		// Realized by repricing the bundle pieces (setbundle.go), never by the additive stack.
+		return 0
+	}
+	if p.Kind == DiscountSpinWheel {
+		// Prizes are Rp0 reward lines (server spin path), never part of the additive stack.
 		return 0
 	}
 	if p.Kind == DiscountBundle {

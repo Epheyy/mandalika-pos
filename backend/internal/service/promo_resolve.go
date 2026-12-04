@@ -115,7 +115,7 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 	var row PromoRow
 	var bxgyRaw []byte
 	var tieredRaw []byte
-	var bundleRaw, bundleDiscRaw []byte
+	var bundleRaw, bundleDiscRaw, spinRaw []byte
 	e := tx.QueryRow(ctx,
 		`SELECT type, value,
 		   COALESCE(applicable_product_ids,'[]'::jsonb),
@@ -123,11 +123,11 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 		   COALESCE(active_from_hour,''), COALESCE(active_to_hour,''),
 		   COALESCE(active_days,'[]'::jsonb), COALESCE(outlet_ids,'[]'::jsonb),
 		   COALESCE(combinable,false), COALESCE(code_only,false), bxgy_config, tiered_config,
-		   bundle_config, bundle_discount_config
+		   bundle_config, bundle_discount_config, spin_wheel_config
 		   FROM promotions WHERE id=$1 AND is_active=true`, promoID).
 		Scan(&kind, &value, &ids, &row.StartDate, &row.EndDate, &row.MinPurchase,
 			&row.ActiveFromHour, &row.ActiveToHour, &row.ActiveDays, &row.OutletIDs,
-			&row.Combinable, &codeOnly, &bxgyRaw, &tieredRaw, &bundleRaw, &bundleDiscRaw)
+			&row.Combinable, &codeOnly, &bxgyRaw, &tieredRaw, &bundleRaw, &bundleDiscRaw, &spinRaw)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return PromoSpec{}, false, false, nil, false, nil
 	}
@@ -163,6 +163,13 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 		}
 		spec.BundleDiscount = cfg
 	}
+	if spec.Kind == DiscountSpinWheel {
+		cfg, perr := parseSpinWheelConfig(spinRaw)
+		if perr != nil {
+			return PromoSpec{}, false, false, nil, false, perr
+		}
+		spec.SpinWheel = cfg
+	}
 	vio = ValidatePromo(row, ec)
 	if spec.Kind == DiscountBundle && bundleKeysOverlap(spec.Bundle) {
 		vio = append(vio, ViolationBundleInvalid)
@@ -170,7 +177,7 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 	if spec.Kind == DiscountBuyXGetY && bxgyKeysOverlap(spec.BXGY) {
 		vio = append(vio, ViolationRewardInvalid)
 	}
-	return spec, row.Combinable, codeOnly, vio, true, nil
+	return spec, effectiveCombinable(spec.Kind, row.Combinable), codeOnly, vio, true, nil
 }
 
 // resolvePromos turns the applied promotion ids + discount codes into authoritative

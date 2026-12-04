@@ -1,0 +1,416 @@
+[
+  {
+    "name": "no bundles gives no spin",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 0,
+    "lines": [
+      {
+        "bundleGroup": null,
+        "isReward": false
+      },
+      {
+        "bundleGroup": null,
+        "isReward": false
+      }
+    ],
+    "spins": 0
+  },
+  {
+    "name": "one bundle with N 2 gives none",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 300000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      }
+    ],
+    "spins": 0
+  },
+  {
+    "name": "two bundles with N 2 gives one",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 600000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      }
+    ],
+    "spins": 1
+  },
+  {
+    "name": "five bundles with N 2 gives two",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 1500000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 5,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 5,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 5,
+        "isReward": false
+      }
+    ],
+    "spins": 2
+  },
+  {
+    "name": "three bundles with N 1 gives three",
+    "bundlesPerSpin": 1,
+    "minPurchase": null,
+    "subtotal": 900000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      }
+    ],
+    "spins": 3
+  },
+  {
+    "name": "minimum spend not met gives none",
+    "bundlesPerSpin": 2,
+    "minPurchase": 1000000,
+    "subtotal": 900000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      }
+    ],
+    "spins": 0
+  },
+  {
+    "name": "minimum spend met gives two",
+    "bundlesPerSpin": 2,
+    "minPurchase": 1000000,
+    "subtotal": 1000000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 3,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 4,
+        "isReward": false
+      }
+    ],
+    "spins": 2
+  },
+  {
+    "name": "loose lines and a reward line do not count",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 800000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": null,
+        "isReward": false
+      },
+      {
+        "bundleGroup": null,
+        "isReward": false
+      },
+      {
+        "bundleGroup": null,
+        "isReward": false
+      },
+      {
+        "bundleGroup": null,
+        "isReward": true
+      }
+    ],
+    "spins": 1
+  },
+  {
+    "name": "bundlesPerSpin 0 gives none",
+    "bundlesPerSpin": 0,
+    "minPurchase": null,
+    "subtotal": 600000,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      }
+    ],
+    "spins": 0
+  },
+  {
+    "name": "minPurchase 0 never gates",
+    "bundlesPerSpin": 2,
+    "minPurchase": 0,
+    "subtotal": 0,
+    "lines": [
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 1,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      },
+      {
+        "bundleGroup": 2,
+        "isReward": false
+      }
+    ],
+    "spins": 1
+  }
+]
