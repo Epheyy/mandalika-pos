@@ -233,7 +233,7 @@
   - Pure test `TestRewardPromotionColumn` (table over spinPrize / rewardPromoOK / IsReward).
 - [ ] **Step 2: Run, expect FAIL** (BN gate).
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run, expect PASS:** BN gate and the full backend gate. Then, one at a time, the gates touching the sale path, unchanged: `--only BN`, plus whichever `GATES` entries name `TestPromoAutoApplyPostgres` / `TestPromoLinkedParityPostgres` / refund lines. List them with `grep -n Promo scripts/ci/postgres_gate.py`.
+- [ ] **Step 4: Run, expect PASS:** BN gate and the full backend gate. Reviewer check: BXGY-only and bundle-only orders give the same totals, grants and refund groups as before (now that `reward_promotion_id` is written on their lines). Then, one at a time, the gates touching the sale path, unchanged: `--only BN`, plus whichever `GATES` entries name `TestPromoAutoApplyPostgres` / `TestPromoLinkedParityPostgres` / refund lines. List them with `grep -n Promo scripts/ci/postgres_gate.py`.
 - [ ] **Step 5: Commit.** `git commit -m "feat(sales): validate spin wheel prize lines server-side"`
 
 ### Task 4: Refund groups (Go and TS twin) — **Opus review required**
@@ -497,7 +497,7 @@
 - [ ] **Step 4: Run, expect PASS**, plus the existing `autoPromos.test.ts` and `autoPromoRun` tests unchanged.
 - [ ] **Step 5: Commit.** `git commit -m "feat(pos): spin wheel pop-up opens itself when auto-apply is on"`
 
-### Task 11: Backoffice promo form — Haiku review (no new money logic; round-trip pinned)
+### Task 11: Backoffice promo form — **Opus review required** (save checks, forced combinable, code-only refusal)
 
 **Files:**
 - Modify: `apps/backoffice/src/screens/promotions/promotionForm.ts`:
@@ -576,7 +576,8 @@
 ## Review routing
 
 - Tasks 1–10: Sonnet 5.5 (medium) implements; **Opus 5.5 (high) reviews each before the next starts.** They touch generated types, sale path, stock, refunds, rewards, pricing parity, offline outbox and optimistic cart.
-- Task 11: Sonnet implements, Haiku reviews; the controller checks the form against Task 1's server rules.
+- Task 11: Sonnet implements, Opus reviews (new save logic); the controller checks the form against Task 1's server rules.
+- Task 12 Haiku findings are re-derived from source by the controller before acting on them.
 - Task 12: Sonnet; the controller views every screenshot.
 - Then a whole-branch Opus review and one fix wave.
 

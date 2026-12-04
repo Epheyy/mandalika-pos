@@ -67,6 +67,8 @@ Anti-goals
   (`promotionToInput`, `duplicateInput` in `apps/backoffice/src/screens/promotions/promotionForm.ts`, and
   whatever the list's on/off switch sends). Save checks: at least one prize, N in range.
 - The promo form shows no "value" field and no "Bisa digabung" switch for this type (see 5.2).
+- A spin promo cannot be "Hanya via kode": save refuses it (`Spin Wheel tidak bisa hanya via kode`) and
+  the discount-code form does not offer spin promos as a link target.
 - All automatic bundles count; no product-line or size filter in v1 [CLAUDE: owner said "every 2 bundles
   bought"; Diskon Bundle-style line/size picks can come later].
 
@@ -79,7 +81,7 @@ Anti-goals
   `order.go:446`, before `resolveSetBundles` at `:478`, so spin resolution must run **after**
   `resolveSetBundles` and count the groups that step keeps (offline groups it keeps as captured count).
 - `spins = minPurchase reached ? floor(bundleCount / bundlesPerSpin) : 0`.
-- The usual promo checks still apply (active dates, active hours, outlet, on/off, usage limit if set), and
+- The usual promo checks still apply (active dates, active hours, outlet, on/off; promotions have no usage limit), and
   the **server runs them itself** for prize lines: today `rewards.go:93` loads the promo with an empty
   context and relies on the tablet also listing it in `promotionIds`.
 
@@ -108,7 +110,7 @@ Anti-goals
 - Prizes go on the bill as managed reward lines at Rp 0 (`isReward`, `rewardPromotionId`), one line per
   variant with `quantity = n`, exactly as BXGY reward lines.
 - If the cart later loses bundles so `spins` drops below the recorded prizes, the existing auto-promo
-  reconcile removes/trims the excess prize lines as it does for BXGY [CLAUDE; builder confirms the
+  reconcile removes the spin promo and all its prize lines (the cashier re-picks) as it does for BXGY [CLAUDE; builder confirms the
   reconcile path covers the new type].
 
 ### 5.4 Server (sale path)
@@ -174,6 +176,18 @@ Anti-goals
   prizes sold during a rollback get no grant row and no Kartu Stok label. Switch spin wheel promos off
   before a rollback.
 - Gates: dependency-security, JS/TS, backend, PostgreSQL, Chromium on `gate/spin-wheel-promo`.
+
+## 8a. Plan corrections (2026-12-04, from the code check while planning; owner: "Yes, build it")
+
+- Promotions have no usage limit (only discount codes do), so 5.1 checks none.
+- When spins drop below the recorded prizes, the whole spin promo and its prize lines are removed and the
+  cashier re-picks (as BXGY today), not trimmed.
+- Spin promos are direct only: no code-only spin, no code link (section 4).
+- Two spin promos in one sale each count all the sale's bundles; their refund groups merge into one.
+- Hadiah Promo nets returns through `order_items.reward_promotion_id`; orders before migration 0115 count
+  prizes gross (test data only).
+- `reward_promotion_id` is also written on BXGY and bundle prize lines; BXGY-only and bundle-only orders must
+  keep the same totals, grants and refund groups as before.
 
 ## 9. Owner questions
 
