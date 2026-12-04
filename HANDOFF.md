@@ -8,7 +8,7 @@ Last updated: 2026-12-04 by Claude (Opus 5.5) - Performa Sales tile fit + Jam Ra
 
 ## Progress board (update when a slice moves; show it at the end of every reply)
 
-> 2026-12-04: **ADMIN WITH A HOME OUTLET: "SEMUA OUTLET" = EVERY OUTLET - BUILT, PR into prod-hardening, NOT released** (branch `fix/admin-home-outlet-scope`; backend only, no migration, no Backoffice/POS behaviour change, no OTA).
+> 2026-12-04: **ADMIN WITH A HOME OUTLET: "SEMUA OUTLET" = EVERY OUTLET - GATES GREEN, RELEASING (PR #201)** (owner: "Yes, release it", 2026-12-04; branch `fix/admin-home-outlet-scope`; backend only, no migration, no Backoffice/POS behaviour change, no OTA). Gated `cd41c9a6` on `gate/admin-home-outlet-scope`: backend 47291035478, PostgreSQL 47291035686, JS/TS 47291035409, Chromium 47291035470, dependency-security 47291035597. Backend deploys from `cd41c9a6` to tag `ah1204`; rollback target `mandalika-pos-00262-teb`. The Backoffice is not redeployed (its only change is a code comment in `api.ts`).
 > - **Bug:** an admin with a home outlet (allowed by `coverage/validate.go`) who left Cakupan on "Semua outlet" got only the home outlet's data, while every label said "Semua outlet". With no `X-Outlet-Id`, the middleware kept the token outlet. Local repro: home BSD showed 0 orders / Rp 0; an admin without a home saw 11 / Rp 5,750,500.
 > - **Owner decisions (2026-12-04):**
 >   - "Semua outlet" means every outlet for every admin.
