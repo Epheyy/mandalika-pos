@@ -1,6 +1,8 @@
 package write
 
 import (
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -122,6 +124,9 @@ func TestResolveCheckIn(t *testing.T) {
 		{"line missing", ci("n", l("L1", 5, 0, 0)), once},
 		{"unknown line", ci("n", l("L1", 5, 0, 0), l("L2", 2, 0, 0), l("L9", 1, 0, 0)), once},
 		{"negative", ci("n", l("L1", 6, -1, 0), l("L2", 2, 0, 0)), "Jumlah Baik, Rusak dan Hilang tidak boleh negatif."},
+		{"huge count cannot overflow the sum", ci("n", l("L1", math.MaxInt64, math.MaxInt64, 0), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
+		{"huge missing", ci("n", l("L1", 5, 0, math.MaxInt64), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
+		{"note too long", ci(strings.Repeat("a", MaxRequisitionNoteRunes+1), l("L1", 5, 0, 0), l("L2", 2, 0, 0)), fmt.Sprintf("catatan terlalu panjang (maksimal %d karakter)", MaxRequisitionNoteRunes)},
 		{"all good no note", ci("", l("L1", 5, 0, 0), l("L2", 2, 0, 0)), ""},
 	}
 	for _, c := range cases {

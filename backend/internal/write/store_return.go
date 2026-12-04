@@ -163,9 +163,16 @@ func resolveCheckIn(lines []storeReturnLine, in StoreReturnCheckIn) (map[string]
 			return nil, errStoreReturnRejected("Jumlah Baik, Rusak dan Hilang tidak boleh negatif.")
 		}
 	}
+	if utf8.RuneCountInString(in.Note) > MaxRequisitionNoteRunes {
+		return nil, errStoreReturnRejected("catatan terlalu panjang (maksimal %d karakter)", MaxRequisitionNoteRunes)
+	}
 	needsNote := false
 	for _, l := range lines {
 		q := out[l.id]
+		// Each count alone is capped first so a crafted huge value cannot overflow the sum below.
+		if q.good > l.qty || q.damaged > l.qty || q.missing > l.qty {
+			return nil, errStoreReturnRejected("Baik + Rusak + Hilang harus sama dengan jumlah dikirim (%s %s: %d).", l.productName, l.size, l.qty)
+		}
 		if q.good+q.damaged+q.missing != l.qty {
 			return nil, errStoreReturnRejected("Baik + Rusak + Hilang harus sama dengan jumlah dikirim (%s %s: %d).", l.productName, l.size, l.qty)
 		}

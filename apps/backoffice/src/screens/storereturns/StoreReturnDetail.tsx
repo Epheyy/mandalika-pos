@@ -242,7 +242,7 @@ export function StoreReturnDetail({ id, onBack, onEdit }: StoreReturnDetailProps
           </>
         }
       />
-      {err && <p className="text-sm text-danger">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <StoreReturnDetailBody ret={ret} />
       {can.checkIn && <StoreReturnCheckIn ret={ret} onDone={() => q.refetch()} />}
     </div>

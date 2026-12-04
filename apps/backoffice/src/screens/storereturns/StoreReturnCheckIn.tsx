@@ -99,7 +99,7 @@ export function StoreReturnCheckIn({ ret, onDone }: StoreReturnCheckInProps) {
         label="Catatan (wajib bila ada Rusak atau Hilang)" rows={2} maxLength={MAX_NOTE_LEN}
         value={note} onChange={(e) => setNote(e.target.value)}
       />
-      {err && <p className="text-sm text-danger">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <Button icon={<PackageCheck className="w-4 h-4" />} loading={busy} disabled={!rowsOk || !noteOk} onClick={() => void submit()}>
         Terima di gudang
       </Button>

@@ -76,7 +76,7 @@ export function StoreReturnEditor({ draft, onCancel, onSaved }: StoreReturnEdito
   }
 
   const save = async () => {
-    if (!warehouseId) return setErr('Gudang tujuan tidak ditemukan atau tidak aktif.')
+    if (!warehouseId) return setErr('Pilih gudang tujuan.')
     if (lines.length === 0) return setErr('Tambahkan minimal satu barang.')
     const bad = lines.map((l) => ({ l, e: lineError(l) })).find((x) => x.e)
     if (bad) return setErr(`${bad.l.productName} ${bad.l.variantSize}: ${bad.e}`)
@@ -184,7 +184,7 @@ export function StoreReturnEditor({ draft, onCancel, onSaved }: StoreReturnEdito
             </tbody>
           </table>
         )}
-        {err && <p className="text-sm text-danger">{err}</p>}
+        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       </Card>
     </div>
   )

@@ -101,9 +101,11 @@ describe('Retur ke Gudang access', () => {
     expect(canSeeNav('storeReturns', 'request_stock', { role: 'admin', permissions: [] })).toBe(true)
     expect(canSeeNav('storeReturns', 'request_stock', null)).toBe(false)
   })
-  it('lets only the admin and an All-outlets manager see Retur masuk', () => {
+  it('lets only the admin and an All-outlets manager with manage_inventory see Retur masuk', () => {
     expect(canCheckInReturns({ role: 'admin' })).toBe(true)
-    expect(canCheckInReturns({ role: 'manager', allOutlets: true })).toBe(true)
+    expect(canCheckInReturns({ role: 'manager', allOutlets: true, permissions: ['manage_inventory'] })).toBe(true)
+    expect(canCheckInReturns({ role: 'manager', allOutlets: true })).toBe(false)
+    expect(canCheckInReturns({ role: 'manager', allOutlets: true, permissions: ['request_stock'] })).toBe(false)
     expect(canCheckInReturns({ role: 'manager', allOutlets: false, outletIds: ['o1'] })).toBe(false)
     expect(canCheckInReturns({ role: 'cashier', allOutlets: true })).toBe(false)
     expect(canCheckInReturns(null)).toBe(false)

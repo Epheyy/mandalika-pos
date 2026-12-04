@@ -54,9 +54,9 @@ export function canEditLoginHistory(user: NavUser | null): boolean {
   return user?.role === 'admin'
 }
 
-/** Retur masuk (warehouse check-in of store returns): the admin, or a manager covering all outlets. The server re-reads this from the DB. */
+/** Retur masuk (warehouse check-in of store returns): the admin, or a manager covering all outlets who also holds manage_inventory (the check-in route needs it). The server re-reads this from the DB. */
 export function canCheckInReturns(user: NavUser | null): boolean {
   if (!user) return false
   if (user.role === 'admin') return true
-  return user.role === 'manager' && user.allOutlets === true
+  return user.role === 'manager' && user.allOutlets === true && (user.permissions ?? []).includes('manage_inventory')
 }
