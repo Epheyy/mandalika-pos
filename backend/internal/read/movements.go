@@ -22,27 +22,29 @@ import (
 const giveawayKeySQL = `(m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%')`
 
 // A sale, refund or void row is a spin prize unit when its ref_line is an order item stamped with a
-// spin_wheel reward promotion (order_items.reward_promotion_id, 0115). Two forms, each parallel-safe (a
-// per-row SubPlan is not, and slowed the Pergerakan summary by 145%). No % inside either: they are
-// spliced into a Sprintf template.
+// spin_wheel reward promotion (order_items.reward_promotion_id, 0115). Two join forms, both parallel-safe
+// and linear (a per-row SubPlan is neither: it slowed the summary by 145% and, past work_mem, falls back
+// to a quadratic rescan). No % inside: they are spliced into a Sprintf template.
 //
-// spinRowJoinSQL looks the item up per row by primary key: the cheap form for the list, which reads a
-// page. The CASE keeps other kinds' ref_line away from the uuid cast.
+// spinRowJoinSQL looks the item up per row by primary key: only for a page without the Hadiah chip,
+// which reads about 50 rows. The CASE keeps other kinds' ref_line away from the uuid cast.
 const spinRowJoinSQL = `
 LEFT JOIN order_items spoi ON spoi.id = CASE WHEN m.kind IN ('sale','refund','void')
       AND m.ref_line ~ '^[0-9a-fA-F-]{36}$' THEN m.ref_line::uuid END
 LEFT JOIN promotions sppr ON sppr.id = spoi.reward_promotion_id AND sppr.type = 'spin_wheel'`
 
-// spinSetPrizeSQL tests the row against the set of spin prize items, read once as a hashed subquery
-// through order_items_reward_promotion_idx: the cheap form for the summary, which reads a whole window.
-// The set is empty until a spin has paid out.
-const spinSetPrizeSQL = `(m.kind IN ('sale','refund','void') AND m.ref_line IN (
-  SELECT oi.id::text FROM promotions pr JOIN order_items oi ON oi.reward_promotion_id = pr.id WHERE pr.type = 'spin_wheel'))`
+// spinSetJoinSQL joins the set of spin prize items, read once through order_items_reward_promotion_idx:
+// for everything that scans a window (the summary, the chip, the export). A join, so the planner
+// grace-hashes it when it is large instead of falling back to a rescan. Empty until a spin has paid out.
+const spinSetJoinSQL = `
+LEFT JOIN (SELECT oi.id::text AS id FROM promotions pr JOIN order_items oi ON oi.reward_promotion_id = pr.id
+           WHERE pr.type = 'spin_wheel') sp ON sp.id = m.ref_line`
 
 const (
 	spinRowPrizeSQL = `(sppr.id IS NOT NULL)`
-	// hadiahRowSQL / hadiahSetSQL are the Hadiah predicate: the giveaway item or a spin wheel prize.
-	hadiahRowSQL = `(` + giveawayKeySQL + ` OR ` + spinRowPrizeSQL + `)`
+	// Never NULL (an AND with a NOT NULL kind and an IS NOT NULL test).
+	spinSetPrizeSQL = `(m.kind IN ('sale','refund','void') AND sp.id IS NOT NULL)`
+	// hadiahSetSQL is the Hadiah predicate: the giveaway item or a spin wheel prize (needs spinSetJoinSQL).
 	hadiahSetSQL = `(` + giveawayKeySQL + ` OR ` + spinSetPrizeSQL + `)`
 )
 
@@ -135,22 +137,44 @@ func movementWhere(f MovementFilter, withChips bool) (string, []any) {
 	}
 	if f.Giveaway != nil {
 		if *f.Giveaway {
-			where += " AND " + hadiahRowSQL
+			where += " AND " + hadiahSetSQL
 		} else {
-			where += " AND NOT " + hadiahRowSQL
+			where += " AND NOT " + hadiahSetSQL
 		}
 	}
 	return where, args
 }
 
-const movementSelect = `
+// movementListSQL is the row list query for an already built WHERE. With spinSet (the Hadiah chip, or an
+// unpaged read) the matching stock_movements rows are cut in a fenced inner query (OFFSET 0 cannot be
+// flattened and has no LIMIT to gamble on), then ordered and limited, and only then get the heavy joins.
+// Without the fence the planner either ran the chip after every join (25-35x slower) or, under the LIMIT,
+// picked a nested loop over the spin set that rescans it per movement row (9 s on a 4k set). Without the
+// chip, a page of ~50 rows looks the spin item up per row by primary key.
+func movementListSQL(where string, spinSet bool, limit int) string {
+	lim := ""
+	if limit > 0 {
+		lim = fmt.Sprintf(" LIMIT %d", limit)
+	}
+	prize, from := spinRowPrizeSQL, "stock_movements m"+spinRowJoinSQL
+	tail := " WHERE " + where + " ORDER BY m.seq DESC" + lim
+	if spinSet {
+		prize = "m.is_spin"
+		from = "(SELECT * FROM (SELECT m.*, " + spinSetPrizeSQL + " AS is_spin FROM stock_movements m" + spinSetJoinSQL +
+			" WHERE " + where + " OFFSET 0) f ORDER BY f.seq DESC" + lim + ") m"
+		tail = " ORDER BY m.seq DESC"
+	}
+	return strings.NewReplacer("{{PRIZE}}", prize, "{{FROM}}", from).Replace(movementSelectTmpl) + tail
+}
+
+const movementSelectTmpl = `
 SELECT m.id, m.seq, m.occurred_at, m.recorded_at, m.kind, m.location_type, m.location_id,
   COALESCE(lo.name, lw.name), p.name, m.product_id, m.variant_size, NULLIF(v.sku,''), v.barcode,
   m.qty, m.qty_before, m.qty_after, m.ref_type, m.ref_id, m.ref_number, m.flags,
-  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), ` + spinRowPrizeSQL + `, m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, sil.note, NULLIF(orf.reason, '')), eo.status,
+  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), {{PRIZE}}, m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, sil.note, NULLIF(orf.reason, '')), eo.status,
   COALESCE(wsa.reason_code, sci.reason_code, sc.reason_code), au.display_name, COALESCE(sar.number, sio.number), pb.number,
   COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false), sar.id, orf.seq, sil.reason_code
-FROM stock_movements m
+FROM {{FROM}}
 LEFT JOIN LATERAL (SELECT r.seq, r.reason FROM order_refunds r
                    WHERE m.kind='refund' AND r.order_id = m.ref_id
                      AND (m.dedupe_key LIKE r.ledger_document_key || ':%'
@@ -176,7 +200,7 @@ LEFT JOIN LATERAL (SELECT sr.number FROM inventory_doc_events e
                    WHERE m.ref_type='transfer' AND e.doc_type='requisition'
                      AND e.action IN ('fulfilled','refulfilled') AND e.data->>'transferId' = m.ref_id::text -- index inventory_doc_events_transfer (0075)
                    ORDER BY e.at DESC LIMIT 1) pb ON true
-LEFT JOIN erp_outbox eo ON eo.document_id=m.document_id` + spinRowJoinSQL
+LEFT JOIN erp_outbox eo ON eo.document_id=m.document_id`
 
 // ForEachMovement streams the filtered rows newest first by seq (seq DESC), at most limit
 // rows (limit <= 0: no cap), starting after the cursor seq when afterSeq > 0. The saldo of a
@@ -187,10 +211,7 @@ func (r *Repo) ForEachMovement(ctx context.Context, f MovementFilter, afterSeq i
 		args = append(args, afterSeq)
 		where += fmt.Sprintf(" AND m.seq < $%d", len(args))
 	}
-	sql := movementSelect + " WHERE " + where + " ORDER BY m.seq DESC"
-	if limit > 0 {
-		sql += fmt.Sprintf(" LIMIT %d", limit)
-	}
+	sql := movementListSQL(where, f.Giveaway != nil || limit <= 0, limit)
 	rows, err := r.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return fmt.Errorf("movements query: %w", err)
@@ -257,8 +278,15 @@ func scanMovement(rows pgx.Rows) (api.StockMovementRow, error) {
 // CountMovements counts the filtered rows, stopping at max+1 (an export cap check).
 func (r *Repo) CountMovements(ctx context.Context, f MovementFilter, max int) (int, error) {
 	where, args := movementWhere(f, true)
+	// With the Hadiah chip the spin prize set is joined inside a fence (see movementListSQL); without it
+	// the count never looks at spin prizes.
+	from := "stock_movements m"
+	if f.Giveaway != nil {
+		from = "(SELECT m.id FROM stock_movements m" + spinSetJoinSQL + " WHERE " + where + " OFFSET 0) m"
+		where = "true"
+	}
 	var n int
-	err := r.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM stock_movements m`+spinRowJoinSQL+` WHERE `+where+
+	err := r.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM `+from+` WHERE `+where+
 		fmt.Sprintf(` LIMIT %d) c`, max+1), args...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("movements count: %w", err)
@@ -338,6 +366,7 @@ WITH rng AS (
          COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false) AS warranty,
          (t.source_warehouse_id IS NOT NULL) AS src_wh
   FROM stock_movements m
+  %[5]s
   LEFT JOIN goods_receipts gr ON m.kind='receipt' AND m.ref_type='goods_receipt' AND gr.id = m.ref_id
   LEFT JOIN stock_io_lines sil ON m.ref_type='stock_io' AND sil.document_id=m.ref_id AND sil.product_id=m.product_id AND sil.variant_size=m.variant_size AND sil.id::text=m.ref_line
   LEFT JOIN transfers t ON m.kind='transfer_in' AND m.ref_type='transfer' AND t.id = m.ref_id
@@ -366,7 +395,7 @@ sel AS (
   LEFT JOIN LATERAL (SELECT sku, barcode FROM product_variants pv2
                      WHERE pv2.product_id=s.product_id AND pv2.size=s.variant_size LIMIT 1) v ON true
   WHERE ($%[3]d = '%%%%' OR p.name ILIKE $%[3]d OR v.sku ILIKE $%[3]d OR v.barcode ILIKE $%[3]d)
-)`, inRange, prevCond, qArg, hadiahSetSQL)
+)`, inRange, prevCond, qArg, hadiahSetSQL, strings.TrimSpace(spinSetJoinSQL))
 	return cte, args
 }
 

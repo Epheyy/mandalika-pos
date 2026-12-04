@@ -6,5 +6,5 @@ ALTER TABLE promotions ADD CONSTRAINT promotions_type_check
 ALTER TABLE promotions ADD COLUMN spin_wheel_config jsonb;
 -- The promotion that granted a prize line. No FK: a deleted promotion must not block or rewrite sales history.
 ALTER TABLE order_items ADD COLUMN reward_promotion_id uuid;
--- Kartu Stok finds the spin prize lines through this (promotions -> order_items); partial, as most lines are not rewards.
-CREATE INDEX order_items_reward_promotion_idx ON order_items (reward_promotion_id) WHERE reward_promotion_id IS NOT NULL;
+-- Kartu Stok finds the spin prize lines through this (promotions -> order_items); covering (index-only) and partial, as most lines are not rewards.
+CREATE INDEX order_items_reward_promotion_idx ON order_items (reward_promotion_id) INCLUDE (id) WHERE reward_promotion_id IS NOT NULL;
