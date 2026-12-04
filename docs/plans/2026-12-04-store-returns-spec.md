@@ -166,7 +166,7 @@ ledger kind `write_off`; it runs only inside check-in.
 
 Backend first (migration; the old Backoffice ignores the new endpoints), then Backoffice. No OTA.
 Rollback: previous backend revision (additive migration). Retur sent but not checked in before a rollback stay
-as ordinary in-transit transfers and can be received with the existing transfer screen.
+as ordinary in-transit transfers on the old backend. If the backend is rolled back and the OLD backend receives or cancels a Retur's transfer (the old code does not know the lock; a receive counts Rusak as good stock), then after restoring the new backend that Retur stays `sent` and is listed in Retur masuk, and its check-in and cancel answer 409. Closure: the owner decides what physically happened, then Claude corrects it with a reviewed one-off SQL (mark the Retur cancelled or checked-in to match, plus any write-off via the normal Stok Masuk/Keluar at the warehouse if Rusak needs removing). Avoid this by not receiving Retur transfers on the old backend during a rollback.
 
 ### What was chosen (built 2026-12-04)
 
