@@ -260,6 +260,12 @@
       "source": "tests/browser/backoffice-peakhours-scenarios.ts"
     },
     {
+      "id": "BO-PERIOD-COMPARE",
+      "finding": "bandingkan-periode",
+      "description": "Laporan > Bandingkan Periode: request carries A = 1st of the month..today and B = the same days last month, tiles show A/B with a green up and a red down change, Per outlet shows under Semua Outlet, Cari produk narrows the product rows, Periode B Tahun lalu changes bFrom/bTo in the next request, Unduh CSV (produk) saves a file whose header row is the export column order",
+      "source": "tests/browser/backoffice-periodcompare-scenarios.ts"
+    },
+    {
       "id": "BO-REFUND-LIST",
       "finding": "C4c",
       "description": "Laporan > Refund: one row per refund with Refund ke-N, amount of record, claimed amount and warning badge; flag select sends flag to the API, paging sends page/limit, Unduh CSV refund pages at limit=200 and downloads the per-refund CSV",

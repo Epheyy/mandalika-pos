@@ -37,6 +37,8 @@ Three slices, each its own branch, PR, gates and release go-ahead:
   refund day, `netSales`); the two differ when a refund falls outside the period. **Owner 2026-12-03 ("Yes, build
   it"):** Jam Ramai uses this per-sale rule (footnote "Refund dikurangkan dari jam penjualannya."). For Bandingkan
   Periode the recommendation is Ringkasan's refund-day rule, so its numbers match Ringkasan; confirm when it is planned.
+  **Owner 2026-12-03 ("Ringkasan rule"):** Bandingkan Periode uses Ringkasan's `netSales` (refunds on the refund day);
+  its totals equal `ReportSummary.netSales` / `.totalOrders` for each period and outlet.
 - **Transactions:** sales with status `completed` or `partially_refunded` (a fully refunded sale is not
   counted). This is exactly Ringkasan's "Transaksi" (`total_orders` in `read/reports.go`) and Performa
   Sales' count (checked in source 2026-12-02). **Rata-rata keranjang** = net sales / transactions
@@ -113,7 +115,7 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
   `prevInterval` rule), "Hari yang sama bulan lalu" (default; Dec 1-2 vs Nov 1-2, a fair month-to-date
   comparison; days past the end of a shorter month are clamped), "Tahun lalu" (same dates a year back),
   "Pilih sendiri". Both periods max 366 days.
-- **Change:** Selisih = A - B; % = (A - B) / B, shown as "baru" when B is 0 and A is not, blank when
+- **Change:** Selisih = A - B; % = (A - B) / |B| (see the section 5 notes), shown as "baru" when B is 0 and A is not, blank when
   both are 0. Up is green, down is red (semantic colours from the theme).
 - **Any two ranges are computed [CALL]:** each period shows its length in days; when the lengths differ
   a note says so ("Periode A 2 hari, Periode B 7 hari"); overlapping ranges are allowed with a note.
@@ -130,6 +132,19 @@ Per produk:  [cari produk]  Urutkan: Naik terbesar / Turun terbesar / Penjualan 
 - **Per outlet:** every outlet in scope that sold in A or B; hidden when one outlet is selected.
 - **Server:** one endpoint taking both ranges and the scope; returns totals, per-outlet and per-product
   rows for A and B. The A totals equal Ringkasan's for the same period and outlet (tested).
+
+### Built behaviour worth knowing (Bandingkan Periode)
+
+- **Refund note under the tiles:** besides "Refund dikurangkan pada hari refund, sama seperti Ringkasan." the tab
+  says "Item terjual dan Per produk: unit yang direfund dikurangkan dari periode penjualannya." (the product rule takes
+  partially refunded units off the sale's own period and leaves fully refunded sales out).
+- **% change uses |B|:** % = (A - B) / |B|. A negative B (an outlet whose only activity in B was refunds) still reads
+  "up" when A is higher; the sign of the change follows A - B, never the sign of B. B = 0 stays "baru" / blank as above.
+- **"Hari yang sama bulan lalu" / "Tahun lalu" (owner call):** both ends of A move back one month (12 months for
+  Tahun lalu) and each clamps to the target month's last day. B's end becomes the target month's LAST day only when A
+  is whole months (A.from is day 1 AND A.to is the last day of its month). Examples: 1-30 Nov -> 1-31 Oct (whole
+  months, so the end is Oct 31, not Oct 30); 28 Feb (one day) -> 28 Jan; 22-28 Feb -> 22-28 Jan; 29-31 Mar ->
+  28 Feb (one day, both ends clamp to Feb 28).
 
 ## 6. Slice 1: Riwayat Login (Sistem > "Riwayat Login")
 

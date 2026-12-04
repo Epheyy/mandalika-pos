@@ -2,14 +2,9 @@ package handlers
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/mandalika/pos-backend/internal/api"
-	"github.com/mandalika/pos-backend/internal/httpx"
 )
-
-// peakHoursMaxDays is the longest inclusive period Jam Ramai accepts.
-const peakHoursMaxDays = 366
 
 // PeakHours is GET /reports/peak-hours (Jam Ramai). Not cached, like SalesPerformance.
 func (h *Handlers) PeakHours(w http.ResponseWriter, r *http.Request) {
@@ -17,19 +12,7 @@ func (h *Handlers) PeakHours(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// salesReportFilter already proved both days parse; YYYY-MM-DD compares lexically.
-	if f.DateFrom > f.DateTo {
-		httpx.Err(w, http.StatusBadRequest, `Tanggal "Dari" lebih akhir dari "Sampai". Ubah rentang tanggal agar data tampil.`)
-		return
-	}
-	from, errFrom := time.Parse("2006-01-02", f.DateFrom)
-	to, errTo := time.Parse("2006-01-02", f.DateTo)
-	if errFrom != nil || errTo != nil {
-		httpx.Err(w, http.StatusBadRequest, "tanggal tidak valid (YYYY-MM-DD)")
-		return
-	}
-	if int(to.Sub(from).Hours()/24)+1 > peakHoursMaxDays {
-		httpx.Err(w, http.StatusBadRequest, "Rentang maksimal 366 hari.")
+	if !reportSpanOK(w, f.DateFrom, f.DateTo) {
 		return
 	}
 	rep, err := h.Repo.PeakHours(r.Context(), f)

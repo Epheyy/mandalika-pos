@@ -198,6 +198,7 @@ export function hubDayFallbacks(tab: string, dari: string, sampai: string, today
     const r = peakPresetRange('4-minggu', today)
     return { from: r.from, to: r.to }
   }
+  if (tab === 'compare' && dari === '' && sampai === '') return { from: `${today.slice(0, 7)}-01`, to: today }
   return { from: today, to: today }
 }
 
