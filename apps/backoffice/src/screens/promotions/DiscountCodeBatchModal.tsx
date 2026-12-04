@@ -3,6 +3,7 @@ import type { Promotion, DiscountCodeBatchInput } from '@mandalika/api'
 import { Button } from '../../ui/Button'
 import { Input, Select } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
+import { linkablePromotions } from './discountCodeForm'
 
 interface DiscountCodeBatchModalProps {
   open: boolean
@@ -89,7 +90,7 @@ export function DiscountCodeBatchModal({
           onChange={(e) => setForm((f) => ({ ...f, promotionId: e.target.value || undefined }))}
         >
           <option value="">— Tidak ditautkan —</option>
-          {promotions.map((p) => (
+          {linkablePromotions(promotions).map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </Select>

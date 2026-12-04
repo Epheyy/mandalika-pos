@@ -117,6 +117,36 @@ func spinWheelSubtests(t *testing.T, e bundleEnv) {
 			t.Fatalf("batch: err=%v", err)
 		}
 	})
+	t.Run("linked_promo_cannot_become_spin", func(t *testing.T) {
+		cfg := &write.SpinWheelConfigInput{BundlesPerSpin: 2, Prizes: []write.SpinWheelPrizeInput{{ProductID: "P1", VariantSize: "30ml"}}}
+		linkedID, err := e.wr.CreatePromotion(e.ctx, write.Promotion{Name: "Linked retype", Type: "percentage", Value: 5, IsActive: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+		freeID, err := e.wr.CreatePromotion(e.ctx, write.Promotion{Name: "Free retype", Type: "percentage", Value: 5, IsActive: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_, _ = e.pool.Exec(e.ctx, `DELETE FROM discount_codes WHERE code = 'SPINRETYPE1'`)
+			_, _ = e.pool.Exec(e.ctx, `DELETE FROM promotions WHERE id IN ($1,$2)`, linkedID, freeID)
+		}()
+		if _, err := e.wr.CreateDiscountCode(e.ctx, write.DiscountCode{Code: "SPINRETYPE1", PromotionID: linkedID, Type: "percentage", Value: 5, IsActive: true}); err != nil {
+			t.Fatal(err)
+		}
+		spin := write.Promotion{Name: "Linked retype", Type: "spin_wheel", IsActive: false, SpinWheelConfig: cfg}
+		if err := e.wr.UpdatePromotion(e.ctx, linkedID, spin); err == nil || err.Error() != "Promosi ini tertaut ke kode diskon; lepas tautannya dulu" {
+			t.Fatalf("retype of a linked promo: err=%v", err)
+		}
+		var typ string
+		if err := e.pool.QueryRow(e.ctx, `SELECT type FROM promotions WHERE id=$1`, linkedID).Scan(&typ); err != nil || typ != "percentage" {
+			t.Fatalf("type must stay percentage, got %q (%v)", typ, err)
+		}
+		spin.Name = "Free retype"
+		if err := e.wr.UpdatePromotion(e.ctx, freeID, spin); err != nil {
+			t.Fatalf("an unlinked promo may become spin: %v", err)
+		}
+	})
 	spinWheelRefundSubtests(t, e)
 	spinWheelReportSubtests(t, e)
 	spinWheelSaleSubtests(t, e)

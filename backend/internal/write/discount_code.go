@@ -20,13 +20,15 @@ func spinWheelLinkError(promotionType string) error {
 }
 
 // checkCodeLink looks up the promotion a code links to (inside the write's own transaction) and refuses a spin one.
-// No link, or a link to nothing, passes: the foreign key owns that case.
+// No link, or a link to nothing, passes: the foreign key owns that case. The row is read FOR SHARE so a concurrent
+// UpdatePromotion that retypes it to spin_wheel (which locks the row FOR UPDATE first, see requireNoLinkedCodes)
+// either waits for this link to commit and then sees the code, or commits first and is seen here.
 func checkCodeLink(ctx context.Context, t pgx.Tx, promotionID string) error {
 	if promotionID == "" {
 		return nil
 	}
 	var typ string
-	err := t.QueryRow(ctx, `SELECT type FROM promotions WHERE id=$1`, promotionID).Scan(&typ)
+	err := t.QueryRow(ctx, `SELECT type FROM promotions WHERE id=$1 FOR SHARE`, promotionID).Scan(&typ)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

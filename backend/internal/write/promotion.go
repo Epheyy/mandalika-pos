@@ -351,6 +351,28 @@ func (r *Repo) CreatePromotion(ctx context.Context, p Promotion) (string, error)
 	return id, err
 }
 
+// requireNoLinkedCodes refuses turning a promotion into a Spin Wheel while discount codes link to it (spec 8a: spin
+// promos are direct only). Lock order: the promotion row FOR UPDATE first, then the codes read. checkCodeLink takes the
+// same row FOR SHARE before inserting a link, so a link and a retype cannot both pass: one waits for the other.
+func requireNoLinkedCodes(ctx context.Context, t pgx.Tx, id string) error {
+	var one int
+	err := t.QueryRow(ctx, `SELECT 1 FROM promotions WHERE id=$1 FOR UPDATE`, id).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // the UPDATE below reports ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var linked bool
+	if err := t.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM discount_codes WHERE promotion_id=$1)`, id).Scan(&linked); err != nil {
+		return err
+	}
+	if linked {
+		return spinWheelRejected("Promosi ini tertaut ke kode diskon; lepas tautannya dulu")
+	}
+	return nil
+}
+
 func (r *Repo) UpdatePromotion(ctx context.Context, id string, p Promotion) error {
 	if err := validatePromotionBasics(p); err != nil {
 		return err
@@ -382,6 +404,11 @@ func (r *Repo) UpdatePromotion(ctx context.Context, id string, p Promotion) erro
 	}
 	p = defaultCombinable(p)
 	return r.tx(ctx, "promotions", func(t pgx.Tx) error {
+		if p.Type == "spin_wheel" {
+			if err := requireNoLinkedCodes(ctx, t, id); err != nil {
+				return err
+			}
+		}
 		apid, _ := jsonb(p.ApplicableProductIDs)
 		avk, _ := jsonb(p.ApplicableVariantKeys)
 		avs, _ := jsonb(p.ApplicableVariantSizes)

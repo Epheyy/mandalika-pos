@@ -8,7 +8,7 @@ import { Field, Input, Select, fieldClass } from '../../ui/Field'
 import { SlideOver } from '../../ui/SlideOver'
 import { Switch } from '../../ui/Switch'
 import { CUSTOMER_PHONE_HINT, customerLookupTerm } from './customerLookupMode'
-import { CODE_FIELD } from './discountCodeForm'
+import { CODE_FIELD, linkablePromotions, staleLinkOption } from './discountCodeForm'
 import type { FormProblem } from './promotionForm'
 import type { EditorLoad } from './useRecordEditor'
 
@@ -127,6 +127,7 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
   const byField: Record<string, string> = Object.fromEntries(p.problems.map((e) => [e.fieldId, e.message]))
   const ready = p.load === 'ready'
   const linked = !!form.promotionId
+  const staleLink = staleLinkOption(p.promotions, form.promotionId)
   return (
     <SlideOver
       open
@@ -162,8 +163,8 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
           </Field>
           <Select label="Tautkan ke promosi" value={form.promotionId ?? ''} onChange={(e) => setForm((f) => ({ ...f, promotionId: e.target.value || undefined }))}>
             <option value="">— Tidak ditautkan —</option>
-            {p.promotions.filter((promo) => promo.type !== 'spin_wheel').map((promo) => <option key={promo.id} value={promo.id}>{promo.name}</option>)}
-            {form.promotionId && !p.promotions.some((promo) => promo.id === form.promotionId) && <option value={form.promotionId}>Promosi tertaut</option>}
+            {linkablePromotions(p.promotions).map((promo) => <option key={promo.id} value={promo.id}>{promo.name}</option>)}
+            {staleLink && <option value={staleLink.id}>{staleLink.label}</option>}
           </Select>
           <Field label="Khusus pelanggan (opsional)" hint="kosong = bisa dipakai siapa saja">
             <CustomerPicker form={form} customerName={p.customerName} phoneOnly={p.phoneOnly} onCustomerChange={p.onCustomerChange} />

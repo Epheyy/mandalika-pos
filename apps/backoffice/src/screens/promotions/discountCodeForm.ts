@@ -58,3 +58,17 @@ export function codeProblems(form: DiscountCodeInput): FormProblem[] {
   if (d) out.push(d)
   return out
 }
+
+/** Spin Wheel promotions are direct only (spec 8a): never a link target for a code. */
+export const linkablePromotions = <T extends { type: string }>(promotions: readonly T[]): T[] => promotions.filter((p) => p.type !== 'spin_wheel')
+
+/**
+ * The extra "currently linked" option, shown when the code's link is not among the linkable promotions (the promotion is
+ * gone from the list, or is a Spin Wheel one it can no longer keep). It stays selectable so the admin can change away
+ * from it and unlink.
+ */
+export function staleLinkOption(promotions: readonly { id?: string; type: string; name: string }[], promotionId: string | undefined): { id: string; label: string } | null {
+  if (!promotionId || linkablePromotions(promotions).some((p) => p.id === promotionId)) return null
+  const spin = promotions.find((p) => p.id === promotionId && p.type === 'spin_wheel')
+  return { id: promotionId, label: spin ? `${spin.name} (Spin Wheel, tidak bisa ditautkan)` : 'Promosi tertaut' }
+}
