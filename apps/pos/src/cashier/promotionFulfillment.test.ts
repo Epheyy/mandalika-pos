@@ -118,4 +118,11 @@ describe('spin wheel fulfillment plan', () => {
     expect(prizeLines(merged)).toEqual([expect.objectContaining({ quantity: 2 })])
     expect(merged.spinAnswered[S]).toBe(3)
   })
+  it('replaying stored picks skips the stock cap, an interactive pick at the limit is still refused', () => {
+    const empty = [product('prize', 100000, 0)]
+    expect(planPromotionFulfillment(withCart(4), owner(spin()), empty, { kind: 'bxgy', picks: [pick()] }).kind).toBe('none')
+    expect(planPromotionFulfillment(withCart(4), owner(spin()), empty, { kind: 'bxgy', picks: [pick()] }, { replay: true }).kind).toBe('ready')
+    const plan = cashierReducer(withCart(4), { type: 'APPLY_FULFILLMENT', owner: owner(spin()), products: empty, choice: { kind: 'bxgy', picks: [pick()] }, replay: true })
+    expect(prizeLines(plan)).toEqual([expect.objectContaining({ quantity: 1 })])
+  })
 })

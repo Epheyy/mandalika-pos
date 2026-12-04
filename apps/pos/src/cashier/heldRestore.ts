@@ -116,13 +116,13 @@ export function planHeldRestore(held: HeldOrder, env: HeldRestoreEnv): HeldResto
     // A spin answered with "Tanpa hadiah" has no picks: it still restores as answered (zero picks), not "pilih ulang".
     const choice: FulfillmentChoice | undefined = mech?.type === 'spin_wheel' ? { kind: 'bxgy', picks: picks ?? [] }
       : separate && picks && picks.length > 0 ? { kind: 'bxgy', picks } : undefined
-    const plan = planPromotionFulfillment(state, owner, env.products, choice)
+    const plan = planPromotionFulfillment(state, owner, env.products, choice, { replay: true })
     if (plan.kind === 'simple') {
       push(owner.kind === 'direct'
         ? { type: 'APPLY_PROMOTION', promotion: owner.promotion }
         : { type: 'APPLY_PROMO_CODE', code: owner.code, combinable: !!owner.code.combinable })
     } else if (plan.kind === 'ready') {
-      push({ type: 'APPLY_FULFILLMENT', owner, products: env.products, choice })
+      push({ type: 'APPLY_FULFILLMENT', owner, products: env.products, choice, replay: true })
     } else {
       notes.push(`${name}: pilih ulang di Promo & Diskon`)
     }

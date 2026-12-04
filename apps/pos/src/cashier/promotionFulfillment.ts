@@ -65,7 +65,7 @@ const isApplied = (state: CashierState, id: string): boolean =>
 // Spin wheel: the cashier answers `spins - answered` spins, each a prize or nothing ("Tanpa hadiah"), so a picker is
 // always offered (never auto-ready) and zero picks are a valid answer. An already-applied spin is planned on `state`
 // itself (no prepare, no install): extra spins merge their prizes into the existing prize lines.
-function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promotion, products: Product[], choice?: FulfillmentChoice): FulfillmentPlan {
+function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promotion, products: Product[], choice?: FulfillmentChoice, replay = false): FulfillmentPlan {
   const applied = isApplied(state, promo.id)
   const base = applied ? state : prepare(state, owner, promo)
   const spins = spinWheelSpins(promo, base.cart, base.cart.reduce((n, c) => n + c.subtotal, 0))
@@ -95,9 +95,10 @@ function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promot
     const option = options.find(o => o.productId === pick.productId && o.variantSize === pick.variantSize)
     if (!option) return { kind: 'none' }
     // A giveaway never goes beyond known stock, counting the units already in the cart (unknown stock = unconstrained).
+    // Replaying stored picks (held / void-replacement restore) skips it: the original sale's unit still counts against stock.
     const key = `${option.productId}|${option.variantSize}`, stock = stockFor(products, option.productId, option.variantSize)
     used[key] = (used[key] ?? 0) + 1
-    if (stock !== null && used[key] > Math.max(0, stock)) return { kind: 'none' }
+    if (!replay && stock !== null && used[key] > Math.max(0, stock)) return { kind: 'none' }
     const at = cart.findIndex(c => c.isReward && c.rewardPromotionId === promo.id && c.productId === option.productId && c.variantSize === option.variantSize)
     if (at >= 0) cart = cart.map((c, i) => (i === at ? { ...c, quantity: c.quantity + 1, subtotal: 0 } : c))
     else cart = [...cart, { productId: option.productId, productName: option.productName, variantSize: option.variantSize,
@@ -111,11 +112,11 @@ function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promot
 // current state at confirm time. A pending picker carries its original mechanics
 // snapshot; it cannot install an owner or move goods merely by opening.
 export function planPromotionFulfillment(
-  state: CashierState, owner: PromotionOwner, products: Product[], choice?: FulfillmentChoice,
+  state: CashierState, owner: PromotionOwner, products: Product[], choice?: FulfillmentChoice, opts?: { replay?: boolean },
 ): FulfillmentPlan {
   if (owner.kind === 'code' && isRedundantPromoCode(state.appliedPromotions, state.appliedPromoCodes, owner.code)) return { kind: 'none' }
   const promo = ownerMechanics(owner)
-  if (promo?.type === 'spin_wheel') return planSpinWheel(state, owner, promo, products, choice)
+  if (promo?.type === 'spin_wheel') return planSpinWheel(state, owner, promo, products, choice, opts?.replay)
   if (owner.kind === 'direct' && state.appliedPromotions.some(p => p.id === owner.promotion.id)) {
     // A late second picker confirmation is not a request to toggle the winner.
     return choice ? { kind: 'none' } : { kind: 'toggle', promotion: owner.promotion }

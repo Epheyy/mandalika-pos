@@ -111,7 +111,7 @@ export type CashierAction =
   | { type: 'CART_REMOVE_REWARD'; rewardConditionId: string }
   | { type: 'CART_REMOVE_PROMO_REWARDS'; rewardPromotionId: string }
   | { type: 'APPLY_BUNDLE'; promotion: Promotion; freed: BundleFreedUnit[]; applications: number }
-  | { type: 'APPLY_FULFILLMENT'; owner: PromotionOwner; products: components['schemas']['Product'][]; choice?: FulfillmentChoice }
+  | { type: 'APPLY_FULFILLMENT'; owner: PromotionOwner; products: components['schemas']['Product'][]; choice?: FulfillmentChoice; /** Stored picks replayed by a held / void-replacement restore: no interactive stock cap. */ replay?: boolean }
   | { type: 'REMOVE_BUNDLE'; promotionId: string; freed: BundleFreedUnit[] }
   | { type: 'CART_CLEAR' }
   | { type: 'SET_CUSTOMER'; customer: Customer | null }
@@ -307,7 +307,7 @@ function baseReducer(
   }
   switch (action.type) {
     case 'APPLY_FULFILLMENT': {
-      const plan = planPromotionFulfillment(state, action.owner, action.products, action.choice)
+      const plan = planPromotionFulfillment(state, action.owner, action.products, action.choice, { replay: action.replay })
       return plan.kind === 'ready' ? plan.next : state
     }
     case 'CART_ADD_ITEM':

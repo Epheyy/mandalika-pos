@@ -114,4 +114,11 @@ describe('planHeldRestore spin wheel', () => {
     expect(plan.result.spinAnswered.S).toBe(1)
     expect(plan.notes.join('|')).not.toContain('pilih ulang')
   })
+  it('restores a spin prize at the stock limit: stored picks replay without the interactive stock cap', () => {
+    const empty = { id: 'pz', name: 'P-pz', isActive: true, variants: [{ size: 'S', price: 5000, stock: 0 }] } as never
+    const plan = planHeldRestore(held({ lines, promotions: [{ id: 'S', name: 'Roda' }], rewardPicks: { S: [pick] } }), env({ products: [big, empty], promotions: [spin], bundleCatalog: catalog }))
+    expect(plan.result.appliedPromotions.map((p) => p.id)).toEqual(['S'])
+    expect(plan.result.cart.filter((c) => c.isReward)).toEqual([expect.objectContaining({ productId: 'pz', quantity: 1, price: 0 })])
+    expect(plan.notes.join('|')).not.toContain('pilih ulang')
+  })
 })

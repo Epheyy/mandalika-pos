@@ -70,4 +70,8 @@ describe('BxgyRewardModal spin mode', () => {
     const part = BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 4 } })
     expect(find(part, (e) => e.props['aria-label'] === 'Tambah a · M')[0].props.disabled).toBe(false)
   })
+  it('shows stock minus the reserved units in the stock text', () => {
+    const html = renderToStaticMarkup(BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 2 } }))
+    expect(html).toContain('Stok tersedia: 3 unit')
+  })
 })

@@ -154,7 +154,8 @@ export function BxgyRewardModal({
             <div className="space-y-2">
               {options.map((o) => {
                 const picked = countFor(o)
-                const st = stockFor(stockProducts, o.productId, o.variantSize)
+                const rawStock = stockFor(stockProducts, o.productId, o.variantSize)
+                const st = rawStock === null ? null : rawStock - (reserved?.[optionKey(o)] ?? 0)
                 const label = `${o.productName}${o.variantSize ? ` · ${o.variantSize}` : ''}`
                 return (
                   // W7-13: a row card: name, stock + price line, and a − n + stepper (the + / − rules are the old tap rules).
