@@ -126,6 +126,7 @@ func TestResolveCheckIn(t *testing.T) {
 		{"negative", ci("n", l("L1", 6, -1, 0), l("L2", 2, 0, 0)), "Jumlah Baik, Rusak dan Hilang tidak boleh negatif."},
 		{"huge count cannot overflow the sum", ci("n", l("L1", math.MaxInt64, math.MaxInt64, 0), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
 		{"huge missing", ci("n", l("L1", 5, 0, math.MaxInt64), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
+		{"overflow that wraps to exactly qty", ci("n", l("L1", math.MaxInt64, math.MaxInt64, 7), l("L2", 2, 0, 0)), "Baik + Rusak + Hilang harus sama dengan jumlah dikirim (P1 M: 5)."},
 		{"note too long", ci(strings.Repeat("a", MaxRequisitionNoteRunes+1), l("L1", 5, 0, 0), l("L2", 2, 0, 0)), fmt.Sprintf("catatan terlalu panjang (maksimal %d karakter)", MaxRequisitionNoteRunes)},
 		{"all good no note", ci("", l("L1", 5, 0, 0), l("L2", 2, 0, 0)), ""},
 	}
