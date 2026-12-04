@@ -8,6 +8,25 @@ Last updated: 2026-12-04 by Claude (Opus 5.5) - Performa Sales tile fit + Jam Ra
 
 ## Progress board (update when a slice moves; show it at the end of every reply)
 
+> 2026-12-04: **ADMIN WITH A HOME OUTLET: "SEMUA OUTLET" = EVERY OUTLET - BUILT, PR into prod-hardening, NOT released** (branch `fix/admin-home-outlet-scope`; backend only, no migration, no Backoffice/POS behaviour change, no OTA).
+> - **Bug:** an admin with a home outlet (allowed by `coverage/validate.go`) who left Cakupan on "Semua outlet" got only the home outlet's data, while every label said "Semua outlet". With no `X-Outlet-Id`, the middleware kept the token outlet. Local repro: home BSD showed 0 orders / Rp 0; an admin without a home saw 11 / Rp 5,750,500.
+> - **Owner decisions (2026-12-04):**
+>   - "Semua outlet" means every outlet for every admin.
+>   - A save with no outlet picked must ask to pick, never land at the home.
+>   - Live test DB: 1 of 3 admins has a home (one read-only count, owner-approved).
+> - **Fix:**
+>   - The middleware gives an admin / all-outlets manager no default active outlet.
+>   - `caller()` uses `writeOutlet()`, which has no home fallback for those roles.
+>   - The Backoffice already treated every admin as combined and already disables create with no outlet. It needed comment fixes only.
+>   - The POS never used an admin's home: an unbound tablet asks admins to pick.
+> - **Verification:**
+>   - Unit tests (middleware + `TestWriteOutlet`) and full `go test ./...`.
+>   - Six Postgres gates that encoded the old rule were updated (A27, CPR now pin the new rule; RF, SA, DV, CP send the header). Full local Postgres gate 55/55 passed (`--no-race`; CI runs race).
+>   - Local end-to-end: both admins see 11 / Rp 5,750,500; header BSD gives 0; go-live-check 400 and `POST /stock-counts` 403 with no choice.
+>   - Opus review: approve, after the gate-test fixes.
+> - **Follow-up (owner call):** an admin's home outlet now affects nothing; it could be hidden for admins in Pengguna.
+> - **Release:** gate, then PR, then backend deploy only. **Rollback:** previous backend revision.
+
 > 2026-12-04: **PERFORMA SALES TILE FIT + JAM RAMAI EXPORT OUTLET LABEL - LIVE: Backoffice `50f088c2` (PR #199); no backend, migration or OTA** (owner: "Yes, release it", 2026-12-04). Release: prod-hardening ff `4165cb5a..50f088c2` (origin + ci; PR #199 merged by it); Cloudflare Pages success; live `index-CGCa-fc4.css` and `Reports-C-1Xx52r.js` carry `min-[112.5rem]:grid-cols-6`. **Rollback:** redeploy Backoffice from `4165cb5a` (no backend change). Not yet seen: a signed-in look at Performa Sales and the Jam Ramai export text on the live Backoffice. Gated `24b57604` on `gate/performa-sales`: backend 47264005833, PostgreSQL 47264005967, JS/TS 47264005926, Chromium 47264005853, dependency-security 47264005848. (branch `fix/performa-sales-tiles`, `e049b201` fix + `24b57604` screenshots in `docs/plans/2026-12-04-performa-sales-fixes/`)
 > - **What:** Performa Sales summary tiles go 3 across from 1024 px and 6 only from 1800 px (`min-[112.5rem]`), and Pendapatan renders `Rp` and the digits as separate pieces, so a long total (Rp 84.553.900.000 at 1440 ran 40 px past its tile) fits or wraps inside the tile. Jam Ramai's export filter text (Unduh CSV/Excel) names the active outlet (`activeOutletName` + `useActiveOutletId`, as Bandingkan Periode does), so a single-outlet or covered Manajer with no choice no longer reads "Semua Outlet"; the request keeps the raw choice.
 > - **Follow-ups (not changed):** same raw-choice outlet label pattern in `Orders.tsx:175`, `StockCount.tsx:342`, `products/useProductsList.ts:82` (export scope `semua-outlet`).
