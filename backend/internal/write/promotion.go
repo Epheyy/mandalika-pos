@@ -7,9 +7,11 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mandalika/pos-backend/internal/apperr"
 	"github.com/mandalika/pos-backend/internal/promotionkeys"
 )
 
@@ -168,10 +170,53 @@ func validateBundleDiscount(value float64, c *BundleDiscountConfigInput) error {
 	return nil
 }
 
-// defaultBundleDiscountCombinable makes an absent combinable true for a bundle_discount promotion (create and
-// update alike), so a PUT that omits it never stores NULL.
-func defaultBundleDiscountCombinable(p Promotion) Promotion {
-	if p.Type == "bundle_discount" && p.Combinable == nil {
+// SpinWheelPrizeInput is one prize of a Spin Wheel: a product and a size, always given at Rp 0.
+type SpinWheelPrizeInput struct {
+	ProductID   string `json:"productId"`
+	VariantSize string `json:"variantSize"`
+}
+
+// SpinWheelConfigInput is the Spin Wheel config: bundles bought per spin and the prize pool.
+type SpinWheelConfigInput struct {
+	BundlesPerSpin int                   `json:"bundlesPerSpin"`
+	Prizes         []SpinWheelPrizeInput `json:"prizes"`
+}
+
+func spinWheelRejected(msg string) error { return apperr.New(apperr.Rejected, msg) }
+
+// validateSpinWheel runs whether or not the promotion is active, like buy-X-get-Y.
+func validateSpinWheel(p Promotion) error {
+	c := p.SpinWheelConfig
+	if c == nil {
+		return spinWheelRejected("Spin Wheel butuh pengaturan hadiah")
+	}
+	if c.BundlesPerSpin < 1 || c.BundlesPerSpin > 20 {
+		return spinWheelRejected("Bundel per putaran harus 1–20")
+	}
+	if len(c.Prizes) == 0 {
+		return spinWheelRejected("Spin Wheel butuh minimal 1 hadiah")
+	}
+	seen := map[[2]string]bool{}
+	for _, pr := range c.Prizes {
+		if strings.TrimSpace(pr.ProductID) == "" || strings.TrimSpace(pr.VariantSize) == "" {
+			return spinWheelRejected("Hadiah harus produk dan ukuran")
+		}
+		k := [2]string{pr.ProductID, pr.VariantSize}
+		if seen[k] {
+			return spinWheelRejected("Hadiah spin wheel duplikat")
+		}
+		seen[k] = true
+	}
+	if p.CodeOnly {
+		return spinWheelRejected("Spin Wheel tidak bisa hanya via kode")
+	}
+	return nil
+}
+
+// defaultCombinable makes an absent combinable true for a bundle_discount promotion (create and update alike), so a
+// PUT that omits it never stores NULL, and forces it true for spin_wheel, which is always combinable.
+func defaultCombinable(p Promotion) Promotion {
+	if (p.Type == "bundle_discount" && p.Combinable == nil) || p.Type == "spin_wheel" {
 		yes := true
 		p.Combinable = &yes
 	}
@@ -220,6 +265,8 @@ type Promotion struct {
 	BundleConfig   *BundleConfigInput `json:"bundleConfig"`
 	// BundleDiscountConfig is the Diskon Bundle config (type bundle_discount).
 	BundleDiscountConfig *BundleDiscountConfigInput `json:"bundleDiscountConfig"`
+	// SpinWheelConfig is the Spin Wheel config (type spin_wheel).
+	SpinWheelConfig *SpinWheelConfigInput `json:"spinWheelConfig"`
 }
 
 func (r *Repo) CreatePromotion(ctx context.Context, p Promotion) (string, error) {
@@ -246,7 +293,12 @@ func (r *Repo) CreatePromotion(ctx context.Context, p Promotion) (string, error)
 			return "", err
 		}
 	}
-	p = defaultBundleDiscountCombinable(p)
+	if p.Type == "spin_wheel" {
+		if err := validateSpinWheel(p); err != nil {
+			return "", err
+		}
+	}
+	p = defaultCombinable(p)
 	var id string
 	err := r.tx(ctx, "promotions", func(t pgx.Tx) error {
 		apid, _ := jsonb(p.ApplicableProductIDs)
@@ -275,18 +327,23 @@ func (r *Repo) CreatePromotion(ctx context.Context, p Promotion) (string, error)
 			b, _ := jsonb(p.BundleDiscountConfig)
 			bundleDiscount = b
 		}
+		var spinWheel any
+		if p.Type == "spin_wheel" && p.SpinWheelConfig != nil {
+			b, _ := jsonb(p.SpinWheelConfig)
+			spinWheel = b
+		}
 		return t.QueryRow(ctx, `
 			INSERT INTO promotions (name, description, type, value, min_purchase,
 			  applicable_product_ids, applicable_variant_keys,
 			  applicable_variant_sizes, outlet_ids, combinable, combinable_with,
 			  active_from_hour, active_to_hour, active_days, is_active,
-			  start_date, end_date, code_only, bxgy_config, tiered_config, bundle_config, auto_apply, bundle_discount_config)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,COALESCE($22::boolean,false),$23)
+			  start_date, end_date, code_only, bxgy_config, tiered_config, bundle_config, auto_apply, bundle_discount_config, spin_wheel_config)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,COALESCE($22::boolean,false),$23,$24)
 			RETURNING id`,
 			p.Name, nullStr(p.Description), p.Type, p.Value, p.MinPurchase,
 			apid, avk, avs, oid, p.Combinable, cw,
 			nullStr(p.ActiveFromHour), nullStr(p.ActiveToHour), ad, p.IsActive,
-			nullDate(p.StartDate), nullDate(p.EndDate), p.CodeOnly, bxgy, tiered, bundle, p.AutoApply, bundleDiscount).Scan(&id)
+			nullDate(p.StartDate), nullDate(p.EndDate), p.CodeOnly, bxgy, tiered, bundle, p.AutoApply, bundleDiscount, spinWheel).Scan(&id)
 	})
 	return id, err
 }
@@ -315,7 +372,12 @@ func (r *Repo) UpdatePromotion(ctx context.Context, id string, p Promotion) erro
 			return err
 		}
 	}
-	p = defaultBundleDiscountCombinable(p)
+	if p.Type == "spin_wheel" {
+		if err := validateSpinWheel(p); err != nil {
+			return err
+		}
+	}
+	p = defaultCombinable(p)
 	return r.tx(ctx, "promotions", func(t pgx.Tx) error {
 		apid, _ := jsonb(p.ApplicableProductIDs)
 		avk, _ := jsonb(p.ApplicableVariantKeys)
@@ -343,6 +405,11 @@ func (r *Repo) UpdatePromotion(ctx context.Context, id string, p Promotion) erro
 			b, _ := jsonb(p.BundleDiscountConfig)
 			bundleDiscount = b
 		}
+		var spinWheel any
+		if p.Type == "spin_wheel" && p.SpinWheelConfig != nil {
+			b, _ := jsonb(p.SpinWheelConfig)
+			spinWheel = b
+		}
 		ct, e := t.Exec(ctx, `
 			UPDATE promotions SET name=$1, description=$2, type=$3, value=$4,
 			  min_purchase=$5, applicable_product_ids=$6, applicable_variant_keys=$7,
@@ -351,12 +418,12 @@ func (r *Repo) UpdatePromotion(ctx context.Context, id string, p Promotion) erro
 			  active_days=$14, is_active=$15, start_date=$16, end_date=$17, code_only=$18,
 			  bxgy_config=$19, tiered_config=$20, bundle_config=$21,
 			  auto_apply=CASE WHEN $18 THEN false ELSE COALESCE($22::boolean, auto_apply) END,
-			  bundle_discount_config=$24, version=version+1
+			  bundle_discount_config=$24, spin_wheel_config=$25, version=version+1
 			WHERE id=$23`,
 			p.Name, nullStr(p.Description), p.Type, p.Value, p.MinPurchase,
 			apid, avk, avs, oid, p.Combinable, cw,
 			nullStr(p.ActiveFromHour), nullStr(p.ActiveToHour), ad, p.IsActive,
-			nullDate(p.StartDate), nullDate(p.EndDate), p.CodeOnly, bxgy, tiered, bundle, p.AutoApply, id, bundleDiscount)
+			nullDate(p.StartDate), nullDate(p.EndDate), p.CodeOnly, bxgy, tiered, bundle, p.AutoApply, id, bundleDiscount, spinWheel)
 		if e == nil && ct.RowsAffected() == 0 {
 			return ErrNotFound
 		}

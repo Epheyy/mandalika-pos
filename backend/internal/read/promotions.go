@@ -23,6 +23,7 @@ const promotionObj = `json_build_object('id',id,'name',name,'description',descri
 		   'tieredConfig',tiered_config,
 		   'bundleConfig',bundle_config,
 		   'bundleDiscountConfig',bundle_discount_config,
+		   'spinWheelConfig',spin_wheel_config,
 		   'version',version,
 		   'createdAt',created_at)`
 

@@ -5246,6 +5246,16 @@ export interface components {
             lines?: string[];
             sizes?: string[];
         };
+        /** @description One Spin Wheel prize; always given at Rp 0. */
+        SpinWheelPrize: {
+            productId: string;
+            variantSize: string;
+        };
+        /** @description Spin Wheel (type spin_wheel). Minimum spend is the promotion minPurchase. */
+        SpinWheelConfig: {
+            bundlesPerSpin: number;
+            prizes: components["schemas"]["SpinWheelPrize"][];
+        };
         BundlePriceEntry: {
             /** @description Large size key such as 120ml. */
             size: string;
@@ -5389,7 +5399,7 @@ export interface components {
             name: string;
             description?: string | null;
             /** @enum {string} */
-            type: "percentage" | "fixed" | "bogo" | "buy_x_get_y" | "tiered" | "bundle" | "bundle_discount";
+            type: "percentage" | "fixed" | "bogo" | "buy_x_get_y" | "tiered" | "bundle" | "bundle_discount" | "spin_wheel";
             /** Format: double */
             value: number;
             /** Format: double */
@@ -5414,6 +5424,7 @@ export interface components {
             tieredConfig?: components["schemas"]["TieredConfig"] | null;
             bundleConfig?: components["schemas"]["BundleConfig"] | null;
             bundleDiscountConfig?: components["schemas"]["BundleDiscountConfig"] | null;
+            spinWheelConfig?: components["schemas"]["SpinWheelConfig"] | null;
             /** @description Starts at 1 and is bumped on every rule edit. Absent from older servers. */
             version?: number;
             /** Format: date-time */
@@ -7353,7 +7364,7 @@ export interface components {
             name: string;
             description?: string;
             /** @enum {string} */
-            type: "percentage" | "fixed" | "bogo" | "buy_x_get_y" | "tiered" | "bundle" | "bundle_discount";
+            type: "percentage" | "fixed" | "bogo" | "buy_x_get_y" | "tiered" | "bundle" | "bundle_discount" | "spin_wheel";
             /** Format: double */
             value: number;
             /** Format: double */
@@ -7378,6 +7389,7 @@ export interface components {
             tieredConfig?: components["schemas"]["TieredConfig"] | null;
             bundleConfig?: components["schemas"]["BundleConfig"] | null;
             bundleDiscountConfig?: components["schemas"]["BundleDiscountConfig"] | null;
+            spinWheelConfig?: components["schemas"]["SpinWheelConfig"] | null;
         };
         DiscountCodeInput: {
             code: string;

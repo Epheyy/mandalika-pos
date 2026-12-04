@@ -65,15 +65,15 @@ func TestValidatePromotionBasicsBundleDiscountMinPurchase(t *testing.T) {
 
 func TestDefaultBundleDiscountCombinable(t *testing.T) {
 	no := false
-	got := defaultBundleDiscountCombinable(Promotion{Type: "bundle_discount"})
+	got := defaultCombinable(Promotion{Type: "bundle_discount"})
 	if got.Combinable == nil || !*got.Combinable {
 		t.Fatalf("nil combinable on bundle_discount must default to true, got %v", got.Combinable)
 	}
-	got = defaultBundleDiscountCombinable(Promotion{Type: "bundle_discount", Combinable: &no})
+	got = defaultCombinable(Promotion{Type: "bundle_discount", Combinable: &no})
 	if got.Combinable == nil || *got.Combinable {
 		t.Fatalf("explicit false must stay false")
 	}
-	if got = defaultBundleDiscountCombinable(Promotion{Type: "percentage"}); got.Combinable != nil {
+	if got = defaultCombinable(Promotion{Type: "percentage"}); got.Combinable != nil {
 		t.Fatalf("other types untouched")
 	}
 }
