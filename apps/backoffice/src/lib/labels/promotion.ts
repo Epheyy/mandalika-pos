@@ -16,6 +16,7 @@ export const PROMOTION_TYPE = {
   tiered: { label: 'Bertingkat', tone: 'promo' },
   bundle: { label: 'Paket Bundel', tone: 'promo' },
   bundle_discount: { label: 'Diskon Bundle', tone: 'promo' },
+  spin_wheel: { label: 'Spin Wheel', tone: 'promo' },
 } as const satisfies LabelMap<string>
 
 /** Discount codes only come in two kinds. */

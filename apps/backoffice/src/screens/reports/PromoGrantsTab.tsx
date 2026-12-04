@@ -13,6 +13,7 @@ import { ReportPager } from './ReportPager'
 import type { components } from '@mandalika/api'
 import { useCachedList } from '../../hooks/useCachedList'
 import { productCatalogue } from '../../lib/productCatalogue'
+import { PROMOTION_TYPE, labelOf } from '../../lib/labels'
 
 type Report = components['schemas']['PromoRewardGrantReport']
 type Promotion = components['schemas']['Promotion']
@@ -21,9 +22,24 @@ type Grant = Report['data'][number] & { rowIndex: number }
 
 const LIMIT = 50
 
+type GrantType = NonNullable<Parameters<typeof api.listPromoRewardGrants>[0]>['promotionType']
+
+/** The promo types the report can be narrowed to; the URL value is checked against it, anything else reads as all types. */
+const TYPE_OPTIONS: readonly { value: '' | NonNullable<GrantType>; label: string }[] = [
+  { value: '', label: 'Semua' },
+  { value: 'buy_x_get_y', label: 'BXGY' },
+  { value: 'bundle', label: 'Bundle' },
+  { value: 'spin_wheel', label: 'Spin Wheel' },
+]
+
+function typeOf(raw: string): GrantType | undefined {
+  return TYPE_OPTIONS.find((o) => o.value !== '' && o.value === raw)?.value || undefined
+}
+
 interface GrantsListState {
   promo: string
   produk: string
+  jenis: string
   hal: number
   [key: string]: string | number
 }
@@ -31,6 +47,7 @@ interface GrantsListState {
 const GRANTS_SCHEMA: ListSchema<GrantsListState> = {
   promo: { key: 'promo', default: '' },
   produk: { key: 'produk', default: '' },
+  jenis: { key: 'jenis', default: '' },
   hal: PAGE_ONLY_SCHEMA.hal,
 }
 
@@ -38,6 +55,7 @@ const GRANT_COLUMNS: Column<Grant>[] = [
   { id: 'tanggal', header: 'Tanggal', cell: (g) => <span className="whitespace-nowrap text-xs">{g.createdAt ? new Date(g.createdAt).toLocaleDateString('id-ID') : '-'}</span> },
   { id: 'order', header: 'No. Order', cell: (g) => <span className="font-bold">{g.orderNumber ?? '-'}</span> },
   { id: 'promosi', header: 'Promosi', cell: (g) => g.promotionName ?? '-' },
+  { id: 'jenis', header: 'Jenis', cell: (g) => labelOf(PROMOTION_TYPE, g.promotionType).label },
   { id: 'produk', header: 'Produk', cell: (g) => `${g.productName ?? '-'}${g.variantSize ? ` · ${g.variantSize}` : ''}` },
   { id: 'qty', header: 'Qty', align: 'right', cell: (g) => g.quantity ?? 0 },
   { id: 'nilai', header: 'Nilai', align: 'right', cell: (g) => <span className="font-black">{BRAND.currency.format(g.valueGivenAway ?? 0)}</span> },
@@ -46,6 +64,7 @@ const GRANT_COLUMNS: Column<Grant>[] = [
 interface BreakdownRow {
   key: string
   label: string
+  type?: string
   value: number
   items: number
 }
@@ -66,6 +85,7 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
   const [state, setState] = useListState(GRANTS_SCHEMA)
   const promotionId = uuidOf(state.promo)
   const productId = uuidOf(state.produk)
+  const promotionType = typeOf(state.jenis)
   const page = pageOf(state.hal)
 
   const pq = usePolledQuery<Promotion[]>(() => api.listPromotions(), [])
@@ -78,10 +98,11 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
         outletId,
         promotionId,
         productId,
+        promotionType,
         page,
         limit: LIMIT,
       }),
-    [dateFrom, dateTo, outletId, promotionId, productId, page],
+    [dateFrom, dateTo, outletId, promotionId, productId, promotionType, page],
   )
 
   const promotions = pq.data ?? []
@@ -94,6 +115,7 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
   const byPromotionRows: BreakdownRow[] = (summary?.byPromotion ?? []).map((b, i) => ({
     key: b.promotionId ?? `${b.promotionName ?? 'promo'}-${i}`,
     label: b.promotionName ?? '—',
+    type: b.promotionType,
     value: b.value ?? 0,
     items: b.items ?? 0,
   }))
@@ -114,13 +136,14 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
 
   return (
     <div className="space-y-5">
-      <FilterBar onReset={() => setState({ promo: '', produk: '', hal: 1 })} activeCount={(promotionId ? 1 : 0) + (productId ? 1 : 0)}>
+      <FilterBar onReset={() => setState({ promo: '', produk: '', jenis: '', hal: 1 })} activeCount={(promotionId ? 1 : 0) + (productId ? 1 : 0) + (promotionType ? 1 : 0)}>
         <FilterBar.Select
           label="Promosi"
           value={promotionId}
           onChange={(v) => setState({ promo: v, hal: 1 })}
           options={[{ value: '', label: 'Semua promosi' }, ...promotions.map((p) => ({ value: p.id, label: p.name }))]}
         />
+        <FilterBar.Select label="Jenis" value={promotionType ?? ''} onChange={(v) => setState({ jenis: v, hal: 1 })} options={TYPE_OPTIONS} />
         <FilterBar.Select
           label="Produk"
           value={productId}
@@ -174,7 +197,10 @@ function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }
         <div className="space-y-2">
           {rows.map((r) => (
             <div key={r.key} className="flex items-center justify-between text-sm gap-3">
-              <span className="text-gray-600 truncate">{r.label}</span>
+              <span className="text-gray-600 truncate">
+                {r.label}
+                {r.type ? <span className="ml-2 text-xs text-ink-500">{labelOf(PROMOTION_TYPE, r.type).label}</span> : null}
+              </span>
               <span className="flex items-center gap-3 flex-shrink-0">
                 <span className="text-ink-500 text-xs">{r.items}x</span>
                 <span className="font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>

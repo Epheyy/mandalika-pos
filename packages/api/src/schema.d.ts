@@ -5042,6 +5042,7 @@ export interface components {
             orderNumber?: string;
             promotionId?: string;
             promotionName?: string;
+            promotionType?: string;
             productId?: string;
             productName?: string;
             variantSize?: string;
@@ -5055,6 +5056,7 @@ export interface components {
         PromoGrantBreakdown: {
             promotionId?: string;
             promotionName?: string;
+            promotionType?: string;
             productId?: string;
             productName?: string;
             variantSize?: string;
@@ -10722,6 +10724,8 @@ export interface operations {
                 outletId?: string;
                 promotionId?: string;
                 productId?: string;
+                /** @description Only grants of this promotion type. 400 when not one of the listed values. */
+                promotionType?: "buy_x_get_y" | "bundle" | "spin_wheel";
                 page?: number;
                 limit?: number;
             };

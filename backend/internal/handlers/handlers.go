@@ -542,20 +542,28 @@ func (h *Handlers) ReportSummary(w http.ResponseWriter, r *http.Request) {
 
 // PromoRewardGrants returns a grouped, paginated report of promo reward
 // grants (BXGY/free-item giveaways) for completed orders, filterable by date
-// range, outlet, promotion, and product. Gated on view_reports.
+// range, outlet, promotion, promotion type, and product. Gated on view_reports.
 func (h *Handlers) PromoRewardGrants(w http.ResponseWriter, r *http.Request) {
 	p, l := pageLimit(r)
 	q := r.URL.Query()
 	if !dayRange(w, q.Get("dateFrom"), q.Get("dateTo")) {
 		return
 	}
+	promoType := q.Get("promotionType")
+	switch promoType {
+	case "", "buy_x_get_y", "bundle", "spin_wheel":
+	default:
+		httpx.Err(w, http.StatusBadRequest, "promotionType tidak dikenal")
+		return
+	}
 	sc := scope(r)
 	f := read.GrantReportFilters{
-		DateFrom:    q.Get("dateFrom"),
-		DateTo:      q.Get("dateTo"),
-		OutletID:    sc.OutletID, // scope-clamped: non-admin→their outlet, admin→?outletId/all/header
-		PromotionID: q.Get("promotionId"),
-		ProductID:   q.Get("productId"),
+		DateFrom:      q.Get("dateFrom"),
+		DateTo:        q.Get("dateTo"),
+		OutletID:      sc.OutletID, // scope-clamped: non-admin→their outlet, admin→?outletId/all/header
+		PromotionID:   q.Get("promotionId"),
+		ProductID:     q.Get("productId"),
+		PromotionType: promoType,
 	}
 	summary, rows, total, err := h.Repo.PromoRewardGrantReport(r.Context(), f, p, l)
 	if err != nil {

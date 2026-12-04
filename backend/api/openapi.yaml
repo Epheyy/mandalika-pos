@@ -1363,6 +1363,7 @@ components:
         orderNumber: { type: string }
         promotionId: { type: string }
         promotionName: { type: string }
+        promotionType: { type: string }
         productId: { type: string }
         productName: { type: string }
         variantSize: { type: string }
@@ -1375,6 +1376,7 @@ components:
       properties:
         promotionId: { type: string }
         promotionName: { type: string }
+        promotionType: { type: string }
         productId: { type: string }
         productName: { type: string }
         variantSize: { type: string }
@@ -6022,6 +6024,7 @@ paths:
         - { name: outletId, in: query, schema: { type: string } }
         - { name: promotionId, in: query, schema: { type: string } }
         - { name: productId, in: query, schema: { type: string } }
+        - { name: promotionType, in: query, description: "Only grants of this promotion type. 400 when not one of the listed values.", schema: { type: string, enum: [buy_x_get_y, bundle, spin_wheel] } }
         - { name: page, in: query, schema: { type: integer } }
         - { name: limit, in: query, schema: { type: integer } }
       responses:

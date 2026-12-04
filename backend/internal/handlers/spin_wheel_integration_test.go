@@ -84,5 +84,6 @@ func spinWheelSubtests(t *testing.T, e bundleEnv) {
 		}
 	})
 	spinWheelRefundSubtests(t, e)
+	spinWheelReportSubtests(t, e)
 	spinWheelSaleSubtests(t, e)
 }

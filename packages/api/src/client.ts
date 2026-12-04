@@ -726,7 +726,7 @@ export interface Api {
   cancelIngredientStockCount: (id: string) => Promise<void>
 
   // promo reward grants report
-  listPromoRewardGrants: (opts?: { dateFrom?: string; dateTo?: string; outletId?: string; promotionId?: string; productId?: string; page?: number; limit?: number }) => Promise<PromoRewardGrantReport>
+  listPromoRewardGrants: (opts?: { dateFrom?: string; dateTo?: string; outletId?: string; promotionId?: string; productId?: string; promotionType?: 'buy_x_get_y' | 'bundle' | 'spin_wheel'; page?: number; limit?: number }) => Promise<PromoRewardGrantReport>
 
   // void (pembatalan) report
   /** Pembatalan report. `cashierId` is the VOIDER. Totals and byReason cover the whole filtered range, not the page. */
@@ -1472,13 +1472,14 @@ export function createClient(opts: ClientOptions): Api {
     },
 
     listPromoRewardGrants: (opts) => {
-      const { dateFrom, dateTo, outletId, promotionId, productId, page = 1, limit = 50 } = opts ?? {}
+      const { dateFrom, dateTo, outletId, promotionId, productId, promotionType, page = 1, limit = 50 } = opts ?? {}
       const params: Record<string, string | number> = { page, limit }
       if (dateFrom) params.dateFrom = dateFrom
       if (dateTo) params.dateTo = dateTo
       if (outletId) params.outletId = outletId
       if (promotionId) params.promotionId = promotionId
       if (productId) params.productId = productId
+      if (promotionType) params.promotionType = promotionType
       return request<PromoRewardGrantReport>('GET', `${API}/promo-reward-grants` + qs(params))
     },
 
