@@ -289,5 +289,5 @@ func TestBundlesPostgres(t *testing.T) {
 	bundlePriceGroupSubtests(t, bundleEnv{pool: pool, ctx: ctx, rd: rd, wr: wr, outlet: outlet, champ: champ,
 		do: do, tokFor: tokFor, tokForRole: tokForRole})
 	spinWheelSubtests(t, bundleEnv{pool: pool, ctx: ctx, rd: rd, wr: wr, outlet: outlet, champ: champ,
-		do: do, tokFor: tokFor, tokForRole: tokForRole})
+		do: do, tokFor: tokFor, tokForRole: tokForRole, key: key})
 }

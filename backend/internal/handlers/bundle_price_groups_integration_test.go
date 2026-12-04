@@ -28,6 +28,7 @@ type bundleEnv struct {
 	do         func(tok, method, path string, body any) (int, map[string]any)
 	tokFor     func(perms []string) string
 	tokForRole func(role string, perms []string) string
+	key        []byte // access-token signing key of the BN fixture
 }
 
 // bundlePriceGroupSubtests run after bundleSaleSubtests and share one database: each leaves

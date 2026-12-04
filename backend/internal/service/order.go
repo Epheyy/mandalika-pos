@@ -81,6 +81,12 @@ type OrderItem struct {
 	payloadLine int
 	group       *refundGroupInfo
 	bundle      *setBundleInfo // filled by resolveSetBundles
+
+	// Spin Wheel (migration 0115), server-internal: spinPrize marks a reward line whose
+	// RewardPromotionID names a spin_wheel promo (markSpinWheelLines); rewardPromoOK marks a
+	// BXGY/bundle reward line the server honoured. Both gate order_items.reward_promotion_id.
+	spinPrize     bool
+	rewardPromoOK bool
 }
 
 // setBundleInfo is what the server resolved for a bundle piece (persisted to order_items).
@@ -443,6 +449,9 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	// client value), drop offline-invalid lines, and 422 an online-invalid one. The
 	// returned grants are written after the order row exists (orderID FK). This MUST
 	// run before pricing/stock/order_items so all of them see the corrected lines.
+	if err := markSpinWheelLines(ctx, tx, in.Items); err != nil {
+		return "", false, false, err
+	}
 	rewardGrants, rewardWarnReason, err := s.resolveRewardLines(ctx, tx, &in)
 	if err != nil {
 		return "", false, false, err
@@ -487,7 +496,29 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 			discountWarnReason += "," + setBundleWarn
 		}
 	}
+	// Spin Wheel: validate prize lines after the bundles (it counts the groups kept above). The
+	// minimum spend is checked on a copy of the eval context whose subtotal leaves out the prize
+	// lines' own client subtotals, so a prize priced above Rp0 cannot buy the spin that grants it.
+	spinEC := promoEvalCtx
+	for _, it := range in.Items {
+		if it.spinPrize {
+			spinEC.Subtotal -= it.Subtotal
+		}
+	}
+	spinGrants, spinWarn, err := s.resolveSpinWheelLines(ctx, tx, &in, spinEC)
+	if err != nil {
+		return "", false, false, err
+	}
+	if spinWarn != "" {
+		discountWarning = true
+		if discountWarnReason == "" {
+			discountWarnReason = spinWarn
+		} else {
+			discountWarnReason += "," + spinWarn
+		}
+	}
 	rewardGrants = append(rewardGrants, bundleGrants...)
+	rewardGrants = append(rewardGrants, spinGrants...)
 	if err := validateSaleItems(in.Items, false); err != nil {
 		return "", false, false, err
 	}
@@ -814,12 +845,13 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 			INSERT INTO order_items (id, order_id, product_id, product_name,
 			  variant_size, price, quantity, subtotal, is_bundle,
 			  line_no, net_amount, refund_group,
-			  bundle_group, bundle_role, bundle_line, bundle_size, bundle_discount, bundle_promotion_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+			  bundle_group, bundle_role, bundle_line, bundle_size, bundle_discount, bundle_promotion_id,
+			  reward_promotion_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
 			itemIDs[i], orderID, it.ProductID, it.ProductName, it.VariantSize,
 			it.Price, it.Quantity, it.Subtotal, it.IsBundle,
 			lineNoArg, netArg, groupArg, bundleCols[0], bundleCols[1], bundleCols[2],
-			bundleCols[3], bundleCols[4], bundleCols[5]); e != nil {
+			bundleCols[3], bundleCols[4], bundleCols[5], it.rewardPromotionColumn()); e != nil {
 			return "", false, false, fmt.Errorf("insert item: %w", e)
 		}
 	}

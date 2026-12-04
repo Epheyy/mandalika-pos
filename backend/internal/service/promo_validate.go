@@ -27,6 +27,9 @@ const (
 	// SP-Promo-3b-bundle: a bundle-freed line is not slot-eligible, no complete set
 	// exists, a slot is over-freed, or a cheaper eligible unit was left paid.
 	ViolationBundleInvalid PromoViolation = "bundle_invalid"
+	// Spin Wheel: an offline sale kept a prize line the server could not validate (flag only;
+	// online the same line is refused with ViolationRewardInvalid).
+	ViolationSpinWheelInvalid PromoViolation = "spin_wheel_invalid"
 	// SP-Code-3: a per-customer-capped code needs a registered customer on the order;
 	// and the chosen customer has hit that code's per-customer usage cap (T3 enforces).
 	ViolationRequiresCustomer      PromoViolation = "requires_customer"

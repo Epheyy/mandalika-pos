@@ -63,7 +63,7 @@ func (s *OrderService) resolveRewardLines(ctx context.Context, tx pgx.Tx, in *Cr
 	// Fast exit: no reward lines reference a promo → nothing to do (common case).
 	any := false
 	for _, it := range in.Items {
-		if it.IsReward && it.RewardPromotionID != "" {
+		if it.IsReward && it.RewardPromotionID != "" && !it.spinPrize {
 			any = true
 			break
 		}
@@ -108,7 +108,7 @@ func (s *OrderService) resolveRewardLines(ctx context.Context, tx pgx.Tx, in *Cr
 	var warns []PromoViolation
 
 	for _, it := range in.Items {
-		if !it.IsReward || it.RewardPromotionID == "" {
+		if !it.IsReward || it.RewardPromotionID == "" || it.spinPrize { // spin prizes: resolveSpinWheelLines
 			kept = append(kept, it)
 			continue
 		}
@@ -171,6 +171,7 @@ func (s *OrderService) resolveRewardLines(ctx context.Context, tx pgx.Tx, in *Cr
 		// Server-authoritative repricing: never trust the client reward price.
 		it.Price = net
 		it.Subtotal = math.Round(net * float64(it.Quantity))
+		it.rewardPromoOK = true
 		it.group = &refundGroupInfo{kind: "bxgy", promoID: it.RewardPromotionID, bxgy: cfg}
 		kept = append(kept, it)
 		// Write one grant row per unit (qty-N reward line → N rows) so the audit

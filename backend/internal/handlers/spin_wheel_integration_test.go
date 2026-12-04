@@ -83,4 +83,5 @@ func spinWheelSubtests(t *testing.T, e bundleEnv) {
 			t.Fatalf("reward_promotion_id nullable=%s", nullable)
 		}
 	})
+	spinWheelSaleSubtests(t, e)
 }
