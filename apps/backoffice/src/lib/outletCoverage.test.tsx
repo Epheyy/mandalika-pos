@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Outlet } from '@mandalika/api'
-import { activeOutletName, activeOutletOf, coveredOutlets, outletCoverageOf, restoreChoice } from './outletCoverage'
+import { activeOutletName, activeOutletOf, coveredOutlets, exportScopeOf, outletCoverageOf, restoreChoice } from './outletCoverage'
 import { resolveOutletPref } from './outletPref'
 import { OutletSwitcherView } from '../outlet'
 
@@ -108,6 +108,27 @@ describe('activeOutletName', () => {
   it('reads Outlet terpilih for an id missing from the list', () => {
     expect(activeOutletName('Z', all)).toBe('Outlet terpilih')
     expect(activeOutletName('A', [])).toBe('Outlet terpilih')
+  })
+})
+
+describe('exportScopeOf', () => {
+  const nameOf = (id: string) => all.find((o) => o.id === id)?.name ?? null
+  const scopeFor = (chosen: string | null, user: Parameters<typeof activeOutletOf>[1]) => exportScopeOf(activeOutletOf(chosen, user), nameOf)
+  it('names the home outlet of a single-outlet or covered manager with no choice, where the server scopes them', () => {
+    expect(scopeFor(null, mgr(['A']))).toBe('Outlet A')
+    expect(scopeFor(null, mgr(['B', 'C']))).toBe('Outlet B')
+  })
+  it('names the chosen outlet', () => {
+    expect(scopeFor('C', mgr(['B', 'C']))).toBe('Outlet C')
+    expect(scopeFor('A', { role: 'admin', outletId: null })).toBe('Outlet A')
+  })
+  it('is semua-outlet for the combined view (admin or an All manager with no choice)', () => {
+    expect(scopeFor(null, { role: 'admin', outletId: null })).toBe('semua-outlet')
+    expect(scopeFor(null, mgr([], true, null))).toBe('semua-outlet')
+  })
+  it("leaves an unknown id to the caller's name lookup", () => {
+    expect(exportScopeOf('Z', nameOf)).toBeNull()
+    expect(exportScopeOf('Z', (id) => id)).toBe('Z')
   })
 })
 

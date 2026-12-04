@@ -17,6 +17,8 @@ import { readOutletPref, writeOutletPref } from './lib/outletPref'
 interface OutletState {
   /** Chosen outlet id, or null = no override: the combined view for admin / All manager, else the home outlet. */
   outletId: string | null
+  /** The outlet requests are scoped to (activeOutletOf): the choice, else the home outlet; null = the combined view. Label with this, request with outletId. */
+  activeOutletId: string | null
   setOutletId: (id: string | null) => void
   outlets: Outlet[]
   isAdmin: boolean
@@ -124,9 +126,10 @@ export function OutletProvider({ children }: { children: ReactNode }) {
     }
   }, [canSwitch, userId, refreshOutlets, coverageUser])
 
+  const activeOutletId = activeOutletOf(outletId, coverageUser)
   const value = useMemo<OutletState>(
-    () => ({ outletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets }),
-    [outletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets],
+    () => ({ outletId, activeOutletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets }),
+    [outletId, activeOutletId, setOutletId, outlets, isAdmin, canSwitch, allowCombined, outletsReady, refreshOutlets],
   )
   return <OutletCtx.Provider value={value}>{children}</OutletCtx.Provider>
 }
@@ -142,9 +145,7 @@ export function useOutlet(): OutletState {
  * with no choice it is null (the combined view), as the server treats a missing X-Outlet-Id for them.
  */
 export function useActiveOutletId(): string | null {
-  const { user } = useAuth()
-  const { outletId } = useOutlet()
-  return activeOutletOf(outletId, user)
+  return useOutlet().activeOutletId
 }
 
 export function OutletSwitcher() {

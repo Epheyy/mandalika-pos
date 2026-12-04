@@ -59,6 +59,11 @@ export function activeOutletOf(chosen: string | null, user: CoverageUser | null 
   return outletCoverageOf(user).allowCombined ? null : (user?.outletId ?? null)
 }
 
+/** Outlet part of an export file name for the active outlet (from activeOutletOf); 'semua-outlet' for the combined view. */
+export function exportScopeOf(activeId: string | null, nameOf: (id: string) => string | null): string | null {
+  return activeId ? nameOf(activeId) : 'semua-outlet'
+}
+
 /** Label of the active outlet (from activeOutletOf) for report summaries; null = all outlets. */
 export function activeOutletName(activeId: string | null, outlets: readonly { id: string; name: string }[]): string | null {
   if (!activeId) return null

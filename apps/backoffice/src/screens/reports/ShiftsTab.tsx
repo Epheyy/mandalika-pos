@@ -4,6 +4,7 @@ import { ShoppingBag } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { exportToCSV, buildExportName } from '../../lib/csvUtils'
+import { exportScopeOf } from '../../lib/outletCoverage'
 import { BRAND } from '../../lib/brand'
 import { Card } from '../../ui/Card'
 import { DataTable } from '../../ui/DataTable'
@@ -16,12 +17,14 @@ interface ShiftsTabProps {
   dateFrom: string
   dateTo: string
   outletId: string | null | undefined
+  /** The outlet the server scopes to (choice, else home); names the export. null = all outlets. */
+  activeOutletId: string | null
   outlets: Outlet[]
 }
 
 /** Laporan > Shift: shifts opened inside the WIB date range (server filtered on
  * opened_at), fetched only while this tab is active. */
-export function ShiftsTab({ dateFrom, dateTo, outletId, outlets }: ShiftsTabProps) {
+export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets }: ShiftsTabProps) {
   const sq = usePolledQuery<Shift[]>(() => {
     const params: ListShiftsParams = {}
     if (dateFrom) params.dateFrom = dateFrom
@@ -38,7 +41,7 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, outlets }: ShiftsTabProp
     exportToCSV(
       shifts.map((s) => shiftCsvRow(s, outletName)),
       buildExportName('laporan-shift', [
-        outletId ? outletName(outletId) : 'semua-outlet',
+        exportScopeOf(activeOutletId, outletName),
         dateFrom ? `dari-${dateFrom}` : 'semua-tanggal',
         dateTo ? `sd-${dateTo}` : undefined,
       ]),
@@ -56,7 +59,7 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, outlets }: ShiftsTabProp
         actions={
           <ExportButton
             rowCount={sq.data ? shifts.length : null}
-            filterSummary={[outletId ? outletName(outletId) : 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
+            filterSummary={[activeOutletId ? outletName(activeOutletId) : 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
             disabled={sq.loading || !!sq.error || !sq.data}
             onExport={exportSh}
           />

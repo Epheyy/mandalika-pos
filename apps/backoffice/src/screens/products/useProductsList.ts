@@ -3,6 +3,7 @@ import { fetchAllPages, type Category, type ListResult, type Product, type Produ
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
+import { exportScopeOf } from '../../lib/outletCoverage'
 import { productExportRows } from '../../lib/productExport'
 import { useListState } from '../../lib/router/useListState'
 import { useOutlet } from '../../outlet'
@@ -25,7 +26,7 @@ type ListPatch = Partial<ProductsListState>
  * matching row. It fetches on a filter change and polls only the visible page; the catalogue is never walked here.
  */
 export function useProductsList(categories: readonly Category[]) {
-  const { outletId, outlets } = useOutlet()
+  const { outletId, activeOutletId, outlets } = useOutlet()
   const [rawState, setRawState] = useListState(PRODUCTS_SCHEMA)
   const state = useMemo(() => normalizeProductsList(rawState), [rawState])
   // Keyed by content: opening the editor changes the URL but must not refetch (and blank) the list.
@@ -78,13 +79,13 @@ export function useProductsList(categories: readonly Category[]) {
       const all = await fetchAllPages((page, limit) => api.listProducts(page, limit, filter))
       if (all.length === 0) return
       const exportRows = productExportRows(all, (id) => categoryName(id) ?? '')
-      // The product list is outlet-scoped (X-Outlet-Id); name the file by that scope.
-      const scope = outletId ? (outlets.find((o) => o.id === outletId)?.name ?? null) : 'semua-outlet'
+      // The product list is outlet-scoped (X-Outlet-Id, else the home outlet); name the file by that scope.
+      const scope = exportScopeOf(activeOutletId, (id) => outlets.find((o) => o.id === id)?.name ?? null)
       const name = buildExportName('produk', [scope, ...filterSummary])
       if (format === 'xlsx') exportToXLSX(exportRows, name)
       else exportToCSV(exportRows, name)
     },
-    [filter, outletId, outlets, filterSummary, categoryName],
+    [filter, activeOutletId, outlets, filterSummary, categoryName],
   )
 
   return {
