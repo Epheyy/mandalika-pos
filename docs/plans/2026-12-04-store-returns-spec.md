@@ -167,3 +167,14 @@ ledger kind `write_off`; it runs only inside check-in.
 Backend first (migration; the old Backoffice ignores the new endpoints), then Backoffice. No OTA.
 Rollback: previous backend revision (additive migration). Retur sent but not checked in before a rollback stay
 as ordinary in-transit transfers and can be received with the existing transfer screen.
+
+### What was chosen (built 2026-12-04)
+
+- **Names:** tables `store_returns` / `store_return_lines`, doc_type `store_return`, numbers `RT-<year>-<5 digits>` (`doc_sequences` kind `RT`), screen `#/retur-gudang` (second tab "Retur masuk", `?tab=masuk`), gate `SR` (port 26493), migration `0114_store_returns.sql`.
+- **Endpoints** (all under `/api/v1/inventory/store-returns`; every write needs `Idempotency-Key`): `GET` list, `POST` create, `GET/PUT /{id}`, `POST /{id}/submit`, `/approve`, `/reject`, `/send`, `/check-in`, `/cancel`. `Transfer.storeReturn {id, number, status}` is an optional read-only field; Persetujuan Stok lists submitted Returs.
+- **Statuses:** `draft`, `submitted`, `approved`, `sent`, `checked_in`, `rejected`, `cancelled`. Approval is always required.
+- **Ledger:** send = outlet `transfer_out`; check-in = warehouse `transfer_in +(Baik+Rusak)` then `write_off -Rusak`; Hilang is never credited and shows as the transfer shortfall (`Hilang (retur)`); cancel after send = outlet `transfer_cancel`. R6: the warehouse rows carry the TT number (the SJ number is on the outlet `transfer_out`).
+- **Rulings:** R1 one line per SKU per Retur; R2 English reason codes in a CHECK; R4 the `inventory_doc_events` action CHECK is also widened (`sent`, `checked_in`), each DROP/ADD pair with its own guard allowance; R5 unconditional `-Rusak` write-off with a single pinned caller; R7 send pre-checks each line (nothing moves when short); R8 visibility and route groups; R9 copy; R10 cancel before send by the creator, after send by an approver; R11 one document-level check-in note, required when any Rusak or Hilang; R12 FK from line to product; R13 optional `storeReturn` on `Transfer`, plain Terima/Batalkan hidden and refused (409); R14 Retur masuk tab only for admin / "Semua Outlet" Manajer. Review rulings T5-G (send and cancel need `manage_inventory` on the approver path) and T5-H (half-apply rollback test).
+- **Owner decisions:** "Holding place first"; option A; check-in = admin or "Semua Outlet" Manajer, never the Retur's creator, approver or sender.
+- **ERP (§5.4):** only the outlet `transfer_out` (SJ number) reaches the ERP; the warehouse rows are inserted `pending` and held by the relay (`ERP belum menerima dokumen gudang`). The open question to the ERP team (a hold on warehouse documents) is still to be sent.
+- **Local check:** `docs/qa/2026-12-04-store-returns-local.md`.
