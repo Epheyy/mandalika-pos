@@ -6,7 +6,7 @@ import { decideApplyCode } from './promoValidate'
 
 type Promotion = components['schemas']['Promotion']
 type DiscountCode = components['schemas']['DiscountCode']
-interface Item { source: 'bundle_discount' | 'unlinked_code' | 'promotion'; combinable: boolean }
+interface Item { source: 'bundle_discount' | 'unlinked_code' | 'promotion' | 'spin_wheel'; combinable: boolean }
 interface Case { name: string; items: Item[]; allowed: boolean }
 
 // Same fixture file is read by Go TestCombinabilityGolden. Never edit it to match an engine.
@@ -28,14 +28,16 @@ function applyAll(items: Item[]): CashierState {
       id: `p${i}`, name: `p${i}`, isActive: true, createdAt: '', combinable: it.combinable,
       ...(it.source === 'bundle_discount'
         ? { type: 'bundle_discount', value: 10, bundleDiscountConfig: { kind: 'percentage', lines: [], sizes: [] } }
-        : { type: 'percentage', value: 5 }),
+        : it.source === 'spin_wheel'
+          ? { type: 'spin_wheel', value: 0, spinWheelConfig: { bundlesPerSpin: 2, prizes: [] } }
+          : { type: 'percentage', value: 5 }),
     } as Promotion
     state = cashierReducer(state, { type: 'APPLY_PROMOTION', promotion })
   })
   return state
 }
 
-it('combinability golden fixture count is pinned', () => expect(cases).toHaveLength(6))
+it('combinability golden fixture count is pinned', () => expect(cases).toHaveLength(8))
 
 describe('shared Go and TypeScript combinability matrix', () => {
   it.each(cases)('$name', (c) => {

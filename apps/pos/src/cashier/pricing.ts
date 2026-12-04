@@ -275,6 +275,8 @@ export function calcPromoDiscount(
   }
   // Diskon Bundle: the saving lives in the repriced bundle pieces (repriceBundles), not in the additive stack.
   if (promo.type === 'bundle_discount') return 0
+  // Spin Wheel: prizes are Rp0 reward lines (server resolveSpinWheelLines); never an additive discount, whatever `value` holds.
+  if (promo.type === 'spin_wheel') return 0
   const scoped = !!promo.applicableProductIds && promo.applicableProductIds.length > 0
   // Product-keyed (scoped or BOGO): bundle pieces never count. Unscoped percent/fixed keep the whole cart.
   const keyed = scoped || promo.type === 'bogo' ? promoLines(items) : items

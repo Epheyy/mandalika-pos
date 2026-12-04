@@ -25,14 +25,15 @@ func TestCombinabilityGolden(t *testing.T) {
 	if err = json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 6 {
+	if len(cases) != 8 {
 		t.Fatal("golden fixture count changed", len(cases))
 	}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			flags := make([]bool, 0, len(tc.Items))
 			for _, it := range tc.Items {
-				flags = append(flags, it.Combinable)
+				kind := DiscountKind(it.Source)
+				flags = append(flags, effectiveCombinable(kind, it.Combinable))
 			}
 			if got := combinabilityViolation(flags) == nil; got != tc.Allowed {
 				t.Fatalf("allowed=%v want %v", got, tc.Allowed)

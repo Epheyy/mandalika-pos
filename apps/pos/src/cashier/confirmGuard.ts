@@ -1,6 +1,7 @@
 import type { components } from '@mandalika/api'
 import { bxgyRewardDue, calcPromoDiscount } from './pricing'
-import { unmetCartPrecondition } from './promoEligibility'
+import { isEffectivelyCombinable, unmetCartPrecondition } from './promoEligibility'
+import { spinPrizeUnits, spinWheelSpins } from './spinWheel'
 import { effectivePromotionSelection } from './promotionSelection'
 import { cashierReducer, type CashierAction, type CashierState } from './state/cashierReducer'
 import { validateCode, validatePromo, violationMessage, type PromoEvalContext } from './promoValidate'
@@ -49,6 +50,11 @@ export function findInvalidPromos({ state, discountCodes, promotions, ctx }: Con
     // (calcPromoDiscount is always 0), so check bxgyRewardDue over PAID lines; SAME-SET discounts in place.
     if (p.type === 'bundle_discount' && unmetCartPrecondition(p, state.cart, 0) !== null) {
       drops.push({ kind: 'promotion', id: p.id, name: p.name, reason: 'belum ada bundle yang cocok', stripRewards: false })
+      continue
+    }
+    // Spin Wheel: prizes need an earned spin (bundles + minimum spend); a stale prize is stripped with the promo.
+    if (p.type === 'spin_wheel' && spinPrizeUnits(state.cart, p.id) > spinWheelSpins(p, state.cart, guardCtx.subtotal)) {
+      drops.push({ kind: 'promotion', id: p.id, name: p.name, reason: 'syarat spin wheel belum terpenuhi', stripRewards: true })
       continue
     }
     if (p.type === 'buy_x_get_y') {
@@ -127,7 +133,7 @@ function breaksCombinableRule(state: CashierState): boolean {
   const { appliedPromotions, appliedPromoCodes } = effectivePromotionSelection(state.appliedPromotions, state.appliedPromoCodes)
   return (
     appliedPromotions.length + appliedPromoCodes.length > 1 &&
-    (appliedPromotions.some((p) => !p.combinable) || appliedPromoCodes.some((c) => !c.combinable))
+    (appliedPromotions.some((p) => !isEffectivelyCombinable(p)) || appliedPromoCodes.some((c) => !c.combinable))
   )
 }
 

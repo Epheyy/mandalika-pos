@@ -4,6 +4,7 @@
  * Pure reducer + typed actions — no side effects here.
  */
 
+import { isEffectivelyCombinable } from '../promoEligibility'
 import { promotionHasKeyOverlap } from '@mandalika/types'
 import type { components } from '@mandalika/api'
 export type { AppliedPromoCode } from '../promoValidate'
@@ -200,7 +201,7 @@ export const CASHIER_INITIAL_STATE: CashierState = {
 // A non-combinable discount is exclusive: its presence (existing or incoming)
 // forces the set to a single member.
 function hasNonCombinablePromotion(promotions: Promotion[]): boolean {
-  return promotions.some((p) => !p.combinable)
+  return promotions.some((p) => !isEffectivelyCombinable(p))
 }
 
 // bundlesContainingKey: ids of applied bundles whose FREED set includes a unit
@@ -603,7 +604,7 @@ function baseReducer(
           activeAdjustment: null,
         }
       }
-      const incomingExclusive = !action.promotion.combinable
+      const incomingExclusive = !isEffectivelyCombinable(action.promotion)
       const currentExclusive =
         hasNonCombinablePromotion(state.appliedPromotions) ||
         state.appliedPromoCodes.some((c) => !c.combinable)

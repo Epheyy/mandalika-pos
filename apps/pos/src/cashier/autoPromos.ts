@@ -20,7 +20,7 @@ import { promotionHasKeyOverlap } from '@mandalika/types'
 import type { CashierState } from './state/cashierReducer'
 import { calcPromoDiscount, computePricing, type PricingInput } from './pricing'
 import { validatePromo } from './promoValidate'
-import { isSeparateSetBxgy, unmetCartPrecondition } from './promoEligibility'
+import { isEffectivelyCombinable, isSeparateSetBxgy, unmetCartPrecondition } from './promoEligibility'
 import { effectiveMechanics, invalidPhysicalPromotionIds, planPromotionFulfillment } from './promotionFulfillment'
 import { removePromotionEffect } from './promotionEffects'
 import { stockFor } from './stock'
@@ -291,7 +291,7 @@ export function reconcileAutoPromos(input: AutoPromoInput): AutoReconcileResult 
   const manual: Manual = { promos: manualPromos, baseFaults: manualFaults(base, manualPromos, ctx) }
   const manualCodes = base.appliedPromoCodes
   const manualPresent = base.appliedPromotions.length > 0 || manualCodes.length > 0
-  const manualExclusive = base.appliedPromotions.some((p) => !p.combinable) || manualCodes.some((c) => !c.combinable)
+  const manualExclusive = base.appliedPromotions.some((p) => !isEffectivelyCombinable(p)) || manualCodes.some((c) => !c.combinable)
 
   const finish = (winner: Option | null, prompts: AutoPrompt[]): AutoReconcileResult => {
     const target = winner ? winner.state : base
@@ -316,8 +316,8 @@ export function reconcileAutoPromos(input: AutoPromoInput): AutoReconcileResult 
     (p) => p.isActive && p.autoApply === true && !p.codeOnly && !dismissed.has(p.id) && !taken.has(p.id),
   )
   // With a combinable manual discount only combinable auto promos may join.
-  const combinable = candidates.filter((p) => p.combinable === true)
-  const exclusive = manualPresent ? [] : candidates.filter((p) => p.combinable !== true)
+  const combinable = candidates.filter((p) => isEffectivelyCombinable(p))
+  const exclusive = manualPresent ? [] : candidates.filter((p) => !isEffectivelyCombinable(p))
 
   const options: Option[] = []
   if (combinable.length > 0) options.push(evaluateOption(base, combinable, products, ctx, manual))

@@ -412,5 +412,16 @@
       }
     ],
     "spins": 1
+  },
+  {
+    "name": "a prize line's own bundle group never counts",
+    "bundlesPerSpin": 2,
+    "minPurchase": null,
+    "subtotal": 0,
+    "lines": [
+      { "bundleGroup": 1, "isReward": false },
+      { "bundleGroup": 2, "isReward": true }
+    ],
+    "spins": 0
   }
 ]

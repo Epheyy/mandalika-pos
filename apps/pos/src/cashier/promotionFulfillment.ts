@@ -6,6 +6,8 @@ import type { BxgyRewardPick } from './BxgyRewardModal'
 import { computeBundleFreed, shouldRemoveBundle, type BundleAssignment } from './bundle'
 import { linkedPromoShape, bundleApplications, keyMatchesLine, bxgyRewardDue, bxgyRewardOptions, type BXGYRewardOption } from './pricing'
 import { effectivePromotionSelection, isRedundantPromoCode } from './promotionSelection'
+import { isEffectivelyCombinable } from './promoEligibility'
+import { spinPrizeUnits, spinWheelSpins } from './spinWheel'
 import { removePromotionEffect, evictAllForExclusive, reducePaidQty } from './promotionEffects'
 
 type Promotion = components['schemas']['Promotion']
@@ -34,8 +36,8 @@ export function effectiveMechanics(state: CashierState): Promotion[] {
 // together with a confirmed physical effect. Cancelling a picker needs no undo.
 function prepare(state: CashierState, owner: PromotionOwner, promo: Promotion): CashierState {
   let base = removePromotionEffect(state, promo.id)
-  const incomingCombinable = owner.kind === 'direct' ? promo.combinable : owner.code.combinable
-  if (!incomingCombinable || base.appliedPromotions.some(p => !p.combinable) || base.appliedPromoCodes.some(c => !c.combinable)) {
+  const incomingCombinable = owner.kind === 'direct' ? isEffectivelyCombinable(promo) : owner.code.combinable
+  if (!incomingCombinable || base.appliedPromotions.some(p => !isEffectivelyCombinable(p)) || base.appliedPromoCodes.some(c => !c.combinable)) {
     base = { ...base, ...evictAllForExclusive(base), appliedPromotions: [], appliedPromoCodes: [] }
   }
   return base
@@ -144,6 +146,10 @@ export function invalidPhysicalPromotionIds(state: CashierState): string[] {
       const due = bxgyRewardDue(promo.bxgyConfig, paid)
       const units = state.cart.filter(c => c.isReward && c.rewardPromotionId === promo.id).reduce((n, c) => n + c.quantity, 0)
       if (due < 1 || units < 1 || units > due) invalid.push(promo.id)
+    } else if (promo.type === 'spin_wheel') {
+      const units = spinPrizeUnits(state.cart, promo.id)
+      const spins = spinWheelSpins(promo, state.cart, state.cart.reduce((n, c) => n + c.subtotal, 0))
+      if (units > spins) invalid.push(promo.id)
     }
   }
   return invalid
