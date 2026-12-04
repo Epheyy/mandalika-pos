@@ -174,14 +174,14 @@ and general extraction byte/entry quotas are not claimed by these tests.
 
 ## DOMPurify consumer regression
 
-The exact jspdf@4.2.1>dompurify override pins 3.4.17 inside jsPDF's ^3.3.1 optional
-dependency range, fixing GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr. jsPDF 4.2.1 is
+The exact jspdf@4.2.1>dompurify override pins 3.5.0 inside jsPDF's ^3.3.1 optional
+dependency range, fixing GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr and GHSA-hrxw-jjj6-2g2j. jsPDF 4.2.1 is
 the latest release, so no parent bump exists, and an ordinary pnpm9 transitive update
 did not move the lock off 3.4.5. dompurify is optional and used only by jsPDF.html(),
 which the repo never calls: the sole consumer,
 apps/backoffice/src/screens/transfers/docs/render.ts, uses addImage and output. No root
 dompurify import is added. Canonical quality runs scripts/ci/dompurify-consumer-test.cjs
-after installation; it resolves dompurify from the actual jsPDF install, requires 3.4.17
+after installation; it resolves dompurify from the actual jsPDF install, requires 3.5.0
 or later within the parent range, requires a single dompurify entry in pnpm-lock.yaml
 and checks that the entry point loads. There is no sanitize() regression because the
 repo has no DOM implementation (jsdom/happy-dom) and none is added; jsPDF.html() output

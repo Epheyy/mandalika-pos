@@ -13,7 +13,7 @@ const option = name => {
   return index < 0 ? undefined : process.argv[index + 1];
 };
 const root = path.resolve(option('--root') || process.cwd());
-const expected = option('--expected-version') || '3.4.17';
+const expected = option('--expected-version') || '3.5.0';
 const parentManifest = fs.realpathSync(path.join(root, 'apps/backoffice/node_modules/jspdf/package.json'));
 const parentRequire = createRequire(parentManifest);
 // dompurify's "exports" hides package.json, so locate the manifest beside jsPDF's installed copy
@@ -25,9 +25,9 @@ const parent = JSON.parse(fs.readFileSync(parentManifest, 'utf8'));
 const rootRequire = createRequire(path.join(root, 'package.json'));
 const semver = rootRequire('semver');
 
-// Resolved from jsPDF's actual manifest, at or above the fixed version (GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr).
+// Resolved from jsPDF's actual manifest, at or above the fixed version (GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-hrxw-jjj6-2g2j).
 assert.equal(manifest.name, 'dompurify');
-assert(semver.gte(manifest.version, '3.4.17'), `dompurify ${manifest.version} is below 3.4.17`);
+assert(semver.gte(manifest.version, '3.5.0'), `dompurify ${manifest.version} is below 3.5.0`);
 assert.equal(manifest.version, expected);
 // Override stays inside the parent's declared range.
 assert(semver.satisfies(manifest.version, parent.optionalDependencies.dompurify));
