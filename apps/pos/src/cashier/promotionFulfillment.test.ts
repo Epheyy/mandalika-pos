@@ -88,4 +88,34 @@ describe('spin wheel fulfillment plan', () => {
     expect(invalidPhysicalPromotionIds(applied)).toEqual([])
     expect(invalidPhysicalPromotionIds({ ...applied, cart: applied.cart.filter((c) => c.bundleGroup !== 4 && c.bundleGroup !== 3) })).toEqual([S])
   })
+  it('an extra spin at the stock limit: the picker reserves the placed prize and the pick is refused', () => {
+    const tight = [product('prize', 100000, 1)]
+    const first = planPromotionFulfillment(withCart(4), owner(spin()), tight, { kind: 'bxgy', picks: [pick()] })
+    if (first.kind !== 'ready') throw new Error(first.kind)
+    const grown: CashierState = { ...first.next, cart: [...first.next.cart, bundleLine(5), bundleLine(6)] }
+    expect(planPromotionFulfillment(grown, owner(spin()), tight)).toMatchObject({ kind: 'bxgy-picker', due: 1, reserved: { 'prize|M': 1 } })
+    expect(planPromotionFulfillment(grown, owner(spin()), tight, { kind: 'bxgy', picks: [pick()] }).kind).toBe('none')
+    expect(planPromotionFulfillment(grown, owner(spin()), tight, { kind: 'bxgy', picks: [] }).kind).toBe('ready')
+  })
+  it('refuses two picks of a variant with stock 1 on a fresh spin', () => {
+    expect(planPromotionFulfillment(withCart(4), owner(spin()), [product('prize', 100000, 1)], { kind: 'bxgy', picks: [pick(), pick()] }).kind).toBe('none')
+  })
+  it('a spin applied only through a linked code is never converted by tapping it', () => {
+    const viaCode = (bundles: number): CashierState => {
+      const applied = applySpin(withCart(4), [pick()])
+      return { ...applied, appliedPromotions: [], appliedPromoCodes: [{ code: 'C', promotion: spin(), combinable: true } as never],
+        cart: [...applied.cart, ...cartOf(bundles).slice(4)] }
+    }
+    const same = viaCode(4)
+    expect(planPromotionFulfillment(same, owner(spin()), products).kind).toBe('none')
+    const kept = cashierReducer(same, { type: 'APPLY_FULFILLMENT', owner: owner(spin()), products })
+    expect(kept).toBe(same)
+    // Extra spins: the picker merges onto the existing prize and the code stays.
+    const more = viaCode(6)
+    expect(planPromotionFulfillment(more, owner(spin()), products)).toMatchObject({ kind: 'bxgy-picker', due: 1 })
+    const merged = cashierReducer(more, { type: 'APPLY_FULFILLMENT', owner: owner(spin()), products, choice: { kind: 'bxgy', picks: [pick()] } })
+    expect(merged.appliedPromoCodes.map((c) => c.code)).toEqual(['C'])
+    expect(prizeLines(merged)).toEqual([expect.objectContaining({ quantity: 2 })])
+    expect(merged.spinAnswered[S]).toBe(3)
+  })
 })

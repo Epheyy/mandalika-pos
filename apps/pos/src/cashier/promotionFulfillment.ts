@@ -7,6 +7,7 @@ import { computeBundleFreed, shouldRemoveBundle, type BundleAssignment } from '.
 import { linkedPromoShape, bundleApplications, keyMatchesLine, bxgyRewardDue, bxgyRewardOptions, type BXGYRewardOption } from './pricing'
 import { effectivePromotionSelection, isRedundantPromoCode } from './promotionSelection'
 import { isEffectivelyCombinable } from './promoEligibility'
+import { stockFor } from './stock'
 import { spinPrizeUnits, spinWheelOptions, spinWheelSpins } from './spinWheel'
 import { removePromotionEffect, evictAllForExclusive, reducePaidQty } from './promotionEffects'
 
@@ -19,7 +20,7 @@ export type FulfillmentPlan =
   | { kind: 'none' }
   | { kind: 'simple'; owner: PromotionOwner }
   | { kind: 'toggle'; promotion: Promotion }
-  | { kind: 'bxgy-picker'; owner: PromotionOwner; promo: Promotion; options: BXGYRewardOption[]; due: number; spin?: { spins: number; answered: number } }
+  | { kind: 'bxgy-picker'; owner: PromotionOwner; promo: Promotion; options: BXGYRewardOption[]; due: number; spin?: { spins: number; answered: number }; reserved?: Record<string, number> }
   | { kind: 'bundle-picker'; owner: PromotionOwner; promo: Promotion; cfg: NonNullable<Promotion['bundleConfig']>; cart: CartItem[] }
   | { kind: 'ready'; next: CashierState }
 
@@ -69,17 +70,34 @@ function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promot
   const base = applied ? state : prepare(state, owner, promo)
   const spins = spinWheelSpins(promo, base.cart, base.cart.reduce((n, c) => n + c.subtotal, 0))
   const answered = applied ? state.spinAnswered[promo.id] ?? 0 : 0
-  if (applied && spins <= answered) return choice ? { kind: 'none' } : { kind: 'toggle', promotion: promo }
+  if (applied && spins <= answered) {
+    // Only a direct selection toggles off. A spin applied through a linked code must never be converted silently
+    // (APPLY_PROMOTION would drop the code and the prize already handed over).
+    const direct = state.appliedPromotions.some(p => p.id === promo.id)
+    return choice || !direct ? { kind: 'none' } : { kind: 'toggle', promotion: promo }
+  }
   const options = spinWheelOptions(promo, products)
   if (spins < 1 || options.length === 0 || (choice && choice.kind !== 'bxgy')) return { kind: 'none' }
   const due = spins - answered
-  if (!choice) return { kind: 'bxgy-picker', owner, promo, options, due, spin: { spins, answered } }
+  // Prize units already placed per variant: the picker's stock cap only sees queued sales, not this cart.
+  const reserved: Record<string, number> = {}
+  for (const c of base.cart) {
+    if (!c.isReward || c.rewardPromotionId !== promo.id) continue
+    const key = `${c.productId}|${c.variantSize}`
+    reserved[key] = (reserved[key] ?? 0) + c.quantity
+  }
+  if (!choice) return { kind: 'bxgy-picker', owner, promo, options, due, spin: { spins, answered }, reserved }
   const picks = choice.kind === 'bxgy' ? choice.picks : []
   if (picks.length > due) return { kind: 'none' }
   let cart = base.cart
+  const used = { ...reserved }
   for (const pick of picks) {
     const option = options.find(o => o.productId === pick.productId && o.variantSize === pick.variantSize)
     if (!option) return { kind: 'none' }
+    // A giveaway never goes beyond known stock, counting the units already in the cart (unknown stock = unconstrained).
+    const key = `${option.productId}|${option.variantSize}`, stock = stockFor(products, option.productId, option.variantSize)
+    used[key] = (used[key] ?? 0) + 1
+    if (stock !== null && used[key] > Math.max(0, stock)) return { kind: 'none' }
     const at = cart.findIndex(c => c.isReward && c.rewardPromotionId === promo.id && c.productId === option.productId && c.variantSize === option.variantSize)
     if (at >= 0) cart = cart.map((c, i) => (i === at ? { ...c, quantity: c.quantity + 1, subtotal: 0 } : c))
     else cart = [...cart, { productId: option.productId, productName: option.productName, variantSize: option.variantSize,

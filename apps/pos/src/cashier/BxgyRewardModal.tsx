@@ -44,6 +44,8 @@ interface BxgyRewardModalProps {
   /** Spin wheel: fewer picks than `due` are valid and a "Tanpa hadiah" button confirms the picks so far. */
   allowFewer?: boolean
   title?: string
+  /** Spin wheel: prize units already in the cart per `productId|variantSize`, subtracted from the stock cap. */
+  reserved?: Record<string, number>
 }
 
 function optionKey(o: { productId: string; variantSize: string }): string {
@@ -60,6 +62,7 @@ export function BxgyRewardModal({
   inline = false,
   allowFewer = false,
   title,
+  reserved,
 }: BxgyRewardModalProps) {
   // Each entry is one chosen reward unit (the same variant may appear more than
   // once). Length is capped at `due`.
@@ -73,7 +76,7 @@ export function BxgyRewardModal({
   // items, not gifts). Unknown stock (null) = unconstrained.
   const availFor = (o: { productId: string; variantSize: string }): number => {
     const st = stockFor(stockProducts, o.productId, o.variantSize)
-    return st === null ? Infinity : Math.max(0, st)
+    return st === null ? Infinity : Math.max(0, st - (reserved?.[optionKey(o)] ?? 0))
   }
 
   const addPick = (o: BXGYRewardOption) => {

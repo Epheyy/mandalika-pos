@@ -100,6 +100,7 @@ export const AdjustmentDrawer = memo(function AdjustmentDrawer({
         promo={pendingFulfillment.promo}
         options={pendingFulfillment.options}
         due={pendingFulfillment.due}
+        reserved={pendingFulfillment.reserved}
         {...(pendingFulfillment.spin ? { allowFewer: true, title: `Hadiah Spin Wheel · ${pendingFulfillment.due} putaran` } : {})}
         stockProducts={stockProducts}
         onConfirm={onBxgyConfirm}

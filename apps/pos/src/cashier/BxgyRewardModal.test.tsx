@@ -63,4 +63,11 @@ describe('BxgyRewardModal spin mode', () => {
   it('keeps the existing title when none is given', () => {
     expect(renderToStaticMarkup(BxgyRewardModal(base))).toContain('Pilih Hadiah')
   })
+  it('subtracts the prize units already placed from the stock cap', () => {
+    const tree = BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 5 } })
+    const plus = find(tree, (e) => e.props['aria-label'] === 'Tambah a · M')[0]
+    expect(plus.props.disabled).toBe(true)
+    const part = BxgyRewardModal({ ...base, allowFewer: true, reserved: { 'a|M': 4 } })
+    expect(find(part, (e) => e.props['aria-label'] === 'Tambah a · M')[0].props.disabled).toBe(false)
+  })
 })

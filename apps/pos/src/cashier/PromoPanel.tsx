@@ -74,7 +74,7 @@ function promoRuleLabel(p: Promotion): string {
   } else if (p.type === 'bundle') {
     base = 'Paket Bundel'
   } else if (p.type === 'spin_wheel') {
-    base = `Spin Wheel · 1 putaran per ${p.spinWheelConfig?.bundlesPerSpin ?? 0} bundel`
+    base = p.spinWheelConfig ? `Spin Wheel · 1 putaran per ${p.spinWheelConfig.bundlesPerSpin} bundel` : 'Spin Wheel'
   } else if (p.type === 'bundle_discount') {
     base = `${BUNDLE_DISCOUNT_LABEL} ${p.bundleDiscountConfig?.kind === 'percentage' ? `${p.value}%` : formatRupiah(p.value)}`
   } else base = 'Beli 1 gratis 1'
