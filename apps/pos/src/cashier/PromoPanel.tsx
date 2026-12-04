@@ -5,7 +5,7 @@ import { BUNDLE_DISCOUNT_LABEL, tieredOneLiner } from './promoCopy'
 import type { BundleFreedUnit } from './bundle'
 import { validatePromo, violationMessage, type AppliedPromoCode } from './promoValidate'
 import { Button } from '../components/ui/Button'
-import { unmetCartPrecondition, unmetPreconditionLabel } from './promoEligibility'
+import { isEffectivelyCombinable, unmetCartPrecondition, unmetPreconditionLabel } from './promoEligibility'
 
 type Promotion = components['schemas']['Promotion']
 type DiscountCode = components['schemas']['DiscountCode']
@@ -73,6 +73,8 @@ function promoRuleLabel(p: Promotion): string {
     base = 'Beli lebih, hemat lebih'
   } else if (p.type === 'bundle') {
     base = 'Paket Bundel'
+  } else if (p.type === 'spin_wheel') {
+    base = `Spin Wheel · 1 putaran per ${p.spinWheelConfig?.bundlesPerSpin ?? 0} bundel`
   } else if (p.type === 'bundle_discount') {
     base = `${BUNDLE_DISCOUNT_LABEL} ${p.bundleDiscountConfig?.kind === 'percentage' ? `${p.value}%` : formatRupiah(p.value)}`
   } else base = 'Beli 1 gratis 1'
@@ -242,7 +244,7 @@ export const PromoPanel = memo(function PromoPanel({
                         {p.name}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <CombinableTag combinable={!!p.combinable} />
+                        <CombinableTag combinable={isEffectivelyCombinable(p)} />
                         {autoPromotionIds.includes(p.id) && (
                           <span className="inline-block whitespace-nowrap rounded-chip bg-promo-bg px-2 py-1 text-xs font-semibold leading-none text-promo">
                             Otomatis
@@ -364,7 +366,7 @@ export const PromoPanel = memo(function PromoPanel({
                             {reason}
                           </span>
                         ) : (
-                          <CombinableTag combinable={!!promo.combinable} />
+                          <CombinableTag combinable={isEffectivelyCombinable(promo)} />
                         )}
                       </div>
                     </button>

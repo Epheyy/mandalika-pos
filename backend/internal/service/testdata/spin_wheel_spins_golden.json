@@ -423,5 +423,16 @@
       { "bundleGroup": 2, "isReward": true }
     ],
     "spins": 0
+  },
+  {
+    "name": "a paid line with bundle group 0 is not a bundle",
+    "bundlesPerSpin": 1,
+    "minPurchase": null,
+    "subtotal": 0,
+    "lines": [
+      { "bundleGroup": 0, "isReward": false },
+      { "bundleGroup": 1, "isReward": false }
+    ],
+    "spins": 1
   }
 ]

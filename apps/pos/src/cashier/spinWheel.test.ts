@@ -38,7 +38,7 @@ const bundleLines = (groups: number[]): CartItem[] => groups.map((g) => line(`b$
 const prizeLine = (qty: number): CartItem => line('prize', 0, { isReward: true, rewardPromotionId: 'S', quantity: qty })
 
 describe('spin wheel golden spins', () => {
-  it('fixture count is pinned', () => expect(cases).toHaveLength(11))
+  it('fixture count is pinned', () => expect(cases).toHaveLength(12))
   it.each(cases)('$name', (c) => {
     const cart = c.lines.map((l, i) => line(`p${i}`, 1000, { isReward: l.isReward, ...(l.bundleGroup == null ? {} : { bundleGroup: l.bundleGroup }) }))
     const promo = spin({ minPurchase: c.minPurchase ?? undefined }, c.bundlesPerSpin)

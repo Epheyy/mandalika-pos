@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CASHIER_INITIAL_STATE, cashierReducer } from './state/cashierReducer'
 import { heldOrderFromState, type HeldOrder } from './heldOrders'
 import { planHeldRestore, type HeldRestoreEnv } from './heldRestore'
+import { buildBundleLines } from './setBundles'
 
 const NOW = new Date('2026-06-13T07:30:00Z')
 const product = (id: string, sizes: Record<string, number>) => ({ id, name: `P-${id}`, isActive: true, variants: Object.entries(sizes).map(([size, price]) => ({ size, price, stock: 9 })) }) as never
@@ -86,5 +87,31 @@ describe('planHeldRestore', () => {
   })
   it('tells the cashier loyalty has to be picked again', () => {
     expect(planHeldRestore(held({ loyaltyDropped: true }), env()).notes).toContain('Poin dan Hadiah loyalti perlu dipilih ulang')
+  })
+})
+
+describe('planHeldRestore spin wheel', () => {
+  const big = { id: 'bp', name: 'BP', isActive: true, variants: [{ size: '120ml', price: 100000, stock: 9 }, { size: '2ml', price: 20000, stock: 9 }] } as never
+  const prize = product('pz', { S: 5000 })
+  const offer = { line: 'EXTRAIT DE PARFUM', lineLabel: '', lineShort: '', size: '120ml', price: 110000, largeVariantSize: '120ml', atomizerVariantSize: '2ml', vialVariantSize: '2ml' }
+  const catalog = { lines: [], pieces: [], products: [{ productId: 'bp', productName: 'BP', offers: [offer] }] } as never
+  const spin = promo({ id: 'S', name: 'Roda', type: 'spin_wheel', value: 0, combinable: true, spinWheelConfig: { bundlesPerSpin: 2, prizes: [{ productId: 'pz', variantSize: 'S' }] } })
+  const lines = [1, 2].flatMap((g) => buildBundleLines(offer as never, big, [big], g).lines)
+  const spinEnv = () => env({ products: [big, prize], promotions: [spin], bundleCatalog: catalog })
+  const pick = { productId: 'pz', productName: 'P-pz', variantSize: 'S', net: 0 }
+
+  it('reinstalls a spin with one pick as a 0 prize line, answered', () => {
+    const plan = planHeldRestore(held({ lines, promotions: [{ id: 'S', name: 'Roda' }], rewardPicks: { S: [pick] } }), spinEnv())
+    expect(plan.result.appliedPromotions.map((p) => p.id)).toEqual(['S'])
+    expect(plan.result.cart.filter((c) => c.isReward)).toEqual([expect.objectContaining({ productId: 'pz', quantity: 1, price: 0, rewardPromotionId: 'S' })])
+    expect(plan.result.spinAnswered.S).toBe(1)
+    expect(plan.notes.join('|')).not.toContain('pilih ulang')
+  })
+  it('restores a zero-pick spin as answered, not as "pilih ulang"', () => {
+    const plan = planHeldRestore(held({ lines, promotions: [{ id: 'S', name: 'Roda' }], rewardPicks: {} }), spinEnv())
+    expect(plan.result.appliedPromotions.map((p) => p.id)).toEqual(['S'])
+    expect(plan.result.cart.filter((c) => c.isReward)).toEqual([])
+    expect(plan.result.spinAnswered.S).toBe(1)
+    expect(plan.notes.join('|')).not.toContain('pilih ulang')
   })
 })

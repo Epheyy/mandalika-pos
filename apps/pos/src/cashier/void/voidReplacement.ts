@@ -43,9 +43,9 @@ const adjustment = (type: string | null | undefined, value: number | null | unde
 
 const unique = (xs: string[]): string[] => [...new Set(xs.filter((x) => x !== ''))]
 
-/** "bxgy:<promoId>:1" / "bundle:<promoId>:1" (backend allocate.go groupKey) -> promoId, else null. */
+/** "bxgy:<promoId>:1" / "bundle:<promoId>:1" / "spin:<promoId>:1" (backend allocate.go groupKey) -> promoId, else null. */
 const promoOfGroup = (group: string | null | undefined): string | null => {
-  const m = /^(?:bxgy|bundle):([^:]+):\d+$/.exec(group ?? '')
+  const m = /^(?:bxgy|bundle|spin):([^:]+):\d+$/.exec(group ?? '')
   return m ? m[1] : null
 }
 

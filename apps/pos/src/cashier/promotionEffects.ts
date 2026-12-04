@@ -14,6 +14,7 @@ export function removePromotionEffect(state: CashierState, id: string): CashierS
     ...state,
     cart: freed ? restoreBundle(state.cart, id, freed) : state.cart.filter(c => !(c.isReward && c.rewardPromotionId === id)),
     ...clearBundleEntry(state, id),
+    spinAnswered: omitKey(state.spinAnswered, id),
     appliedPromotions: state.appliedPromotions.filter(p => p.id !== id),
     appliedPromoCodes: state.appliedPromoCodes.filter(c => c.promotion?.id !== id),
   })
@@ -105,12 +106,13 @@ export function restoreAllBundles(
 // customer-based, not promo-based. Mirrors CLEAR_PROMOTIONS' cart handling.
 export function evictAllForExclusive(
   state: CashierState,
-): Pick<CashierState, 'cart' | 'bundleFreed' | 'bundleApplications'> {
+): Pick<CashierState, 'cart' | 'bundleFreed' | 'bundleApplications' | 'spinAnswered'> {
   const restored = restoreAllBundles(state.cart, state.bundleFreed)
   return {
     cart: restored.filter((c) => !(c.isReward && c.rewardPromotionId)),
     bundleFreed: {},
     bundleApplications: {},
+    spinAnswered: {},
   }
 }
 

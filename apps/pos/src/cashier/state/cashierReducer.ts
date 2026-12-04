@@ -71,6 +71,9 @@ export interface CashierState {
   // currently-owned nApp against this to catch anchor-qty reductions in
   // multi-application combos, which leave bundleFreed over-applied.
   bundleApplications: Record<string, number>
+  // Spin wheel: spins already answered (prize picked or "Tanpa hadiah") per promotion id, so extra bundles only
+  // ask for the NEW spins. Cleared wherever the promo's effect goes (removePromotionEffect, CART_CLEAR, SET_CUSTOMER).
+  spinAnswered: Record<string, number>
   // Checkout
   isCheckoutOpen: boolean
   paymentMethod: PaymentMethod
@@ -182,6 +185,7 @@ export const CASHIER_INITIAL_STATE: CashierState = {
   autoPrompts: [],
   bundleFreed: {},
   bundleApplications: {},
+  spinAnswered: {},
   isCheckoutOpen: false,
   paymentMethod: 'cash',
   amountPaid: '',
@@ -498,6 +502,7 @@ function baseReducer(
         autoPrompts: [],
         bundleFreed: {},
         bundleApplications: {},
+        spinAnswered: {},
         activeAdjustment: null,
         voidDraft: null,
         voidCorrectionChoice: 'adjust',
@@ -522,6 +527,7 @@ function baseReducer(
           (c.promotion.type !== 'bundle' && !(c.promotion.type === 'buy_x_get_y' && (c.promotion.bxgyConfig?.getProductIds ?? []).length > 0))),
         bundleFreed: {},
         bundleApplications: {},
+        spinAnswered: {},
       }
     }
 
@@ -601,6 +607,7 @@ function baseReducer(
           appliedPromotions: state.appliedPromotions.filter((p) => p.id !== action.promotion.id),
           cart,
           ...clearBundleEntry(state, action.promotion.id),
+          spinAnswered: omitKey(state.spinAnswered, action.promotion.id),
           activeAdjustment: null,
         }
       }
@@ -679,6 +686,7 @@ function baseReducer(
         cart: restored.filter((c) => !(c.isReward && c.rewardPromotionId)),
         bundleFreed: {},
         bundleApplications: {},
+        spinAnswered: {},
       }
     }
 

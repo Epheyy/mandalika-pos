@@ -37,7 +37,7 @@ func TestSpinWheelSpinsGolden(t *testing.T) {
 	if err = json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 11 {
+	if len(cases) != 12 {
 		t.Fatal("golden fixture count changed", len(cases))
 	}
 	for _, tc := range cases {

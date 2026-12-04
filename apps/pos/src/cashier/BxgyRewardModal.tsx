@@ -41,6 +41,9 @@ interface BxgyRewardModalProps {
   onCancel: () => void
   /** B2: render as the content of the Promo & Diskon sheet (back arrow) instead of a z-60 overlay. */
   inline?: boolean
+  /** Spin wheel: fewer picks than `due` are valid and a "Tanpa hadiah" button confirms the picks so far. */
+  allowFewer?: boolean
+  title?: string
 }
 
 function optionKey(o: { productId: string; variantSize: string }): string {
@@ -55,13 +58,15 @@ export function BxgyRewardModal({
   onConfirm,
   onCancel,
   inline = false,
+  allowFewer = false,
+  title,
 }: BxgyRewardModalProps) {
   // Each entry is one chosen reward unit (the same variant may appear more than
   // once). Length is capped at `due`.
   const [picks, setPicks] = useState<BxgyRewardPick[]>([])
 
   const remaining = due - picks.length
-  const canConfirm = picks.length === due
+  const canConfirm = allowFewer ? picks.length <= due : picks.length === due
 
   // A free reward is a giveaway — never let the cashier pick more units than are
   // in stock (independent of the allowNegativeStock setting, which governs SOLD
@@ -114,7 +119,7 @@ export function BxgyRewardModal({
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h3 className="truncate font-bold text-ink-900"><IconGift size={16} className="inline-block align-[-0.125em]" /> Pilih Hadiah</h3>
+            <h3 className="truncate font-bold text-ink-900"><IconGift size={16} className="inline-block align-[-0.125em]" /> {title ?? 'Pilih Hadiah'}</h3>
             <p className="truncate text-xs text-ink-500">{promo.name}</p>
           </div>
           {!inline && (
@@ -201,6 +206,11 @@ export function BxgyRewardModal({
           <Button variant="secondary" onClick={onCancel} className="flex-1">
             Batal
           </Button>
+          {allowFewer && remaining > 0 && (
+            <Button variant="secondary" onClick={() => onConfirm(picks)} className="flex-1">
+              Tanpa hadiah
+            </Button>
+          )}
           <Button onClick={() => onConfirm(picks)} disabled={!canConfirm} className="flex-1">
             Terapkan
           </Button>

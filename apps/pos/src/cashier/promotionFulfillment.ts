@@ -7,7 +7,7 @@ import { computeBundleFreed, shouldRemoveBundle, type BundleAssignment } from '.
 import { linkedPromoShape, bundleApplications, keyMatchesLine, bxgyRewardDue, bxgyRewardOptions, type BXGYRewardOption } from './pricing'
 import { effectivePromotionSelection, isRedundantPromoCode } from './promotionSelection'
 import { isEffectivelyCombinable } from './promoEligibility'
-import { spinPrizeUnits, spinWheelSpins } from './spinWheel'
+import { spinPrizeUnits, spinWheelOptions, spinWheelSpins } from './spinWheel'
 import { removePromotionEffect, evictAllForExclusive, reducePaidQty } from './promotionEffects'
 
 type Promotion = components['schemas']['Promotion']
@@ -19,7 +19,7 @@ export type FulfillmentPlan =
   | { kind: 'none' }
   | { kind: 'simple'; owner: PromotionOwner }
   | { kind: 'toggle'; promotion: Promotion }
-  | { kind: 'bxgy-picker'; owner: PromotionOwner; promo: Promotion; options: BXGYRewardOption[]; due: number }
+  | { kind: 'bxgy-picker'; owner: PromotionOwner; promo: Promotion; options: BXGYRewardOption[]; due: number; spin?: { spins: number; answered: number } }
   | { kind: 'bundle-picker'; owner: PromotionOwner; promo: Promotion; cfg: NonNullable<Promotion['bundleConfig']>; cart: CartItem[] }
   | { kind: 'ready'; next: CashierState }
 
@@ -57,6 +57,38 @@ function install(base: CashierState, owner: PromotionOwner): CashierState {
   }
 }
 
+// A promotion applied directly or through a linked code.
+const isApplied = (state: CashierState, id: string): boolean =>
+  state.appliedPromotions.some(p => p.id === id) || state.appliedPromoCodes.some(c => c.promotion?.id === id)
+
+// Spin wheel: the cashier answers `spins - answered` spins, each a prize or nothing ("Tanpa hadiah"), so a picker is
+// always offered (never auto-ready) and zero picks are a valid answer. An already-applied spin is planned on `state`
+// itself (no prepare, no install): extra spins merge their prizes into the existing prize lines.
+function planSpinWheel(state: CashierState, owner: PromotionOwner, promo: Promotion, products: Product[], choice?: FulfillmentChoice): FulfillmentPlan {
+  const applied = isApplied(state, promo.id)
+  const base = applied ? state : prepare(state, owner, promo)
+  const spins = spinWheelSpins(promo, base.cart, base.cart.reduce((n, c) => n + c.subtotal, 0))
+  const answered = applied ? state.spinAnswered[promo.id] ?? 0 : 0
+  if (applied && spins <= answered) return choice ? { kind: 'none' } : { kind: 'toggle', promotion: promo }
+  const options = spinWheelOptions(promo, products)
+  if (spins < 1 || options.length === 0 || (choice && choice.kind !== 'bxgy')) return { kind: 'none' }
+  const due = spins - answered
+  if (!choice) return { kind: 'bxgy-picker', owner, promo, options, due, spin: { spins, answered } }
+  const picks = choice.kind === 'bxgy' ? choice.picks : []
+  if (picks.length > due) return { kind: 'none' }
+  let cart = base.cart
+  for (const pick of picks) {
+    const option = options.find(o => o.productId === pick.productId && o.variantSize === pick.variantSize)
+    if (!option) return { kind: 'none' }
+    const at = cart.findIndex(c => c.isReward && c.rewardPromotionId === promo.id && c.productId === option.productId && c.variantSize === option.variantSize)
+    if (at >= 0) cart = cart.map((c, i) => (i === at ? { ...c, quantity: c.quantity + 1, subtotal: 0 } : c))
+    else cart = [...cart, { productId: option.productId, productName: option.productName, variantSize: option.variantSize,
+      price: option.net, quantity: 1, subtotal: 0, isReward: true, rewardPromotionId: promo.id }]
+  }
+  const next = { ...base, cart, spinAnswered: { ...base.spinAnswered, [promo.id]: spins } }
+  return { kind: 'ready', next: applied ? { ...next, activeAdjustment: null } : install(next, owner) }
+}
+
 // The screen uses this for both paths and the reducer recomputes it against the
 // current state at confirm time. A pending picker carries its original mechanics
 // snapshot; it cannot install an owner or move goods merely by opening.
@@ -65,6 +97,7 @@ export function planPromotionFulfillment(
 ): FulfillmentPlan {
   if (owner.kind === 'code' && isRedundantPromoCode(state.appliedPromotions, state.appliedPromoCodes, owner.code)) return { kind: 'none' }
   const promo = ownerMechanics(owner)
+  if (promo?.type === 'spin_wheel') return planSpinWheel(state, owner, promo, products, choice)
   if (owner.kind === 'direct' && state.appliedPromotions.some(p => p.id === owner.promotion.id)) {
     // A late second picker confirmation is not a request to toggle the winner.
     return choice ? { kind: 'none' } : { kind: 'toggle', promotion: owner.promotion }

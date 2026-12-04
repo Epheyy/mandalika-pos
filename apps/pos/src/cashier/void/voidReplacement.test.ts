@@ -111,6 +111,17 @@ describe('heldOrderFromVoidedOrder', () => {
       'Kode Promo lain (jika ada) harus dipasang ulang di Promo & Diskon',
     ])
   })
+  it('a spin:S:1 Rp0 line becomes rewardPicks[S] and re-installs S without loyaltyDropped', () => {
+    const spinItems = [
+      bundle('large', 'p1'), bundle('atomizer', 'p2'), bundle('vial', 'p3'),
+      plain({ id: 'sp', productId: 'p5', productName: 'R', variantSize: '5ml', price: 0, quantity: 1, subtotal: 0, netAmount: 0, refundGroup: 'spin:S:1' }),
+    ].map((it) => (it.bundleGroup != null ? { ...it, refundGroup: 'spin:S:1' } : it))
+    const h = heldOrderFromVoidedOrder({ ...order, items: spinItems }, 1)
+    expect(h.rewardPicks.S).toEqual([{ productId: 'p5', productName: 'R', variantSize: '5ml', net: 0 }])
+    expect(h.promotions.map((p) => p.id)).toEqual(['S'])
+    expect(h.loyaltyDropped).toBe(false)
+    expect(h.lines.map((l) => l.productId)).not.toContain('p5')
+  })
   it('drops a Rp0 line without a group as a loyalty reward', () => {
     const h = heldOrderFromVoidedOrder({ ...order, items: [plain({}), plain({ id: 'x', productId: 'p9', price: 0, subtotal: 0, netAmount: 0 })] }, 1)
     expect(h.lines.map((l) => l.productId)).toEqual(['p4'])

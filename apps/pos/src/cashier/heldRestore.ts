@@ -113,7 +113,9 @@ export function planHeldRestore(held: HeldOrder, env: HeldRestoreEnv): HeldResto
     const mech = ownerMechanics(owner)
     const picks = promoId ? held.rewardPicks[promoId] : undefined
     const separate = !!mech && isSeparateSetBxgy(mech)
-    const choice: FulfillmentChoice | undefined = separate && picks && picks.length > 0 ? { kind: 'bxgy', picks } : undefined
+    // A spin answered with "Tanpa hadiah" has no picks: it still restores as answered (zero picks), not "pilih ulang".
+    const choice: FulfillmentChoice | undefined = mech?.type === 'spin_wheel' ? { kind: 'bxgy', picks: picks ?? [] }
+      : separate && picks && picks.length > 0 ? { kind: 'bxgy', picks } : undefined
     const plan = planPromotionFulfillment(state, owner, env.products, choice)
     if (plan.kind === 'simple') {
       push(owner.kind === 'direct'

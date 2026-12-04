@@ -13,7 +13,10 @@ type Product = components['schemas']['Product']
 /** Distinct bundle groups among the paid lines (a prize line never counts). Mirrors Go countSaleBundles. */
 export function countSaleBundles(cart: readonly CartItem[]): number {
   const groups = new Set<number>()
-  for (const c of cart) if (!c.isReward && c.bundleGroup != null) groups.add(c.bundleGroup)
+  for (const c of cart) {
+    const group = c.bundleGroup ?? 0
+    if (!c.isReward && group > 0) groups.add(group)
+  }
   return groups.size
 }
 
