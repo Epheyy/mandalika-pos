@@ -113,7 +113,7 @@ import { VOID_BLOCKED_DRAFT, type VoidAvailabilityInput } from './void/voidRules
 import { useSplitDraft } from './useSplitDraft'
 import { useOpenCartDraft } from './useOpenCartDraft'
 import { autoReconcileFingerprint, autoRunAllowed, autoSetWouldChange, hasAutoPromotions } from './autoPromoRun'
-import { spinAutoOpenTarget } from './spinAutoOpen'
+import { spinAutoOpenReady } from './spinAutoOpen'
 import { draftChargedSummary } from './splitDraft'
 
 type FontSize = 'sm' | 'md' | 'lg'
@@ -811,7 +811,7 @@ export default function CashierScreen() {
   // Spin wheel with "Terapkan otomatis": the prize pop-up opens by itself once per spin count earned. It does NOT go
   // through handleAutoPrompt (state.autoPrompts is one commit stale here) and the spin is never an auto promo: the
   // confirmed prizes are direct-owned. Closing it without picks leaves the promo tappable (spinAutoOpened holds the count).
-  const spinTarget = autoAllowed ? spinAutoOpenTarget(state, promotions, { now: new Date(), outletId: authStore.outletId ?? '', timezone: outletTimezone }) : null
+  const spinTarget = autoAllowed ? spinAutoOpenReady(state, promotions, displayProducts, { now: new Date(), outletId: authStore.outletId ?? '', timezone: outletTimezone }) : null
   useEffect(() => {
     if (!spinTarget) return
     const promotion = promotions.find((p) => p.id === spinTarget.promotionId)

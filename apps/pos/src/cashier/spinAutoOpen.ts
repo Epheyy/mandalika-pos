@@ -4,8 +4,11 @@ import type { AutoPromoContext } from './autoPromos'
 import { isEffectivelyCombinable } from './promoEligibility'
 import { validatePromo } from './promoValidate'
 import { spinWheelSpins } from './spinWheel'
+import { autoSetWouldChange } from './autoPromoRun'
+import { planPromotionFulfillment } from './promotionFulfillment'
 
 type Promotion = components['schemas']['Promotion']
+type Product = components['schemas']['Product']
 
 const byAge = (a: Promotion, b: Promotion): number =>
   a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
@@ -33,4 +36,22 @@ export function spinAutoOpenTarget(
     }
   }
   return null
+}
+
+/**
+ * The target the screen may act on now: only once the auto reconcile has settled (else a promo it is about to install,
+ * e.g. a non-combinable one, would be evicted by the prize confirm), no other adjustment panel is open, and the spin
+ * actually offers a picker (a spin with no usable prize opens an empty sheet and must not be recorded).
+ */
+export function spinAutoOpenReady(
+  state: CashierState, promotions: readonly Promotion[], products: readonly Product[], ctx: AutoPromoContext,
+): { promotionId: string; spins: number } | null {
+  if (state.activeAdjustment !== null) return null
+  const target = spinAutoOpenTarget(state, promotions, ctx)
+  if (!target) return null
+  if (autoSetWouldChange(state, { promotions, products, ctx })) return null
+  const promotion = promotions.find((p) => p.id === target.promotionId)
+  if (!promotion) return null
+  const plan = planPromotionFulfillment(state, { kind: 'direct', promotion }, [...products])
+  return plan.kind === 'bxgy-picker' ? target : null
 }

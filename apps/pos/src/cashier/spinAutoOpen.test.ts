@@ -4,7 +4,7 @@ import { cashierReducer, CASHIER_INITIAL_STATE, type CashierState } from './stat
 import { planPromotionFulfillment } from './promotionFulfillment'
 import { reconcileAutoPromos } from './autoPromos'
 import { autoPromptLabel } from './promoCopy'
-import { spinAutoOpenTarget } from './spinAutoOpen'
+import { spinAutoOpenReady, spinAutoOpenTarget } from './spinAutoOpen'
 
 type Promotion = components['schemas']['Promotion']
 type CartItem = components['schemas']['CartItem']
@@ -93,5 +93,30 @@ describe('spin wheel auto prompt', () => {
   })
   it('labels the spin prompt', () => {
     expect(autoPromptLabel({ promotionId: S, promotionName: 'Roda Hadiah', reason: 'spin' })).toBe('Promo Roda Hadiah berlaku · Catat hadiah spin wheel')
+  })
+})
+
+describe('spinAutoOpenReady (gate)', () => {
+  const exclusiveAuto = (): Promotion => ({ id: 'x', name: 'X', type: 'percentage', value: 10, isActive: true, codeOnly: false, autoApply: true,
+    createdAt: '2026-01-01', combinable: false, minPurchase: 150000 }) as Promotion
+  const ready = (s: CashierState, promos: Promotion[] = [spin()], prods = products) => spinAutoOpenReady(s, promos, prods, ctx)
+
+  it('is null while the reconcile would still install a non-combinable promo, and after it is applied (F13)', () => {
+    const promos = [spin(), exclusiveAuto()]
+    const s = withBundles(2)
+    expect(spinAutoOpenTarget(s, promos, ctx)).toEqual({ promotionId: S, spins: 1 })
+    expect(ready(s, promos)).toBeNull()
+    const r = reconcileAutoPromos({ state: s, autoPromotionIds: [], dismissedPromotionIds: [], promotions: promos, products, ctx })
+    expect(r.autoPromotionIds).toEqual(['x'])
+    expect(ready(r.next, promos)).toBeNull()
+  })
+  it('opens when settled with a picker available', () => {
+    expect(ready(withBundles(2))).toEqual({ promotionId: S, spins: 1 })
+  })
+  it('is null while another adjustment panel is open', () => {
+    expect(ready({ ...withBundles(2), activeAdjustment: 'discount' as CashierState['activeAdjustment'] })).toBeNull()
+  })
+  it('is null when the spin has no usable prize option', () => {
+    expect(ready(withBundles(2), [spin()], [])).toBeNull()
   })
 })
