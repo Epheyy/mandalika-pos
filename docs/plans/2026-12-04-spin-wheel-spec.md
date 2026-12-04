@@ -1,6 +1,6 @@
 # Spin wheel promotion (item 5 of the owner's POS order from the auditor mock-up): design spec
 
-Status: **DRAFT**, all owner questions answered; waiting on the owner's approval.
+Status: **APPROVED** by the owner 2026-12-04 ("Approve the spec", typed in the spin wheel session).
 Tags: **[OWNER]** = the owner decided; **[CLAUDE]** = my call, open to correction.
 
 ## 1. Why
