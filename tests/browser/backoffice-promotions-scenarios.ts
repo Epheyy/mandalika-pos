@@ -574,7 +574,11 @@ export async function spinWheelPromoForm(page: ScenarioPage) {
 
   await page.getByRole('button', { name: 'Tambah Promosi', exact: true }).click()
   await dialog.getByLabel('Nama Promosi *').fill('Spin Akhir Tahun')
+  // positive control: a plain type shows the product-scope picker, so the locator below matches something
+  const scopePicker = dialog.getByText('Varian Spesifik (opsional)', { exact: true })
+  await scopePicker.waitFor()
   await dialog.getByRole('radio', { name: /Spin Wheel/ }).click()
+  check((await scopePicker.count()) === 0, 'the product-scope picker is hidden for a spin promotion')
   check((await dialog.getByRole('radio', { name: /Spin Wheel/ }).getAttribute('aria-checked')) === 'true', 'Spin Wheel is picked')
   check((await dialog.getByLabel('Nilai Diskon (1% – 100%) *', { exact: true }).count()) === 0, 'no value field for a spin promotion')
   check((await dialog.getByRole('switch', { name: /Bisa dikombinasikan/ }).count()) === 0, 'no combinable switch for a spin promotion')

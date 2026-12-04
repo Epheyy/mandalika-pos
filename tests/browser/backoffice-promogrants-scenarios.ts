@@ -41,6 +41,8 @@ export const spinWheelGrants = async (page: ScenarioPage) => {
   check(!grantCalls[0]?.get('promotionType'), 'the unfiltered request carries no promotionType')
   results.push({ step: 'unfiltered', query: grantCalls[0]?.toString() })
 
+  await page.getByRole('columnheader', { name: 'Jenis', exact: true }).waitFor()
+  check((await page.getByLabel('Jenis', { exact: true }).locator('option', { hasText: 'Spin Wheel' }).count()) === 1, 'the Jenis filter offers Spin Wheel')
   await page.getByLabel('Jenis', { exact: true }).selectOption('spin_wheel')
   await page.getByRole('row', { name: /SYN-0002/ }).waitFor({ state: 'detached' })
   check(grantCalls.some((q) => q.get('promotionType') === 'spin_wheel'), 'the Spin Wheel filter sends promotionType=spin_wheel')

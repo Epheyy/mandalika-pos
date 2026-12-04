@@ -33,7 +33,7 @@ Chromium gate (`corepack pnpm browser:ci`): 86 passed (the 83 existing plus BO-S
 | `compare-popup-1366.jpg`, `compare-popup-1440.jpg` | "Hadiah Spin Wheel · 2 putaran" (left) beside "Pilih Hadiah" (right): same header icon and subtitle, teal status strip, option cards with Gratis chip and stepper, footer. The spin pop-up adds the middle "Tanpa hadiah" button; "Terapkan" is enabled with 0 picks there and disabled in the BXGY pop-up until a pick is made. |
 | `kartu-stok-1366.jpg`, `kartu-stok-1440.jpg` | Kartu Stok of Vanilla Musk after steps 3 and 4 (table scrolled right so the Tanda column shows `Hadiah spin wheel`, the Refund row with its reason). |
 | `hadiah-promo-1366.jpg`, `hadiah-promo-1440.jpg` | Hadiah Promo after step 3: Rp 450.000, 1 item, 1 transaction, Spin Wheel type. |
-| `pos-cart-with-prize-1366.jpg` | The cart after pick 1 + Tanpa hadiah: the Hadiah line (Gratis) and the Spin Synthetic promo row. |
+| `pos-cart-with-prize-1366.jpg` | The cart after pick 1 + Tanpa hadiah: the Hadiah line (Gratis) and the Spin Akhir Tahun QA promo row. |
 
 No drift found: the spin surfaces reuse the existing form, tile and picker components, so fonts, chip tones and spacing match the BXGY ones.
 
