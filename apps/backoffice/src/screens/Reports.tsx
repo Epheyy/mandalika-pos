@@ -4,6 +4,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { useActiveOutletId, useOutlet } from '../outlet'
 import { localDay } from '../lib/businessDay'
+import { activeOutletName } from '../lib/outletCoverage'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { paymentFilterOptions } from '../lib/paymentOptions'
 import { OrdersPanel } from './Orders'
@@ -153,6 +154,8 @@ export default function Reports() {
   )
   const payOptions = withCurrent(paymentFilterOptions(aq.data?.paymentMethods, [], historicalPay), fPay)
   const outlets = ouq.data ?? []
+  // The outlet a scoped tab's data comes from, by name: a Manajer with no choice is scoped to their home outlet.
+  const activeName = activeOutletName(activeOutletId, outlets)
 
   return (
     <div className="p-6 space-y-5">
@@ -276,7 +279,7 @@ export default function Reports() {
           dateFrom={dateFrom}
           dateTo={dateTo}
           outletId={outletId ?? ''}
-          outletName={outletId ? (outlets.find((o) => o.id === outletId)?.name ?? 'Outlet terpilih') : null}
+          outletName={activeName}
         />
       )}
 
@@ -286,7 +289,7 @@ export default function Reports() {
           b={rb.range}
           outletId={outletId ?? ''}
           hasActiveOutlet={activeOutletId !== null}
-          outletName={activeOutletId ? (outlets.find((o) => o.id === activeOutletId)?.name ?? 'Outlet terpilih') : null}
+          outletName={activeName}
         />
       )}
 

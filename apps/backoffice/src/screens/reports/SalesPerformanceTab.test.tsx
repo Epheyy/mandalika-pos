@@ -36,6 +36,14 @@ describe('SalesPerformanceTab', () => {
     expect(out).toContain('Ramah sekali')
     expect(out).toContain('Dinilai &lt; 60 detik')
   })
+  it('lets a long Pendapatan wrap between Rp and the amount, three tiles per row until a wide screen', () => {
+    const out = view({ ...report, totals: { ...report.totals, revenue: 84553900000 } })
+    const strip = out.match(/<div class="([^"]*)" aria-label="Ringkasan">/)
+    expect(strip?.[1].split(' ')).toEqual(expect.arrayContaining(['grid-cols-2', 'lg:grid-cols-3', 'min-[112.5rem]:grid-cols-6']))
+    expect(strip?.[1]).not.toContain('lg:grid-cols-6')
+    expect(out).toContain('<span>Rp</span> <span>84.553.900.000</span>')
+    expect(out).not.toContain('Rp\u00a084.553.900.000')
+  })
   it('shows the empty state without rows', () => {
     const out = view({ data: [], totals: { transactions: 0, revenue: 0, receiptsSent: 0, ratingsReceived: 0, responseRate: 0, starCounts: [0, 0, 0, 0, 0], flaggedCount: 0 } })
     expect(out).toContain('Belum ada penilaian bulan ini.')

@@ -58,3 +58,9 @@ export function activeOutletOf(chosen: string | null, user: CoverageUser | null 
   if (chosen) return chosen
   return outletCoverageOf(user).allowCombined ? null : (user?.outletId ?? null)
 }
+
+/** Label of the active outlet (from activeOutletOf) for report summaries; null = all outlets. */
+export function activeOutletName(activeId: string | null, outlets: readonly { id: string; name: string }[]): string | null {
+  if (!activeId) return null
+  return outlets.find((o) => o.id === activeId)?.name ?? 'Outlet terpilih'
+}

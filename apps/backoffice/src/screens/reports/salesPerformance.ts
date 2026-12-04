@@ -45,6 +45,12 @@ export function monthRange(ym: string): { from: string; to: string } | null {
 /** 0.4286 -> "43%". */
 export const percentText = (rate: number): string => `${Math.round((Number.isFinite(rate) ? rate : 0) * 100)}%`
 
+/** "Rp 1.500.000" -> Rp + 1.500.000. Intl puts a no-break space there, which keeps a long amount on one line. */
+export function splitCurrency(text: string): { unit: string; amount: string } {
+  const m = /^(\S*)\s+(.+)$/.exec(text)
+  return m ? { unit: m[1], amount: m[2] } : { unit: '', amount: text }
+}
+
 /** 4.256 -> "4,3"; absent (no ratings) -> "-". */
 export function avgText(avg: number | undefined | null): string {
   if (avg == null || !Number.isFinite(avg)) return '-'

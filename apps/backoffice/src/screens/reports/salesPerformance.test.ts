@@ -2,10 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { createClient } from '@mandalika/api'
 import {
   RATINGS_PAGE_SIZE, avgText, isProblemTag, monthOfDay, monthRange, percentText, ratingFlags, ratingTagLabel, ratingsParams,
-  ratingsSalesmanFilter, salesmanLabel, starShares,
+  ratingsSalesmanFilter, salesmanLabel, splitCurrency, starShares,
 } from './salesPerformance'
 
 describe('salesPerformance helpers', () => {
+  it('splitCurrency separates Rp from the digits at the no-break space Intl puts there', () => {
+    expect(splitCurrency('Rp\u00a084.553.900.000')).toEqual({ unit: 'Rp', amount: '84.553.900.000' })
+    expect(splitCurrency('-Rp\u00a01.500')).toEqual({ unit: '-Rp', amount: '1.500' })
+    expect(splitCurrency('Rp 0')).toEqual({ unit: 'Rp', amount: '0' })
+    expect(splitCurrency('80642')).toEqual({ unit: '', amount: '80642' })
+  })
   it('monthRange gives the first and last day, leap years included', () => {
     expect(monthRange('2026-11')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
     expect(monthRange('2026-12')).toEqual({ from: '2026-12-01', to: '2026-12-31' })

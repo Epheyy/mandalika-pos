@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Outlet } from '@mandalika/api'
-import { activeOutletOf, coveredOutlets, outletCoverageOf, restoreChoice } from './outletCoverage'
+import { activeOutletName, activeOutletOf, coveredOutlets, outletCoverageOf, restoreChoice } from './outletCoverage'
 import { resolveOutletPref } from './outletPref'
 import { OutletSwitcherView } from '../outlet'
 
@@ -88,6 +88,26 @@ describe('activeOutletOf', () => {
   it('stays combined (null) for admin and an All manager with no choice', () => {
     expect(activeOutletOf(null, { role: 'admin', outletId: null })).toBeNull()
     expect(activeOutletOf(null, mgr([], true, null))).toBeNull()
+  })
+})
+
+describe('activeOutletName', () => {
+  const nameFor = (chosen: string | null, user: Parameters<typeof activeOutletOf>[1]) => activeOutletName(activeOutletOf(chosen, user), all)
+  it('names the home outlet of a single-outlet or covered manager with no choice, where the server scopes them', () => {
+    expect(nameFor(null, mgr(['A']))).toBe('Outlet A')
+    expect(nameFor(null, mgr(['B', 'C']))).toBe('Outlet B')
+  })
+  it('names the chosen outlet', () => {
+    expect(nameFor('C', mgr(['B', 'C']))).toBe('Outlet C')
+    expect(nameFor('A', { role: 'admin', outletId: null })).toBe('Outlet A')
+  })
+  it('is null (all outlets) for admin and an All manager with no choice', () => {
+    expect(nameFor(null, { role: 'admin', outletId: null })).toBeNull()
+    expect(nameFor(null, mgr([], true, null))).toBeNull()
+  })
+  it('reads Outlet terpilih for an id missing from the list', () => {
+    expect(activeOutletName('Z', all)).toBe('Outlet terpilih')
+    expect(activeOutletName('A', [])).toBe('Outlet terpilih')
   })
 })
 

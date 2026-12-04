@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SalesPerformanceReport, SalesPerformanceRow, SalesRating } from '@mandalika/api'
 import { Star } from 'lucide-react'
 import { api } from '../../api'
@@ -13,12 +13,18 @@ import { SlideOver } from '../../ui/SlideOver'
 import { ReportPager } from './ReportPager'
 import {
   FLAG_HINT, RATINGS_PAGE_SIZE, avgText, isProblemTag, monthOfDay, monthRange, percentText, ratingFlags, ratingsParams,
-  ratingsSalesmanFilter, ratingTagLabel, salesmanLabel, starShares,
+  ratingsSalesmanFilter, ratingTagLabel, salesmanLabel, splitCurrency, starShares,
 } from './salesPerformance'
 
 const money = (n: number) => BRAND.currency.format(n)
 const STAR_TONE = ['bg-danger', 'bg-warn', 'bg-paper-2', 'bg-ok/60', 'bg-ok'] as const
 const dayText = (iso: string) => iso.slice(0, 10)
+
+/** Rp and the digits as separate pieces with a plain space between, so a long amount wraps inside its tile. */
+function TileMoney({ n }: { n: number }) {
+  const { unit, amount } = splitCurrency(money(n))
+  return unit ? <><span>{unit}</span> <span>{amount}</span></> : <>{amount}</>
+}
 
 /** Compact 5-segment distribution (1 star .. 5 stars), left to right. */
 function StarBar({ counts }: { counts: readonly number[] }) {
@@ -83,9 +89,9 @@ interface ViewProps {
 /** Summary strip + per-salesperson table (presentational). */
 export function SalesPerformanceView({ report, loading, error, onRetry, onOpen }: ViewProps) {
   const t = report?.totals
-  const tiles: Array<[string, string]> = [
+  const tiles: Array<[string, ReactNode]> = [
     ['Transaksi', String(t?.transactions ?? 0)],
-    ['Pendapatan', money(t?.revenue ?? 0)],
+    ['Pendapatan', <TileMoney n={t?.revenue ?? 0} />],
     ['Struk terkirim', String(t?.receiptsSent ?? 0)],
     ['Penilaian', String(t?.ratingsReceived ?? 0)],
     ['Respons %', percentText(t?.responseRate ?? 0)],
@@ -93,10 +99,11 @@ export function SalesPerformanceView({ report, loading, error, onRetry, onOpen }
   ]
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6" aria-label="Ringkasan">
+      {/* Six across only from 1800 px (rem, so Tailwind orders it after lg): below that a Rupiah total does not fit a sixth of the row. */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 min-[112.5rem]:grid-cols-6" aria-label="Ringkasan">
         {tiles.map(([label, value]) => (
-          <Card key={label} className="p-4">
-            <p className="text-xl font-black text-gray-900">{value}</p>
+          <Card key={label} className="min-w-0 p-4">
+            <p className="break-words text-xl font-black tabular-nums text-gray-900">{value}</p>
             <p className="text-xs text-ink-500">{label}</p>
           </Card>
         ))}
