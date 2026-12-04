@@ -304,12 +304,13 @@ export default function Reports() {
           key={`${outletId}|${dateFrom}|${dateTo}|${fStatus}|${fPay}`}
           filters={{ dateFrom, dateTo, status: fStatus, payment: fPay, q: '' }}
           outletId={outletId}
+          activeOutletId={activeOutletId}
           outlets={outlets}
           paymentMethods={aq.data?.paymentMethods}
         />
       )}
 
-      {tab === 'shifts' && !rangeError && <ShiftsTab dateFrom={dateFrom} dateTo={dateTo} outletId={outletId} outlets={outlets} />}
+      {tab === 'shifts' && !rangeError && <ShiftsTab dateFrom={dateFrom} dateTo={dateTo} outletId={outletId} activeOutletId={activeOutletId} outlets={outlets} />}
     </div>
   )
 }

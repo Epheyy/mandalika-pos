@@ -5,6 +5,7 @@ import { exportCutoffLabel, orderExportPager } from '../ordersExportPaging'
 import { Download, ShoppingBag, TrendingUp, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
 import { api } from '../../api'
 import { exportToCSV, buildExportName } from '../../lib/csvUtils'
+import { exportScopeOf } from '../../lib/outletCoverage'
 import { BRAND } from '../../lib/brand'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -26,6 +27,8 @@ const statusBadge = (st: string) => <Badge tone={orderStatusTone(st)}>{orderStat
 interface ExportTabProps {
   filters: OrderFilters
   outletId: string | null | undefined
+  /** The outlet the server scopes to (choice, else home); names the export. null = all outlets. */
+  activeOutletId: string | null
   outlets: Outlet[]
   /** Configured methods, to label payment lines; absent = raw ids. */
   paymentMethods?: ReadonlyArray<{ id: string; label: string }>
@@ -33,7 +36,7 @@ interface ExportTabProps {
 
 /** Laporan > Ekspor: server totals + one server-paged page of orders; the CSV pages
  * the whole filtered set on click instead of keeping every order in the browser. */
-export function ExportTab({ filters, outletId, outlets, paymentMethods }: ExportTabProps) {
+export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentMethods }: ExportTabProps) {
   // Paging is URL state; the hub remounts this tab on a filter change and sets hal back to 1 in the same patch.
   const [paging, setPaging] = useListState(PAGING_SCHEMA)
   const page = pageOf(paging.hal)
@@ -91,7 +94,7 @@ export function ExportTab({ filters, outletId, outlets, paymentMethods }: Export
 
   const exportName = (prefix: string) =>
     buildExportName(prefix, [
-      outletId ? outletName(outletId) : 'semua-outlet',
+      exportScopeOf(activeOutletId, outlets.find((o) => o.id === activeOutletId)?.name ?? null),
       filters.status || undefined,
       filters.payment || undefined,
       filters.dateFrom ? `dari-${filters.dateFrom}` : 'semua-tanggal',

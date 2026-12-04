@@ -47,7 +47,7 @@ const locLabel = (t: string) => (t === 'warehouse' ? 'Gudang' : 'Outlet')
 
 /** Persetujuan Stok: pending adjustment requests, submitted stock counts and Stok Masuk/Keluar documents, oldest first. */
 export default function ApprovalQueue() {
-  const { outletId: headerOutletId, outlets } = useOutlet()
+  const { outletId: headerOutletId, activeOutletId, activeOutletName, outlets } = useOutlet()
   const [state, setState] = useListState(LIST_SCHEMA)
   const [selected, setSelected] = useState<ApprovalQueueItem | null>(null)
   const pageSize = PAGE_SIZES.includes(state.per) ? state.per : LIST_SCHEMA.per.default
@@ -76,7 +76,8 @@ export default function ApprovalQueue() {
     notifyApprovalsChanged()
   }
 
-  const scopeName = headerOutletId ? outlets.find((o) => o.id === headerOutletId)?.name : undefined
+  // The outlet the queue is scoped to: a Manajer with no choice sees their home outlet, not "Semua outlet".
+  const scopeName = activeOutletId ? (activeOutletName ?? 'Outlet terpilih') : null
   const outletOptions = [
     { value: '', label: scopeName ? `${scopeName} (sesuai header)` : 'Semua outlet' },
     ...outlets.map((o) => ({ value: o.id, label: o.name })),

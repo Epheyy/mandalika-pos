@@ -12,6 +12,7 @@ import { usePolledQuery } from '../hooks/usePolledQuery'
 import { TableSkeleton } from '../components/Skeleton'
 import { completeAfterFlush, createLineSaver, type PendingEdits } from '../lib/pendingEdits'
 import { exportToCSV, exportToXLSX, buildExportName } from '../lib/csvUtils'
+import { exportScopeOf } from '../lib/outletCoverage'
 import { ImportExportMenu } from '../ui/ImportExportMenu'
 import { Button } from '../ui/Button'
 import { Input, Select, Textarea, fieldClass } from '../ui/Field'
@@ -42,7 +43,7 @@ const isWholeCount = (text: string) => /^\d+$/.test(text)
 const lineKey = (it: StockCountItem) => `${it.productId}|${it.variantSize}`
 
 export default function StockCount() {
-  const { outletId, outlets: ctxOutlets, allowCombined } = useOutlet()
+  const { outletId, activeOutletId, activeOutletName, outlets: ctxOutlets, allowCombined } = useOutlet()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const scq = usePolledQuery<ListResult<StockCount>>(() => api.listStockCounts(page, pageSize), [outletId, page, pageSize])
@@ -339,7 +340,7 @@ export default function StockCount() {
       Selesai: sc.completedAt ? sc.completedAt.slice(0, 10) : '',
       'Jumlah Item': sc.items.length,
     }))
-    const scope = outletId ? (ctxOutlets.find((o) => o.id === outletId)?.name ?? null) : 'semua-outlet'
+    const scope = exportScopeOf(activeOutletId, activeOutletName)
     const name = buildExportName('opname-produk', [scope])
     if (fmt === 'csv') exportToCSV(exportRows, name)
     else exportToXLSX(exportRows, name)
