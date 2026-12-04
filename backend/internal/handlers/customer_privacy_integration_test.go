@@ -151,14 +151,18 @@ func TestCustomerPrivacyPostgres(t *testing.T) {
 			r.Get("/customers/{id}/points", h.PointTransactions)
 		})
 	})
-	get := func(token, path string) (int, http.Header, string) {
+	getAt := func(token, outletHdr, path string) (int, http.Header, string) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Authorization", "Bearer "+token)
+		if outletHdr != "" {
+			r.Header.Set("X-Outlet-Id", outletHdr)
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w.Code, w.Header(), w.Body.String()
 	}
+	get := func(token, path string) (int, http.Header, string) { return getAt(token, "", path) }
 	decode := func(raw string) []map[string]any {
 		t.Helper()
 		var e struct {
@@ -422,7 +426,13 @@ func TestCustomerPrivacyPostgres(t *testing.T) {
 
 	t.Run("pull bundle ships no customers and no discount-code customer names", func(t *testing.T) {
 		for _, who := range []string{"cashier", "cashMC", "mgrMC", "admin"} {
-			code, _, body := get(tok[who], "/sync/pull")
+			// A POS always sends its terminal's outlet; an admin's token outlet is never used
+			// (owner, 2026-12-04), so the admin pulls with the header a bound tablet sends.
+			hdr := ""
+			if who == "admin" {
+				hdr = outlet
+			}
+			code, _, body := getAt(tok[who], hdr, "/sync/pull")
 			if code != http.StatusOK {
 				t.Fatalf("%s pull = %d %s", who, code, body)
 			}

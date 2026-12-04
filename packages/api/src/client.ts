@@ -279,7 +279,8 @@ export interface ClientOptions {
   baseUrl: string
   /** Returns the current access token, or null when unauthenticated. */
   getToken: () => string | null
-  /** Active outlet id sent as X-Outlet-Id (null = use token's outlet). */
+  /** Active outlet id sent as X-Outlet-Id. null = no header: the token's outlet for an outlet-bound user, the
+   *  combined view (every outlet; writes must name one) for an admin or all-outlets manager. */
   getOutletId?: () => string | null
   /** Invoked on a 401 so the app can clear auth / redirect to login. */
   onUnauthorized?: () => void

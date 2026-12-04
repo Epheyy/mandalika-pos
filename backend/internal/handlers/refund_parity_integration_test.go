@@ -117,8 +117,11 @@ func TestRefundParityPostgres(t *testing.T) {
 	}
 	tokX := issue(userX, "cashier", outX, "create_order", "process_refund")
 	tokXNoPerm := issue(userX, "cashier", outX, "create_order")
-	tokAdminX := issue(adminU, "admin", outX) // admin pinned to X (the batch needs an outlet)
+	tokAdminX := issue(adminU, "admin", outX) // admin who picked X (the batch needs an outlet)
 	tokAdminAll := issue(adminU, "admin", "") // admin on "Semua outlet"
+	// An admin's active outlet comes only from X-Outlet-Id, never the token outlet (owner,
+	// 2026-12-04), so the admin "at X" sends the header the Backoffice switcher sends.
+	pickedOutlet := map[string]string{tokAdminX: outX}
 	authWrap := mw.RequireAuth(&config.Config{AccessSecret: secret})
 	router := chi.NewRouter()
 	router.With(authWrap).Post("/sync/batch", h.SyncBatch)
@@ -132,6 +135,9 @@ func TestRefundParityPostgres(t *testing.T) {
 		cur.Helper()
 		r := httptest.NewRequest("POST", "/orders/"+id+"/refund", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+token)
+		if o := pickedOutlet[token]; o != "" {
+			r.Header.Set("X-Outlet-Id", o)
+		}
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -153,6 +159,9 @@ func TestRefundParityPostgres(t *testing.T) {
 		}
 		r := httptest.NewRequest("POST", "/sync/batch", bytes.NewReader(raw))
 		r.Header.Set("Authorization", "Bearer "+token)
+		if o := pickedOutlet[token]; o != "" {
+			r.Header.Set("X-Outlet-Id", o)
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		var out struct {

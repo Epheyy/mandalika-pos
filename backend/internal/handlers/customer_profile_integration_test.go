@@ -189,8 +189,13 @@ func TestCustomerProfilePostgres(t *testing.T) {
 		if len(p.Data.LastOrders) != 4 || len(p.Data.Notes) != 1 {
 			t.Fatalf("orders=%d notes=%d", len(p.Data.LastOrders), len(p.Data.Notes))
 		}
-		if n := len(fetch(admin, "/sync/customers/"+custKeep+"/profile").Data.LastOrders); n != 3 {
-			t.Errorf("admin default scope should be their own outlet, got %d orders", n)
+		// The admin has a home outlet (oA): with no outlet picked it still sees every outlet
+		// (owner, 2026-12-04); naming oA narrows to it.
+		if n := len(fetch(admin, "/sync/customers/"+custKeep+"/profile").Data.LastOrders); n != 4 {
+			t.Errorf("admin default scope should be every outlet, got %d orders", n)
+		}
+		if n := len(fetch(admin, "/sync/customers/"+custKeep+"/profile?outletId="+oA).Data.LastOrders); n != 3 {
+			t.Errorf("admin naming their home outlet should see only it, got %d orders", n)
 		}
 	})
 

@@ -64,14 +64,19 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		Code    string `json:"code"`
 		Error   string `json:"error"`
 	}
-	// postAs is goroutine-safe: it reports errors instead of failing the test.
-	postAs := func(token string, item map[string]any) (result, error) {
+	// postAsAt sends one item; outletHdr (when set) is X-Outlet-Id, the only source of an
+	// admin's active outlet (owner, 2026-12-04). It is goroutine-safe: it reports errors
+	// instead of failing the test.
+	postAsAt := func(token, outletHdr string, item map[string]any) (result, error) {
 		raw, err := json.Marshal(map[string]any{"items": []any{item}})
 		if err != nil {
 			return result{}, err
 		}
 		r := httptest.NewRequest("POST", "/sync/batch", bytes.NewReader(raw))
 		r.Header.Set("Authorization", "Bearer "+token)
+		if outletHdr != "" {
+			r.Header.Set("X-Outlet-Id", outletHdr)
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		var out struct {
@@ -84,6 +89,7 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		}
 		return out.Data.Results[0], nil
 	}
+	postAs := func(token string, item map[string]any) (result, error) { return postAsAt(token, "", item) }
 	post := func(item map[string]any) (result, error) { return postAs(tok, item) }
 	send := func(item map[string]any) result {
 		t.Helper()
@@ -350,7 +356,7 @@ func TestShiftlessAttributionPostgres(t *testing.T) {
 		}
 		sendAdmin := func(item map[string]any) result {
 			t.Helper()
-			r, err := postAs(adminTok, with(item, "userId", admin))
+			r, err := postAsAt(adminTok, outlet, with(item, "userId", admin))
 			if err != nil {
 				t.Fatal(err)
 			}

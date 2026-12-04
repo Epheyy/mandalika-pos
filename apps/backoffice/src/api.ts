@@ -2,7 +2,8 @@ import { createClient, type Api, type AuthData } from '@mandalika/api'
 
 // Mutable auth holder shared between the API client and the providers,
 // avoiding a provider↔client import cycle. `outletId` drives X-Outlet-Id
-// (admin outlet switcher); null = use the token's own outlet.
+// (the outlet switcher); null = no header: the token's own outlet for an
+// outlet-bound user, the combined view for an admin or all-outlets manager.
 export const authStore: {
   access: string | null
   refresh: string | null

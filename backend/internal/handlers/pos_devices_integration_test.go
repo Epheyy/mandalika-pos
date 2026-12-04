@@ -93,13 +93,20 @@ func TestDeviceRegisterPostgres(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(mw.RequireAuth(&config.Config{AccessSecret: secret}))
 	router.Post("/pos/devices/register", h.RegisterPOSDevice)
-	register := func(token, body string) (int, string) {
+	// An admin's active outlet comes only from X-Outlet-Id (owner, 2026-12-04): the head
+	// office "at B" is an admin whose terminal sends outlet B, as a bound POS does.
+	pickedOutlet := map[string]string{tokHOatB: outletB}
+	registerAt := func(token, outletHdr, body string) (int, string) {
 		r := httptest.NewRequest("POST", "/pos/devices/register", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+token)
+		if outletHdr != "" {
+			r.Header.Set("X-Outlet-Id", outletHdr)
+		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
+	register := func(token, body string) (int, string) { return registerAt(token, pickedOutlet[token], body) }
 	codeOf := func(token, deviceID string) string {
 		t.Helper()
 		code, body := register(token, fmt.Sprintf(`{"deviceId":%q}`, deviceID))
@@ -190,9 +197,21 @@ func TestDeviceRegisterPostgres(t *testing.T) {
 		}
 	})
 	t.Run("a non-UUID caller outlet is a 400, not a database error", func(t *testing.T) {
-		tok := issue(headOffice, "admin", "not-a-uuid")
+		tok := issue(cashierA, "cashier", "not-a-uuid")
 		if code, body := register(tok, fmt.Sprintf(`{"deviceId":%q}`, dev(1))); code != 400 {
 			t.Fatalf("got %d %s", code, body)
+		}
+	})
+	t.Run("an admin's non-UUID outlet header is a 400", func(t *testing.T) {
+		if code, body := registerAt(tokHONone, "not-a-uuid", fmt.Sprintf(`{"deviceId":%q}`, dev(1))); code != 400 {
+			t.Fatalf("got %d %s", code, body)
+		}
+	})
+	t.Run("an admin's token outlet is never the active outlet: no header is refused", func(t *testing.T) {
+		for _, tok := range []string{tokHOatB, issue(headOffice, "admin", "not-a-uuid")} {
+			if code, body := registerAt(tok, "", fmt.Sprintf(`{"deviceId":%q}`, dev(1))); code != 403 {
+				t.Fatalf("got %d %s", code, body)
+			}
 		}
 	})
 	t.Run("a bad deviceId is refused", func(t *testing.T) {
