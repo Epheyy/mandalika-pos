@@ -498,6 +498,24 @@
       "finding": "C6b",
       "description": "An unfinished split payment is saved when the first non-cash line is added, offered back after a reload and restored; the sale uses the draft's orderUuid; a draft whose sale is already queued is dropped silently with exactly one queued sale",
       "source": "tests/browser/pos-split-scenarios.ts"
+    },
+    {
+      "id": "BO-SPIN-WHEEL-FORM",
+      "finding": "spin-wheel-T11",
+      "description": "Spin Wheel jenis in the promotion form: no value field and no combinable switch, Bundel per putaran starts at 2, saving with no prize is refused with Pilih minimal 1 hadiah., one prize saves as exactly one POST with type spin_wheel, combinable true and spinWheelConfig (N 2, 1 prize), and the list switch off sends a PUT that still carries spinWheelConfig",
+      "source": "tests/browser/backoffice-promotions-scenarios.ts"
+    },
+    {
+      "id": "BO-SPIN-WHEEL-GRANTS",
+      "finding": "spin-wheel-T7",
+      "description": "Laporan > Hadiah Promo: the Jenis filter Spin Wheel sends promotionType=spin_wheel and the Jenis column reads Spin Wheel",
+      "source": "tests/browser/backoffice-promogrants-scenarios.ts"
+    },
+    {
+      "id": "POS-SPIN-WHEEL",
+      "finding": "spin-wheel-T10",
+      "description": "An Otomatis Spin Wheel promotion (2 bundles per spin) opens Hadiah Spin Wheel · 1 putaran by itself at 2 bundles; Batal does not reopen it; 4 bundles reopen it with 2 putaran; one prize + Tanpa hadiah leaves one Rp 0 prize line; 2 more bundles reopen it with 1 putaran and Tanpa hadiah adds no line",
+      "source": "tests/browser/pos-autopromo-scenarios.ts"
     }
   ],
   "redundant": [

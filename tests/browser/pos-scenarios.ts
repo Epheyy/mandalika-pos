@@ -29,6 +29,8 @@ export interface PosSetupOpts {
   fiveMethods?: boolean;
   /** Kaca P6a: N extra single-size products (Filler 01..) so the catalogue scrolls. */
   fillerProducts?: number;
+  /** Spin Wheel: a bundle-able product (Synthetic Champion) plus one Otomatis spin promotion (2 bundles per spin, prizes = the two Tester sizes). */
+  spinWheel?: boolean;
 }
 
 export const setupPos = async (page: ScenarioPage, opts: PosSetupOpts = {}) => {
@@ -40,13 +42,22 @@ export const setupPos = async (page: ScenarioPage, opts: PosSetupOpts = {}) => {
   const base={value:0,isActive:true,combinable:true,codeOnly:false,minPurchase:0};
   const promotions: any[] =[{...base,id:'bundle',name:'Synthetic Bundle',type:'bundle',bundleConfig:{slots:[{productKeys:[P],quantity:1},{productKeys:[R],quantity:1}],bundlePrice:105000,maxApplications:1}},{...base,id:'bxgy',name:'Synthetic BXGY',type:'buy_x_get_y',bxgyConfig:{buyProductIds:[P],getProductIds:[R],buyQuantity:1,getQuantity:1,getDiscountKind:'percentage',getDiscountValue:50,maxApplications:1}},{...base,id:'generic',name:'Generic Ten',type:'percentage',value:10},{...base,id:'invalid',name:'Invalid Legacy',type:'bundle',bundleConfig:{slots:[{productKeys:[P],quantity:1},{productKeys:[P+'|M'],quantity:1}],bundlePrice:50000,maxApplications:1}}];
   if (opts.autoPromo) promotions.push({...base,id:'auto-ten',name:'Otomatis Sepuluh',type:'percentage',value:10,combinable:false,autoApply:true,createdAt:'2026-01-01T00:00:00Z'});
+  const snapshot0: any = {};
+  if (opts.spinWheel) {
+    const C = '00000000-0000-4000-8300-000000000003';
+    const champ = {id:C,name:'Synthetic Champion',isActive:true,variants:[{size:'120ml EXTRAIT',sku:'CH-120',price:1200000,stock:100},{size:'10ml ATOMIZER',sku:'CH-10',price:250000,stock:100},{size:'2ml EXTRAIT',sku:'CH-2',price:60000,stock:100}]};
+    champ.variants.forEach((v: any)=>v.barcode=v.sku);
+    products.push(champ);
+    promotions.push({...base,id:'spin',name:'Spin Synthetic',type:'spin_wheel',value:0,combinable:true,autoApply:true,createdAt:'2026-01-01T00:00:00Z',spinWheelConfig:{bundlesPerSpin:2,prizes:[{productId:R,variantSize:'M'},{productId:R,variantSize:'L'}]}});
+    snapshot0.bundleCatalog={lines:[],products:[{productId:C,productName:champ.name,offers:[{line:'EXTRAIT DE PARFUM',lineLabel:'Extrait',lineShort:'EXT',size:'120ml',price:850000,largeVariantSize:'120ml EXTRAIT',atomizerVariantSize:'10ml ATOMIZER',vialVariantSize:'2ml EXTRAIT'}],missing:[]}],pieces:[]};
+  }
   const customer={id:'00000000-0000-4000-8300-000000000081',name:'Synthetic Customer',phone:'+62000000000',points:100,totalSpent:0,visitCount:0};
   const codes=[{id:'code-bundle',code:'Raw-Bundle',promotionId:'bundle'},{id:'code-bxgy',code:'Raw-BXGY',promotionId:'bxgy'},{id:'code-generic',code:'Raw-Generic',promotionId:'generic'},{id:'code-cap',code:'CUSTOMER-CAP',perCustomerLimit:1},{id:'code-assigned',code:'ASSIGNED',customerId:customer.id}].map(c=>({...base,type:'percentage',value:10,usageCount:0,...c}));
   const settings={taxEnabled:false,taxRate:0,roundingEnabled:false,roundingType:'none',allowNegativeStock:true,autoOpenShift:false,paymentMethods:[{id:'cash',label:'Tunai',isEnabled:true},{id:'qris',label:'QRIS',isEnabled:true}],receipt:{headerText:'Synthetic receipt',footerText:'Test only',showTax:false,showCashier:true}};
   if (opts.fiveMethods) (settings as any).paymentMethods=[{id:'cash',label:'Tunai',isEnabled:true},...['BCA','BRI','MAYBANK','NEOBANK'].map(l=>({id:l.toLowerCase(),label:l,isEnabled:true}))];
   if (opts.splitTender !== undefined) (settings as any).splitTenderEnabled=opts.splitTender;
   const user={id:'00000000-0000-4000-8300-000000000091',displayName:'Synthetic Cashier',role:'admin',outletId:'00000000-0000-4000-8300-000000000090',permissions:['create_order','manage_promotions'],...opts.user};
-  const snapshot={version:1,products,categories:[],bundles:[],customers:[customer],promotions,discountCodes:codes,loyaltyConditions:[],loyaltySettings:{enabled:true,tierEnabled:false,pointsPerThousand:1,redemptionRate:100},appSettings:settings,outletName:'Synthetic Outlet',outletCode:'SYN',salesmen:[]};
+  const snapshot: any={...snapshot0,version:1,products,categories:[],bundles:[],customers:[customer],promotions,discountCodes:codes,loyaltyConditions:[],loyaltySettings:{enabled:true,tierEnabled:false,pointsPerThousand:1,redemptionRate:100},appSettings:settings,outletName:'Synthetic Outlet',outletCode:'SYN',salesmen:[]};
   if (opts.giveaway) {
     const bag = {id:'00000000-0000-4000-8300-0000000000b9',name:'Synthetic Bag',isActive:true,variants:[{size:'STD',sku:'BAG-STD',barcode:'BAG-STD',price:0,stock:opts.giveaway.stock}]};
     products.push(bag);

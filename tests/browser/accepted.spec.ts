@@ -17,7 +17,8 @@ import { routeBackFlow } from './backoffice-back-scenarios'
 import { customersListFlow } from './backoffice-customers-scenarios'
 import { bahanDaftarFlow } from './backoffice-bahan-scenarios'
 import { productsListFlow } from './backoffice-products-scenarios'
-import { promotionsFlow } from './backoffice-promotions-scenarios'
+import { promotionsFlow, spinWheelPromoForm } from './backoffice-promotions-scenarios'
+import { spinWheelGrants } from './backoffice-promogrants-scenarios'
 import { transferConfirmFlow } from './backoffice-transfer-scenarios'
 import { opnameConfirmFlow } from './backoffice-opname-scenarios'
 import { storeReturnFlow } from './backoffice-store-return-scenarios'
@@ -29,7 +30,7 @@ import { posRequisition } from './pos-requisition-scenarios'
 import { posOpenCart } from './pos-opencart-scenarios'
 import { posStockPending, posTwoTabs } from './pos-wave-g-scenarios'
 import { posTabTakeover } from './pos-tabguard-scenarios'
-import { posAutoPromo } from './pos-autopromo-scenarios'
+import { posAutoPromo, spinWheelAutoOpen } from './pos-autopromo-scenarios'
 import { posGlassBand, posGlassPromoLines } from './pos-glass-scenarios'
 import { posQaCHeaderTabs } from './pos-qac-scenarios'
 import { posCashInputTypedPasted } from './pos-cashinput-scenarios'
@@ -274,6 +275,18 @@ test('BO-PRODUCTS-LIST Produk filters and paging are server requests and URL sta
 test('BO-PROMO-LIST Promosi and Kode Diskon filters and paging are server requests and URL state that survive a reload and feed the export, the status Switch asks before turning on and turning off undoes from a fresh read, an untouched edit sends every field back, Buat Massal asks with the count before creating active codes, and a refused save, delete or batch stays visible', async ({ page }, info) => {
   const result = await promotionsFlow(page as ScenarioPage)
   expect(result).toHaveLength(19)
+  await evidence(info, result)
+})
+
+test('BO-SPIN-WHEEL-FORM the Spin Wheel jenis has no value field and no combinable switch, Bundel per putaran starts at 2, saving with no prize is refused, one prize saves as one POST with combinable true and its spinWheelConfig, and the list switch off still sends the config', async ({ page }, info) => {
+  const result = await spinWheelPromoForm(page as ScenarioPage)
+  expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-SPIN-WHEEL-GRANTS Hadiah Promo filtered by Jenis Spin Wheel sends promotionType=spin_wheel and the row reads Spin Wheel', async ({ page }, info) => {
+  const result = await spinWheelGrants(page as ScenarioPage)
+  expect(result).toHaveLength(2)
   await evidence(info, result)
 })
 
@@ -653,6 +666,7 @@ for (const [id, title, run, opts] of [
   ['POS-TWO-TABS-TAKEOVER', 'a waiting second tab starts by itself with the open-cart draft when the first tab closes, navigates away or reloads (the queued tab wins a reload), writing nothing and calling no API while it waits', posTabTakeover, {}],
   ['POS-OPEN-CART', 'the open cart is restored after a reload; a draft whose sale is already queued is dropped and the paid cart never reappears', posOpenCart, {}],
   ['POS-AUTO-PROMO', 'an Otomatis promo enters the cart by itself; the x removes it for the sale (cart edit, hold + resume, reload) and + Tambah re-adds it as manual', posAutoPromo, { autoPromo: true }],
+  ['POS-SPIN-WHEEL', 'an Otomatis Spin Wheel promotion opens its prize pop-up by itself once per spin count (closing it does not reopen it, more bundles do), a prize is a Rp 0 line and Tanpa hadiah adds none', spinWheelAutoOpen, { spinWheel: true }],
   ['POS-GLASS-BAND', 'the catalogue scrolls under one glass band (the only blurred layer), the first row is uncovered at rest at 1006x601 and 1280x800, the cart mounts solid, data-material=static drops the blur', posGlassBand, { fillerProducts: 40 }],
   ['POS-QAC-HEADER-TABS', 'with the cart open the cart runs full height and the header controls stay left of it (no outlet name, no cart-header overlap), the category thumb stays under its tab as the cart opens and closes, and the portrait catalogue clears the bottom bar', posQaCHeaderTabs, { fillerProducts: 40 }],
   ['POS-GLASS-PROMO-LINES', 'the Otomatis promo lines show in the cart column next to the glass band', posGlassPromoLines, { autoPromo: true, fillerProducts: 4 }],

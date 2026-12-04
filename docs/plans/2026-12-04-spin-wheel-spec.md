@@ -198,3 +198,34 @@ None open. Answered 2026-12-04: refund all-or-nothing; pop-up opens by itself wh
 - Exact file split, component names, OpenAPI shapes, test layout.
 - How the read side identifies the prize movement row (join on grants/order items vs a new column).
 - Wording of hints and labels beyond those above, in the "Kertas & Emas" light theme.
+
+## 11. What was chosen (as built, 2026-12-04)
+
+- **Migration 0115** (`0115_promo_spin_wheel.sql`, additive): widens `promotions_type_check` with `spin_wheel`, adds
+  `promotions.spin_wheel_config jsonb NULL` and `order_items.reward_promotion_id uuid NULL` (no FK). Re-check the number
+  on origin before merge.
+- **Counting:** spins = floor(distinct paid bundle groups / `bundlesPerSpin`), 0 when `minPurchase` is set and not met.
+  A prize line never counts as a bundle. Go (`service/spinwheel.go`) and the POS twin (`spinWheel.ts`) share
+  `spin_wheel_spins_golden.json`.
+- **Pricing/stacking:** a spin promo is always combinable (`write.defaultCombinable` forces it) and never code-only; it
+  has no value and no code link (the discount-code write path refuses a spin `promotionId`).
+- **Tablet:** with "Terapkan otomatis" on, the prize pop-up ("Hadiah Spin Wheel · N putaran") opens by itself once per
+  spin count; closing it without picks does not reopen it until the cart earns more spins. "Tanpa hadiah" answers a
+  spin with no line and no grant row. The confirmed spin is direct-owned (not an auto promo).
+- **Sale path:** a prize line must be in the prize list and the honoured total must stay <= spins, priced Rp 0. Invalid
+  online: whole order 422. Invalid offline: the line is kept and the order flagged (`discount_warning`, reason
+  `spin_wheel_invalid`); stock still leaves and the grant row is still written.
+- **Refund:** one refund group per spin promo per order (`spin:<promoId>:<n>`) holds every bundle line and the prizes. A
+  refund of part of it is refused ("Barang promo paket/beli-gratis harus direfund bersamaan seluruhnya."); the whole
+  group returns all bundles and the prize. Grant rows stay (immutable).
+- **Backoffice void-and-fix (Batalkan & perbaiki) [F10]:** a replacement turns a spin prize into a plain Rp 0 line flagged
+  `promo_not_reproduced`. Backoffice refuses orders with bundles (`service/void_replace.go`, "Transaksi dengan bundle tidak
+  dapat diganti lewat Backoffice"), so only offline zero-bundle spin orders (a prize sold with an invalid or switched-off
+  spin) can reach this.
+- **Endpoints/OpenAPI:** `Promotion` and `PromotionInput` gain `type: spin_wheel` and `spinWheelConfig`
+  (`SpinWheelConfig`, `SpinWheelPrize`); `GET /reports/promo-reward-grants` gains `promotionType` (400 outside
+  buy_x_get_y, bundle, spin_wheel) and each row/breakdown carries `promotionType`; the stock movement row gains
+  `isSpinPrize` (Kartu Stok label "Hadiah spin wheel", never sent to the ERP). Promotion POST/PUT and `/sync/batch`
+  carry the new fields; no new route.
+- **Release order and rollback:** backend (0115), then Backoffice, then POS OTA (no APK). Create spin promos only after
+  every tablet runs the new OTA. Rollback = previous backend revision after switching spin promos off; 0115 stays.

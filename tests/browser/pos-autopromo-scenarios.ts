@@ -55,3 +55,62 @@ export const posAutoPromo = async (page: ScenarioPage) => {
   out.push({ readded: '+ Tambah re-adds it as a manual promo' })
   return out
 }
+
+// POS-SPIN-WHEEL: an Otomatis Spin Wheel promotion (2 bundles per spin) opens its prize pop-up by itself once per
+// spin count; closing it without picks does not reopen it until the cart earns more spins; a prize is a Rp 0 line and
+// "Tanpa hadiah" answers a spin with no line.
+export const spinWheelAutoOpen = async (page: ScenarioPage) => {
+  const out: any[] = []
+  const addBundle = async () => {
+    await page.getByRole('button', { name: /^Bundle EXT 120ml/ }).first().click()
+  }
+  // Closing the picker leaves the Promo & Diskon panel open behind it; "Kembali" goes back to the cart.
+  const closePanel = async () => {
+    const back = page.getByRole('button', { name: 'Kembali', exact: true })
+    if (await back.count()) await back.first().click()
+    await page.getByRole('heading', { name: 'Promo & Diskon' }).waitFor({ state: 'detached' })
+  }
+  const popup = (spins: number) => page.getByText(`Hadiah Spin Wheel · ${spins} putaran`, { exact: true })
+  const prizeLines = () => page.getByText('Hadiah Promo', { exact: true }).count()
+
+  await addBundle()
+  await settle(page)
+  assert((await page.getByText(/^Hadiah Spin Wheel/).count()) === 0, 'one bundle earns no spin: no pop-up')
+  await addBundle()
+  await popup(1).waitFor()
+  out.push({ opened: 'two bundles open "Hadiah Spin Wheel · 1 putaran" by themselves' })
+
+  await page.getByRole('button', { name: 'Batal', exact: true }).click()
+  await popup(1).waitFor({ state: 'detached' })
+  await closePanel()
+  await settle(page)
+  assert((await page.getByText(/^Hadiah Spin Wheel/).count()) === 0, 'closing without picks does not reopen it')
+  out.push({ closed: 'Batal closes it and it stays closed' })
+
+  await addBundle()
+  await settle(page)
+  assert((await page.getByText(/^Hadiah Spin Wheel/).count()) === 0, 'three bundles earn no new spin: still closed')
+  await addBundle()
+  await popup(2).waitFor() // 4 bundles = 2 spins, none answered yet
+  out.push({ reopened: 'four bundles reopen it with 2 putaran' })
+
+  await page.getByRole('button', { name: 'Tambah Synthetic Tester · M', exact: true }).click()
+  await page.getByRole('button', { name: 'Tanpa hadiah', exact: true }).click()
+  await popup(2).waitFor({ state: 'detached' })
+  if (await page.getByRole('heading', { name: 'Promo & Diskon' }).count()) await closePanel()
+  await page.getByText('Hadiah Promo', { exact: true }).waitFor()
+  assert((await prizeLines()) === 1, 'one prize line after pick 1 + Tanpa hadiah')
+  assert((await page.getByText('Gratis', { exact: true }).count()) === 1, 'the prize line is Gratis (Rp 0)')
+  out.push({ answered: 'one prize + Tanpa hadiah leaves one Rp 0 prize line' })
+
+  await addBundle()
+  await addBundle()
+  await popup(1).waitFor() // 6 bundles = 3 spins, 2 answered
+  await page.getByRole('button', { name: 'Tanpa hadiah', exact: true }).click()
+  await popup(1).waitFor({ state: 'detached' })
+  if (await page.getByRole('heading', { name: 'Promo & Diskon' }).count()) await closePanel()
+  await settle(page)
+  assert((await prizeLines()) === 1, 'Tanpa hadiah on the next spin adds no line')
+  out.push({ extraSpin: 'two more bundles reopen it with 1 putaran; Tanpa hadiah adds no line' })
+  return out
+}

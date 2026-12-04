@@ -16,6 +16,8 @@ const FILLERS = 25
 type Row = Record<string, any>
 interface Call { method: string; path: string; query: Record<string, string>; body?: any; key?: string }
 interface State {
+  /** Catalogue the product pickers read (empty for the older flows). */
+  products: Row[]
   promotions: Row[]
   codes: Row[]
   calls: Call[]
@@ -36,6 +38,7 @@ const promo = (n: number, over: Row): Row => ({
 })
 
 const makeState = (): State => ({
+  products: [],
   promotions: [
     promo(1, { name: 'Raya Aktif' }),
     promo(2, { name: 'Raya Terjadwal', startDate: day(1) }),
@@ -94,7 +97,7 @@ async function mockApi(page: ScenarioPage, state: State) {
     if (path.startsWith('/auth/')) return json({ data: { access: 'SYNTHETIC-NON-TOKEN', refresh: 'SYNTHETIC-NON-TOKEN', user } })
     if (path === '/outlets') return json({ data: [{ id: OUTLET, name: 'MV Outlet', isActive: true, timezone: 'Asia/Jakarta' }] })
     if (path === '/settings/app') return json({ data: { paymentMethods: [] } })
-    if (path === '/products') return json({ data: [], meta: { total: 0, page: Number(query.page) || 1, limit: Number(query.limit) || 50 } })
+    if (path === '/products') return json({ data: state.products, meta: { total: state.products.length, page: Number(query.page) || 1, limit: Number(query.limit) || 50 } })
     for (const [base, list, textOf] of [
       ['/promotions', state.promotions, (r: Row) => `${r.name} ${r.description ?? ''}`],
       ['/discount-codes', state.codes, (r: Row) => `${r.code} ${r.customerName ?? ''}`],
@@ -551,5 +554,59 @@ export async function promotionsFlow(page: ScenarioPage) {
   await visibleErrors(page, state, results)
   await activationFromEditor(page, state, results)
   await codesTab(page, state, results)
+  return results
+}
+
+/** Spin Wheel jenis: no value or combinable switch, N defaults to 2, a prize is required, the save is one POST
+ *  with combinable true, and the list switch off sends a PUT that still carries spinWheelConfig. */
+export async function spinWheelPromoForm(page: ScenarioPage) {
+  const state = makeState()
+  const prizeProduct = idOf(1, 'a')
+  state.products = [{ id: prizeProduct, name: 'Synthetic Tester', isActive: true, variants: [{ size: 'M', sku: 'TEST-M', price: 20000, stock: 50 }, { size: 'L', sku: 'TEST-L', price: 25000, stock: 50 }] }]
+  await mockApi(page, state)
+  await openBackoffice(page)
+  await navTo(page, 'promotions')
+  await rowOf(page, 'Raya Aktif').waitFor()
+  const results: object[] = []
+  const dialog = page.getByRole('dialog')
+  const confirm = page.getByRole('alertdialog')
+  const writes = () => state.calls.filter((c) => c.method !== 'GET' && c.path.startsWith('/promotions'))
+
+  await page.getByRole('button', { name: 'Tambah Promosi', exact: true }).click()
+  await dialog.getByLabel('Nama Promosi *').fill('Spin Akhir Tahun')
+  await dialog.getByRole('radio', { name: /Spin Wheel/ }).click()
+  check((await dialog.getByRole('radio', { name: /Spin Wheel/ }).getAttribute('aria-checked')) === 'true', 'Spin Wheel is picked')
+  check((await dialog.getByLabel('Nilai Diskon (1% – 100%) *', { exact: true }).count()) === 0, 'no value field for a spin promotion')
+  check((await dialog.getByRole('switch', { name: /Bisa dikombinasikan/ }).count()) === 0, 'no combinable switch for a spin promotion')
+  check((await dialog.getByLabel('Bundel per putaran').inputValue()) === '2', 'Bundel per putaran starts at 2')
+  results.push({ step: 'form-shape', bundlesPerSpin: 2 })
+
+  state.calls.length = 0
+  // the editor shows the problem at once and keeps Simpan off until a prize is picked
+  await page.getByText('Pilih minimal 1 hadiah.').first().waitFor()
+  check(await dialog.getByRole('button', { name: 'Simpan', exact: true }).isDisabled(), 'Simpan stays disabled with no prize')
+  check(writes().length === 0, 'a spin promotion with no prize sends nothing')
+  results.push({ step: 'no-prize-refused' })
+
+  await dialog.getByRole('button', { name: /Synthetic Tester/ }).click() // opens the variant list
+  await dialog.getByRole('checkbox', { name: 'M', exact: true }).check()
+  await dialog.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await confirm.getByRole('button', { name: 'Aktifkan', exact: true }).click()
+  await until(page, () => writes().some((c) => c.method === 'POST'), 'the spin promotion POST never arrived')
+  const posts = writes().filter((c) => c.method === 'POST')
+  check(posts.length === 1, `exactly one POST, got ${posts.length}`)
+  const body = posts[0].body
+  check(body.type === 'spin_wheel' && body.combinable === true, `type/combinable on the wire: ${body.type}/${body.combinable}`)
+  check(body.spinWheelConfig?.bundlesPerSpin === 2 && body.spinWheelConfig.prizes.length === 1, `spinWheelConfig: ${JSON.stringify(body.spinWheelConfig)}`)
+  check(body.spinWheelConfig.prizes[0].productId === prizeProduct && body.spinWheelConfig.prizes[0].variantSize === 'M', 'the prize is the picked variant')
+  results.push({ step: 'saved-once', body })
+
+  state.calls.length = 0
+  await rowOf(page, 'Spin Akhir Tahun').getByRole('switch', { name: 'Status Spin Akhir Tahun', exact: true }).click()
+  await until(page, () => puts(state, '/promotions/').length === 1, 'the list switch PUT never arrived')
+  const off = puts(state, '/promotions/')[0].body
+  check(off.isActive === false && off.type === 'spin_wheel', 'the list switch turns the promotion off')
+  check(off.spinWheelConfig?.bundlesPerSpin === 2 && off.spinWheelConfig.prizes.length === 1, `the PUT still carries spinWheelConfig: ${JSON.stringify(off.spinWheelConfig)}`)
+  results.push({ step: 'switch-off-keeps-config', body: off })
   return results
 }
