@@ -23,5 +23,6 @@ export function tieredOneLiner(promo: Pick<Promotion, 'type' | 'tieredConfig'>, 
 
 /** The cart's quiet row for a qualifying auto promo that needs the cashier (gift to choose, or no stock). */
 export function autoPromptLabel(p: AutoPrompt): string {
+  if (p.reason === 'spin') return `Promo ${p.promotionName} berlaku · Catat hadiah spin wheel`
   return p.reason === 'pick-gift' ? `Promo ${p.promotionName} berlaku · Pilih hadiah` : `Promo ${p.promotionName} berlaku · Stok hadiah habis`
 }

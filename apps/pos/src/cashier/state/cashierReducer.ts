@@ -74,6 +74,9 @@ export interface CashierState {
   // Spin wheel: spins already answered (prize picked or "Tanpa hadiah") per promotion id, so extra bundles only
   // ask for the NEW spins. Cleared wherever the promo's effect goes (removePromotionEffect, CART_CLEAR, SET_CUSTOMER).
   spinAnswered: Record<string, number>
+  // Spin wheel auto-open: the spin count the pop-up already opened for, per promotion id, so closing it without
+  // picks never reopens it until the cart earns more spins. Cleared with the sale (CART_CLEAR) only.
+  spinAutoOpened: Record<string, number>
   // Checkout
   isCheckoutOpen: boolean
   paymentMethod: PaymentMethod
@@ -114,6 +117,8 @@ export type CashierAction =
   | { type: 'APPLY_FULFILLMENT'; owner: PromotionOwner; products: components['schemas']['Product'][]; choice?: FulfillmentChoice; /** Stored picks replayed by a held / void-replacement restore: no interactive stock cap. */ replay?: boolean }
   | { type: 'REMOVE_BUNDLE'; promotionId: string; freed: BundleFreedUnit[] }
   | { type: 'CART_CLEAR' }
+  /** Records that the spin pop-up opened for this many spins (see `spinAutoOpened`). */
+  | { type: 'SPIN_AUTO_OPENED'; promotionId: string; spins: number }
   | { type: 'SET_CUSTOMER'; customer: Customer | null }
   | { type: 'SET_CUSTOMER_SEARCH'; search: string }
   | { type: 'SET_SALESMAN'; salesman: { id: string; name: string } | null }
@@ -186,6 +191,7 @@ export const CASHIER_INITIAL_STATE: CashierState = {
   bundleFreed: {},
   bundleApplications: {},
   spinAnswered: {},
+  spinAutoOpened: {},
   isCheckoutOpen: false,
   paymentMethod: 'cash',
   amountPaid: '',
@@ -503,10 +509,14 @@ function baseReducer(
         bundleFreed: {},
         bundleApplications: {},
         spinAnswered: {},
+        spinAutoOpened: {},
         activeAdjustment: null,
         voidDraft: null,
         voidCorrectionChoice: 'adjust',
       }
+
+    case 'SPIN_AUTO_OPENED':
+      return { ...state, spinAutoOpened: { ...state.spinAutoOpened, [action.promotionId]: action.spins } }
 
     case 'SET_CUSTOMER': {
       // Reward eligibility is customer-specific; drop reward lines on change/clear.

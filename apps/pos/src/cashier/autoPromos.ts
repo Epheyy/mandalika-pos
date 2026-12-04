@@ -49,7 +49,7 @@ export interface AutoPromoInput {
   ctx: AutoPromoContext
 }
 
-export type AutoPromptReason = 'pick-gift' | 'out-of-stock'
+export type AutoPromptReason = 'pick-gift' | 'out-of-stock' | 'spin'
 
 /** A qualifying auto promo the reconcile did NOT install; the cart shows "Pilih hadiah". */
 export interface AutoPrompt {
@@ -187,6 +187,8 @@ function planInstall(
       return { kind: 'installed', state: plan.next }
     }
     case 'bxgy-picker':
+      // A spin wheel is never installed as an auto promo (its prizes are the cashier's confirmed picks); only prompted.
+      return { kind: 'prompt', reason: plan.spin ? 'spin' : 'pick-gift' }
     case 'bundle-picker':
       return { kind: 'prompt', reason: 'pick-gift' }
     default:
@@ -326,7 +328,14 @@ export function reconcileAutoPromos(input: AutoPromoInput): AutoReconcileResult 
   const viable = options.filter((o) => o.installed.length > 0 && o.saving > 0)
   const winner = viable.length > 0 ? viable.reduce(betterOption) : null
 
+  // A spin the cashier already applied (direct-owned, so not a candidate above) still prompts for spins earned since.
+  const appliedSpinPrompts: AutoPrompt[] = manualPromos
+    .filter((p) => p.type === 'spin_wheel' && p.isActive && p.autoApply === true && !p.codeOnly && !dismissed.has(p.id))
+    .filter((p) => validatePromo(p, evalCtx(base, ctx)).length === 0 &&
+      planPromotionFulfillment(base, { kind: 'direct', promotion: p }, products).kind === 'bxgy-picker')
+    .map((p) => ({ promotionId: p.id, promotionName: p.name, reason: 'spin' as const }))
+
   const seen = new Set<string>()
-  const prompts = options.flatMap((o) => o.prompts).filter((p) => !seen.has(p.promotionId) && seen.add(p.promotionId))
+  const prompts = [...options.flatMap((o) => o.prompts), ...appliedSpinPrompts].filter((p) => !seen.has(p.promotionId) && seen.add(p.promotionId))
   return finish(winner, prompts)
 }

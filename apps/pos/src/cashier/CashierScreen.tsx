@@ -113,6 +113,7 @@ import { VOID_BLOCKED_DRAFT, type VoidAvailabilityInput } from './void/voidRules
 import { useSplitDraft } from './useSplitDraft'
 import { useOpenCartDraft } from './useOpenCartDraft'
 import { autoReconcileFingerprint, autoRunAllowed, autoSetWouldChange, hasAutoPromotions } from './autoPromoRun'
+import { spinAutoOpenTarget } from './spinAutoOpen'
 import { draftChargedSummary } from './splitDraft'
 
 type FontSize = 'sm' | 'md' | 'lg'
@@ -710,7 +711,8 @@ export default function CashierScreen() {
     if (!promotion) return
     setPendingFulfillment(null)
     dispatch({ type: 'SET_ACTIVE_ADJUSTMENT', panel: 'promo' })
-    if (state.autoPrompts.find((p) => p.promotionId === promotionId)?.reason === 'pick-gift') handleSelectPromotion(promotion)
+    const reason = state.autoPrompts.find((p) => p.promotionId === promotionId)?.reason
+    if (reason === 'pick-gift' || reason === 'spin') handleSelectPromotion(promotion)
   }
 
   // A customer change silently strips reward lines and bundle/giveaway promos (SET_CUSTOMER), so
@@ -805,6 +807,20 @@ export default function CashierScreen() {
     dispatch({ type: 'RECONCILE_AUTO_PROMOS', promotions, products: displayProducts, ctx: { now: new Date(), outletId: authStore.outletId ?? '', timezone: outletTimezone } })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the fingerprint of what the reconcile reads, not on every render
   }, [autoAllowed, autoPromosOn, autoFingerprint])
+
+  // Spin wheel with "Terapkan otomatis": the prize pop-up opens by itself once per spin count earned. It does NOT go
+  // through handleAutoPrompt (state.autoPrompts is one commit stale here) and the spin is never an auto promo: the
+  // confirmed prizes are direct-owned. Closing it without picks leaves the promo tappable (spinAutoOpened holds the count).
+  const spinTarget = autoAllowed ? spinAutoOpenTarget(state, promotions, { now: new Date(), outletId: authStore.outletId ?? '', timezone: outletTimezone }) : null
+  useEffect(() => {
+    if (!spinTarget) return
+    const promotion = promotions.find((p) => p.id === spinTarget.promotionId)
+    if (!promotion) return
+    dispatch({ type: 'SPIN_AUTO_OPENED', promotionId: spinTarget.promotionId, spins: spinTarget.spins })
+    dispatch({ type: 'SET_ACTIVE_ADJUSTMENT', panel: 'promo' })
+    handleSelectPromotion(promotion)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the target (promo + spin count), which the dispatch above consumes
+  }, [spinTarget?.promotionId, spinTarget?.spins])
 
   const handleAddCustomer = async () => {
     if (customerGate.current.isBusy()) return
