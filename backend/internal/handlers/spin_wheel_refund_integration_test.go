@@ -10,9 +10,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/mandalika/pos-backend/internal/api"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
+	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/service"
 	syncpkg "github.com/mandalika/pos-backend/internal/sync"
 	"github.com/mandalika/pos-backend/internal/write"
@@ -180,6 +182,41 @@ func spinWheelRefundSubtests(t *testing.T, e bundleEnv) {
 		}
 	}
 
+	// prizeSummary reads the Pergerakan summary row of the prize SKU at the outlet.
+	prizeSummary := func() api.MovementLedgerSummaryRow {
+		t.Helper()
+		sf := read.MovementFilter{LocationType: "outlet", LocationID: e.outlet}
+		if err := e.rd.ResolveWindow(e.ctx, &sf); err != nil {
+			t.Fatal(err)
+		}
+		sum, _, err := e.rd.MovementLedgerSummary(e.ctx, sf.Window, "outlet", e.outlet, "", 1, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range sum {
+			if r.ProductId.String() == prizeP && r.VariantSize == prizeSz {
+				return r
+			}
+		}
+		t.Fatal("prize SKU missing from the summary")
+		return api.MovementLedgerSummaryRow{}
+	}
+	wantEquation := func(r api.MovementLedgerSummaryRow) {
+		t.Helper()
+		b := r.Buckets
+		if got := r.Opening + b.Masuk + b.Penjualan + b.Refund + b.Transfer + b.Penyesuaian + b.Hadiah; got != r.Closing {
+			t.Errorf("opening %d + buckets = %d, want closing %d (%+v)", r.Opening, got, r.Closing, b)
+		}
+	}
+	// Runs before the refund subtest: the sale has taken the prize unit out of stock.
+	t.Run("spin_kartu_stok_sale_summary", func(t *testing.T) {
+		r := prizeSummary()
+		if r.Buckets.Hadiah != -1 || r.Buckets.Penjualan != 0 || r.Buckets.Refund != 0 {
+			t.Errorf("after sale: Hadiah %d Penjualan %d Refund %d, want -1/0/0", r.Buckets.Hadiah, r.Buckets.Penjualan, r.Buckets.Refund)
+		}
+		wantEquation(r)
+	})
+
 	t.Run("spin_refund_all_or_nothing", func(t *testing.T) {
 		wantSplit("one bundle", refund(0, 1, 2))
 		wantSplit("prize alone", refund(9))
@@ -204,6 +241,57 @@ func spinWheelRefundSubtests(t *testing.T, e bundleEnv) {
 		}
 		if got := str(`SELECT count(*)::text FROM promo_reward_grants WHERE promotion_id=$1`, spin); got != "1" {
 			t.Errorf("grants = %s, want 1 (unchanged by the refund)", got)
+		}
+	})
+	t.Run("spin_kartu_stok_equation", func(t *testing.T) {
+		r := prizeSummary()
+		b := r.Buckets
+		if b.Penjualan != 0 || b.Refund != 0 || b.Hadiah != 0 {
+			t.Errorf("after full refund: Penjualan %d Refund %d Hadiah %d, want 0/0/0", b.Penjualan, b.Refund, b.Hadiah)
+		}
+		wantEquation(r)
+		// The prize and the bundle pieces are different SKUs: only the prize rows are spin prizes.
+		spinRows := func(f read.MovementFilter) (prize, other int) {
+			t.Helper()
+			if err := e.rd.ForEachMovement(e.ctx, f, 0, 0, func(m api.StockMovementRow) error {
+				if m.IsSpinPrize {
+					prize++
+				} else {
+					other++
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		f := read.MovementFilter{LocationType: "outlet", LocationID: e.outlet, ProductID: prizeP, VariantSize: prizeSz}
+		kinds := map[string]int{}
+		if err := e.rd.ForEachMovement(e.ctx, f, 0, 0, func(m api.StockMovementRow) error {
+			if !m.IsSpinPrize || m.IsGiveaway {
+				t.Errorf("prize row %s: isSpinPrize %v isGiveaway %v, want true/false", m.Kind, m.IsSpinPrize, m.IsGiveaway)
+			}
+			kinds[string(m.Kind)] += m.Qty
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(kinds) != 2 || kinds["sale"] != -1 || kinds["refund"] != 1 {
+			t.Errorf("prize rows by kind = %v, want sale -1 and refund +1", kinds)
+		}
+		// Bundle pieces of the same order are not spin prizes.
+		bf := read.MovementFilter{LocationType: "outlet", LocationID: e.outlet, ProductID: e.champ}
+		if prize, _ := spinRows(bf); prize != 0 {
+			t.Errorf("bundle piece rows flagged as spin prize: %d", prize)
+		}
+		yes, no := true, false
+		f.Giveaway = &yes
+		if prize, other := spinRows(f); prize != 2 || other != 0 {
+			t.Errorf("Hadiah chip: %d prize / %d other rows, want 2/0", prize, other)
+		}
+		f.Giveaway = &no
+		if prize, other := spinRows(f); prize != 0 || other != 0 {
+			t.Errorf("non-Hadiah filter: %d prize / %d other rows, want 0/0", prize, other)
 		}
 	})
 }

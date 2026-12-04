@@ -10,7 +10,7 @@ export const BUCKET_COLUMNS: ReadonlyArray<{ key: keyof MovementBuckets; label: 
   { key: 'refund', label: 'Refund', hint: 'Refund pelanggan yang dikembalikan ke stok' },
   { key: 'transfer', label: 'Transfer', hint: 'Antar toko, toko ke gudang, dan barang yang dikirim keluar' },
   { key: 'penyesuaian', label: 'Penyesuaian', hint: LEDGER_BUCKET.penyesuaian.hint },
-  { key: 'hadiah', label: 'Hadiah', hint: 'Barang hadiah per penjualan' },
+  { key: 'hadiah', label: 'Hadiah', hint: 'Barang hadiah per penjualan dan hadiah spin wheel' },
 ]
 
 /** A signed quantity as shown in the table: +5, -3, 0. */

@@ -36,6 +36,7 @@ import { useLocationParam } from './useLocationParam'
 import { outletOpts } from '../stockio/outletOpts'
 import type { LocationType } from './useLocations'
 import { DocumentModal } from './DocumentModal'
+import { HadiahBadge } from './HadiahBadge'
 import { docRefOf, refundLabel, type DocRef } from './documentRef'
 import { GoodsInSlideOver } from '../warehouses/GoodsInSlideOver'
 import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
@@ -396,7 +397,7 @@ function movementColumns({ zone, showProduct, canReadOrders, onOpenDoc }: Moveme
       header: 'Tanda',
       cell: (m) => (
         <span className="flex gap-1 whitespace-nowrap">
-          {m.isGiveaway && <StatusBadge tone="reward" label="Hadiah" />}
+          <HadiahBadge m={m} />
           {m.isWarranty && <StatusBadge tone="info" label="Garansi" />}
           {m.flags.includes('shortage') && <StatusBadge tone="danger" label="Minus" />}
           {isRecordedLate(m.occurredAt, m.recordedAt, zone) && <StatusBadge tone="warn" label="Tercatat terlambat" />}

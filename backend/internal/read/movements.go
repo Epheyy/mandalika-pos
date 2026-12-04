@@ -18,6 +18,19 @@ import (
 	"github.com/mandalika/pos-backend/internal/ledger"
 )
 
+// giveawayKeySQL is the per-sale giveaway item (ledger dedupe key giveaway:<order id>, or its void).
+const giveawayKeySQL = `(m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%')`
+
+// spinPrizeSQL is a spin wheel prize unit: a sale, refund or void row whose ref_line is an order item
+// stamped with a spin_wheel reward promotion (order_items.reward_promotion_id). The CASE keeps other
+// kinds' ref_line from ever reaching the uuid cast. No % inside: it is spliced into a Sprintf template.
+const spinPrizeSQL = `EXISTS (SELECT 1 FROM order_items oi JOIN promotions pr ON pr.id = oi.reward_promotion_id
+    WHERE pr.type = 'spin_wheel' AND oi.id = CASE WHEN m.kind IN ('sale','refund','void')
+      AND m.ref_line ~ '^[0-9a-fA-F-]{36}$' THEN m.ref_line::uuid END)`
+
+// hadiahSQL is the Hadiah predicate: the giveaway item or a spin wheel prize.
+const hadiahSQL = `(` + giveawayKeySQL + ` OR ` + spinPrizeSQL + `)`
+
 // MovementFilter selects ledger rows of ONE location (kartu stok). From/To are resolved
 // instants over TIME RECORDED (recorded_at), [From, To); the repo turns them into a seq Window
 // (see SeqWindow, ResolveWindow) that every query uses. Kinds, Shortage and Giveaway narrow the row list
@@ -107,9 +120,9 @@ func movementWhere(f MovementFilter, withChips bool) (string, []any) {
 	}
 	if f.Giveaway != nil {
 		if *f.Giveaway {
-			where += " AND (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%')"
+			where += " AND " + hadiahSQL
 		} else {
-			where += " AND m.dedupe_key NOT LIKE 'giveaway:%' AND m.dedupe_key NOT LIKE 'void:%:giveaway:%'"
+			where += " AND NOT " + hadiahSQL
 		}
 	}
 	return where, args
@@ -119,7 +132,7 @@ const movementSelect = `
 SELECT m.id, m.seq, m.occurred_at, m.recorded_at, m.kind, m.location_type, m.location_id,
   COALESCE(lo.name, lw.name), p.name, m.product_id, m.variant_size, NULLIF(v.sku,''), v.barcode,
   m.qty, m.qty_before, m.qty_after, m.ref_type, m.ref_id, m.ref_number, m.flags,
-  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, sil.note, NULLIF(orf.reason, '')), eo.status,
+  (m.dedupe_key LIKE 'giveaway:%' OR m.dedupe_key LIKE 'void:%:giveaway:%'), ` + spinPrizeSQL + `, m.actor, u.display_name, COALESCE(wsa.reason, CASE WHEN sci.reason_code IS NOT NULL THEN sci.reason_text ELSE sc.reason_text END, sil.note, NULLIF(orf.reason, '')), eo.status,
   COALESCE(wsa.reason_code, sci.reason_code, sc.reason_code), au.display_name, COALESCE(sar.number, sio.number), pb.number,
   COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false), sar.id, orf.seq, sil.reason_code
 FROM stock_movements m
@@ -197,7 +210,7 @@ func scanMovement(rows pgx.Rows) (api.StockMovementRow, error) {
 	err := rows.Scan(&m.Id, &m.Seq, &m.OccurredAt, &m.RecordedAt, &kind, &locType, &m.LocationId,
 		&locName, &prodName, &m.ProductId, &m.VariantSize, &sku, &barcode,
 		&m.Qty, &m.QtyBefore, &m.QtyAfter, &m.RefType, &refID, &refNumber, &m.Flags,
-		&m.IsGiveaway, &actor, &actorName, &reason, &erpStatus, &reasonCode, &approver, &docNumber, &pbNumber,
+		&m.IsGiveaway, &m.IsSpinPrize, &actor, &actorName, &reason, &erpStatus, &reasonCode, &approver, &docNumber, &pbNumber,
 		&isWarranty, &requestID, &refundSeq, &stockIoReason)
 	if err != nil {
 		return m, fmt.Errorf("movement scan: %w", err)
@@ -306,7 +319,7 @@ func movementSummaryCTE(w SeqWindow, locType, locID, q string) (cte string, args
 	cte = fmt.Sprintf(`
 WITH rng AS (
   SELECT m.product_id, m.variant_size, m.kind, m.qty, m.qty_before, m.qty_after, m.seq,
-         (m.dedupe_key LIKE 'giveaway:%%' OR m.dedupe_key LIKE 'void:%%:giveaway:%%') AS giveaway,
+         %[4]s AS giveaway,
          COALESCE(gr.source = 'warranty', sil.reason_code = 'warranty', false) AS warranty,
          (t.source_warehouse_id IS NOT NULL) AS src_wh
   FROM stock_movements m
@@ -338,7 +351,7 @@ sel AS (
   LEFT JOIN LATERAL (SELECT sku, barcode FROM product_variants pv2
                      WHERE pv2.product_id=s.product_id AND pv2.size=s.variant_size LIMIT 1) v ON true
   WHERE ($%[3]d = '%%%%' OR p.name ILIKE $%[3]d OR v.sku ILIKE $%[3]d OR v.barcode ILIKE $%[3]d)
-)`, inRange, prevCond, qArg)
+)`, inRange, prevCond, qArg, hadiahSQL)
 	return cte, args
 }
 

@@ -22,7 +22,7 @@ export const LEDGER_BUCKET = {
   refund: { label: 'Refund', tone: 'neutral', hint: 'Refund pelanggan yang dikembalikan ke stok' },
   transfer: { label: 'Transfer', tone: 'neutral', hint: 'Antar toko, toko ke gudang, dan barang yang dikirim keluar' },
   penyesuaian: { label: 'Penyesuaian', tone: 'neutral', hint: 'Penyesuaian, selisih opname, barang keluar, stok awal (opname go-live)' },
-  hadiah: { label: 'Hadiah', tone: 'neutral', hint: 'Barang hadiah per penjualan' },
+  hadiah: { label: 'Hadiah', tone: 'neutral', hint: 'Barang hadiah per penjualan dan hadiah spin wheel' },
 } as const satisfies LabelMap<string>
 
 /** The ERP column of Kartu Stok: the outbox status folded into Terkirim / Menunggu / Gagal. */

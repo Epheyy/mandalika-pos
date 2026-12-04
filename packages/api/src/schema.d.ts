@@ -7701,6 +7701,8 @@ export interface components {
             flags: string[];
             /** @description Derived: the movement is the per-sale giveaway item (ledger key giveaway:<order id>). Never sent to the ERP. */
             isGiveaway: boolean;
+            /** @description Derived: the row is a spin wheel prize unit (sale, refund or void of an order line whose reward promotion is spin_wheel). Never sent to the ERP. */
+            isSpinPrize: boolean;
             actorId?: string;
             actorName?: string;
             reasonCode?: components["schemas"]["InventoryReasonCode"];
