@@ -155,7 +155,7 @@ export function TataLetakView(p: TataLetakViewProps) {
           {paused && <span className="flex-shrink-0 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-700">Nonaktif</span>}
         </>
       ) : <span className="truncate text-ink-700">{UNKNOWN_PRODUCT}</span>,
-      actions: <RemoveButton label="Hapus tombol cepat" onClick={() => dispatch({ type: 'removeQuickButton', variantId: b.variantId })} />,
+      actions: <RemoveButton label={hit ? `Hapus tombol cepat ${hit.product.name} ${hit.size}` : 'Hapus tombol cepat tidak ditemukan'} onClick={() => dispatch({ type: 'removeQuickButton', variantId: b.variantId })} />,
     }
   })
 
@@ -215,6 +215,11 @@ export function TataLetakView(p: TataLetakViewProps) {
           {categoryRows.length === 0
             ? <p className="text-sm text-ink-700">Belum ada kategori.</p>
             : <SortableRows label="Urutan kategori" rows={categoryRows} onMove={moveCategory} />}
+          {c.categoryOrder.length > 0 && (
+            <div>
+              <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'setCategoryOrder', ids: [] })}>Kembalikan ke urutan Produk › Kategori</Button>
+            </div>
+          )}
         </Section>
 
         <Section title="Urutan produk" hint="Produk yang tidak diatur tampil setelahnya, dengan urutan biasa.">

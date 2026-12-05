@@ -127,4 +127,9 @@ describe('nextAppliedLayout', () => {
   it('goes back to undefined when incoming is undefined and the cart is empty', () => {
     expect(nextAppliedLayout(layout(), undefined, true)).toBeUndefined()
   })
+  it('does not throw on a non-object posLayout from a stored snapshot', () => {
+    const bad = 'oops' as unknown as SyncPosLayout
+    expect(() => nextAppliedLayout(bad, layout(), true)).not.toThrow()
+    expect(nextAppliedLayout(bad, bad, false)).toBe(bad)
+  })
 })

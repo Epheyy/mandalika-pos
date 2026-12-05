@@ -148,7 +148,8 @@ export function viewTabFor(selected: string | null, searchQuery: string, favouri
 const serialised = new WeakMap<object, string>()
 
 function contentOf(layout: SyncPosLayout | undefined): string {
-  if (!layout) return 'null'
+  // A stored snapshot may hold a non-object (WeakMap.set would throw on a primitive).
+  if (!layout || typeof layout !== 'object') return JSON.stringify(layout ?? null)
   let s = serialised.get(layout)
   if (s === undefined) {
     s = JSON.stringify(layout)

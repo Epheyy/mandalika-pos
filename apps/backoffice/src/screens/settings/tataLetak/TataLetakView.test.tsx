@@ -121,4 +121,61 @@ describe('TataLetakView', () => {
   it('keeps saved category ids the catalogue cannot show when one is dragged', () => {
     expect(moveCategoryOrder(['a', 'b', 'c'], 0, 2, ['a', 'ghost', 'b'])).toEqual(['b', 'c', 'a', 'ghost'])
   })
+
+  it('names each quick-row remove button after its product and size', () => {
+    const p = product('p1', 'Kopi', [{ size: 'M' }, { size: 'L' }])
+    const s = { ...virtual(), config: { ...STANDAR_CONFIG, quickButtons: [{ variantId: 'v-p1-M' }, { variantId: 'v-p1-L' }] } }
+    const html = view({ state: s, catalog: { categories: [], products: [p] } })
+    expect(html).toContain('aria-label="Hapus tombol cepat Kopi M"')
+    expect(html).toContain('aria-label="Hapus tombol cepat Kopi L"')
+  })
+
+  describe('reset category order', () => {
+    const RESET = 'Kembalikan ke urutan Produk › Kategori'
+    const withOrder = (ids: string[]): EditorState => {
+      const s = virtual()
+      return { ...s, config: { ...s.config, categoryOrder: ids } }
+    }
+    const cats = [{ id: 'c1', name: 'Extrait' }, { id: 'c2', name: 'Parfum' }] as Category[]
+    // The view is a plain function component: call it and walk the element tree for the Button.
+    const findButton = (node: unknown, text: string): { onClick: () => void } | null => {
+      if (!node || typeof node !== 'object') return null
+      const el = node as { props?: { children?: unknown; onClick?: () => void } }
+      if (Array.isArray(node)) {
+        for (const n of node) { const f = findButton(n, text); if (f) return f }
+        return null
+      }
+      const kids = el.props?.children
+      if (kids === text && el.props?.onClick) return { onClick: el.props.onClick }
+      return findButton(kids, text)
+    }
+
+    it('is hidden while no order is saved', () => {
+      expect(view({ catalog: { categories: cats, products: [] } })).not.toContain(RESET)
+    })
+
+    it('shows once an order is saved and dispatches an empty categoryOrder', () => {
+      const dispatched: unknown[] = []
+      const props = { state: withOrder(['c2', 'c1']), catalog: { categories: cats, products: [] }, dispatch: (a: unknown) => dispatched.push(a) }
+      expect(view(props as Partial<TataLetakViewProps>)).toContain(RESET)
+      const tree = (TataLetakView as unknown as (p: TataLetakViewProps) => unknown)({
+        state: props.state, dispatch: props.dispatch, layouts: [], outlets: [], catalog: props.catalog, showVirtualStandar: true,
+        selectedKey: VIRTUAL_STANDAR_KEY, usedBy: 0, notice: null, saving: false, productSearch: '', onProductSearch: noop,
+        pickedProductId: '', pickedVariantId: '', onPickProduct: noop, onPickVariant: noop, onSelect: noop, onNew: noop,
+        onDuplicate: noop, onRename: noop, onDelete: noop, onAssign: noop, onSave: noop, onReload: noop,
+      } as TataLetakViewProps)
+      const btn = findButton(tree, RESET)
+      expect(btn).not.toBeNull()
+      btn!.onClick()
+      expect(dispatched).toEqual([{ type: 'setCategoryOrder', ids: [] }])
+    })
+
+    it('the reducer keeps hidden categories when the order is cleared', () => {
+      const s = withOrder(['c2', 'c1'])
+      const hidden = { ...s, config: { ...s.config, hiddenCategoryIds: ['c1'] } }
+      const next = editorReducer(hidden, { type: 'setCategoryOrder', ids: [] })
+      expect(next.config.categoryOrder).toEqual([])
+      expect(next.config.hiddenCategoryIds).toEqual(['c1'])
+    })
+  })
 })
