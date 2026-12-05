@@ -22,13 +22,19 @@ const tone = (d: PosDevice): Tone => {
 const cell = (d: PosDevice, content: ReactNode): ReactNode =>
   d.active ? content : <span data-inactive="true" className="opacity-60">{content}</span>
 
+/** Version and APK cells of an unreported row that still shows a stored version (R1): muted so an old version is not read as current. */
+const versionCell = (d: PosDevice, content: ReactNode): ReactNode =>
+  d.active && d.status === 'unreported' && d.appVersion != null
+    ? <span data-inactive="true" className="opacity-60">{content}</span>
+    : cell(d, content)
+
 const now = () => new Date()
 
 const COLUMNS: Column<PosDevice>[] = [
   { id: 'outlet', header: 'Outlet', cell: (d) => cell(d, d.outletName) },
   { id: 'code', header: 'Terminal', cell: (d) => cell(d, d.code) },
-  { id: 'version', header: 'Versi aplikasi', cell: (d) => cell(d, appVersionText(d.appVersion)) },
-  { id: 'apk', header: 'APK', cell: (d) => cell(d, d.nativeVersionCode ?? '—') },
+  { id: 'version', header: 'Versi aplikasi', cell: (d) => versionCell(d, appVersionText(d.appVersion)) },
+  { id: 'apk', header: 'APK', cell: (d) => versionCell(d, d.nativeVersionCode ?? '—') },
   { id: 'seen', header: 'Terakhir terhubung', cell: (d) => cell(d, agoText(d.lastSeenAt, now())) },
   { id: 'status', header: 'Status', cell: (d) => cell(d, <Badge tone={tone(d)} dot>{statusLabel(d)}</Badge>) },
   { id: 'user', header: 'Terakhir masuk', cell: (d) => cell(d, d.lastUserName ?? '—') },

@@ -63,6 +63,20 @@ describe('TabletPosSection', () => {
     expect(html).not.toMatch(/data-inactive="true"[^>]*>T1</)
   })
 
+  it('mutes only the version and APK cells of an active unreported row that keeps a stored version', () => {
+    m.list = list([dev({ status: 'unreported', appVersion: '2.1', nativeVersionCode: 12 })])
+    const html = renderToStaticMarkup(<TabletPosSection />)
+    expect(html.match(/data-inactive="true"/g)).toHaveLength(2)
+    expect(html).toMatch(/data-inactive="true" class="opacity-60">2\.1</)
+    expect(html).toMatch(/data-inactive="true" class="opacity-60">12</)
+    expect(html).not.toMatch(/data-inactive="true"[^>]*>T1</)
+  })
+
+  it('does not mute an unreported row that has no stored version', () => {
+    m.list = list([dev({ status: 'unreported', appVersion: null, nativeVersionCode: null })])
+    expect(renderToStaticMarkup(<TabletPosSection />)).not.toContain('data-inactive')
+  })
+
   it('refetches when the header outlet changes', () => {
     renderToStaticMarkup(<TabletPosSection />)
     m.outlet = 'o2'
