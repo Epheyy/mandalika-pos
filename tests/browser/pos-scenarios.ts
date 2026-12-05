@@ -634,7 +634,8 @@ export const posHeldOrders = async (page: ScenarioPage) => {
   await sheet.getByRole('button', { name: 'Simpan pesanan', exact: true }).click()
   await sheet.waitFor({ state: 'detached' })
   assert((await page.getByRole('button', { name: 'Bayar', exact: true }).count()) === 0, 'saving empties the cart')
-  assert((await page.getByRole('button', { name: 'Pesanan tersimpan (1)', exact: true }).count()) === 1, 'the empty catalog keeps a chip to the held order')
+  assert((await page.getByRole('button', { name: 'Tersimpan (1)', exact: true }).count()) === 1, 'the cart column keeps a button to the held order')
+  assert(await page.getByRole('button', { name: /^Bayar Rp\s?0$/ }).isDisabled(), 'the empty cart shows a disabled Bayar Rp 0')
   out.push({ saved: ['name Bu Sari', 'cart emptied', 'chip (1)'] })
 
   // Restore from the hamburger menu, then pay.

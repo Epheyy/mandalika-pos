@@ -217,7 +217,7 @@ export const Cart = memo(function Cart({
       <div className="min-h-0 flex-1 overflow-y-auto px-4">
         {isEmpty ? (
           <div className="flex h-32 flex-col items-center justify-center text-ink-500">
-            <p className="text-[0.9375rem]">Keranjang kosong</p>
+            <p className="text-[0.9375rem]">Belum ada barang</p>
             <p className="mt-1 text-[0.8125rem]">Pilih produk untuk mulai</p>
           </div>
         ) : (
@@ -426,7 +426,7 @@ export const Cart = memo(function Cart({
       <div className="px-3 pb-2">
         {isEmpty ? (
           <button type="button" disabled className="flex min-h-16 w-full items-center justify-center rounded-control bg-paper-1 text-base font-semibold text-ink-500">
-            Pilih produk
+            {`Bayar ${formatRupiah(0)}`}
           </button>
         ) : (
           <button

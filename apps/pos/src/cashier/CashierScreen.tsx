@@ -22,6 +22,8 @@ import { BLIND_COUNT_DEFAULT } from './countRules'
 import { useAuth } from '../auth'
 import { useOfflineData } from '../hooks/useOfflineData'
 import { useOfflineCap } from '../hooks/useOfflineCap'
+import { useIsWide } from '../hooks/useIsWide'
+import { cartColumnShown, catalogTopSlotShown } from './cartColumn'
 import { OFFLINE_LOCKED_MESSAGE, offlineLockMessage } from '../lib/offlineCap'
 import { Banner, IconMenu } from '../components/ui'
 import { useShift } from '../hooks/useShift'
@@ -386,7 +388,8 @@ export default function CashierScreen() {
   useEffect(() => {
     if (!offlineData.isOnline && state.pointsToRedeem > 0) dispatch({ type: 'SET_POINTS_REDEEMED', points: 0 })
   }, [offlineData.isOnline, state.pointsToRedeem, dispatch])
-  const cartShown = derived.totalCartItems > 0
+  const isWide = useIsWide()
+  const cartShown = cartColumnShown(isWide, derived.totalCartItems)
   // Void replacement: when the gap is booked as Penyesuaian koreksi the cart is due the ORIGINAL total. One due amount
   // (`payDerived.total`) feeds the sheet, the tender lines and the confirm; `derived` stays the cart's own pricing.
   const voidPay = voidPayable(state.voidDraft, state.voidCorrectionChoice, derived.total)
@@ -1564,8 +1567,8 @@ export default function CashierScreen() {
             clearBottomBar={derived.totalCartItems > 0}
             topSlot={(
               <>
-                {derived.totalCartItems === 0 && customerChip}
-                {derived.totalCartItems === 0 && heldOrders.held.length > 0 && (
+                {catalogTopSlotShown(isWide, derived.totalCartItems) && customerChip}
+                {catalogTopSlotShown(isWide, derived.totalCartItems) && heldOrders.held.length > 0 && (
                   <div className="px-3 pt-2">
                     <Button variant="secondary" onClick={() => heldOrders.setOpen(true)} className="min-h-11">
                       Pesanan tersimpan ({heldOrders.held.length})
@@ -1587,8 +1590,8 @@ export default function CashierScreen() {
           />
         </div>
 
-        {/* Cart panel — only mounts once the cart has items (dynamic). */}
-        {derived.totalCartItems > 0 && (
+        {/* Cart panel — always mounted on sm+ widths; on phones only once the cart has items. */}
+        {cartShown && (
           <div className={`${CART_WIDTH} flex-shrink-0 flex-col sm:flex pb-20 sm:pb-0 sm:-mt-[var(--cashier-top-h,3.5rem)] sm:pt-[max(var(--sat,env(safe-area-inset-top)),0px)] ${state.activeTab === 'products' ? 'hidden sm:flex' : 'flex'}`}>
             <Cart
               cart={state.cart} giveaway={giveaway} derived={derived} settings={settings}

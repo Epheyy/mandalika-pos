@@ -64,7 +64,9 @@ export const posGlassBand = async (page: ScenarioPage) => {
     })
     assert(hdr.inside, `${vp}: the search field sits inside the header bar`)
     assert(!hdr.overlap, `${vp}: the header bar's children do not overlap or spill`)
-    assert(hdr.searchW >= 160, `${vp}: the search input keeps at least 160 px (got ${hdr.searchW})`)
+    // The cart column is always present on sm+ widths, so the header always reserves its width: the search keeps what is left (about 75 px at 1006, 150 px at 1280).
+    const minSearch = vp === 'pos-a9' ? 64 : 140
+    assert(hdr.searchW >= minSearch, `${vp}: the search input keeps at least ${minSearch} px (got ${hdr.searchW})`)
     assert(hdr.headerCloseButtons === 0, `${vp}: no Tutup Shift button sits in the header bar itself`)
     assert((await page.getByRole('tab', { name: 'Promo', exact: true }).count()) === 1, `${vp}: the Promo tab is in the category bar`)
     await page.getByRole('button', { name: /^Shift aktif · \d\d:\d\d/ }).click()

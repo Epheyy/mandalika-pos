@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Cart, lineSubtitle } from './Cart'
+import { formatRupiah } from './pricing'
 
 type CartItem = components['schemas']['CartItem']
 type Product = components['schemas']['Product']
@@ -54,5 +55,30 @@ describe('Cart column (F1)', () => {
     const out = html({ wallRaised: true })
     expect(out).toContain('Sinkronisasi diperlukan')
     expect(out).toMatch(/Sinkronisasi diperlukan<\/span><span[^>]*>Rp\s?180\.000/)
+  })
+})
+
+describe('Cart empty state (always-visible column)', () => {
+  const noop = () => {}
+  const props = {
+    cart: [] as CartItem[], giveaway: null, derived: { subtotal: 0, total: 0, discountAmount: 0, totalCartItems: 0 } as never,
+    settings: { taxEnabled: false } as never, customerSlot: null, pendingSync: false, products, categories,
+    onRemove: noop, onSetQty: noop, onSwitchSize: () => true, heldCount: 0, onOpenHeld: noop, onClear: noop, onCheckout: noop,
+    onOpenAdjustment: noop, discountRunning: 0, discountType: 'fixed' as const, surchargeRunning: 0, orderNotes: '',
+    appliedPromotions: [], appliedPromoCodes: [], onClearDiscount: noop, onRemovePromotion: noop, onRemovePromoCode: noop,
+  }
+  const html = (over: object = {}) => renderToStaticMarkup(createElement(Cart, { ...props, wallRaised: false, ...over }))
+
+  it('empty cart keeps Bayar visible but disabled', () => {
+    const out = html()
+    expect(out).toContain(`Bayar ${formatRupiah(0)}`)
+    expect(out).toContain('disabled=""')
+    expect(out).toContain('Belum ada barang')
+    expect(out).not.toContain('aria-label="Bayar"')
+    expect(out).not.toContain('Pilih produk</button>')
+  })
+
+  it('empty cart still offers held orders', () => {
+    expect(html({ heldCount: 2 })).toContain('Tersimpan (2)')
   })
 })
