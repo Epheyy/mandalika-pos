@@ -22,6 +22,7 @@ import (
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/poslayout"
 	"github.com/mandalika/pos-backend/internal/read"
+	syncpkg "github.com/mandalika/pos-backend/internal/sync"
 	"github.com/mandalika/pos-backend/internal/write"
 )
 
@@ -530,6 +531,162 @@ func TestPosLayoutsPostgres(t *testing.T) {
 		}
 		if code, body := do(admin, http.MethodDelete, "/pos-layouts/"+ramai, nil); code != http.StatusOK {
 			t.Fatalf("delete freed: %d %v, want 200", code, body)
+		}
+	})
+
+	// --- sync pull field posLayout ---
+	pull := func(outlet string) syncpkg.PullBundle {
+		t.Helper()
+		b, err := syncpkg.New(pool, rd, nil, wr).Pull(ctx, read.Scope{OutletID: outlet}, outlet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// scent seeds one product with the named sizes and returns the product id and size -> variant id.
+	scent := func(name string, sizes ...string) (string, map[string]string) {
+		t.Helper()
+		var cat string
+		if err := pool.QueryRow(ctx, `INSERT INTO categories(name) VALUES($1) RETURNING id::text`, name+" Cat").Scan(&cat); err != nil {
+			t.Fatal(err)
+		}
+		vs := make([]write.Variant, len(sizes))
+		for i, sz := range sizes {
+			vs[i] = write.Variant{Size: sz, Price: 100000, SKU: name + "-" + sz}
+		}
+		pid, err := wr.CreateProduct(ctx, outA, write.Product{Name: name, Brand: "PLY", CategoryID: cat, Sellable: true, IsActive: true, Variants: vs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		rows, err := pool.Query(ctx, `SELECT size, id::text FROM product_variants WHERE product_id=$1`, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var sz, id string
+			if err := rows.Scan(&sz, &id); err != nil {
+				t.Fatal(err)
+			}
+			out[sz] = id
+		}
+		return pid, out
+	}
+	// ramaiWith (re)creates Ramai with the given quick-button variants and assigns it to outA only.
+	ramaiWith := func(vs ...string) string {
+		t.Helper()
+		exec(`DELETE FROM pos_layouts WHERE lower(name)='ramai'`)
+		var ids []uuid.UUID
+		for _, v := range vs {
+			ids = append(ids, uuid.MustParse(v))
+		}
+		id, err := wr.CreatePosLayout(ctx, adminU, write.PosLayoutIn{Name: "Ramai", Config: cfgWith(ids)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assignOnly(id, outA)
+		return id
+	}
+
+	t.Run("pull_resolves_assigned_then_default", func(t *testing.T) {
+		resetLayouts()
+		std := ensureLayout("Standar", true)
+		ramai := ensureLayout("Ramai", false)
+		assignOnly(ramai, outA)
+		got := pull(outA).PosLayout
+		if got == nil || got.Id.String() != ramai || got.Name != "Ramai" {
+			t.Fatalf("outA pull = %+v, want Ramai %s", got, ramai)
+		}
+		if got.QuickButtons == nil || got.CategoryOrder == nil || got.HiddenCategoryIds == nil || got.ProductOrder == nil {
+			t.Fatalf("slices must be non-nil, got %+v", got)
+		}
+		if c := pull(outC).PosLayout; c == nil || c.Id.String() != std || c.Name != "Standar" {
+			t.Fatalf("outC pull = %+v, want Standar %s", c, std)
+		}
+		exec(`UPDATE pos_layouts SET is_default=false WHERE id=$1`, std)
+		defer exec(`UPDATE pos_layouts SET is_default=true WHERE id=$1`, std)
+		if c := pull(outC).PosLayout; c != nil {
+			t.Fatalf("no default and no assignment, yet the pull carries %+v", c)
+		}
+	})
+
+	t.Run("pull_quick_buttons_resolved_in_order", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		pid, v := scent("Layout Scent", "M", "L")
+		ramaiWith(v["L"], v["M"])
+		got := pull(outA).PosLayout
+		if got == nil || len(got.QuickButtons) != 2 {
+			t.Fatalf("pull = %+v, want 2 buttons", got)
+		}
+		for i, want := range []string{"L", "M"} {
+			b := got.QuickButtons[i]
+			if b.VariantId.String() != v[want] || b.Size != want || b.ProductId.String() != pid {
+				t.Fatalf("button %d = %+v, want size %s variant %s product %s", i, b, want, v[want], pid)
+			}
+		}
+	})
+
+	t.Run("pull_quick_button_survives_size_rename", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		pid, v := scent("Layout Rename", "M", "L")
+		ramaiWith(v["M"])
+		var cat string
+		if err := pool.QueryRow(ctx, `SELECT category_id::text FROM products WHERE id=$1`, pid).Scan(&cat); err != nil {
+			t.Fatal(err)
+		}
+		// Every variant is sent with its ID: an omitted variant would be deleted.
+		err := wr.UpdateProduct(ctx, pid, write.Product{Name: "Layout Rename", Brand: "PLY", CategoryID: cat, Sellable: true, IsActive: true,
+			Variants: []write.Variant{
+				{ID: v["M"], Size: "M2", Price: 100000, SKU: "Layout Rename-M"},
+				{ID: v["L"], Size: "L", Price: 100000, SKU: "Layout Rename-L"},
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := pull(outA).PosLayout
+		if got == nil || len(got.QuickButtons) != 1 || got.QuickButtons[0].Size != "M2" || got.QuickButtons[0].VariantId.String() != v["M"] {
+			t.Fatalf("pull = %+v, want the same variant %s now sized M2", got, v["M"])
+		}
+	})
+
+	t.Run("pull_drops_gone_buttons", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		_, keep := scent("Layout Keep", "S", "M", "L")
+		off, offV := scent("Layout Off", "S")
+		ramaiWith(keep["S"], offV["S"], keep["M"], keep["L"])
+		if got := pull(outA).PosLayout; got == nil || len(got.QuickButtons) != 4 {
+			t.Fatalf("before: %+v, want 4 buttons", got)
+		}
+		exec(`UPDATE products SET is_active=false WHERE id=$1`, off)
+		got := pull(outA).PosLayout
+		if got == nil || len(got.QuickButtons) != 3 {
+			t.Fatalf("inactive product: %+v, want 3 buttons", got)
+		}
+		exec(`UPDATE product_variants SET is_active=false WHERE id=$1`, keep["M"])
+		if got = pull(outA).PosLayout; got == nil || len(got.QuickButtons) != 2 {
+			t.Fatalf("inactive variant: %+v, want 2 buttons", got)
+		}
+		exec(`UPDATE product_variants SET is_active=true WHERE id=$1`, keep["M"])
+		exec(`DELETE FROM product_variants WHERE id=$1`, keep["M"])
+		got = pull(outA).PosLayout
+		if got == nil || len(got.QuickButtons) != 2 || got.QuickButtons[0].VariantId.String() != keep["S"] || got.QuickButtons[1].VariantId.String() != keep["L"] {
+			t.Fatalf("deleted variant: %+v, want [S, L] in order", got)
+		}
+	})
+
+	t.Run("pull_corrupt_config_serves_standar", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		ramai := ramaiWith()
+		exec(`UPDATE pos_layouts SET config='"x"'::jsonb WHERE id=$1`, ramai)
+		good, _ := json.Marshal(poslayout.Standar())
+		defer exec(`UPDATE pos_layouts SET config=$2::jsonb WHERE id=$1`, ramai, string(good))
+		if b := pull(outA); b.PosLayout != nil {
+			t.Fatalf("corrupt config: the pull carries %+v, want nil (built-in Standar)", b.PosLayout)
 		}
 	})
 }

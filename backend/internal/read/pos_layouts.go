@@ -3,6 +3,7 @@ package read
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -96,4 +97,57 @@ func (r *Repo) PosLayout(ctx context.Context, id string) (api.PosLayout, error) 
 		return api.PosLayout{}, ErrNotFound
 	}
 	return list[0], nil
+}
+
+// PosLayoutForOutlet is the layout the sync pull ships to an outlet: its assigned layout, else the
+// default, else nil (the tablet then uses its built-in Standar). Twin of ReceiptTemplateForOutlet.
+// Quick buttons are resolved here, in layout order, and a button whose variant is gone or inactive,
+// or whose product is inactive, is dropped. A stored config that cannot be decoded is logged at ERROR
+// and served as nil, so one hand-edited row never fails every pull for the outlet.
+func PosLayoutForOutlet(ctx context.Context, q RowQuerier, outletID string) (*api.SyncPosLayout, error) {
+	if _, err := uuid.Parse(outletID); err != nil {
+		return nil, nil
+	}
+	var (
+		l       api.SyncPosLayout
+		id      string
+		raw     []byte
+		buttons []byte
+	)
+	err := q.QueryRow(ctx, `
+		SELECT l.id::text, l.name, l.version, l.config,
+		  COALESCE((SELECT json_agg(json_build_object('variantId', v.id, 'productId', v.product_id, 'size', v.size) ORDER BY b.ord)
+		     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(l.config->'quickButtons') = 'array'
+		                                    THEN l.config->'quickButtons' ELSE '[]'::jsonb END) WITH ORDINALITY b(btn, ord)
+		     JOIN product_variants v ON v.id::text = b.btn->>'variantId'
+		     JOIN products p ON p.id = v.product_id
+		    WHERE p.is_active AND v.is_active), '[]')
+		  FROM pos_layouts l
+		 WHERE l.id = (SELECT pos_layout_id FROM outlets WHERE id = $1) OR l.is_default
+		 ORDER BY l.is_default ASC LIMIT 1`, outletID).Scan(&id, &l.Name, &l.Version, &raw, &buttons)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if l.Id, err = uuid.Parse(id); err != nil {
+		return nil, err
+	}
+	cfg, ok := DecodePosLayoutConfig(raw, id)
+	if !ok {
+		slog.Error("pos layout skipped: stored config unreadable, serving built-in Standar", "outlet_id", outletID, "layout_id", id)
+		return nil, nil
+	}
+	l.QuickButtons = []api.SyncPosQuickButton{}
+	if err := json.Unmarshal(buttons, &l.QuickButtons); err != nil {
+		return nil, err
+	}
+	l.CategoryOrder = cfg.CategoryOrder
+	l.HiddenCategoryIds = cfg.HiddenCategoryIds
+	l.ProductOrder = cfg.ProductOrder
+	l.FontSize = api.SyncPosLayoutFontSize(cfg.FontSize)
+	l.GridCols = api.SyncPosLayoutGridCols(cfg.GridCols)
+	l.ShowPrice, l.ShowStock, l.ShowVariants = cfg.ShowPrice, cfg.ShowStock, cfg.ShowVariants
+	return &l, nil
 }

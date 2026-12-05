@@ -71,6 +71,9 @@ type PullBundle struct {
 	// ReceiptTemplate is the outlet's resolved receipt template (assigned, else the default); nil
 	// (omitted) = none, and the tablet prints its built-in Standar layout.
 	ReceiptTemplate *api.SyncReceiptTemplate `json:"receiptTemplate,omitempty"`
+	// PosLayout is the outlet's resolved cashier layout (assigned, else the saved Standar) with its quick
+	// buttons resolved; nil (omitted) = none, and the tablet uses its built-in Standar.
+	PosLayout *api.SyncPosLayout `json:"posLayout,omitempty"`
 	// OutletGiveaway (C3) is the outlet's enabled per-sale giveaway so the POS can show and count
 	// it offline; nil (omitted) = none. The sale path still decides what is taken.
 	OutletGiveaway    *read.PullGiveaway `json:"outletGiveaway,omitempty"`
@@ -141,6 +144,10 @@ func (e *Engine) Pull(ctx context.Context, sc read.Scope, outletID string) (Pull
 	// Same rule for the receipt template: a read error fails the pull so the tablet keeps its last
 	// good snapshot (and the template in it) instead of silently falling back to Standar.
 	if b.ReceiptTemplate, err = read.ReceiptTemplateForOutlet(ctx, e.Pool, outletID); err != nil {
+		return b, err
+	}
+	// Same rule for the POS layout: a read error fails the pull so the tablet keeps its last snapshot.
+	if b.PosLayout, err = read.PosLayoutForOutlet(ctx, e.Pool, outletID); err != nil {
 		return b, err
 	}
 	// Outlet-scoped: POS receives this outlet's resolved stock/price, only products
