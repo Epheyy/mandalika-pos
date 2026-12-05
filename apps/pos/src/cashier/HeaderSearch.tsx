@@ -34,7 +34,7 @@ export function HeaderSearch({ value, onChange, onSubmit, onScan }: HeaderSearch
         <button
           type="button"
           onClick={onScan}
-          className="press flex min-h-11 flex-shrink-0 items-center px-1 text-sm font-bold text-brand-strong"
+          className="press flex min-h-11 flex-shrink-0 items-center justify-center px-1 max-[1400px]:min-w-11 max-[1400px]:px-3 text-sm font-bold text-brand-strong"
           title="Scan barcode / QR"
           aria-label="Pindai barcode atau QR"
         >

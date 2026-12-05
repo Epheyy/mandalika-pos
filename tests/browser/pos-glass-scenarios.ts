@@ -26,13 +26,16 @@ const assertHeader = async (page: ScenarioPage, vp: string, label = '') => {
     const h = header.getBoundingClientRect(), r = search.getBoundingClientRect()
     const kids = [...header.children].map((c) => c.getBoundingClientRect()).filter((k) => k.width > 0)
     const overlap = kids.some((k, i) => i > 0 && k.left < kids[i - 1].right - 0.5) || kids.some((k) => k.right > h.right + 0.5)
-    return { inside: r.top >= h.top - 0.5 && r.bottom <= h.bottom + 0.5 && r.right <= h.right + 0.5, overlap, searchW: r.width,
+    const scan = document.querySelector('header button[aria-label="Pindai barcode atau QR"]') as HTMLElement | null
+    return { scanW: scan ? scan.getBoundingClientRect().width : -1, inside: r.top >= h.top - 0.5 && r.bottom <= h.bottom + 0.5 && r.right <= h.right + 0.5, overlap, searchW: r.width,
       headerCloseButtons: [...header.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Tutup Shift').length }
   })
   assert(hdr.inside, `${vp}${label}: the search field sits inside the header bar`)
   assert(!hdr.overlap, `${vp}${label}: the header bar's children do not overlap or spill`)
   assert(hdr.searchW >= 160, `${vp}${label}: the search input keeps at least 160 px (got ${hdr.searchW})`)
   assert(hdr.headerCloseButtons === 0, `${vp}${label}: no Tutup Shift button sits in the header bar itself`)
+  // The icon-only scan action (below 1400 px) keeps the 44 px house touch target.
+  if (vp === 'pos-a9') assert(hdr.scanW >= 44, `${vp}${label}: the scan button is at least 44 px wide (got ${hdr.scanW})`)
 }
 
 const geometry = (page: ScenarioPage) => page.evaluate(() => {
