@@ -2,7 +2,7 @@
 
 Status: APPROVED by the owner 2026-12-05 ("Approve the spec"; brainstormed the same day, builder check done, L-9 answered).
 Branch: `claude/pos-layout-setting-ef0060` (base `origin/prod-hardening` `34d772a3`).
-Migration: 0116 (re-check origin before merge).
+Migration: 0117 (0116 is taken by the parallel "Tablet app version" session; re-check origin before merge and renumber if needed).
 
 ## 1. Intent and why
 
@@ -101,7 +101,7 @@ Approaches considered:
 
 ### 5.1 Backend
 
-- Migration 0116 (additive): `pos_layouts` (id, name, config jsonb, is_default, version, created_at, updated_at,
+- Migration 0117 (additive): `pos_layouts` (id, name, config jsonb, is_default, version, created_at, updated_at,
   updated_by; unique lower(btrim(name)); at most one is_default) and `outlets.pos_layout_id uuid NULL REFERENCES
   pos_layouts ON DELETE SET NULL`. Mirror `0095_receipt_templates.sql` (lock_timeout, backstop FK).
 - Standar stays virtual until saved, exactly like receipt templates: no default row = the tablet uses its built-in
@@ -142,7 +142,7 @@ Approaches considered:
 
 - Offline-first: layout comes only through the pull snapshot; never fetched at sale time.
 - Presentation only: no change to pricing, promos, stock, permissions, receipts or the ERP relay.
-- Release order: backend (0116) -> Backoffice -> POS OTA. The OTA replaces tablets' own setups (P-2), so the owner sets
+- Release order: backend (0117) -> Backoffice -> POS OTA. The OTA replaces tablets' own setups (P-2), so the owner sets
   up Standar and assignments after the Backoffice release and before the OTA.
 - `package.json` changes need the lockfile; no new dependency is expected (drag-and-drop already exists in both apps).
 
@@ -152,9 +152,9 @@ Approaches considered:
 - C-2 "Cepat" is selected when the cashier screen opens and again after each completed sale.
 - C-3 Unlisted products/categories follow the listed ones in today's default order.
 - C-4 The same product+size cannot be a quick button twice.
-- C-5 Typing in search (or turning on Favorit) while "Cepat" is selected switches to "Semua", so search always looks
-  through every product (today search only looks inside the selected tab, `ProductGrid.tsx:427-431`; that stays true
-  for category and Promo tabs).
+- C-5 While "Cepat" is selected, typing in search (or turning on Favorit) shows matching products from ALL products;
+  "Cepat" stays selected and its buttons come back when the box is cleared, so a barcode scan (which types into the box)
+  returns to "Cepat" afterwards. Search inside category and Promo tabs stays as today (`ProductGrid.tsx:427-431`).
 - C-6 Product columns keep today's width-based behaviour (`components/Skeleton.tsx:11-16`): the setting is the count on
   the widest screens, fewer on narrower ones; "Cepat" uses the same columns.
 - C-7 A stored layout whose config cannot be read is logged at ERROR and the outlet is served built-in Standar (same as
