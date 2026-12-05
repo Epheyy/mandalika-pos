@@ -48,6 +48,9 @@ type LoginEvent struct {
 	OutletID       string
 	TerminalCode   string
 	TerminalStatus string
+	// AppVersion and NativeVersionCode are the tablet build, set for POS rows only.
+	AppVersion        *string
+	NativeVersionCode *int
 }
 
 // emailShape is applied after normalizeEmail (lower-case): a dotted domain with

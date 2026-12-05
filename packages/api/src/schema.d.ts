@@ -6744,6 +6744,8 @@ export interface components {
             terminalStatus: "none" | "verified" | "unverified";
             userAgent: string;
             ip: string;
+            appVersion?: string | null;
+            nativeVersionCode?: number | null;
         };
         LoginEventListResponse: {
             data: components["schemas"]["LoginEvent"][];
@@ -8727,6 +8729,10 @@ export interface operations {
                     deviceId?: string;
                     /** @description POS only; ignored when not a registered pair */
                     outletId?: string;
+                    /** @description POS only; kept in the login history, an invalid value is ignored */
+                    appVersion?: string;
+                    /** @description POS only; kept in the login history, an invalid value is ignored */
+                    nativeVersionCode?: number;
                 };
             };
         };

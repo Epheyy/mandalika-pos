@@ -548,6 +548,38 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("login_app_version", func(t *testing.T) {
+		clean()
+		ver, code := "2.29.0", 14
+		withV := auth.LoginEvent{Success: true, UserName: "Versi", Email: "ver@lh.test", App: auth.AppPOS, IP: "10.2.0.1",
+			TerminalStatus: auth.TerminalNone, AppVersion: &ver, NativeVersionCode: &code}
+		withoutV := auth.LoginEvent{Success: true, UserName: "Tanpa", Email: "nover@lh.test", App: auth.AppPOS, IP: "10.2.0.2",
+			TerminalStatus: auth.TerminalNone}
+		for _, ev := range []auth.LoginEvent{withV, withoutV} {
+			if err := store.RecordLoginEvent(ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+		status, msg, rows, _ := call(newH(), admin, "")
+		if status != 200 || len(rows) != 2 {
+			t.Fatalf("list = %d %s rows %d", status, msg, len(rows))
+		}
+		byEmail := map[string]map[string]any{}
+		for _, r := range rows {
+			byEmail[r["email"].(string)] = r
+		}
+		if r := byEmail["ver@lh.test"]; r["appVersion"] != "2.29.0" || r["nativeVersionCode"] != float64(14) {
+			t.Fatalf("versioned row = %v / %v", r["appVersion"], r["nativeVersionCode"])
+		}
+		r, ok := byEmail["nover@lh.test"]
+		if !ok || r["appVersion"] != nil || r["nativeVersionCode"] != nil {
+			t.Fatalf("unversioned row must carry null version, got %v / %v", r["appVersion"], r["nativeVersionCode"])
+		}
+		if _, present := r["appVersion"]; !present {
+			t.Fatal("appVersion key must be present as null")
+		}
+	})
+
 	t.Run("list_filters", func(t *testing.T) {
 		seedScope()
 		h := newH()

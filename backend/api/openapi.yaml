@@ -3006,6 +3006,8 @@ components:
         terminalStatus: { type: string, enum: [none, verified, unverified] }
         userAgent: { type: string }
         ip: { type: string }
+        appVersion: { type: string, nullable: true }
+        nativeVersionCode: { type: integer, nullable: true }
     LoginEventListResponse:
       type: object
       required: [data]
@@ -4959,6 +4961,8 @@ paths:
                 password: { type: string, format: password }
                 deviceId: { type: string, description: 'POS only; ignored when not a registered pair' }
                 outletId: { type: string, description: 'POS only; ignored when not a registered pair' }
+                appVersion: { type: string, description: 'POS only; kept in the login history, an invalid value is ignored' }
+                nativeVersionCode: { type: integer, description: 'POS only; kept in the login history, an invalid value is ignored' }
       responses:
         '200':
           description: tokens + user
