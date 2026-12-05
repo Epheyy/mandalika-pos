@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LoginEvent } from '@mandalika/api'
 import {
-  appLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
+  appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistoryView'
 
 const ev = (over: Partial<LoginEvent> = {}): LoginEvent => ({
@@ -87,5 +87,26 @@ describe('periodRange', () => {
   })
   it('treats an unknown period as the default', () => {
     expect(periodRange('zzz', '', '', now)).toEqual({ from: '2026-11-27', to: '2026-12-03' })
+  })
+})
+
+describe('appVersionLabel', () => {
+  it('shows the version and the APK code of a POS sign-in', () => {
+    expect(appVersionLabel(ev({ appVersion: '2.29.0', nativeVersionCode: 14 }))).toBe('2.29.0 · APK 14')
+  })
+  it('words the built-in bundle', () => {
+    expect(appVersionLabel(ev({ appVersion: 'builtin', nativeVersionCode: 14 }))).toBe('Bawaan APK · APK 14')
+  })
+  it('shows whichever half is known', () => {
+    expect(appVersionLabel(ev({ appVersion: '2.29.0' }))).toBe('2.29.0')
+    expect(appVersionLabel(ev({ nativeVersionCode: 14 }))).toBe('APK 14')
+  })
+  it('says unknown for a POS sign-in that reported nothing', () => {
+    expect(appVersionLabel(ev({ appVersion: null, nativeVersionCode: null }))).toBe('Tidak diketahui')
+    expect(appVersionLabel(ev())).toBe('Tidak diketahui')
+  })
+  it('is a dash outside the POS', () => {
+    expect(appVersionLabel(ev({ app: 'backoffice' }))).toBe('—')
+    expect(appVersionLabel(ev({ app: 'other', appVersion: '2.29.0' }))).toBe('—')
   })
 })

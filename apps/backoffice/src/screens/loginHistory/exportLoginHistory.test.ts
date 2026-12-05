@@ -13,11 +13,12 @@ describe('toExportRows', () => {
     const [row] = toExportRows([ev(1, {
       result: 'failure', reason: 'wrong_password', outletName: 'BSD', terminalCode: 'BSD-02', terminalStatus: 'verified',
       userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-X205 Build/TP1A; wv) AppleWebKit/537.36 Chrome/126.0.0.0',
+      appVersion: '2.29.0', nativeVersionCode: 14,
     })])
-    expect(Object.keys(row)).toEqual(['Waktu (WIB)', 'Akun', 'Email', 'Hasil', 'Alasan', 'Aplikasi', 'Outlet', 'Terminal', 'Perangkat', 'IP'])
+    expect(Object.keys(row)).toEqual(['Waktu (WIB)', 'Akun', 'Email', 'Hasil', 'Alasan', 'Aplikasi', 'Outlet', 'Terminal', 'Perangkat', 'Versi aplikasi', 'IP'])
     expect(row).toMatchObject({
       'Waktu (WIB)': '2026-12-02 14:05:11', Akun: 'Rey', Email: 'rey@x.id', Hasil: 'Gagal', Alasan: 'Password salah',
-      Aplikasi: 'POS', Outlet: 'BSD', Terminal: 'BSD-02', Perangkat: 'Android · SM-X205', IP: '36.1.2.3',
+      Aplikasi: 'POS', Outlet: 'BSD', Terminal: 'BSD-02', Perangkat: 'Android · SM-X205', 'Versi aplikasi': '2.29.0 · APK 14', IP: '36.1.2.3',
     })
   })
   it('writes the time year-first in Jakarta so it sorts and crosses New Year', () => {
