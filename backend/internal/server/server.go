@@ -445,6 +445,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Use(mw.RequirePermission("manage_settings"))
 				r.Put("/settings/app", h.UpdateAppSettings)
 				r.Put("/settings/loyalty", h.UpdateLoyaltySettings)
+				r.Get("/pos/devices", h.ListPOSDevices)
 				r.Get("/settings/wa-receipt-template", h.GetWaReceiptTemplate)
 				r.Put("/settings/wa-receipt-template", h.UpdateWaReceiptTemplate)
 				r.Get("/settings/receipt-page", h.GetReceiptPageSettings)

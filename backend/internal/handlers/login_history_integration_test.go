@@ -580,6 +580,138 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("pos_devices_list", func(t *testing.T) {
+		const (
+			pdA    = "00000000-0000-4000-8e40-0000000000a1"
+			pdB    = "00000000-0000-4000-8e40-0000000000b1"
+			devA1  = "00000000-0000-4000-8e40-0000000000d1" // only at A
+			devB1  = "00000000-0000-4000-8e40-0000000000d2" // only at B, no version reported
+			devRe  = "00000000-0000-4000-8e40-0000000000d3" // re-bound: A (older) then B (newer)
+			pdPerm = "manage_settings"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'PD Alfa'),($2,'PD Beta')`, pdA, pdB)
+		exec(`INSERT INTO ota_releases(platform,version,url,checksum,native_version_code,created_at) VALUES
+		  ('android','2.28.0','u','c',14, now() - interval '2 days'),
+		  ('android','2.29.0','u','c',14, now() - interval '1 day'),
+		  ('android','2.27.1','u','c',13, now() - interval '3 days')`)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code,registered_at,last_seen_at,app_version,native_version_code,version_seen_at) VALUES
+		  ($1,$4,'PDA1', now() - interval '30 days', now() - interval '1 minute', '2.28.0', 14, now() - interval '1 minute'),
+		  ($2,$5,'PDB1', now() - interval '30 days', now() - interval '1 minute', NULL, NULL, NULL),
+		  ($3,$4,'PDR1', now() - interval '30 days', now() - interval '2 hours', '2.1', 12, now() - interval '2 hours'),
+		  ($3,$5,'PDR2', now() - interval '10 days', now() - interval '1 hour',  '2.29.0', 14, now() - interval '1 hour')`,
+			devA1, devB1, devRe, pdA, pdB)
+		const ev = `INSERT INTO login_events(result,reason,user_name,app,outlet_id,device_id,terminal_code,terminal_status,occurred_at)
+		  VALUES($1,$2,$3,$4,$5,$6,'T1','verified', now() - $7 * interval '1 minute')`
+		exec(ev, "success", nil, "Lama", "pos", pdA, devA1, 10)
+		exec(ev, "success", nil, "Baru", "pos", pdA, devA1, 5)
+		exec(ev, "failure", "wrong_password", "Gagal", "pos", pdA, devA1, 1)
+		exec(ev, "success", nil, "Web", "other", pdA, devA1, 2)
+		exec(`INSERT INTO login_events(result,user_name,app,terminal_status,occurred_at) VALUES('success','Tak Terverifikasi','pos','unverified', now())`)
+		exec(ev, "success", nil, "SalahOutlet", "pos", pdA, devRe, 1)
+		exec(ev, "success", nil, "BenarOutlet", "pos", pdB, devRe, 20)
+
+		h := New(read.New(pool), nil, store, nil, nil, nil, nil)
+		type pdRow struct {
+			DeviceID, OutletID, OutletName, Code, Status string
+			AppVersion, LatestVersion, LastUserName      *string
+			Active                                       bool
+		}
+		call := func(role string, perms []string, cov coverage.Coverage, outlet string) (int, []pdRow) {
+			t.Helper()
+			router := chi.NewRouter()
+			router.With(mw.RequirePermission(pdPerm)).Get("/pos/devices", h.ListPOSDevices)
+			r := httptest.NewRequest(http.MethodGet, "/pos/devices", nil)
+			c := context.WithValue(r.Context(), auth.CtxRole, role)
+			c = context.WithValue(c, auth.CtxPerms, perms)
+			c = context.WithValue(c, auth.CtxCoverage, cov)
+			if outlet != "" {
+				c = context.WithValue(c, auth.CtxOutletID, outlet)
+			}
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r.WithContext(c))
+			var out struct {
+				Data struct {
+					Devices []pdRow `json:"devices"`
+				} `json:"data"`
+			}
+			if w.Code == 200 {
+				if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+					t.Fatalf("decode: %v: %s", err, w.Body.String())
+				}
+			}
+			return w.Code, out.Data.Devices
+		}
+		// mine keeps only this subtest's tablets: earlier subtests left other pos_devices rows behind.
+		mine := func(rows []pdRow) map[string]pdRow {
+			out := map[string]pdRow{}
+			for _, r := range rows {
+				if r.OutletID == pdA || r.OutletID == pdB {
+					if _, dup := out[r.DeviceID]; dup {
+						t.Fatalf("device %s listed twice", r.DeviceID)
+					}
+					out[r.DeviceID] = r
+				}
+			}
+			return out
+		}
+
+		t.Run("admin_all", func(t *testing.T) {
+			code, rows := call("admin", nil, coverage.Coverage{}, "")
+			got := mine(rows)
+			if code != 200 || len(got) != 3 {
+				t.Fatalf("admin = %d, %d of my tablets, want 200 and 3", code, len(got))
+			}
+			a := got[devA1]
+			if a.Code != "PDA1" || a.Status != "behind" || a.LatestVersion == nil || *a.LatestVersion != "2.29.0" ||
+				a.AppVersion == nil || *a.AppVersion != "2.28.0" || !a.Active || a.OutletName != "PD Alfa" {
+				t.Fatalf("PDA1 = %+v (newest release per code must win)", a)
+			}
+			if b := got[devB1]; b.Status != "unreported" || b.AppVersion != nil || b.LastUserName != nil {
+				t.Fatalf("PDB1 = %+v", b)
+			}
+		})
+
+		t.Run("rebound_one_row", func(t *testing.T) {
+			_, rows := call("admin", nil, coverage.Coverage{}, "")
+			r, ok := mine(rows)[devRe]
+			if !ok || r.OutletID != pdB || r.Code != "PDR2" || r.Status != "up_to_date" {
+				t.Fatalf("re-bound tablet = %+v %v, want the single row at outlet B", r, ok)
+			}
+		})
+
+		t.Run("manager_scope", func(t *testing.T) {
+			code, rows := call("manager", []string{pdPerm}, coverage.Coverage{OutletIDs: []string{pdA}}, pdA)
+			got := mine(rows)
+			if code != 200 || len(got) != 1 || got[devA1].Code != "PDA1" {
+				t.Fatalf("manager at A = %d %v, want only PDA1 (B's and the re-bound tablet are absent)", code, got)
+			}
+			code, rows = call("manager", []string{pdPerm}, coverage.Coverage{}, "")
+			if code != 200 || len(rows) != 0 {
+				t.Fatalf("manager with no outlet = %d %d rows, want empty (fail closed)", code, len(rows))
+			}
+		})
+
+		t.Run("last_user_name", func(t *testing.T) {
+			_, rows := call("admin", nil, coverage.Coverage{}, "")
+			got := mine(rows)
+			if u := got[devA1].LastUserName; u == nil || *u != "Baru" {
+				t.Fatalf("PDA1 lastUserName = %v, want Baru (newest verified POS success)", u)
+			}
+			if u := got[devRe].LastUserName; u == nil || *u != "BenarOutlet" {
+				t.Fatalf("re-bound lastUserName = %v, want the sign-in at its current outlet", u)
+			}
+		})
+
+		t.Run("forbidden_without_perm", func(t *testing.T) {
+			if code, _ := call("manager", []string{"manage_inventory"}, coverage.Coverage{All: true}, ""); code != 403 {
+				t.Fatalf("manager without manage_settings = %d, want 403", code)
+			}
+			if code, _ := call("cashier", nil, coverage.Coverage{}, pdA); code != 403 {
+				t.Fatalf("cashier = %d, want 403", code)
+			}
+		})
+	})
+
 	t.Run("list_filters", func(t *testing.T) {
 		seedScope()
 		h := newH()

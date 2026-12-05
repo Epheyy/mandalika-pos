@@ -74,6 +74,9 @@ export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
 export type CrossOutletLookupLog = S['CrossOutletLookupLog']
 export type LoginEvent = S['LoginEvent']
+export type PosDevice = S['PosDevice']
+export type PosDeviceSummary = S['PosDeviceSummary']
+export type PosDeviceList = S['PosDeviceList']
 export type ErpOutboxItem = S['ErpOutboxItem']
 export type ErpOutboxDetail = S['ErpOutboxDetail']
 export type ErpOutboxCounts = S['ErpOutboxCounts']
@@ -540,6 +543,8 @@ export interface Api {
   listCrossOutletLookups: (params?: Record<string, string | number>) => Promise<ListResult<CrossOutletLookupLog>>
   /** Riwayat Login: sign-in attempts, scoped by the server to the caller's outlets (view_login_history). */
   listLoginEvents: (params?: Record<string, string | number>) => Promise<ListResult<LoginEvent>>
+  /** Tablet POS: each POS tablet with its reported app version and update status (manage_settings). */
+  listPosDevices: () => Promise<PosDeviceList>
   /** Customer rating: WhatsApp receipt link for a completed sale (online only). Exactly one of orderUuid / orderId. */
   createReceiptLink: (b: { orderUuid?: string; orderId?: string; phone?: string; deviceId?: string }) => Promise<ReceiptLink>
   /** WhatsApp receipt message template (manage_settings). */
@@ -1185,6 +1190,7 @@ export function createClient(opts: ClientOptions): Api {
     crossOutletLookup: (q) => data<CrossOutletOrder[]>('GET', `${API}/cross-outlet-returns/lookup` + qs(q)),
     listCrossOutletLookups: (params) => list<CrossOutletLookupLog>(`${API}/cross-outlet-returns/lookups`, params),
     listLoginEvents: (params) => list<LoginEvent>(`${API}/login-events`, params),
+    listPosDevices: () => data<PosDeviceList>('GET', `${API}/pos/devices`),
     createReceiptLink: (b) => data<ReceiptLink>('POST', `${API}/receipt-links`, b),
     getWaReceiptTemplate: () => data<WaReceiptTemplate>('GET', `${API}/settings/wa-receipt-template`),
     updateWaReceiptTemplate: (template) => data<WaReceiptTemplate>('PUT', `${API}/settings/wa-receipt-template`, { template }),

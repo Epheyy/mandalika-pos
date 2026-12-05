@@ -3014,6 +3014,46 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/LoginEvent' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    PosDevice:
+      type: object
+      required: [deviceId, outletId, outletName, code, appVersion, nativeVersionCode, lastSeenAt, versionSeenAt, status, latestVersion, active, lastUserName]
+      properties:
+        deviceId: { type: string, format: uuid }
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        code: { type: string }
+        appVersion: { type: string, nullable: true }
+        nativeVersionCode: { type: integer, nullable: true }
+        lastSeenAt: { type: string, format: date-time, nullable: true }
+        versionSeenAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [up_to_date, behind, needs_apk, unreported] }
+        latestVersion: { type: string, nullable: true }
+        active: { type: boolean }
+        lastUserName: { type: string, nullable: true }
+    PosDeviceRelease:
+      type: object
+      required: [nativeVersionCode, version]
+      properties:
+        nativeVersionCode: { type: integer }
+        version: { type: string }
+    PosDeviceSummary:
+      type: object
+      required: [releases, activeCount, upToDateCount]
+      properties:
+        releases: { type: array, items: { $ref: '#/components/schemas/PosDeviceRelease' } }
+        activeCount: { type: integer }
+        upToDateCount: { type: integer }
+    PosDeviceList:
+      type: object
+      required: [summary, devices]
+      properties:
+        summary: { $ref: '#/components/schemas/PosDeviceSummary' }
+        devices: { type: array, items: { $ref: '#/components/schemas/PosDevice' } }
+    PosDeviceListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/PosDeviceList' }
     ReceiptLinkRequest:
       type: object
       description: Exactly one of orderUuid (client order uuid) or orderId (server id).
@@ -7789,6 +7829,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LoginEventListResponse' }
         '400': { description: "invalid filter", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/pos/devices:
+    get:
+      operationId: listPosDevices
+      tags: [settings]
+      summary: POS tablets with their reported app version and update status (manage_settings; outlet scope applies)
+      responses:
+        '200':
+          description: one row per tablet at its most recent outlet, plus a fleet summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosDeviceListResponse' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/sales-staff:
     get:
