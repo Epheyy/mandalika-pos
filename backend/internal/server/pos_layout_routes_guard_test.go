@@ -32,6 +32,7 @@ func TestPosLayoutRoutesRequireManageSettings(t *testing.T) {
 	callers := []struct{ name, token string }{
 		{"cashier", token("cashier", "create_order")},
 		{"manager without manage_settings", token("manager", "view_reports")},
+		{"manager with other management permissions", token("manager", "manage_inventory", "manage_customers", "manage_promotions")},
 	}
 
 	const uuid = "22222222-2222-2222-2222-222222222222"
@@ -73,8 +74,10 @@ func TestPosLayoutRoutesRequireManageSettings(t *testing.T) {
 	for _, r := range found {
 		for _, c := range callers {
 			rec := send(router, r.method, r.path, c.token, `{}`)
-			if rec.Code != http.StatusForbidden {
-				t.Errorf("%s %s as %s = %d, want 403 (body %s)", r.method, r.path, c.name, rec.Code, rec.Body)
+			// The message names the permission, so a route moved into another permission group
+			// (which also answers 403) fails here.
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "missing permission: manage_settings") {
+				t.Errorf("%s %s as %s = %d, want 403 'missing permission: manage_settings' (body %s)", r.method, r.path, c.name, rec.Code, rec.Body)
 			}
 		}
 	}
