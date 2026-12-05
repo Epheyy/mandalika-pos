@@ -646,7 +646,7 @@ export const posHeldOrders = async (page: ScenarioPage) => {
   await sheet.getByRole('button', { name: 'Lanjutkan Bu Sari', exact: true }).click()
   await page.getByRole('button', { name: 'Ubah Synthetic Scent M', exact: true }).waitFor()
   assert((await sheet.count()) === 0, 'Lanjutkan closes the sheet')
-  assert((await page.getByRole('button', { name: /^Pesanan tersimpan \(/ }).count()) === 0, 'a restored order leaves the held list')
+  assert((await page.getByRole('button', { name: /^Tersimpan \(/ }).count()) === 0, 'a restored order leaves the held list')
   await page.getByRole('button', { name: 'Bayar', exact: true }).click()
   await page.getByRole('button', { name: /^Konfirmasi Rp/ }).click()
   await page.getByRole('heading', { name: 'Pembayaran Berhasil' }).waitFor()

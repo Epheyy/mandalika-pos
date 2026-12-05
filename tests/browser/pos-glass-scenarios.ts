@@ -64,9 +64,7 @@ export const posGlassBand = async (page: ScenarioPage) => {
     })
     assert(hdr.inside, `${vp}: the search field sits inside the header bar`)
     assert(!hdr.overlap, `${vp}: the header bar's children do not overlap or spill`)
-    // The cart column is always present on sm+ widths, so the header always reserves its width: the search keeps what is left (about 75 px at 1006, 150 px at 1280).
-    const minSearch = vp === 'pos-a9' ? 64 : 140
-    assert(hdr.searchW >= minSearch, `${vp}: the search input keeps at least ${minSearch} px (got ${hdr.searchW})`)
+    assert(hdr.searchW >= 160, `${vp}: the search input keeps at least 160 px (got ${hdr.searchW})`)
     assert(hdr.headerCloseButtons === 0, `${vp}: no Tutup Shift button sits in the header bar itself`)
     assert((await page.getByRole('tab', { name: 'Promo', exact: true }).count()) === 1, `${vp}: the Promo tab is in the category bar`)
     await page.getByRole('button', { name: /^Shift aktif · \d\d:\d\d/ }).click()
@@ -103,12 +101,12 @@ export const posGlassBand = async (page: ScenarioPage) => {
   await settle(page)
   await shot(page, 'p6a-empty-cart')
 
-  // 1 line, then 12 lines: the cart column mounts, the band stays the only blur.
+  // 1 line, then 12 lines: the cart gets lines, the band stays the only blur.
   await addFiller(page, 1)
   await shot(page, 'p6a-1-line')
   const withCart = await geometry(page)
-  assert(withCart.blurred === 1, 'one blurred layer with the cart mounted')
-  assert(withCart.firstTileTop >= withCart.bandBottom - 0.5, 'the first row stays uncovered after the cart mounts')
+  assert(withCart.blurred === 1, 'one blurred layer with a line in the cart')
+  assert(withCart.firstTileTop >= withCart.bandBottom - 0.5, 'the first row stays uncovered once the cart has a line')
   for (let n = 2; n <= 12; n++) await addFiller(page, n)
   await shot(page, 'p6a-12-lines')
   const bayar = await page.getByRole('button', { name: 'Bayar', exact: true }).boundingBox()
