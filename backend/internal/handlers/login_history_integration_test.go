@@ -85,6 +85,23 @@ func TestLoginHistoryPostgres(t *testing.T) {
 			`INSERT INTO login_events(result, app, user_agent) VALUES('success','pos',$1)`, strings.Repeat("a", 257))
 	})
 
+	t.Run("tablet_version_checks", func(t *testing.T) {
+		const (
+			oidV = "00000000-0000-4000-8e00-0000000000f1"
+			didV = "00000000-0000-4000-8e00-0000000000f2"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'LH version outlet')`, oidV)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'ZV')`, didV, oidV)
+		const upd = `UPDATE pos_devices SET app_version=$1, native_version_code=$2 WHERE device_id=$3`
+		mustFail("device app_version 33 chars", upd, strings.Repeat("1", 33), 1, didV)
+		mustFail("device native_version_code 0", upd, "2.29.0", 0, didV)
+		exec(upd, strings.Repeat("1", 32), 2147483647, didV)
+		const ins = `INSERT INTO login_events(result, app, app_version, native_version_code) VALUES('success','pos',$1,$2)`
+		mustFail("event app_version 33 chars", ins, strings.Repeat("1", 33), 1)
+		mustFail("event native_version_code -1", ins, "2.29.0", -1)
+		exec(ins, strings.Repeat("1", 32), 2147483647)
+	})
+
 	t.Run("grants", func(t *testing.T) {
 		const (
 			uMgr  = "00000000-0000-4000-8e00-000000000001"
