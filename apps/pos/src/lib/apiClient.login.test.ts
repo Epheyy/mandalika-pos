@@ -6,6 +6,7 @@ const json = (status: number, body: unknown) =>
 
 const AUTH = { data: { access: 'a', refresh: 'r', user: { id: 'u1' } } }
 const DEVICE = { deviceId: 'dev-1', outletId: 'out-1' }
+const VERSION = { appVersion: '2.29.0', nativeVersionCode: 14 }
 
 const api = () => createClient({ baseUrl: 'http://x', getToken: () => null })
 const bodies = () => vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
@@ -51,7 +52,27 @@ describe('login with a terminal', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('without a device there is one request, and a 400 is not retried', async () => {
+  it('sends the version with the device fields', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json(200, AUTH))
+    await api().login('a@b.c', 'pw', DEVICE, VERSION)
+    expect(bodies()).toEqual([{ email: 'a@b.c', password: 'pw', ...DEVICE, ...VERSION }])
+  })
+
+  it('sends the version without a device', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(json(200, AUTH))
+    await api().login('a@b.c', 'pw', undefined, VERSION)
+    expect(bodies()).toEqual([{ email: 'a@b.c', password: 'pw', ...VERSION }])
+  })
+
+  it('a 400 with only version extras retries once with exactly { email, password }', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(400, { error: 'invalid body' }))
+      .mockResolvedValueOnce(json(200, AUTH))
+    await api().login('a@b.c', 'pw', undefined, VERSION)
+    expect(bodies()).toEqual([{ email: 'a@b.c', password: 'pw', ...VERSION }, { email: 'a@b.c', password: 'pw' }])
+  })
+
+  it('without a device or version there is one request, and a 400 is not retried', async () => {
     vi.mocked(fetch).mockImplementation(async () => json(400, { error: 'invalid body' }))
     await expect(api().login('a@b.c', 'pw')).rejects.toMatchObject({ status: 400 })
     expect(fetch).toHaveBeenCalledTimes(1)

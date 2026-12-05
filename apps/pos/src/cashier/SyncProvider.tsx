@@ -19,6 +19,7 @@ import { api, authStore, probeApiHost } from '../api'
 import { ensureDeviceCode, resetRegistrationBackoff } from './deviceCode'
 import { currentActor } from '../actor'
 import { hideSplash } from '../native'
+import { currentAppVersion } from '../appVersion'
 import { reportErrors } from '../lib/errorReporter'
 import { reviewResolvedMessage } from '../lib/reviewResolved'
 import { announceParked } from '../lib/parkedSale'
@@ -122,7 +123,7 @@ export function SyncProvider({
         },
         getKV(),
         // Every queued item is stamped with who/where it was captured (A04).
-        { actor: currentActor, outboxStore: getOutboxStore(), probeHost: probeApiHost },
+        { actor: currentActor, outboxStore: getOutboxStore(), probeHost: probeApiHost, appVersion: currentAppVersion },
       )
       engineRef.current = e
       return e

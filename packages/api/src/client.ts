@@ -11,6 +11,8 @@ export type DashboardAggregateParams = Query<'reportDashboard'>
 
 export type User = S['User']
 export type AuthData = S['AuthData']
+/** What a POS tablet reports about itself: OTA bundle version and APK versionCode. Either may be unknown. */
+export interface AppVersionInfo { appVersion?: string; nativeVersionCode?: number }
 export type Outlet = S['Outlet']
 export type Category = S['Category']
 export type Product = S['Product']
@@ -418,7 +420,12 @@ export interface Api {
   // auth
   /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from. An older backend
    *  rejects the unknown fields with a 400, so that one case is retried once without them. */
-  login: (email: string, password: string, device?: { deviceId: string; outletId: string }) => Promise<AuthData>
+  login: (
+    email: string,
+    password: string,
+    device?: { deviceId: string; outletId: string },
+    version?: AppVersionInfo | null,
+  ) => Promise<AuthData>
   refresh: (refresh: string, opts?: RequestOptions) => Promise<AuthData>
   logout: (refresh: string) => Promise<void>
   me: () => Promise<User>
@@ -1019,10 +1026,10 @@ export function createClient(opts: ClientOptions): Api {
   return {
     request,
 
-    async login(email, password, device) {
-      if (!device) return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+    async login(email, password, device, version) {
+      if (!device && !version) return data<AuthData>('POST', `${API}/auth/login`, { email, password })
       try {
-        return await data<AuthData>('POST', `${API}/auth/login`, { email, password, ...device })
+        return await data<AuthData>('POST', `${API}/auth/login`, { email, password, ...device, ...version })
       } catch (e) {
         // Only a server answer of 400 means "older backend, unknown fields"; every other failure is real.
         if (!(e instanceof ApiError && e.status === 400 && e.kind === 'http')) throw e
