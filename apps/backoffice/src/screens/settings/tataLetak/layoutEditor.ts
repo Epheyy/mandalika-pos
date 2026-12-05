@@ -182,9 +182,10 @@ export function standarOutletIds(layouts: readonly PosLayout[], outletIds: reado
 
 export const inUseLayoutCopy = (n: number): string => `Tata letak masih dipakai di ${n} outlet. Pindahkan outletnya dulu.`
 
-/** outletId -> name of the layout it uses; an outlet no layout claims uses Standar. */
+/** outletId -> name of the layout it uses; an outlet no layout claims uses the saved default (renamed or not), else Standar. */
 export function outletLayoutNames(layouts: readonly PosLayout[], outlets: readonly Outlet[]): Map<string, string> {
   const names = new Map<string, string>()
   for (const l of layouts) for (const id of l.outletIds) if (!names.has(id)) names.set(id, l.name)
-  return new Map(outlets.map((o) => [o.id, names.get(o.id) ?? STANDAR_NAME]))
+  const fallback = layouts.find((l) => l.isDefault)?.name ?? STANDAR_NAME
+  return new Map(outlets.map((o) => [o.id, names.get(o.id) ?? fallback]))
 }

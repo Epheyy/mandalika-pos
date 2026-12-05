@@ -210,6 +210,16 @@ describe('layoutEditor', () => {
     expect(noDefault.get('o3')).toBe('Standar')
   })
 
+  it('outletLayoutNames labels unclaimed outlets with a renamed saved default', () => {
+    const outlets = ['o1', 'o2'].map((id) => ({ id, name: id }) as unknown as Outlet)
+    const names = outletLayoutNames(
+      [layout({ id: 'a', name: 'Ramai', outletIds: ['o1'] }), layout({ id: 'b', name: 'Utama', isDefault: true, outletIds: [] })],
+      outlets,
+    )
+    expect(names.get('o2')).toBe('Utama')
+    expect(names.get('o1')).toBe('Ramai')
+  })
+
   it('exposes the fixed copy', () => {
     expect(inUseLayoutCopy(2)).toBe('Tata letak masih dipakai di 2 outlet. Pindahkan outletnya dulu.')
     expect(CATEGORY_ORDER_NOTE).toContain('Produk › Kategori')
