@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Outlet, PosLayout, Product } from '@mandalika/api'
+import { variantLabel } from '@mandalika/types'
 import { Button } from '../../../ui/Button'
 import { Card } from '../../../ui/Card'
 import { Input, Select } from '../../../ui/Field'
@@ -146,16 +147,18 @@ export function TataLetakView(p: TataLetakViewProps) {
   const quickRows: SortableRow[] = c.quickButtons.map((b) => {
     const hit = variantById.get(b.variantId)
     const paused = !!hit && (hit.product.isActive === false || !hit.live)
+    const size = hit ? variantLabel(hit.size) : ''
+    const nameWithSize = hit ? [hit.product.name, size].filter(Boolean).join(' ') : ''
     return {
       id: b.variantId,
-      name: hit ? `tombol ${hit.product.name} ${hit.size}` : 'tombol cepat',
+      name: hit ? `tombol ${nameWithSize}` : 'tombol cepat',
       content: hit ? (
         <>
-          <span className="truncate">{`${hit.product.name} · ${hit.size}`}</span>
+          <span className="truncate">{size ? `${hit.product.name} · ${size}` : hit.product.name}</span>
           {paused && <span className="flex-shrink-0 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-bold text-ink-700">Nonaktif</span>}
         </>
       ) : <span className="truncate text-ink-700">{UNKNOWN_PRODUCT}</span>,
-      actions: <RemoveButton label={hit ? `Hapus tombol cepat ${hit.product.name} ${hit.size}` : 'Hapus tombol cepat tidak ditemukan'} onClick={() => dispatch({ type: 'removeQuickButton', variantId: b.variantId })} />,
+      actions: <RemoveButton label={hit ? `Hapus tombol cepat ${nameWithSize}` : 'Hapus tombol cepat tidak ditemukan'} onClick={() => dispatch({ type: 'removeQuickButton', variantId: b.variantId })} />,
     }
   })
 
@@ -214,7 +217,12 @@ export function TataLetakView(p: TataLetakViewProps) {
         <Section title="Kategori" hint={CATEGORY_ORDER_NOTE}>
           {categoryRows.length === 0
             ? <p className="text-sm text-ink-700">Belum ada kategori.</p>
-            : <SortableRows label="Urutan kategori" rows={categoryRows} onMove={moveCategory} />}
+            : (
+              <div className="space-y-1">
+                <p className="pr-3 text-right text-[11px] font-bold uppercase tracking-wide text-ink-700">Sembunyikan</p>
+                <SortableRows label="Urutan kategori" rows={categoryRows} onMove={moveCategory} />
+              </div>
+            )}
           {c.categoryOrder.length > 0 && (
             <div>
               <Button size="sm" variant="secondary" onClick={() => dispatch({ type: 'setCategoryOrder', ids: [] })}>Kembalikan ke urutan Produk › Kategori</Button>

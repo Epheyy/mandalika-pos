@@ -118,6 +118,24 @@ describe('TataLetakView', () => {
     expect(html).toContain('Nonaktif')
   })
 
+  it('hides the single-unit size in quick rows, remove names and the picker', () => {
+    const p = product('p9', 'Croissant Butter', [{ size: 'Satuan' }])
+    const s = { ...virtual(), config: { ...STANDAR_CONFIG, quickButtons: [{ variantId: 'v-p9-Satuan' }] } }
+    const html = view({ state: s, catalog: { categories: [], products: [p] }, pickedProductId: 'p9' })
+    expect(html).toContain('Croissant Butter')
+    expect(html).toContain('aria-label="Hapus tombol cepat Croissant Butter"')
+    expect(html).not.toContain('Satuan</')
+    expect(html).not.toContain('Croissant Butter ·')
+    expect(html).not.toContain('Croissant Butter Satuan')
+    expect(html).toContain('>Satu ukuran</option>')
+  })
+
+  it('captions the category hide switches', () => {
+    const html = view({ catalog: { categories: [{ id: 'c1', name: 'Roti' } as Category], products: [] } })
+    expect(html).toContain('>Sembunyikan</p>')
+    expect(html).toContain('Sembunyikan Roti')
+  })
+
   it('keeps saved category ids the catalogue cannot show when one is dragged', () => {
     expect(moveCategoryOrder(['a', 'b', 'c'], 0, 2, ['a', 'ghost', 'b'])).toEqual(['b', 'c', 'a', 'ghost'])
   })

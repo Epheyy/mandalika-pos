@@ -1,4 +1,5 @@
 import type { Product, ProductVariant } from '@mandalika/api'
+import { variantLabel } from '@mandalika/types'
 import { Button } from '../../../ui/Button'
 import { Select } from '../../../ui/Field'
 
@@ -40,7 +41,7 @@ export function QuickButtonPicker({ products, picked, variantId, taken, full, on
         <Select label="Ukuran" value={variantId} disabled={!picked} onChange={(e) => onPickVariant(e.target.value)}>
           <option value="">Pilih ukuran…</option>
           {sizes.map((v) => (
-            <option key={v.id} value={v.id}>{v.size}</option>
+            <option key={v.id} value={v.id}>{variantLabel(v.size) || 'Satu ukuran'}</option>
           ))}
         </Select>
       </div>
