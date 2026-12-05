@@ -86,6 +86,15 @@ const SHOWS = [
   { field: 'showVariants', label: 'Tampilkan varian' },
 ] as const
 
+/** New categoryOrder after dragging one visible row. Saved ids the catalogue cannot show are kept after the visible ones (R-3). */
+export function moveCategoryOrder(visibleIds: readonly string[], from: number, to: number, saved: readonly string[]): string[] {
+  const ids = [...visibleIds]
+  const [id] = ids.splice(from, 1)
+  ids.splice(to, 0, id as string)
+  const seen = new Set(ids)
+  return [...ids, ...saved.filter((x) => !seen.has(x))]
+}
+
 /** The Tata Letak Kasir editor without its data fetching. */
 export function TataLetakView(p: TataLetakViewProps) {
   const { state, dispatch, catalog } = p
@@ -121,10 +130,7 @@ export function TataLetakView(p: TataLetakViewProps) {
     }
   })
   const moveCategory = (from: number, to: number) => {
-    const ids = categoryRows.map((r) => r.id)
-    const [id] = ids.splice(from, 1)
-    ids.splice(to, 0, id as string)
-    dispatch({ type: 'setCategoryOrder', ids })
+    dispatch({ type: 'setCategoryOrder', ids: moveCategoryOrder(categoryRows.map((r) => r.id), from, to, c.categoryOrder) })
   }
 
   const productRows: SortableRow[] = c.productOrder.map((id) => {

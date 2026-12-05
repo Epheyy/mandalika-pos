@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Category, Outlet, PosLayout, Product } from '@mandalika/api'
 import { CATEGORY_ORDER_NOTE, STANDAR_CONFIG, VIRTUAL_STANDAR_KEY, editorReducer, type EditorState } from './layoutEditor'
-import { TataLetakView, type TataLetakViewProps } from './TataLetakView'
+import { TataLetakView, moveCategoryOrder, type TataLetakViewProps } from './TataLetakView'
 import { pickableSizes } from './QuickButtonPicker'
 
 const virtual = (): EditorState => editorReducer({} as EditorState, { type: 'loadVirtualStandar' })
@@ -116,5 +116,9 @@ describe('TataLetakView', () => {
     const html = view({ state: s, catalog: { categories: [], products: [p] } })
     expect(html).toContain('Kopi · M')
     expect(html).toContain('Nonaktif')
+  })
+
+  it('keeps saved category ids the catalogue cannot show when one is dragged', () => {
+    expect(moveCategoryOrder(['a', 'b', 'c'], 0, 2, ['a', 'ghost', 'b'])).toEqual(['b', 'c', 'a', 'ghost'])
   })
 })
