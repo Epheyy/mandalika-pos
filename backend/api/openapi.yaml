@@ -8254,6 +8254,16 @@ paths:
           required: false
           description: POS device id; when a valid uuid the response carries a signed contact (A05).
           schema: { type: string, format: uuid }
+        - name: appVersion
+          in: query
+          required: false
+          description: OTA bundle version the tablet runs; recorded on its device row. Invalid values are ignored, never refused.
+          schema: { type: string, maxLength: 32 }
+        - name: nativeVersionCode
+          in: query
+          required: false
+          description: APK versionCode the tablet runs; recorded on its device row. Invalid values are ignored, never refused.
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
       responses:
         '200':
           description: version

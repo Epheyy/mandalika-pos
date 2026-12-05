@@ -5,7 +5,9 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mandalika/pos-backend/internal/apperr"
+	"github.com/mandalika/pos-backend/internal/ota"
 )
 
 // posDeviceCodeLock serializes device-code allocation (pg_advisory_xact_lock key).
@@ -86,4 +88,19 @@ func (r *Repo) registerPOSDevice(ctx context.Context, deviceID, outletID, userID
 		return "", err
 	}
 	return code, tx.Commit(ctx)
+}
+
+// TouchPOSDevice stamps the (device, outlet) row with the time of the tablet's last contact and,
+// when it reported a version (sent), the version too (nil = unknown, stored as NULL). It never
+// inserts: matched is false for an unregistered pair. Without sent the version columns stay as is.
+func (r *Repo) TouchPOSDevice(ctx context.Context, deviceID, outletID string, v ota.ReportedVersion, sent bool) (matched bool, err error) {
+	var tag pgconn.CommandTag
+	if sent {
+		tag, err = r.Pool.Exec(ctx, `UPDATE pos_devices
+			SET last_seen_at=now(), app_version=$3, native_version_code=$4, version_seen_at=now()
+			WHERE device_id=$1 AND outlet_id=$2`, deviceID, outletID, v.AppVersion, v.NativeVersionCode)
+	} else {
+		tag, err = r.Pool.Exec(ctx, `UPDATE pos_devices SET last_seen_at=now() WHERE device_id=$1 AND outlet_id=$2`, deviceID, outletID)
+	}
+	return tag.RowsAffected() > 0, err
 }

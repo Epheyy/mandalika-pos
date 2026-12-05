@@ -16,10 +16,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/config"
 	"github.com/mandalika/pos-backend/internal/coverage"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/rules"
+	"github.com/mandalika/pos-backend/internal/service"
+	syncpkg "github.com/mandalika/pos-backend/internal/sync"
 	"github.com/mandalika/pos-backend/internal/write"
 )
 
@@ -233,6 +236,114 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		if code, ok, err := store.VerifyLoginTerminal(ctx, "00000000-0000-4000-8e00-0000000000ff", oid); err != nil || ok || code != "" {
 			t.Fatalf("unknown device: %q %v %v", code, ok, err)
 		}
+	})
+
+	t.Run("sync_version_touch", func(t *testing.T) {
+		const (
+			oidA = "00000000-0000-4000-8e20-0000000000a1"
+			oidB = "00000000-0000-4000-8e20-0000000000b1"
+			usrA = "00000000-0000-4000-8e20-0000000000c1"
+			dev1 = "00000000-0000-4000-8e20-0000000000d1"
+			dev2 = "00000000-0000-4000-8e20-0000000000d2"
+			dev3 = "00000000-0000-4000-8e20-0000000000d3"
+			dev4 = "00000000-0000-4000-8e20-0000000000d4"
+			dev5 = "00000000-0000-4000-8e20-0000000000d5"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'LH touch A'),($2,'LH touch B')`, oidA, oidB)
+		exec(`INSERT INTO users(id,email,password_hash,display_name,role,outlet_id) VALUES($1,'lh-touch@example.test','x','LH touch','cashier',$2)`, usrA, oidA)
+		for i, d := range []string{dev1, dev2, dev3, dev4} {
+			exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,$3)`, d, oidA, fmt.Sprintf("Y%c", 'A'+i))
+		}
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'YE')`, dev5, oidA)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'YF')`, dev5, oidB)
+
+		rd, wr := read.New(pool), write.New(pool)
+		secret := []byte("LH-TOUCH-SYNTHETIC-KEY-0123456789abcdef")
+		eng := syncpkg.New(pool, rd, service.NewOrderService(pool), wr)
+		eng.ContactKey = syncpkg.DeriveContactKey(secret)
+		h := New(rd, nil, store, wr, nil, eng, nil)
+		tok, err := auth.IssueAccess(secret, time.Hour, usrA, "cashier", oidA, []string{"create_order"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		router := chi.NewRouter()
+		router.With(mw.RequireAuth(&config.Config{AccessSecret: secret})).Get("/sync/version", h.SyncVersion)
+		poll := func(query string) int {
+			t.Helper()
+			r := httptest.NewRequest(http.MethodGet, "/sync/version?"+query, nil)
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w.Code
+		}
+		type dev struct {
+			seen, versionSeen bool
+			app               *string
+			code              *int
+		}
+		read1 := func(id, outlet string) dev {
+			t.Helper()
+			var d dev
+			if err := pool.QueryRow(ctx, `SELECT last_seen_at IS NOT NULL, version_seen_at IS NOT NULL, app_version, native_version_code
+			  FROM pos_devices WHERE device_id=$1 AND outlet_id=$2`, id, outlet).Scan(&d.seen, &d.versionSeen, &d.app, &d.code); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+
+		t.Run("with_version", func(t *testing.T) {
+			if code := poll("deviceId=" + dev1 + "&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			d := read1(dev1, oidA)
+			if !d.seen || !d.versionSeen || d.app == nil || *d.app != "2.29.0" || d.code == nil || *d.code != 14 {
+				t.Fatalf("row = %+v, want 2.29.0 / 14 with both timestamps set", d)
+			}
+		})
+
+		t.Run("old_tablet", func(t *testing.T) {
+			exec(`UPDATE pos_devices SET app_version='2.28.0', native_version_code=13 WHERE device_id=$1`, dev2)
+			if code := poll("deviceId=" + dev2); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			d := read1(dev2, oidA)
+			if !d.seen || d.versionSeen || d.app == nil || *d.app != "2.28.0" || d.code == nil || *d.code != 13 {
+				t.Fatalf("row = %+v, want last_seen_at set and version columns untouched", d)
+			}
+		})
+
+		t.Run("invalid_sent", func(t *testing.T) {
+			exec(`UPDATE pos_devices SET app_version='2.28.0', native_version_code=13 WHERE device_id=$1`, dev3)
+			if code := poll("deviceId=" + dev3 + "&appVersion=x&nativeVersionCode=0"); code != 200 {
+				t.Fatalf("poll = %d, want 200 (invalid values are never refused)", code)
+			}
+			d := read1(dev3, oidA)
+			if !d.seen || !d.versionSeen || d.app != nil || d.code != nil {
+				t.Fatalf("row = %+v, want NULL version columns and version_seen_at set", d)
+			}
+		})
+
+		t.Run("unregistered_no_insert", func(t *testing.T) {
+			before := count(`SELECT count(*) FROM pos_devices`)
+			if code := poll("deviceId=00000000-0000-4000-8e20-0000000000ee&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			if after := count(`SELECT count(*) FROM pos_devices`); after != before {
+				t.Fatalf("pos_devices rows %d -> %d, want no insert", before, after)
+			}
+		})
+
+		t.Run("other_outlet_untouched", func(t *testing.T) {
+			if code := poll("deviceId=" + dev5 + "&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			if d := read1(dev5, oidA); !d.seen || !d.versionSeen {
+				t.Fatalf("polled outlet row = %+v", d)
+			}
+			if d := read1(dev5, oidB); d.seen || d.versionSeen || d.app != nil {
+				t.Fatalf("other outlet row = %+v, want untouched", d)
+			}
+		})
 	})
 
 	t.Run("purge_bounded", func(t *testing.T) {

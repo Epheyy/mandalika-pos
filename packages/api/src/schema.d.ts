@@ -14643,6 +14643,10 @@ export interface operations {
             query?: {
                 /** @description POS device id; when a valid uuid the response carries a signed contact (A05). */
                 deviceId?: string;
+                /** @description OTA bundle version the tablet runs; recorded on its device row. Invalid values are ignored, never refused. */
+                appVersion?: string;
+                /** @description APK versionCode the tablet runs; recorded on its device row. Invalid values are ignored, never refused. */
+                nativeVersionCode?: number;
             };
             header?: {
                 /** @description Active outlet override (admin only, or must match token outlet). */
