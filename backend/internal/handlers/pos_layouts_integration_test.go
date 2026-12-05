@@ -1,14 +1,25 @@
 package handlers
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/mandalika/pos-backend/internal/api"
+	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/config"
+	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/poslayout"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/write"
@@ -305,6 +316,220 @@ func TestPosLayoutsPostgres(t *testing.T) {
 				t.Fatalf("corrupt row %s not listed", bad)
 			}
 			exec(`DELETE FROM pos_layouts WHERE id=$1`, tmp)
+		}
+	})
+
+	// ---- HTTP handlers: the real handlers behind the manage_settings guard ----
+	key := []byte("PLY-SYNTHETIC-TEST-KEY")
+	h := New(rd, nil, auth.NewStore(pool), wr, nil, nil, nil)
+	tok := func(perms []string) string {
+		role := "admin"
+		if len(perms) == 1 && perms[0] == "view_reports" {
+			role = "cashier" // admin passes every permission check; a plain role does not
+		}
+		s, err := auth.IssueAccess(key, time.Hour, adminU, role, "", perms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	router := chi.NewRouter()
+	router.Use(mw.RequireAuth(&config.Config{AccessSecret: key}))
+	router.Group(func(r chi.Router) {
+		r.Use(mw.RequirePermission("manage_settings"))
+		r.Get("/pos-layouts", h.ListPosLayouts)
+		r.Post("/pos-layouts", h.CreatePosLayout)
+		r.Put("/pos-layouts/assign", h.AssignPosLayout)
+		r.Put("/pos-layouts/{id}", h.UpdatePosLayout)
+		r.Delete("/pos-layouts/{id}", h.DeletePosLayout)
+	})
+	do := func(perms []string, method, path string, body any) (int, map[string]any) {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequest(method, path, &buf)
+		r.Header.Set("Authorization", "Bearer "+tok(perms))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	admin := []string{"manage_settings"}
+	// standarMap is the Standar config as the JSON a client would send.
+	standarMap := func() map[string]any {
+		raw, err := json.Marshal(poslayout.Standar())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	layoutBody := func(name string, cfg map[string]any, extra map[string]any) map[string]any {
+		m := map[string]any{"name": name, "config": cfg}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	createVia := func(name string) (string, int) {
+		t.Helper()
+		code, body := do(admin, http.MethodPost, "/pos-layouts", layoutBody(name, standarMap(), nil))
+		if code != http.StatusCreated {
+			t.Fatalf("create %s = %d %v", name, code, body)
+		}
+		d := body["data"].(map[string]any)
+		return d["id"].(string), int(d["version"].(float64))
+	}
+
+	t.Run("handler_requires_manage_settings", func(t *testing.T) {
+		viewer := []string{"view_reports"}
+		if code, _ := do(viewer, http.MethodGet, "/pos-layouts", nil); code != http.StatusForbidden {
+			t.Fatalf("GET = %d, want 403", code)
+		}
+		if code, _ := do(viewer, http.MethodPost, "/pos-layouts", layoutBody("Pagi", standarMap(), nil)); code != http.StatusForbidden {
+			t.Fatalf("POST = %d, want 403", code)
+		}
+	})
+
+	t.Run("handler_create_201_returns_layout", func(t *testing.T) {
+		resetLayouts()
+		code, body := do(admin, http.MethodPost, "/pos-layouts", layoutBody("Pagi", standarMap(), nil))
+		if code != http.StatusCreated {
+			t.Fatalf("create = %d %v", code, body)
+		}
+		d := body["data"].(map[string]any)
+		if d["id"] == nil || d["id"] == "" {
+			t.Fatalf("no id: %v", d)
+		}
+		if d["version"] != float64(1) {
+			t.Fatalf("version = %v, want 1", d["version"])
+		}
+		if d["config"].(map[string]any)["gridCols"] != float64(4) {
+			t.Fatalf("config.gridCols = %v, want 4", d["config"])
+		}
+	})
+
+	t.Run("handler_missing_arrays_are_stored_empty", func(t *testing.T) {
+		arrays := []string{"categoryOrder", "hiddenCategoryIds", "productOrder", "quickButtons"}
+		for name, mutate := range map[string]func(map[string]any){
+			"omitted": func(m map[string]any) {
+				for _, k := range arrays {
+					delete(m, k)
+				}
+			},
+			"null": func(m map[string]any) {
+				for _, k := range arrays {
+					m[k] = nil
+				}
+			},
+		} {
+			resetLayouts()
+			cfg := standarMap()
+			cfg["gridCols"] = 3 // not Standar's value: a fallback to Standar would show
+			mutate(cfg)
+			code, body := do(admin, http.MethodPost, "/pos-layouts", layoutBody("Kosong "+name, cfg, nil))
+			if code != http.StatusCreated {
+				t.Fatalf("%s: create = %d %v", name, code, body)
+			}
+			id := body["data"].(map[string]any)["id"].(string)
+			var types string
+			if err := pool.QueryRow(ctx, `SELECT concat_ws(',', jsonb_typeof(config->'categoryOrder'), jsonb_typeof(config->'hiddenCategoryIds'),
+			  jsonb_typeof(config->'productOrder'), jsonb_typeof(config->'quickButtons')) FROM pos_layouts WHERE id=$1`, id).Scan(&types); err != nil {
+				t.Fatal(err)
+			}
+			if types != "array,array,array,array" {
+				t.Fatalf("%s: stored array types = %s, want all array (a null would read back as Standar)", name, types)
+			}
+			got := listOne(id)
+			if got.Config.GridCols != 3 {
+				t.Fatalf("%s: read back gridCols = %d, want 3 (fell back to Standar?)", name, got.Config.GridCols)
+			}
+			// the update path normalises too
+			cfg2 := standarMap()
+			cfg2["gridCols"] = 6
+			mutate(cfg2)
+			code, body = do(admin, http.MethodPut, "/pos-layouts/"+id, layoutBody("Kosong "+name, cfg2, map[string]any{"version": got.Version}))
+			if code != http.StatusOK {
+				t.Fatalf("%s: update = %d %v", name, code, body)
+			}
+			if g := listOne(id); g.Config.GridCols != 6 {
+				t.Fatalf("%s: after update gridCols = %d, want 6", name, g.Config.GridCols)
+			}
+		}
+	})
+
+	t.Run("handler_422_carries_message", func(t *testing.T) {
+		resetLayouts()
+		cfg := standarMap()
+		qb := make([]map[string]any, 25)
+		for i := range qb {
+			qb[i] = map[string]any{"variantId": uuid.NewString()}
+		}
+		cfg["quickButtons"] = qb
+		code, body := do(admin, http.MethodPost, "/pos-layouts", layoutBody("Terlalu banyak", cfg, nil))
+		if code != http.StatusUnprocessableEntity || fmt.Sprint(body["error"]) != "Maksimal 24 tombol cepat." {
+			t.Fatalf("got %d %v, want 422 'Maksimal 24 tombol cepat.'", code, body)
+		}
+	})
+
+	t.Run("handler_400_bad_uuid", func(t *testing.T) {
+		cfg := standarMap()
+		cfg["productOrder"] = []string{"not-a-uuid"}
+		if code, body := do(admin, http.MethodPost, "/pos-layouts", layoutBody("UUID rusak", cfg, nil)); code != http.StatusBadRequest {
+			t.Fatalf("got %d %v, want 400", code, body)
+		}
+	})
+
+	t.Run("handler_update_needs_version", func(t *testing.T) {
+		resetLayouts()
+		id, ver := createVia("Pagi")
+		code, body := do(admin, http.MethodPut, "/pos-layouts/"+id, layoutBody("Pagi", standarMap(), nil))
+		if code != http.StatusBadRequest || fmt.Sprint(body["error"]) != "version wajib diisi" {
+			t.Fatalf("no version: %d %v, want 400 'version wajib diisi'", code, body)
+		}
+		code, body = do(admin, http.MethodPut, "/pos-layouts/"+id, layoutBody("Pagi", standarMap(), map[string]any{"version": ver + 41}))
+		if code != http.StatusConflict || !strings.Contains(fmt.Sprint(body["error"]), "sudah diubah di tempat lain") {
+			t.Fatalf("stale version: %d %v, want 409 stale copy", code, body)
+		}
+		code, body = do(admin, http.MethodPut, "/pos-layouts/"+id, layoutBody("Pagi", standarMap(), map[string]any{"version": ver}))
+		if code != http.StatusOK || body["data"].(map[string]any)["version"] != float64(ver+1) {
+			t.Fatalf("good version: %d %v, want 200 and version %d", code, body, ver+1)
+		}
+	})
+
+	t.Run("handler_assign_and_delete", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		ramai, _ := createVia("Ramai")
+		assignOnly(ramai) // clean slate: nobody assigned
+		if code, body := do(admin, http.MethodPut, "/pos-layouts/assign", map[string]any{"layoutId": ramai}); code != http.StatusBadRequest ||
+			fmt.Sprint(body["error"]) != "outletIds wajib diisi" {
+			t.Fatalf("assign without outletIds: %d %v, want 400 'outletIds wajib diisi'", code, body)
+		}
+		if code, body := do(admin, http.MethodPut, "/pos-layouts/assign", map[string]any{"layoutId": ramai, "outletIds": []string{outC}}); code != http.StatusOK {
+			t.Fatalf("assign: %d %v, want 200", code, body)
+		}
+		if a := assignedTo(outC); a == nil || *a != ramai {
+			t.Fatalf("outC assigned to %v, want %s", a, ramai)
+		}
+		code, body := do(admin, http.MethodDelete, "/pos-layouts/"+ramai, nil)
+		if code != http.StatusConflict || !strings.Contains(fmt.Sprint(body["error"]), "masih dipakai di 1 outlet") {
+			t.Fatalf("delete in use: %d %v, want 409 in-use copy", code, body)
+		}
+		if code, body := do(admin, http.MethodPut, "/pos-layouts/assign", map[string]any{"outletIds": []string{outC}}); code != http.StatusOK {
+			t.Fatalf("assign to default: %d %v, want 200", code, body)
+		}
+		if code, body := do(admin, http.MethodDelete, "/pos-layouts/"+ramai, nil); code != http.StatusOK {
+			t.Fatalf("delete freed: %d %v, want 200", code, body)
 		}
 	})
 }
