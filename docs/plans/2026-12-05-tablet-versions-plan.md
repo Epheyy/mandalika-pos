@@ -28,7 +28,7 @@
   - One row per `device_id`: its most recent outlet by `COALESCE(last_seen_at, registered_at)`, picked across ALL outlets first, then filtered by scope.
   - Row fields: `deviceId, outletId, outletName, code, appVersion|null, nativeVersionCode|null, lastSeenAt|null, versionSeenAt|null, status, latestVersion|null, active, lastUserName|null`.
 - **Status (Go, platform `android`):**
-  - **`needs_apk`:** the code has no release, but a release exists for a higher code.
+  - **`needs_apk`:** a release exists for a higher code (owner 2026-12-05, Task 8: also when the tablet's own code has an older release).
   - **`unreported`:** the version or the code is NULL, or the version is stale (`lastSeenAt - versionSeenAt > 15 min`).
   - **`behind`:** `ota.Decide(latest, appVersion, "").URL != ""`.
   - **`up_to_date`:** anything else.
@@ -76,7 +76,7 @@
 | R1 | Stale version: a tablet that still polls but no longer sends versions (rolled back to a pre-reporting bundle) shows `unreported` once `last_seen_at` is more than 15 min past `version_seen_at`. The stored values are still returned. | A rolled-back tablet would otherwise look "Terbaru" forever. |
 | R2 | Version sent but invalid → `app_version`/`native_version_code` set to NULL (not "keep previous"). | One unreadable report blanks the column until the next valid one. |
 | R3 | The sign-in sends the version **also from unbound tablets** (no device fields). The client's single 400-retry now covers any extras. | One extra request against an old backend only. |
-| R4 | Summary `releases` = the highest native code that has a release, plus every code that has a release and is reported by an active in-scope tablet, newest code first. Counts are fleet-wide over active in-scope tablets. `unreported` and `needs_apk` count as not up to date. | Codes no tablet uses are hidden. |
+| R4 | (Replaced by Task 8, owner 2026-12-05: `releases` holds only the highest native code that has a release.) Originally: the highest native code that has a release, plus every code that has a release and is reported by an active in-scope tablet, newest code first. Counts are fleet-wide over active in-scope tablets. `unreported` and `needs_apk` count as not up to date. | Codes no tablet uses are hidden. |
 | R5 | A 4-part version (`2.29.0.1`) is accepted and stored. `Decide` cannot parse it, so it shows `up_to_date`, the same as the updater. | Matches what the tablet would actually be offered. |
 | R6 | Server-side sort: active first; within that `needs_apk`, `behind`, `unreported`, `up_to_date`; then outlet name, then code. Inactive rows follow in the same order. | Display only. |
 | R7 | Builtin: the POS reports `builtin` whenever `current().bundle.id === 'builtin'` (Capgo `BundleInfo.ID_BUILTIN`), whatever `bundle.version` says. | The builtin version string from Capgo would otherwise vary. |

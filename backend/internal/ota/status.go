@@ -10,7 +10,8 @@ const (
 
 // DeviceStatus says where a tablet stands against the newest bundle for its own APK build.
 // latest maps native version code to that code's newest release. latestVersion is that release's
-// version, or nil when the tablet's code has no release. Stale reports (R1) are the caller's call.
+// version, or nil for needs_apk or when the tablet's code has no release. Stale reports (R1) are the
+// caller's call.
 //   - unreported: the code is unknown, or the version is unknown (checked after needs_apk).
 //   - needs_apk: a higher code has a release, even when the tablet's own code has an older one
 //     (owner 2026-12-05: such a tablet is never counted as up to date).
