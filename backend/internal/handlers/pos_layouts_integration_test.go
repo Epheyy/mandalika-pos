@@ -202,7 +202,9 @@ func TestPosLayoutsPostgres(t *testing.T) {
 			t.Fatalf("err = %v, want quick_buttons_max", err)
 		}
 		var n int
-		_ = pool.QueryRow(ctx, `SELECT count(*) FROM pos_layouts`).Scan(&n)
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pos_layouts`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
 		if n != 0 {
 			t.Fatalf("a refused create wrote %d rows", n)
 		}
@@ -240,6 +242,52 @@ func TestPosLayoutsPostgres(t *testing.T) {
 		}
 		if assignedTo(outB) != nil {
 			t.Fatal("assigning the default's id must leave the outlet NULL")
+		}
+	})
+
+	t.Run("assign_back_to_default_bumps_only_moved_outlets", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		ramai := ensureLayout("Ramai", false)
+		assignOnly(ramai, outA, outB)
+		before := versions()
+		if err := wr.AssignPosLayout(ctx, nil, []string{outA}); err != nil {
+			t.Fatal(err)
+		}
+		after := versions()
+		if after[0] <= before[0] || after[1] != before[1] || after[2] != before[2] {
+			t.Fatalf("nil assign [A] bumps: %v -> %v", before, after)
+		}
+		if assignedTo(outA) != nil || assignedTo(outB) == nil {
+			t.Fatal("A must return to NULL and B stay on Ramai")
+		}
+	})
+
+	t.Run("saving_standar_leaves_assigned_outlets_alone", func(t *testing.T) {
+		resetLayouts()
+		std := ensureLayout("Standar", true)
+		ramai := ensureLayout("Ramai", false)
+		assignOnly(ramai, outB)
+		before := versions()
+		if err := wr.UpdatePosLayout(ctx, adminU, std, write.PosLayoutIn{Name: "Standar", Config: poslayout.Standar()}, listOne(std).Version); err != nil {
+			t.Fatal(err)
+		}
+		after := versions()
+		if after[1] != before[1] || after[0] <= before[0] || after[2] <= before[2] {
+			t.Fatalf("Standar save bumps: %v -> %v (B is on Ramai and must not move)", before, after)
+		}
+	})
+
+	t.Run("delete_leaves_content_versions_unchanged", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		spare := ensureLayout("Sementara", false)
+		before := versions()
+		if err := wr.DeletePosLayout(ctx, spare); err != nil {
+			t.Fatal(err)
+		}
+		if after := versions(); after != before {
+			t.Fatalf("delete bumped versions: %v -> %v", before, after)
 		}
 	})
 
@@ -543,6 +591,17 @@ func TestPosLayoutsPostgres(t *testing.T) {
 		}
 		return b
 	}
+	t.Run("pull_fails_when_the_layout_read_fails", func(t *testing.T) {
+		resetLayouts()
+		ensureLayout("Standar", true)
+		// Break only the layout read: every earlier pull query leaves pos_layouts alone.
+		exec(`ALTER TABLE pos_layouts RENAME TO pos_layouts_broken`)
+		defer exec(`ALTER TABLE pos_layouts_broken RENAME TO pos_layouts`)
+		if _, err := syncpkg.New(pool, rd, nil, wr).Pull(ctx, read.Scope{OutletID: outA}, outA); err == nil {
+			t.Fatal("a pos layout read error must fail the pull, not ship a snapshot without it")
+		}
+	})
+
 	// scent seeds one product with the named sizes and returns the product id and size -> variant id.
 	scent := func(name string, sizes ...string) (string, map[string]string) {
 		t.Helper()
