@@ -34,10 +34,10 @@ func (s *Store) RecordLoginEvent(ctx context.Context, ev LoginEvent) error {
 	}
 	_, err := s.Pool.Exec(ctx,
 		`INSERT INTO login_events(result, reason, user_id, user_name, email, app, outlet_id, device_id,
-		                          terminal_code, terminal_status, user_agent, ip)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		                          terminal_code, terminal_status, user_agent, ip, app_version, native_version_code)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		result, reason, nilIfEmpty(ev.UserID), ev.UserName, ev.Email, ev.App, outlet, device, code,
-		status, ev.UserAgent, ev.IP)
+		status, ev.UserAgent, ev.IP, ev.AppVersion, ev.NativeVersionCode)
 	if err != nil {
 		return fmt.Errorf("record login event: %w", err)
 	}

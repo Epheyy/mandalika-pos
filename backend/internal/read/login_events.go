@@ -27,7 +27,7 @@ type LoginEventFilter struct {
 const loginEventObj = `json_build_object('id',l.id,'occurredAt',l.occurred_at,'result',l.result,'reason',l.reason,
   'userId',l.user_id,'userName',l.user_name,'email',l.email,'app',l.app,'outletId',l.outlet_id,
   'outletName',ou.name,'terminalCode',l.terminal_code,'terminalStatus',l.terminal_status,
-  'userAgent',l.user_agent,'ip',l.ip)`
+  'userAgent',l.user_agent,'ip',l.ip,'appVersion',l.app_version,'nativeVersionCode',l.native_version_code)`
 
 // likeEscaper makes a user string literal inside an ILIKE pattern (ESCAPE '\').
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)

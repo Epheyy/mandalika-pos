@@ -6,7 +6,7 @@ import { deepLink, openBackoffice } from './fixture'
 import { BO_SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET = '00000000-0000-4000-8f6c-0000000000a1'
-const EXPORT_HEADER = 'Waktu (WIB),Akun,Email,Hasil,Alasan,Aplikasi,Outlet,Terminal,Perangkat,IP'
+const EXPORT_HEADER = 'Waktu (WIB),Akun,Email,Hasil,Alasan,Aplikasi,Outlet,Terminal,Perangkat,Versi aplikasi,IP'
 
 const EVENTS = [
   {

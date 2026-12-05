@@ -32,6 +32,14 @@ export function terminalLabel(ev: Pick<LoginEvent, 'terminalStatus' | 'outletNam
   return '-'
 }
 
+/** "2.29.0 · APK 14" for a POS sign-in (the bundle version, then the APK's code); a dash for apps that report none. */
+export function appVersionLabel(ev: Pick<LoginEvent, 'app' | 'appVersion' | 'nativeVersionCode'>): string {
+  if (ev.app !== 'pos') return '—'
+  const bundle = ev.appVersion === 'builtin' ? 'Bawaan APK' : ev.appVersion
+  const parts = [bundle, ev.nativeVersionCode != null ? `APK ${ev.nativeVersionCode}` : null].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : 'Tidak diketahui'
+}
+
 const ANDROID_MODEL = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?\s*[;)]/
 
 function browserOf(ua: string): string {

@@ -126,6 +126,7 @@ const USER_TABS: readonly RouteTab[] = [tab('users', 'daftar', 'Pengguna'), tab(
 const SYNC_REVIEW_TABS: readonly RouteTab[] = [tab('open', 'terbuka', 'Terbuka'), tab('resolved', 'selesai', 'Selesai')]
 const SETTINGS_TABS: readonly RouteTab[] = [
   tab('locations', 'outlet-gudang', 'Outlet & Gudang'),
+  tab('tabletPos', 'tablet-pos', 'Tablet POS'),
   tab('transaksi', 'transaksi', 'Transaksi'),
   tab('struk', 'struk', 'Struk'),
   tab('operasional', 'operasional', 'Operasional'),

@@ -10,6 +10,7 @@ import {
 import type { User } from '@mandalika/api'
 import { defaultKV, getKV, getOutboxStore } from '@mandalika/sync'
 import { loginDeviceFor } from './loginDevice'
+import { readAppVersion } from './appVersion'
 import { openCartKey } from './cashier/openCartDraft'
 import { api, authStore } from './api'
 import {
@@ -109,6 +110,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return settled
   }, [settleTerminal])
 
+  // Start the (bounded, memoized, never-throwing) version read early so sign-in normally finds it resolved.
+  useEffect(() => { void readAppVersion() }, [])
+
   useEffect(() => {
     authStore.onUnauthorized = clear
     // Silent refresh persists rotated tokens; the POS session then lives
@@ -149,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const d = await api.login(email, password, loginDeviceFor(getKV()))
+      const d = await api.login(email, password, loginDeviceFor(getKV()), await readAppVersion())
       // A different account may not take over a terminal that still holds the previous
       // account's queued transactions (A04). Revoke the session just issued.
       const verdict = checkLoginAllowed(getOutboxStore(), d.user)

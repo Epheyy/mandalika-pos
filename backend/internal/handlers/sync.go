@@ -24,6 +24,7 @@ func (h *Handlers) SyncVersion(w http.ResponseWriter, r *http.Request) {
 		syncFail(w, r, err)
 		return
 	}
+	h.noteDeviceSeen(r, c.outletID)
 	// A05: a 2xx here is the tablet's "last successful online contact"; sign it for the
 	// device so the offline cap does not trust the tablet's own clock.
 	v.Contact = h.Sync.ContactFor(r.URL.Query().Get("deviceId"))

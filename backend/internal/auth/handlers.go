@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -63,6 +64,11 @@ type loginReq struct {
 	// and never change the response.
 	DeviceID string `json:"deviceId,omitempty"`
 	OutletID string `json:"outletId,omitempty"`
+	// AppVersion and NativeVersionCode are sent by the POS only. They stay raw so a
+	// wrong type (a number, "14", 1.5) is read as unknown instead of failing the
+	// strict decode and refusing the sign-in.
+	AppVersion        json.RawMessage `json:"appVersion,omitempty"`
+	NativeVersionCode json.RawMessage `json:"nativeVersionCode,omitempty"`
 }
 
 type authResp struct {
