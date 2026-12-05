@@ -111,7 +111,7 @@ describe('screen tabs', () => {
     const compare = tabsOf('reports').find((t) => t.key === 'compare')
     expect(compare).toMatchObject({ slug: 'bandingkan-periode', label: 'Bandingkan Periode', perm: 'view_reports' })
     expect(tabsOf('warehouses').map((t) => t.key)).toEqual(['stok', 'transfer', 'stokMasukKeluar', 'barangMasuk', 'bahan', 'opname'])
-    expect(tabsOf('settings').map((t) => t.key)).toEqual(['locations', 'transaksi', 'struk', 'operasional', 'recipe'])
+    expect(tabsOf('settings').map((t) => t.key)).toEqual(['locations', 'tabletPos', 'transaksi', 'struk', 'operasional', 'recipe'])
   })
 
   it('canSeeTab: admin sees all, others need the tab permission, no permission means anyone', () => {
