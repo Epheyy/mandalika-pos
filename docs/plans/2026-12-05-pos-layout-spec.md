@@ -1,6 +1,6 @@
 # POS layout setting ("Tata Letak Kasir") - design spec
 
-Status: DRAFT for owner approval (brainstormed with the owner 2026-12-05; builder check done, L-9 answered).
+Status: APPROVED by the owner 2026-12-05 ("Approve the spec"; brainstormed the same day, builder check done, L-9 answered).
 Branch: `claude/pos-layout-setting-ef0060` (base `origin/prod-hardening` `34d772a3`).
 Migration: 0116 (re-check origin before merge).
 
