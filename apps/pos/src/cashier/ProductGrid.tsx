@@ -1,21 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import type { components } from '@mandalika/api'
-import {
-  DndContext,
-  closestCenter,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core'
-import {
-  SortableContext,
-  rectSortingStrategy,
-  arrayMove,
-  useSortable,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { formatRupiah } from './pricing'
 import { variantLabel } from '@mandalika/types'
 import { IconHeart } from '../components/ui/icons'
@@ -23,6 +7,8 @@ import { Chip } from '../components/ui/Chip'
 import { VariantSheet } from './VariantSheet'
 import { PRODUCT_GRID_COLS, ProductGridSkeleton } from '../components/Skeleton'
 import { PROMO_TAB_ID } from './promoProducts'
+import { QuickButtonGrid } from './QuickButtonGrid'
+import { QUICK_TAB_ID, viewTabFor, type LayoutGridCols, type QuickItem } from './posLayout'
 import { BundleButtons } from './BundleButtons'
 import { BundleListSheet } from './BundleListSheet'
 import { cardOffers, type BundleCatalog, type BundleOffer } from './setBundles'
@@ -35,39 +21,18 @@ type CartItem = components['schemas']['CartItem']
 const NO_CART: CartItem[] = []
 const NO_OFFERS: BundleOffer[] = []
 
-const ORDER_KEY = 'pos_productOrder'
-
-function loadOrder(): string[] {
-  try {
-    const raw = localStorage.getItem(ORDER_KEY)
-    return raw ? (JSON.parse(raw) as string[]) : []
-  } catch {
-    return []
-  }
-}
-
-/** Sort products by the cashier's saved custom order; unranked keep their
- *  original (server) order at the end. Stable. */
-function sortByCustomOrder(products: Product[], order: string[]): Product[] {
-  if (order.length === 0) return products
-  const rank = new Map(order.map((id, i) => [id, i]))
-  return products
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => {
-      const ra = rank.get(a.p.id) ?? Infinity
-      const rb = rank.get(b.p.id) ?? Infinity
-      return ra === rb ? a.i - b.i : ra - rb
-    })
-    .map((x) => x.p)
-}
-
 interface ProductGridProps {
   products: Product[]
+  /** The full category list (tile sublines); `tabCategories` is the ordered, visible subset shown as chips. */
   categories: Category[]
+  tabCategories: Category[]
+  /** Quick buttons the cashier can tap; the Cepat chip shows only while this is non-empty. */
+  quickItems: QuickItem[]
+  onQuickTap: (product: Product, size: string) => void
   selectedCategoryId: string | null
   searchQuery: string
   showFavouritesOnly: boolean
-  gridCols: 2 | 3 | 4 | 6
+  gridCols: LayoutGridCols
   showPrice: boolean
   showStock: boolean
   showVariants: boolean
@@ -89,7 +54,7 @@ interface ProductGridProps {
   clearBottomBar?: boolean
 }
 
-interface SortableCardProps {
+interface ProductCardProps {
   product: Product
   gridCols: number
   categoryName: string | undefined
@@ -136,7 +101,7 @@ function StockLine({ tone, text, soldOutSizes = 0 }: { tone: StockTone; text: st
   )
 }
 
-const SortableCard = memo(function SortableCard({ product, gridCols, categoryName, showPrice, showStock, showVariants, onTap, offers, cart, products, onBundleTap, onBundleList, onSingles }: SortableCardProps) {
+const ProductCard = memo(function ProductCard({ product, gridCols, categoryName, showPrice, showStock, showVariants, onTap, offers, cart, products, onBundleTap, onBundleList, onSingles }: ProductCardProps) {
   const totalStock = product.variants.reduce((s, v) => s + v.stock, 0)
   const inStock = totalStock > 0
   const prices = product.variants.map((v) => v.price)
@@ -153,22 +118,8 @@ const SortableCard = memo(function SortableCard({ product, gridCols, categoryNam
   // "Habis" / negative stock always shows, even when the stock display is off; the toggle only hides the positive count.
   const showStockRow = showStock || !inStock
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: product.id })
-
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : undefined,
-    zIndex: isDragging ? 10 : undefined,
-  }
-
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
       role="button"
       tabIndex={0}
       // A44 owner decision 2026-10-16: an out-of-stock item is still sellable. The card
@@ -182,7 +133,7 @@ const SortableCard = memo(function SortableCard({ product, gridCols, categoryNam
       }}
       className={`surface-card flex min-h-[150px] cursor-pointer select-none touch-manipulation flex-col gap-2 rounded-control p-3 text-left ${
         inStock ? '' : 'border-danger!'
-      } ${isDragging ? 'shadow-lg! ring-2 ring-paper-2' : 'press-tile'}`}
+      } press-tile`}
     >
       <div className={`flex items-start gap-2 ${layout.head}`}>
         {product.imageUrl && !imgFailed ? (
@@ -192,7 +143,6 @@ const SortableCard = memo(function SortableCard({ product, gridCols, categoryNam
             onError={() => setImgFailed(true)}
             className={`pointer-events-none flex-shrink-0 rounded-lg object-cover ${layout.photo} ${inStock ? '' : 'grayscale opacity-60'}`}
             loading="lazy"
-            draggable={false}
           />
         ) : (
           <div className={`flex flex-shrink-0 items-center justify-center rounded-lg bg-paper-1 text-ink-500 ${layout.photo} ${inStock ? '' : 'opacity-60'}`}>
@@ -248,6 +198,7 @@ const SortableCard = memo(function SortableCard({ product, gridCols, categoryNam
 
 interface CategoryTabsProps {
   categories: Category[]
+  showQuick: boolean
   showPromo: boolean
   selectedCategoryId: string | null
   onChange: (id: string | null) => void
@@ -255,14 +206,15 @@ interface CategoryTabsProps {
 
 /** Segmented category selector. The white thumb slides with `transform` only (its size is set, never animated);
  *  tabs are measured so any number of categories of any width work. Arrow keys / Home / End move the selection. */
-function CategoryTabs({ categories, showPromo, selectedCategoryId, onChange }: CategoryTabsProps) {
+function CategoryTabs({ categories, showQuick, showPromo, selectedCategoryId, onChange }: CategoryTabsProps) {
   const items = useMemo(
     () => [
+      ...(showQuick ? [{ id: QUICK_TAB_ID as string | null, name: 'Cepat' }] : []),
       { id: null as string | null, name: 'Semua' },
       ...(showPromo ? [{ id: PROMO_TAB_ID as string | null, name: 'Promo' }] : []),
       ...categories.map((c) => ({ id: c.id as string | null, name: c.name })),
     ],
-    [categories, showPromo],
+    [categories, showQuick, showPromo],
   )
   const tabRefs = useRef(new Map<string | null, HTMLButtonElement>())
   const [thumb, setThumb] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -365,6 +317,9 @@ function CategoryTabs({ categories, showPromo, selectedCategoryId, onChange }: C
 export const ProductGrid = memo(function ProductGrid({
   products,
   categories,
+  tabCategories,
+  quickItems,
+  onQuickTap,
   selectedCategoryId,
   searchQuery,
   showFavouritesOnly,
@@ -386,7 +341,6 @@ export const ProductGrid = memo(function ProductGrid({
 }: ProductGridProps) {
   const [variantPopup, setVariantPopup] = useState<Product | null>(null)
   const [bundleListFor, setBundleListFor] = useState<Product | null>(null)
-  const [order, setOrder] = useState<string[]>(loadOrder)
   // Glass band height (header zone + categories) = the scroller's top padding.
   const bandRef = useRef<HTMLDivElement>(null)
   const [bandH, setBandH] = useState(0)
@@ -413,46 +367,28 @@ export const ProductGrid = memo(function ProductGrid({
 
   const categoryNames = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories])
 
-  // Custom order applied first, then the category/search/favourite filters.
-  const orderedAll = useMemo(() => sortByCustomOrder(products, order), [products, order])
   // Only promoted products that are in the shown catalogue count (a deactivated product must not leave an empty tab).
   const showPromoTab = promoProductIds != null && products.some((p) => promoProductIds.has(p.id))
-  // The Promo tab disappears with the last live promotion; a selection left on it then reads as "Semua".
-  const effectiveCategoryId = selectedCategoryId === PROMO_TAB_ID && !showPromoTab ? null : selectedCategoryId
-  // Selection parked on a vanished Promo tab: reset it, so it does not snap back when a promotion returns.
+  const showQuickTab = quickItems.length > 0
+  // A selection whose tab is gone reads as "Semua": the Promo tab after its last promotion, Cepat without quick
+  // buttons, or a category the layout hides or that was deleted.
+  const selectionGone = selectedCategoryId === PROMO_TAB_ID ? !showPromoTab
+    : selectedCategoryId === QUICK_TAB_ID ? !showQuickTab
+    : selectedCategoryId !== null && !tabCategories.some((c) => c.id === selectedCategoryId)
+  const effectiveCategoryId = selectionGone ? null : selectedCategoryId
+  // Reset the parked selection, so it does not snap back when the tab returns.
   useEffect(() => {
-    if (selectedCategoryId === PROMO_TAB_ID && !showPromoTab) onCategoryChange(null)
-  }, [selectedCategoryId, showPromoTab, onCategoryChange])
-  const filtered = orderedAll.filter((p) => {
+    if (selectionGone) onCategoryChange(null)
+  }, [selectionGone, onCategoryChange])
+  // Cepat yields to the full list while searching or favourites-only; the chip stays selected (C-5).
+  const viewTab = viewTabFor(effectiveCategoryId, searchQuery, showFavouritesOnly)
+  const filtered = products.filter((p) => {
     const matchSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchCat = !effectiveCategoryId
-      || (effectiveCategoryId === PROMO_TAB_ID ? promoProductIds?.has(p.id) === true : p.categoryId === effectiveCategoryId)
+    const matchCat = !viewTab
+      || (viewTab === PROMO_TAB_ID ? promoProductIds?.has(p.id) === true : p.categoryId === viewTab)
     const matchFav = !showFavouritesOnly || p.isFavourite
     return matchSearch && matchCat && matchFav
   })
-
-  // Mouse: drag after 8px. Touch: press-and-hold 200ms (so a tap adds to cart
-  // and a swipe scrolls the grid; only a deliberate hold starts a reorder).
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-  )
-
-  const handleDragEnd = (e: DragEndEvent) => {
-    const { active, over } = e
-    if (!over || active.id === over.id) return
-    const ids = orderedAll.map((p) => p.id)
-    const oldIndex = ids.indexOf(String(active.id))
-    const newIndex = ids.indexOf(String(over.id))
-    if (oldIndex < 0 || newIndex < 0) return
-    const next = arrayMove(ids, oldIndex, newIndex)
-    setOrder(next)
-    try {
-      localStorage.setItem(ORDER_KEY, JSON.stringify(next))
-    } catch {
-      /* quota — order just won't persist this session */
-    }
-  }
 
   const handleProductClick = useCallback((product: Product) => {
     if (product.variants.length === 1) {
@@ -488,7 +424,7 @@ export const ProductGrid = memo(function ProductGrid({
         {topSlot}
         {/* Category selector: a segmented tablist with a sliding white thumb, plus the Favorit toggle. */}
         <div className="flex flex-shrink-0 items-center gap-2 px-3 py-3">
-          <CategoryTabs categories={categories} showPromo={showPromoTab} selectedCategoryId={effectiveCategoryId} onChange={onCategoryChange} />
+          <CategoryTabs categories={tabCategories} showQuick={showQuickTab} showPromo={showPromoTab} selectedCategoryId={effectiveCategoryId} onChange={onCategoryChange} />
           <Chip selected={showFavouritesOnly} onClick={onToggleFavourites} className="flex-shrink-0">
             <IconHeart size={16} /> Favorit
           </Chip>
@@ -506,27 +442,25 @@ export const ProductGrid = memo(function ProductGrid({
             <span className="sr-only">Memuat produk…</span>
             <ProductGridSkeleton className={PRODUCT_GRID_COLS[gridCols] ?? 'grid-cols-4'} />
           </div>
+        ) : viewTab === QUICK_TAB_ID ? (
+          <QuickButtonGrid items={quickItems} gridCols={gridCols} showPrice={showPrice} showStock={showStock} onTap={onQuickTap} />
         ) : filtered.length === 0 ? (
           <div className="flex h-32 items-center justify-center text-sm text-ink-500">
             Produk tidak ditemukan
           </div>
         ) : (
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={filtered.map((p) => p.id)} strategy={rectSortingStrategy}>
-              <div className={`grid ${PRODUCT_GRID_COLS[gridCols] ?? 'grid-cols-4'} gap-2`}>
-                {filtered.map((product) => (
-                  <SortableCard key={product.id} product={product} gridCols={gridCols}
-                    categoryName={product.categoryId ? categoryNames.get(product.categoryId) : undefined}
-                    showPrice={showPrice} showStock={showStock} showVariants={showVariants}
-                    onTap={handleProductClick}
-                    offers={onBundleTap ? cardOffers(bundleCatalog, product.id) : NO_OFFERS}
-                    cart={onBundleTap && cardOffers(bundleCatalog, product.id).length > 0 ? cart : NO_CART}
-                    products={products}
-                    onBundleTap={handleBundleTap} onBundleList={setBundleListFor} onSingles={setVariantPopup} />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
+          <div className={`grid ${PRODUCT_GRID_COLS[gridCols] ?? 'grid-cols-4'} gap-2`}>
+            {filtered.map((product) => (
+              <ProductCard key={product.id} product={product} gridCols={gridCols}
+                categoryName={product.categoryId ? categoryNames.get(product.categoryId) : undefined}
+                showPrice={showPrice} showStock={showStock} showVariants={showVariants}
+                onTap={handleProductClick}
+                offers={onBundleTap ? cardOffers(bundleCatalog, product.id) : NO_OFFERS}
+                cart={onBundleTap && cardOffers(bundleCatalog, product.id).length > 0 ? cart : NO_CART}
+                products={products}
+                onBundleTap={handleBundleTap} onBundleList={setBundleListFor} onSingles={setVariantPopup} />
+            ))}
+          </div>
         )}
       </div>
 

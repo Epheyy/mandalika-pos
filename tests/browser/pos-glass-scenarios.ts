@@ -18,6 +18,26 @@ const settle = (page: ScenarioPage) => page.evaluate(async () => {
   await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
 })
 
+// F7 header floor: search inside the bar, no overlap, >= 160 px. Run at each root font size (Sedang 16 px, Besar 18 px).
+const assertHeader = async (page: ScenarioPage, vp: string, label = '') => {
+  const hdr = await page.evaluate(() => {
+    const header = document.querySelector('header') as HTMLElement
+    const search = document.querySelector('input[type=search][aria-label="Cari atau scan produk"]') as HTMLElement
+    const h = header.getBoundingClientRect(), r = search.getBoundingClientRect()
+    const kids = [...header.children].map((c) => c.getBoundingClientRect()).filter((k) => k.width > 0)
+    const overlap = kids.some((k, i) => i > 0 && k.left < kids[i - 1].right - 0.5) || kids.some((k) => k.right > h.right + 0.5)
+    const scan = document.querySelector('header button[aria-label="Pindai barcode atau QR"]') as HTMLElement | null
+    return { scanW: scan ? scan.getBoundingClientRect().width : -1, inside: r.top >= h.top - 0.5 && r.bottom <= h.bottom + 0.5 && r.right <= h.right + 0.5, overlap, searchW: r.width,
+      headerCloseButtons: [...header.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Tutup Shift').length }
+  })
+  assert(hdr.inside, `${vp}${label}: the search field sits inside the header bar`)
+  assert(!hdr.overlap, `${vp}${label}: the header bar's children do not overlap or spill`)
+  assert(hdr.searchW >= 160, `${vp}${label}: the search input keeps at least 160 px (got ${hdr.searchW})`)
+  assert(hdr.headerCloseButtons === 0, `${vp}${label}: no Tutup Shift button sits in the header bar itself`)
+  // The icon-only scan action (below 1400 px) keeps the 44 px house touch target.
+  if (vp === 'pos-a9') assert(hdr.scanW >= 44, `${vp}${label}: the scan button is at least 44 px wide (got ${hdr.scanW})`)
+}
+
 const geometry = (page: ScenarioPage) => page.evaluate(() => {
   const band = document.querySelector('[data-kaca-band]') as HTMLElement
   const scroller = document.querySelector('[data-kaca-scroller]') as HTMLElement
@@ -53,19 +73,7 @@ export const posGlassBand = async (page: ScenarioPage) => {
     assert(rest.firstTileTop >= rest.bandBottom - 0.5, `${vp}: the first product row is not covered at scroll 0 (tile top ${rest.firstTileTop} vs band bottom ${rest.bandBottom})`)
     assert(rest.scrollable, `${vp}: the filler catalogue scrolls`)
     // F7: search sits inside the header bar (W1-02), the bar's children do not overlap, and the search keeps a usable width.
-    const hdr = await page.evaluate(() => {
-      const header = document.querySelector('header') as HTMLElement
-      const search = document.querySelector('input[type=search][aria-label="Cari atau scan produk"]') as HTMLElement
-      const h = header.getBoundingClientRect(), r = search.getBoundingClientRect()
-      const kids = [...header.children].map((c) => c.getBoundingClientRect()).filter((k) => k.width > 0)
-      const overlap = kids.some((k, i) => i > 0 && k.left < kids[i - 1].right - 0.5) || kids.some((k) => k.right > h.right + 0.5)
-      return { inside: r.top >= h.top - 0.5 && r.bottom <= h.bottom + 0.5 && r.right <= h.right + 0.5, overlap, searchW: r.width,
-        headerCloseButtons: [...header.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Tutup Shift').length }
-    })
-    assert(hdr.inside, `${vp}: the search field sits inside the header bar`)
-    assert(!hdr.overlap, `${vp}: the header bar's children do not overlap or spill`)
-    assert(hdr.searchW >= 160, `${vp}: the search input keeps at least 160 px (got ${hdr.searchW})`)
-    assert(hdr.headerCloseButtons === 0, `${vp}: no Tutup Shift button sits in the header bar itself`)
+    await assertHeader(page, vp)
     assert((await page.getByRole('tab', { name: 'Promo', exact: true }).count()) === 1, `${vp}: the Promo tab is in the category bar`)
     await page.getByRole('button', { name: /^Shift aktif · \d\d:\d\d/ }).click()
     assert((await page.getByRole('button', { name: 'Tutup Shift', exact: true }).count()) === 1, `${vp}: Tutup Shift is in the shift pill's menu`)
@@ -80,6 +88,15 @@ export const posGlassBand = async (page: ScenarioPage) => {
     await page.evaluate(() => { (document.querySelector('[data-kaca-scroller]') as HTMLElement).scrollTop = 0 })
     out.push({ viewport: vp, bandBottom: rest.bandBottom, firstTileTop: rest.firstTileTop, tilesUnderBandWhenScrolled: scrolled.underBand })
   }
+
+  // I-1: the same header floor at Besar (18 px root), the way CashierScreen's root-font effect sets it, with the always-visible cart column.
+  for (const vp of ['pos-a9', 'pos'] as ShotViewport[]) {
+    await page.setViewportSize(SHOT_VIEWPORTS[vp])
+    await page.evaluate(() => { document.documentElement.style.fontSize = '18px' })
+    await settle(page)
+    await assertHeader(page, vp, ' at Besar')
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
 
   // The one-line fallback: static material = the same tint with no blur anywhere.
   await page.evaluate(() => { document.documentElement.dataset.material = 'static' })
@@ -101,12 +118,12 @@ export const posGlassBand = async (page: ScenarioPage) => {
   await settle(page)
   await shot(page, 'p6a-empty-cart')
 
-  // 1 line, then 12 lines: the cart column mounts, the band stays the only blur.
+  // 1 line, then 12 lines: the cart gets lines, the band stays the only blur.
   await addFiller(page, 1)
   await shot(page, 'p6a-1-line')
   const withCart = await geometry(page)
-  assert(withCart.blurred === 1, 'one blurred layer with the cart mounted')
-  assert(withCart.firstTileTop >= withCart.bandBottom - 0.5, 'the first row stays uncovered after the cart mounts')
+  assert(withCart.blurred === 1, 'one blurred layer with a line in the cart')
+  assert(withCart.firstTileTop >= withCart.bandBottom - 0.5, 'the first row stays uncovered once the cart has a line')
   for (let n = 2; n <= 12; n++) await addFiller(page, n)
   await shot(page, 'p6a-12-lines')
   const bayar = await page.getByRole('button', { name: 'Bayar', exact: true }).boundingBox()

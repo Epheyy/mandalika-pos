@@ -1,7 +1,7 @@
 /**
  * Focused settings modals — one per drawer menu item, instead of a single
  * massive right-side panel. The `section` prop picks which one renders:
- *   - 'display'  → "Pengaturan Tampilan Produk" (font size + product grid)
+ *   - 'display'  → "Pengaturan Tampilan Produk" (read-only layout name from Backoffice + Tutup Shift)
  *   - 'printer'  → "Pengaturan Cetakan" (Bluetooth printer + receipt/tax info)
  *   - 'cashflow' → "Uang Masuk / Keluar" (cash in/out entry)
  *   - 'terminal' → outlet/account of this tablet + guarded "Lepas terminal"
@@ -19,14 +19,13 @@ import { receiptOutlet, chooseTestPrintLayout, deviceGraphics, devicePaperWidth,
 import { createSubmitGate, notSavedMessage } from '../lib/durableSubmit'
 import { offlineLockMessage } from '../lib/offlineCap'
 import { TerminalSection } from './TerminalSection'
+import { DisplaySection } from './DisplaySection'
+import { Toggle } from './Toggle'
 import { Sheet } from '../components/ui/Sheet'
 import { Button } from '../components/ui/Button'
 
 type AppSettings = components['schemas']['AppSettings']
 type Shift = components['schemas']['Shift']
-
-type FontSize = 'sm' | 'md' | 'lg'
-type GridCols = 2 | 3 | 4 | 6
 
 export type SettingsSection = 'display' | 'printer' | 'cashflow' | 'terminal'
 
@@ -41,55 +40,20 @@ interface SettingsScreenProps {
   section: SettingsSection
   settings: AppSettings
   currentShift: Shift | null
-  fontSize: FontSize
-  gridCols: GridCols
-  showPrice: boolean
-  showStock: boolean
-  showVariants: boolean
+  /** Name of the layout the Backoffice assigned to this outlet (shown read-only). */
+  layoutName: string
   /** D-4: hide the system's expected amounts at Tutup Shift until every Terhitung is entered. */
   blindCount: boolean
-  onFontSizeChange: (size: FontSize) => void
-  onGridColsChange: (cols: GridCols) => void
-  onShowPriceChange: (v: boolean) => void
-  onShowStockChange: (v: boolean) => void
-  onShowVariantsChange: (v: boolean) => void
   onBlindCountChange: (v: boolean) => void
   onClose: () => void
-}
-
-/** Compact labelled on/off switch. */
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="press w-full min-h-11 flex items-center justify-between py-1.5"
-    >
-      <span className="text-sm text-ink-900">{label}</span>
-      <span className={`relative w-10 h-6 rounded-full flex-shrink-0 ${checked ? 'bg-brand-strong' : 'bg-paper-2'}`}>
-        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform ${checked ? 'translate-x-4' : ''}`} />
-      </span>
-    </button>
-  )
 }
 
 export const SettingsScreen = memo(function SettingsScreen({
   section,
   settings,
   currentShift,
-  fontSize,
-  gridCols,
-  showPrice,
-  showStock,
-  showVariants,
+  layoutName,
   blindCount,
-  onFontSizeChange,
-  onGridColsChange,
-  onShowPriceChange,
-  onShowStockChange,
-  onShowVariantsChange,
   onBlindCountChange,
   onClose,
 }: SettingsScreenProps) {
@@ -214,78 +178,7 @@ export const SettingsScreen = memo(function SettingsScreen({
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {/* ── Pengaturan Tampilan Produk ── */}
-          {section === 'display' && (
-            <div className="space-y-4">
-              <div>
-                <p id="display-font-size-label" className="text-xs text-ink-700 font-semibold mb-1.5">Ukuran Font</p>
-                <div role="radiogroup" aria-labelledby="display-font-size-label" className="flex gap-2">
-                  {(['sm', 'md', 'lg'] as FontSize[]).map((v) => (
-                    <label
-                      key={v}
-                      className={`press flex-1 min-h-11 py-1.5 rounded-control text-xs font-semibold border flex items-center justify-center cursor-pointer focus-within:ring-2 focus-within:ring-brand-strong ${
-                        fontSize === v
-                          ? 'bg-brand-strong text-on-brand border-brand-strong'
-                          : 'surface-card text-ink-700'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="display-font-size"
-                        value={String(v)}
-                        checked={fontSize === v}
-                        onChange={() => onFontSizeChange(v)}
-                        className="sr-only"
-                      />
-                      {v.toUpperCase()}
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p id="display-grid-cols-label" className="text-xs text-ink-700 font-semibold mb-1.5">Kolom Grid Produk</p>
-                <div role="radiogroup" aria-labelledby="display-grid-cols-label" className="flex gap-2">
-                  {([2, 3, 4, 6] as GridCols[]).map((v) => (
-                    <label
-                      key={v}
-                      className={`press flex-1 min-h-11 py-1.5 rounded-control text-xs font-semibold border flex items-center justify-center cursor-pointer focus-within:ring-2 focus-within:ring-brand-strong ${
-                        gridCols === v
-                          ? 'bg-brand-strong text-on-brand border-brand-strong'
-                          : 'surface-card text-ink-700'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="display-grid-cols"
-                        value={String(v)}
-                        checked={gridCols === v}
-                        onChange={() => onGridColsChange(v)}
-                        className="sr-only"
-                      />
-                      {v}
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-xs text-ink-700 font-semibold mb-1">Detail di Kartu Produk</p>
-                <div className="divide-y divide-paper-2">
-                  <Toggle label="Tampilkan Harga" checked={showPrice} onChange={onShowPriceChange} />
-                  <Toggle label="Tampilkan Stok" checked={showStock} onChange={onShowStockChange} />
-                  <Toggle label="Tampilkan Varian" checked={showVariants} onChange={onShowVariantsChange} />
-                </div>
-              </div>
-
-              <div>
-                <p className="text-xs text-ink-700 font-semibold mb-1">Tutup Shift</p>
-                <div className="divide-y divide-paper-2">
-                  <Toggle label="Tutup Shift: sembunyikan angka sistem" checked={blindCount} onChange={onBlindCountChange} />
-                </div>
-                <p className="mt-1 text-[11px] text-ink-700">Angka Tercatat dan Selisih baru tampil setelah semua Terhitung diisi.</p>
-              </div>
-            </div>
-          )}
+          {section === 'display' && <DisplaySection layoutName={layoutName} blindCount={blindCount} onBlindCountChange={onBlindCountChange} />}
 
           {/* ── Pengaturan Cetakan ── */}
           {section === 'printer' && (

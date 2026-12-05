@@ -260,7 +260,8 @@ export const SyncStatus = memo(function SyncStatus({
   return (
     <div className="relative">
       <Chip selected toggle={false} tone={chip.tone} dot onClick={() => setOpen(true)}>
-        {chip.text}
+        {/* Healthy state: below 1400 px the cart column leaves the header search little room, so the pill shrinks to its dot; the label stays the accessible name. */}
+        {chip.tone === 'ok' ? <span className="max-[1400px]:sr-only">{chip.text}</span> : chip.text}
       </Chip>
 
       <Sheet

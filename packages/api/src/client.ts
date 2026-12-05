@@ -29,6 +29,11 @@ export type ReceiptTemplate = S['ReceiptTemplate']
 export type ReceiptTemplateInput = S['ReceiptTemplateInput']
 export type ReceiptTemplateAssignInput = S['ReceiptTemplateAssignInput']
 export type SyncReceiptTemplate = S['SyncReceiptTemplate']
+export type PosLayout = S['PosLayout']
+export type PosLayoutConfig = S['PosLayoutConfig']
+export type PosLayoutInput = S['PosLayoutInput']
+export type PosLayoutAssignInput = S['PosLayoutAssignInput']
+export type SyncPosLayout = S['SyncPosLayout']
 export type ReceiptTestPrintInput = S['ReceiptTestPrintInput']
 export type ReceiptRaster = S['ReceiptRaster']
 export type BundleSettings = S['BundleSettings']
@@ -794,6 +799,13 @@ export interface Api {
   deleteReceiptTemplate: (id: string) => Promise<void>
   /** An absent `templateId` moves the listed outlets back to the default (Standar). */
   assignReceiptTemplate: (input: ReceiptTemplateAssignInput) => Promise<void>
+  listPosLayouts: () => Promise<PosLayout[]>
+  createPosLayout: (input: PosLayoutInput) => Promise<PosLayout>
+  /** `input.version` is the version the editor loaded; a stale one is a 409. */
+  updatePosLayout: (id: string, input: PosLayoutInput) => Promise<PosLayout>
+  deletePosLayout: (id: string) => Promise<void>
+  /** An absent `layoutId` moves the listed outlets back to the default (Standar). */
+  assignPosLayout: (input: PosLayoutAssignInput) => Promise<void>
   /** Backoffice: sends an unsaved draft to one outlet's tablet for a test print (valid 60 minutes). */
   sendReceiptTestPrint: (input: ReceiptTestPrintInput) => Promise<SyncReceiptTemplate>
   /** Tablet: the draft sent to this outlet in the last 60 minutes, or null when there is none (404). */
@@ -1608,6 +1620,15 @@ export function createClient(opts: ClientOptions): Api {
     },
     assignReceiptTemplate: async (input) => {
       await request('PUT', `${API}/receipt-templates/assign`, input)
+    },
+    listPosLayouts: () => data<PosLayout[]>('GET', `${API}/pos-layouts`),
+    createPosLayout: (input) => data<PosLayout>('POST', `${API}/pos-layouts`, input),
+    updatePosLayout: (id, input) => data<PosLayout>('PUT', `${API}/pos-layouts/${id}`, input),
+    deletePosLayout: async (id) => {
+      await request('DELETE', `${API}/pos-layouts/${id}`)
+    },
+    assignPosLayout: async (input) => {
+      await request('PUT', `${API}/pos-layouts/assign`, input)
     },
     sendReceiptTestPrint: (input) => data<SyncReceiptTemplate>('POST', `${API}/receipt-templates/test-print`, input),
     getReceiptTestPrint: async () => {

@@ -398,6 +398,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos-layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List cashier layouts with the outlets that use each (manage_settings) */
+        get: operations["listPosLayouts"];
+        put?: never;
+        /** Create a cashier layout (manage_settings) */
+        post: operations["createPosLayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos-layouts/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Move outlets onto a cashier layout, or back to the default (manage_settings) */
+        put: operations["assignPosLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos-layouts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a cashier layout (manage_settings); needs the loaded version */
+        put: operations["updatePosLayout"];
+        post?: never;
+        /** Delete a cashier layout (manage_settings) */
+        delete: operations["deletePosLayout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers": {
         parameters: {
             query?: never;
@@ -6329,6 +6384,84 @@ export interface components {
             paperWidth: 58 | 80;
             blocks: components["schemas"]["ReceiptBlock"][];
         };
+        PosQuickButton: {
+            /** Format: uuid */
+            variantId: string;
+        };
+        PosLayoutConfig: {
+            /** @enum {string} */
+            fontSize: "md" | "lg";
+            /** @enum {integer} */
+            gridCols: 2 | 3 | 4 | 6;
+            showPrice: boolean;
+            showStock: boolean;
+            showVariants: boolean;
+            categoryOrder: string[];
+            hiddenCategoryIds: string[];
+            productOrder: string[];
+            quickButtons: components["schemas"]["PosQuickButton"][];
+        };
+        PosLayout: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            config: components["schemas"]["PosLayoutConfig"];
+            /** @description True only for the saved Standar layout; it applies to every outlet without an assignment. */
+            isDefault: boolean;
+            /** @description Bumped on every save; a stale update is refused with 409. */
+            version: number;
+            /** @description Outlets that use this layout, including the unassigned outlets for the default layout. */
+            outletIds: string[];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PosLayoutInput: {
+            name: string;
+            config: components["schemas"]["PosLayoutConfig"];
+            /** @description Required on update: the version the editor loaded. */
+            version?: number;
+            /** @description Read on create only (saving Standar), and refused while a default exists. Ignored on update. */
+            isDefault?: boolean;
+        };
+        PosLayoutListResponse: {
+            data: components["schemas"]["PosLayout"][];
+        };
+        PosLayoutResponse: {
+            data: components["schemas"]["PosLayout"];
+        };
+        PosLayoutAssignInput: {
+            outletIds: string[];
+            /**
+             * Format: uuid
+             * @description Absent means the default (Standar), including while it is still virtual.
+             */
+            layoutId?: string;
+        };
+        SyncPosQuickButton: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: uuid */
+            productId: string;
+            size: string;
+        };
+        /** @description The outlet's resolved cashier layout as the tablet receives it in the pull. Quick buttons are already resolved and in layout order. */
+        SyncPosLayout: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            version: number;
+            /** @enum {string} */
+            fontSize: "md" | "lg";
+            /** @enum {integer} */
+            gridCols: 2 | 3 | 4 | 6;
+            showPrice: boolean;
+            showStock: boolean;
+            showVariants: boolean;
+            categoryOrder: string[];
+            hiddenCategoryIds: string[];
+            productOrder: string[];
+            quickButtons: components["schemas"]["SyncPosQuickButton"][];
+        };
         AppSettings: {
             taxEnabled: boolean;
             taxRate: number;
@@ -7154,6 +7287,8 @@ export interface components {
             /** @description The outlet's phone for the receipt header. Optional and NOT nullable; absent = none. */
             outletPhone?: string;
             receiptTemplate?: components["schemas"]["SyncReceiptTemplate"];
+            /** @description The outlet's resolved cashier layout (assigned, else the saved Standar). Absent = built-in Standar (older servers too). */
+            posLayout?: components["schemas"]["SyncPosLayout"];
             /**
              * @description The outlet's timezone; promo hours, active days and start/end dates are evaluated on this clock. Absent (older servers) means Asia/Jakarta.
              * @enum {string}
@@ -9769,6 +9904,202 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description the default template, or one still used by outlets */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPosLayouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description layouts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosLayoutListResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createPosLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosLayoutInput"];
+            };
+        };
+        responses: {
+            /** @description created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosLayoutResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description the name is taken, a default already exists, or the layout limit is reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description the layout breaks a rule (too many quick buttons, duplicate entries, ...); the message names the first issue */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    assignPosLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosLayoutAssignInput"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updatePosLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosLayoutInput"];
+            };
+        };
+        responses: {
+            /** @description saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosLayoutResponse"];
+                };
+            };
+            /** @description invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description stale version, or the name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description the layout breaks a rule (too many quick buttons, duplicate entries, ...); the message names the first issue */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deletePosLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description the default layout, or one still used by outlets */
             409: {
                 headers: {
                     [name: string]: unknown;

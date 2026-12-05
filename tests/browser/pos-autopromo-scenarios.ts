@@ -33,7 +33,7 @@ export const posAutoPromo = async (page: ScenarioPage) => {
   // Hold and resume: the dismissed set rides in the held order.
   await page.getByRole('button', { name: 'Simpan keranjang', exact: true }).click()
   await page.getByRole('button', { name: 'Simpan pesanan', exact: true }).click()
-  await page.getByRole('button', { name: /^Pesanan tersimpan/ }).click()
+  await page.getByRole('button', { name: /^Tersimpan \(/ }).click()
   await page.getByRole('button', { name: /^Lanjutkan / }).click()
   await page.getByRole('button', { name: 'Ubah Synthetic Scent M', exact: true }).waitFor()
   await settle(page)

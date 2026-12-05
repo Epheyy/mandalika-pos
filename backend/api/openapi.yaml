@@ -2548,6 +2548,86 @@ components:
         version: { type: integer }
         paperWidth: { type: integer, enum: [58, 80] }
         blocks: { type: array, items: { $ref: '#/components/schemas/ReceiptBlock' } }
+    PosQuickButton:
+      type: object
+      required: [variantId]
+      properties:
+        variantId: { type: string, format: uuid }
+    PosLayoutConfig:
+      type: object
+      required: [fontSize, gridCols, showPrice, showStock, showVariants, categoryOrder, hiddenCategoryIds, productOrder, quickButtons]
+      properties:
+        fontSize: { type: string, enum: [md, lg], x-enum-varnames: [PosFont_Md, PosFont_Lg] }
+        gridCols: { type: integer, enum: [2, 3, 4, 6] }
+        showPrice: { type: boolean }
+        showStock: { type: boolean }
+        showVariants: { type: boolean }
+        categoryOrder: { type: array, items: { type: string, format: uuid } }
+        hiddenCategoryIds: { type: array, items: { type: string, format: uuid } }
+        productOrder: { type: array, items: { type: string, format: uuid } }
+        quickButtons: { type: array, maxItems: 24, items: { $ref: '#/components/schemas/PosQuickButton' } }
+    PosLayout:
+      type: object
+      required: [id, name, config, isDefault, version, outletIds, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        config: { $ref: '#/components/schemas/PosLayoutConfig' }
+        isDefault: { type: boolean, description: "True only for the saved Standar layout; it applies to every outlet without an assignment." }
+        version: { type: integer, description: "Bumped on every save; a stale update is refused with 409." }
+        outletIds:
+          type: array
+          items: { type: string, format: uuid }
+          description: Outlets that use this layout, including the unassigned outlets for the default layout.
+        updatedAt: { type: string, format: date-time }
+    PosLayoutInput:
+      type: object
+      required: [name, config]
+      properties:
+        name: { type: string }
+        config: { $ref: '#/components/schemas/PosLayoutConfig' }
+        version: { type: integer, description: "Required on update: the version the editor loaded." }
+        isDefault: { type: boolean, description: "Read on create only (saving Standar), and refused while a default exists. Ignored on update." }
+    PosLayoutListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/PosLayout' } }
+    PosLayoutResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/PosLayout' }
+    PosLayoutAssignInput:
+      type: object
+      required: [outletIds]
+      properties:
+        outletIds: { type: array, items: { type: string, format: uuid } }
+        layoutId: { type: string, format: uuid, description: "Absent means the default (Standar), including while it is still virtual." }
+    SyncPosQuickButton:
+      type: object
+      required: [variantId, productId, size]
+      properties:
+        variantId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        size: { type: string }
+    SyncPosLayout:
+      type: object
+      required: [id, name, version, fontSize, gridCols, showPrice, showStock, showVariants, categoryOrder, hiddenCategoryIds, productOrder, quickButtons]
+      description: The outlet's resolved cashier layout as the tablet receives it in the pull. Quick buttons are already resolved and in layout order.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        version: { type: integer }
+        fontSize: { type: string, enum: [md, lg], x-enum-varnames: [SyncPosFont_Md, SyncPosFont_Lg] }
+        gridCols: { type: integer, enum: [2, 3, 4, 6] }
+        showPrice: { type: boolean }
+        showStock: { type: boolean }
+        showVariants: { type: boolean }
+        categoryOrder: { type: array, items: { type: string, format: uuid } }
+        hiddenCategoryIds: { type: array, items: { type: string, format: uuid } }
+        productOrder: { type: array, items: { type: string, format: uuid } }
+        quickButtons: { type: array, items: { $ref: '#/components/schemas/SyncPosQuickButton' } }
     AppSettings:
       type: object
       required: [taxEnabled, taxRate, roundingEnabled, roundingType, paymentMethods, receipt, autoOpenShift, allowNegativeStock]
@@ -3433,6 +3513,9 @@ components:
         outletPhone: { type: string, description: "The outlet's phone for the receipt header. Optional and NOT nullable; absent = none." }
         receiptTemplate:
           $ref: '#/components/schemas/SyncReceiptTemplate'
+        posLayout:
+          $ref: '#/components/schemas/SyncPosLayout'
+          description: "The outlet's resolved cashier layout (assigned, else the saved Standar). Absent = built-in Standar (older servers too)."
         outletTimezone:
           type: string
           enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura]
@@ -5508,6 +5591,92 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'the default template, or one still used by outlets', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/pos-layouts:
+    get:
+      operationId: listPosLayouts
+      tags: [settings]
+      summary: List cashier layouts with the outlets that use each (manage_settings)
+      responses:
+        '200':
+          description: layouts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosLayoutListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createPosLayout
+      tags: [settings]
+      summary: Create a cashier layout (manage_settings)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosLayoutInput' }
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosLayoutResponse' }
+        '400': { description: 'invalid body', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'the name is taken, a default already exists, or the layout limit is reached', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'the layout breaks a rule (too many quick buttons, duplicate entries, ...); the message names the first issue', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/pos-layouts/assign:
+    put:
+      operationId: assignPosLayout
+      tags: [settings]
+      summary: Move outlets onto a cashier layout, or back to the default (manage_settings)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosLayoutAssignInput' }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OkResponse' }
+        '400': { description: 'invalid body', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/pos-layouts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updatePosLayout
+      tags: [settings]
+      summary: Save a cashier layout (manage_settings); needs the loaded version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PosLayoutInput' }
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosLayoutResponse' }
+        '400': { description: 'invalid body', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'stale version, or the name is taken', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'the layout breaks a rule (too many quick buttons, duplicate entries, ...); the message names the first issue', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      operationId: deletePosLayout
+      tags: [settings]
+      summary: Delete a cashier layout (manage_settings)
+      responses:
+        '200':
+          description: deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OkResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'the default layout, or one still used by outlets', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/customers:
     post:
       operationId: createCustomer

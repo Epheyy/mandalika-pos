@@ -22,6 +22,8 @@ import { BLIND_COUNT_DEFAULT } from './countRules'
 import { useAuth } from '../auth'
 import { useOfflineData } from '../hooks/useOfflineData'
 import { useOfflineCap } from '../hooks/useOfflineCap'
+import { useIsWide } from '../hooks/useIsWide'
+import { cartColumnShown, catalogTopSlotShown } from './cartColumn'
 import { OFFLINE_LOCKED_MESSAGE, offlineLockMessage } from '../lib/offlineCap'
 import { Banner, IconMenu } from '../components/ui'
 import { useShift } from '../hooks/useShift'
@@ -46,6 +48,8 @@ import { MenuDrawer } from './MenuDrawer'
 import { ReceiveTransferPanel } from './receive/ReceiveTransferPanel'
 import { ReceiveApprovalModal } from './receive/ReceiveApprovalModal'
 import { promoProductIds } from './promoProducts'
+import { effectiveLayout, fontPx, initialTab, orderCategories, orderProducts, visibleQuickItems } from './posLayout'
+import { useAppliedLayout } from './useAppliedLayout'
 import { HeaderSearch } from './HeaderSearch'
 import { ShiftBar } from './ShiftBar'
 import { ReceiptPreview } from './ReceiptPreview'
@@ -116,8 +120,6 @@ import { autoReconcileFingerprint, autoRunAllowed, autoSetWouldChange, hasAutoPr
 import { spinAutoOpenReady } from './spinAutoOpen'
 import { draftChargedSummary } from './splitDraft'
 
-type FontSize = 'sm' | 'md' | 'lg'
-type GridCols = 2 | 3 | 4 | 6
 type Order = components['schemas']['Order']
 type Customer = components['schemas']['Customer']
 type Transfer = components['schemas']['Transfer']
@@ -160,26 +162,14 @@ export default function CashierScreen() {
   const outletLabel = useTerminalLabel()
   const [state, dispatch] = useReducer(cashierReducer, CASHIER_INITIAL_STATE)
 
-  // UI prefs. The layout is a single adaptive view (responsive by width); the
-  // old products/cart "default view" and forced-mobile toggles were removed.
-  const [fontSize, setFontSize] = useState<FontSize>(
-    () => (localStorage.getItem('pos_fontSize') as FontSize | null) ?? 'md',
-  )
-  const [gridCols, setGridCols] = useState<GridCols>(() => {
-    const gc = localStorage.getItem('pos_gridCols')
-    return gc ? (parseInt(gc) as GridCols) : 4
-  })
-  // Product-card details — price and stock on unless switched off (D-9), variants off unless switched on; toggled in display settings.
-  const [showPrice, setShowPrice] = useState(() => readCardPref('pos_cardPrice', true))
-  const [showStock, setShowStock] = useState(() => readCardPref('pos_cardStock', true))
-  const [showVariants, setShowVariants] = useState(() => readCardPref('pos_cardVariants', false))
+  // UI prefs. The layout is a single adaptive view (responsive by width). Product display comes from the
+  // Backoffice layout (appliedLayout below); only the blind-count switch is a local pref.
   // D-4 blind count at Tutup Shift: ON by default (owner 2026-11-05); a manager can switch it off in Pengaturan.
   const [blindCount, setBlindCount] = useState(() => readCardPref('pos_blindCount', BLIND_COUNT_DEFAULT))
   const [showSettings, setShowSettings] = useState(false)
   // Which settings section to scroll to when opened from a drawer shortcut.
   const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>(undefined)
   const [showFavouritesOnly, setShowFavouritesOnly] = useState(false)
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [isAddingCustomer, setIsAddingCustomer] = useState(false)
   // B3: the Pelanggan sheet (find / attach) and the Profil Pelanggan sheet (a customer's history), over the cart column.
@@ -344,6 +334,32 @@ export default function CashierScreen() {
   )
   const scanIndex = useMemo(() => buildScanIndex(products), [products])
   const categories = snapshot.categories ?? []
+  const appliedLayout = useAppliedLayout(snapshot.posLayout, state.cart.length === 0)
+  const layout = useMemo(() => effectiveLayout(appliedLayout), [appliedLayout])
+  const gridProducts = useMemo(() => orderProducts(displayProducts, layout.productOrder), [displayProducts, layout.productOrder])
+  const tabCategories = useMemo(
+    () => orderCategories(categories, layout.categoryOrder, layout.hiddenCategoryIds),
+    [categories, layout.categoryOrder, layout.hiddenCategoryIds],
+  )
+  const quickItems = useMemo(() => visibleQuickItems(layout.quickButtons, displayProducts), [layout.quickButtons, displayProducts])
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(() => initialTab(quickItems.length))
+  // Back to the start tab (Cepat when there are quick buttons) after a sale finishes (true -> false of the success
+  // sheet; CLOSE_SUCCESS does not touch this state) and when a new layout lands (empty cart only, so nothing moves mid-sale).
+  const wasSuccessOpen = useRef(false)
+  const startTab = initialTab(quickItems.length)
+  const startTabRef = useRef(startTab)
+  // Declared before the effects below so they read the current value.
+  useEffect(() => { startTabRef.current = startTab })
+  useEffect(() => {
+    if (wasSuccessOpen.current && !state.isSuccessOpen) setSelectedCategoryId(startTabRef.current)
+    wasSuccessOpen.current = state.isSuccessOpen
+  }, [state.isSuccessOpen])
+  const seenLayout = useRef(appliedLayout)
+  useEffect(() => {
+    if (seenLayout.current === appliedLayout) return
+    seenLayout.current = appliedLayout
+    setSelectedCategoryId(startTabRef.current)
+  }, [appliedLayout])
   // A30: offered customers are exactly those matching the typed phone: online hits, customers
   // created this session, and the tablet memory (so a known customer still sells offline).
   const customers: Customer[] = finderHits(
@@ -372,7 +388,8 @@ export default function CashierScreen() {
   useEffect(() => {
     if (!offlineData.isOnline && state.pointsToRedeem > 0) dispatch({ type: 'SET_POINTS_REDEEMED', points: 0 })
   }, [offlineData.isOnline, state.pointsToRedeem, dispatch])
-  const cartShown = derived.totalCartItems > 0
+  const isWide = useIsWide()
+  const cartShown = cartColumnShown(isWide, derived.totalCartItems)
   // Void replacement: when the gap is booked as Penyesuaian koreksi the cart is due the ORIGINAL total. One due amount
   // (`payDerived.total`) feeds the sheet, the tender lines and the confirm; `derived` stays the cart's own pricing.
   const voidPay = voidPayable(state.voidDraft, state.voidCorrectionChoice, derived.total)
@@ -1329,21 +1346,14 @@ export default function CashierScreen() {
     showToast('Diterima — akan disinkronkan', 'info')
   }
 
-  const handleFontSize = (s: FontSize) => { setFontSize(s); localStorage.setItem('pos_fontSize', s) }
-
   // Apply font size GLOBALLY by scaling the root rem unit. Tailwind text-* and
   // spacing are rem-based, so this resizes the whole app (product cards,
   // cart, modals) — not just one panel. (The old root text-sm class was
   // overridden by every component's explicit text-* class, so it did nothing.)
   useEffect(() => {
-    const px = fontSize === 'sm' ? 14 : fontSize === 'lg' ? 18 : 16
-    document.documentElement.style.fontSize = `${px}px`
+    document.documentElement.style.fontSize = `${fontPx(layout.fontSize)}px`
     return () => { document.documentElement.style.fontSize = '' }
-  }, [fontSize])
-  const handleGridCols = (c: GridCols) => { setGridCols(c); localStorage.setItem('pos_gridCols', String(c)) }
-  const handleShowPrice = (v: boolean) => { setShowPrice(v); localStorage.setItem('pos_cardPrice', v ? '1' : '0') }
-  const handleShowStock = (v: boolean) => { setShowStock(v); localStorage.setItem('pos_cardStock', v ? '1' : '0') }
-  const handleShowVariants = (v: boolean) => { setShowVariants(v); localStorage.setItem('pos_cardVariants', v ? '1' : '0') }
+  }, [layout.fontSize])
   const handleBlindCount = (v: boolean) => { setBlindCount(v); localStorage.setItem('pos_blindCount', v ? '1' : '0') }
 
   // Drawer shortcut: open Settings scrolled to a section.
@@ -1450,7 +1460,7 @@ export default function CashierScreen() {
       {/* Header — brand logo, then the active-shift chip and the live
           online/offline indicator in the same row (moved up out of the old
           shift bar / the drawer footer). */}
-      <header className="min-h-14 px-3 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 safe-top">
+      <header className="min-h-14 px-3 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 max-[1400px]:gap-1.5 safe-top">
         <div className="flex items-center gap-2 min-w-0 flex-shrink overflow-hidden">
           <img src={brand.logo} alt={`${brand.displayName} POS`} className="h-7 w-auto object-contain flex-shrink-0" />
         </div>
@@ -1557,8 +1567,8 @@ export default function CashierScreen() {
             clearBottomBar={derived.totalCartItems > 0}
             topSlot={(
               <>
-                {derived.totalCartItems === 0 && customerChip}
-                {derived.totalCartItems === 0 && heldOrders.held.length > 0 && (
+                {catalogTopSlotShown(isWide, derived.totalCartItems) && customerChip}
+                {catalogTopSlotShown(isWide, derived.totalCartItems) && heldOrders.held.length > 0 && (
                   <div className="px-3 pt-2">
                     <Button variant="secondary" onClick={() => heldOrders.setOpen(true)} className="min-h-11">
                       Pesanan tersimpan ({heldOrders.held.length})
@@ -1567,10 +1577,11 @@ export default function CashierScreen() {
                 )}
               </>
             )}
-            products={displayProducts} categories={categories}
+            products={gridProducts} categories={categories} tabCategories={tabCategories}
+            quickItems={quickItems} onQuickTap={(product, size) => handleProductTap(product, { [size]: 1 })}
             selectedCategoryId={selectedCategoryId} searchQuery={searchQuery}
-            showFavouritesOnly={showFavouritesOnly} gridCols={gridCols}
-            showPrice={showPrice} showStock={showStock} showVariants={showVariants}
+            showFavouritesOnly={showFavouritesOnly} gridCols={layout.gridCols}
+            showPrice={layout.showPrice} showStock={layout.showStock} showVariants={layout.showVariants}
             onProductTap={handleProductTap}
             bundleCatalog={bundleCatalog} cart={state.cart} onBundleTap={handleBundleTap}
             onCategoryChange={setSelectedCategoryId} promoProductIds={promoIds}
@@ -1579,8 +1590,8 @@ export default function CashierScreen() {
           />
         </div>
 
-        {/* Cart panel — only mounts once the cart has items (dynamic). */}
-        {derived.totalCartItems > 0 && (
+        {/* Cart panel — always mounted on sm+ widths; on phones only once the cart has items. */}
+        {cartShown && (
           <div className={`${CART_WIDTH} flex-shrink-0 flex-col sm:flex pb-20 sm:pb-0 sm:-mt-[var(--cashier-top-h,3.5rem)] sm:pt-[max(var(--sat,env(safe-area-inset-top)),0px)] ${state.activeTab === 'products' ? 'hidden sm:flex' : 'flex'}`}>
             <Cart
               cart={state.cart} giveaway={giveaway} derived={derived} settings={settings}
@@ -1921,11 +1932,7 @@ export default function CashierScreen() {
         <SettingsScreen
           section={settingsSection ?? 'display'}
           settings={settings} currentShift={shift.currentShift}
-          fontSize={fontSize} gridCols={gridCols}
-          showPrice={showPrice} showStock={showStock} showVariants={showVariants}
-          onFontSizeChange={handleFontSize} onGridColsChange={handleGridCols}
-          onShowPriceChange={handleShowPrice} onShowStockChange={handleShowStock}
-          onShowVariantsChange={handleShowVariants}
+          layoutName={layout.name}
           blindCount={blindCount} onBlindCountChange={handleBlindCount}
           onClose={() => { setShowSettings(false); setSettingsSection(undefined) }}
         />
