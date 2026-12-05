@@ -7835,6 +7835,8 @@ paths:
       operationId: listPosDevices
       tags: [settings]
       summary: POS tablets with their reported app version and update status (manage_settings; outlet scope applies)
+      parameters:
+        - { name: outletId, in: query, required: false, schema: { type: string }, description: "an outlet id, or `all` for every covered outlet" }
       responses:
         '200':
           description: one row per tablet at its most recent outlet, plus a fleet summary

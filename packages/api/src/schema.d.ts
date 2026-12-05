@@ -13897,7 +13897,10 @@ export interface operations {
     };
     listPosDevices: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description an outlet id, or `all` for every covered outlet */
+                outletId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

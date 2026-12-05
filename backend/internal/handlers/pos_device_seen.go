@@ -72,7 +72,7 @@ func (h *Handlers) noteDeviceSeen(r *http.Request, outletID string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deviceSeenTimeout)
 	defer cancel()
 	if err := record(ctx, id.String(), outletID, v, sent); err != nil {
-		slog.Warn("pos_device_seen_failed", "err", err)
+		slog.Warn("pos_device_seen_failed", "err", err, "device", id.String(), "outlet", outletID)
 	}
 }
 

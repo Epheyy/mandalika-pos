@@ -27,6 +27,8 @@ func TestDeviceStatus(t *testing.T) {
 		{"apk without release no version", ReportedVersion{nil, num(12)}, latest, StatusNeedsAPK, nil},
 		{"apk newer than any release", ReportedVersion{str("2.1"), num(15)}, latest, StatusUpToDate, nil},
 		{"four part version", ReportedVersion{str("1.2.3.4"), num(14)}, latest, StatusUpToDate, str("2.29.0")},
+		{"no version, code with nothing higher", ReportedVersion{nil, num(15)}, latest, StatusUnreported, nil},
+		{"no version, empty map", ReportedVersion{nil, num(14)}, map[int]Release{}, StatusUnreported, nil},
 		{"no releases at all", ReportedVersion{str("2.29.0"), num(14)}, map[int]Release{}, StatusUpToDate, nil},
 	}
 	for _, c := range cases {

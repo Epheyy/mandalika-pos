@@ -637,6 +637,40 @@ func TestLoginStoresVersionWithoutTerminal(t *testing.T) {
 	}
 }
 
+// terminalVersionLogin signs a cashier of lhOutlet in with a terminal pair and a version; verifyOK is what the sink says.
+func terminalVersionLogin(t *testing.T, verifyOK bool) LoginEvent {
+	t.Helper()
+	fb := newFake()
+	fb.user = &User{ID: targetID, Email: "ani@b.com", DisplayName: "Ani", Role: "cashier", OutletID: lhOutlet,
+		OutletIDs: []string{lhOutlet}, Permissions: []string{}}
+	sink := &fakeSink{verifyCode: "T-01", verifyOK: verifyOK}
+	h := lhHandler(t, fb, sink)
+	body := `{"email":"ani@b.com","password":"s3cr3tpw","deviceId":"` + lhDevice + `","outletId":"` + lhOutlet +
+		`","appVersion":"2.29.0","nativeVersionCode":14}`
+	req := lhReq("198.51.100.20", body)
+	req.Header.Set("Origin", "https://localhost")
+	if rec := lhDo(h, req); rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	return sink.only(t)
+}
+
+func TestLoginVerifiedTerminalKeepsVersion(t *testing.T) {
+	ev := terminalVersionLogin(t, true)
+	if ev.TerminalStatus != TerminalVerified || ev.AppVersion == nil || *ev.AppVersion != "2.29.0" ||
+		ev.NativeVersionCode == nil || *ev.NativeVersionCode != 14 {
+		t.Fatalf("want verified terminal with version: %+v", ev)
+	}
+}
+
+func TestLoginUnverifiedTerminalKeepsVersion(t *testing.T) {
+	ev := terminalVersionLogin(t, false)
+	if ev.TerminalStatus != TerminalUnverified || ev.AppVersion == nil || *ev.AppVersion != "2.29.0" ||
+		ev.NativeVersionCode == nil || *ev.NativeVersionCode != 14 {
+		t.Fatalf("want unverified terminal with version: %+v", ev)
+	}
+}
+
 func TestLoginVersionGarbageStillSignsIn(t *testing.T) {
 	cases := []struct {
 		name, appVersion, code string

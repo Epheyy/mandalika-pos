@@ -606,7 +606,8 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		exec(ev, "success", nil, "Baru", "pos", pdA, devA1, 5)
 		exec(ev, "failure", "wrong_password", "Gagal", "pos", pdA, devA1, 1)
 		exec(ev, "success", nil, "Web", "other", pdA, devA1, 2)
-		exec(`INSERT INTO login_events(result,user_name,app,terminal_status,occurred_at) VALUES('success','Tak Terverifikasi','pos','unverified', now())`)
+		// Newest of all and verified, but a Backoffice sign-in: it must not become the tablet's last user.
+		exec(ev, "success", nil, "WebBackoffice", "backoffice", pdA, devA1, 0)
 		exec(ev, "success", nil, "SalahOutlet", "pos", pdA, devRe, 1)
 		exec(ev, "success", nil, "BenarOutlet", "pos", pdB, devRe, 20)
 

@@ -53,6 +53,7 @@ func buildPOSDeviceList(rows []read.POSDeviceRow, latest map[int]ota.Release, no
 			continue
 		}
 		status, latestVersion := ota.DeviceStatus(ota.ReportedVersion{AppVersion: row.AppVersion, NativeVersionCode: row.NativeVersionCode}, latest)
+		// R1: stale overrides needs_apk on purpose (a stale version means the stored code may be stale too).
 		if row.LastSeenAt != nil && row.VersionSeenAt != nil && row.LastSeenAt.Sub(*row.VersionSeenAt) > posDeviceStaleVersion {
 			status = ota.StatusUnreported
 		}
