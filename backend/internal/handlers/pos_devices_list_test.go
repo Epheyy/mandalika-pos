@@ -110,9 +110,12 @@ func TestBuildPOSDeviceList(t *testing.T) {
 		onNine.LastSeenAt, onNine.VersionSeenAt = &old, &old
 		rows := []read.POSDeviceRow{devRow(1, "A", "2.27.1", 13), devRow(2, "A", "2.29.0", 14), onNine, devRow(4, "A", "2.1", 7)}
 		rel := buildPOSDeviceList(rows, latest, devNow).Summary.Releases
-		want := []api.PosDeviceRelease{{NativeVersionCode: 14, Version: "2.29.0"}, {NativeVersionCode: 13, Version: "2.27.1"}}
-		if len(rel) != len(want) || rel[0] != want[0] || rel[1] != want[1] {
+		want := []api.PosDeviceRelease{{NativeVersionCode: 14, Version: "2.29.0"}}
+		if len(rel) != len(want) || rel[0] != want[0] {
 			t.Fatalf("releases = %+v, want %+v", rel, want)
+		}
+		if s := buildPOSDeviceList(rows, latest, devNow).Summary; s.UpToDateCount != 1 {
+			t.Fatalf("active code-13 tablet must not count as up to date, upToDateCount = %d", s.UpToDateCount)
 		}
 		if got := buildPOSDeviceList(nil, map[int]ota.Release{}, devNow); got.Summary.Releases == nil || got.Devices == nil {
 			t.Fatalf("empty list must serialize arrays, got %+v", got)

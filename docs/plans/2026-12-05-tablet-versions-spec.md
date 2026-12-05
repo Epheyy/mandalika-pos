@@ -55,7 +55,7 @@ Status rule (behind-first sort):
 - **Terbaru**: the updater would offer this tablet nothing (the same check `/ota/check` runs, against the
   newest OTA published for its APK versionCode).
 - **Tertinggal (terbaru X)**: the updater would offer it a bundle (an older bundle, or the APK's own bundle).
-- **Perlu APK baru**: no OTA targets its APK versionCode, while a newer APK has OTAs.
+- **Perlu APK baru**: a newer APK has OTAs (owner 2026-12-05: also when the tablet's own APK still has an older OTA, so it is never counted as up to date).
 - **Belum dilaporkan**: connected, but no version yet: it runs an OTA from before this change. Counts as
   NOT up to date.
 - **Tidak aktif**: not connected for 7 days. Listed muted, left out of the summary count.

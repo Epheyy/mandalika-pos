@@ -43,7 +43,7 @@ var posDeviceStatusRank = map[api.PosDeviceStatus]int{
 }
 
 // buildPOSDeviceList turns rows into the API list: per-tablet status, the R6 order and the fleet
-// summary over active tablets (R4). now is the single clock for the 7-day and 15-minute rules.
+// summary over active tablets. now is the single clock for the 7-day and 15-minute rules.
 func buildPOSDeviceList(rows []read.POSDeviceRow, latest map[int]ota.Release, now time.Time) api.PosDeviceList {
 	devices := make([]api.PosDevice, 0, len(rows))
 	for _, row := range rows {
@@ -85,17 +85,16 @@ func buildPOSDeviceList(rows []read.POSDeviceRow, latest map[int]ota.Release, no
 	return api.PosDeviceList{Summary: posDeviceSummary(devices, latest), Devices: devices}
 }
 
-// posDeviceSummary counts active tablets only. releases lists the newest release code plus every
-// release code an active tablet reports, newest code first.
+// posDeviceSummary counts active tablets only. releases holds the highest native code that has a
+// release (one entry), or is empty when there are no releases.
 func posDeviceSummary(devices []api.PosDevice, latest map[int]ota.Release) api.PosDeviceSummary {
 	s := api.PosDeviceSummary{Releases: []api.PosDeviceRelease{}}
-	shown := map[int]bool{}
 	top := 0
 	for code := range latest {
 		top = max(top, code)
 	}
 	if top > 0 {
-		shown[top] = true
+		s.Releases = append(s.Releases, api.PosDeviceRelease{NativeVersionCode: top, Version: latest[top].Version})
 	}
 	for _, d := range devices {
 		if !d.Active {
@@ -105,16 +104,7 @@ func posDeviceSummary(devices []api.PosDevice, latest map[int]ota.Release) api.P
 		if d.Status == api.UpToDate {
 			s.UpToDateCount++
 		}
-		if code, err := d.NativeVersionCode.Get(); err == nil {
-			if _, has := latest[code]; has {
-				shown[code] = true
-			}
-		}
 	}
-	for code := range shown {
-		s.Releases = append(s.Releases, api.PosDeviceRelease{NativeVersionCode: code, Version: latest[code].Version})
-	}
-	sort.Slice(s.Releases, func(i, j int) bool { return s.Releases[i].NativeVersionCode > s.Releases[j].NativeVersionCode })
 	return s
 }
 
