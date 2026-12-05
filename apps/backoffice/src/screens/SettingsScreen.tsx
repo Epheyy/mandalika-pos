@@ -15,6 +15,7 @@ import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { LocationsSection } from './settings/LocationsSection'
 import { SettingsCard } from './settings/SettingsCard'
 import { SettingRow } from './settings/SettingRow'
+import { TabletPosSection } from './settings/TabletPosSection'
 import { TransaksiSection } from './settings/TransaksiSection'
 import { StrukSection } from './settings/struk/StrukSection'
 import { TataLetakSection } from './settings/tataLetak/TataLetakSection'
@@ -109,6 +110,9 @@ export default function SettingsScreen() {
           </SettingsCard>
         </>
       )}
+
+      {/* ── Tablet POS: read-only, adds no changes to the draft ── */}
+      {section === 'tabletPos' && <TabletPosSection />}
 
       {/* ── Transaksi: Pajak & Pembulatan · Metode Pembayaran · Struk ── */}
       {section === 'transaksi' && (

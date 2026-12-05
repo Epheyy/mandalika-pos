@@ -1,4 +1,4 @@
-import type { components } from '@mandalika/api'
+import type { components, AppVersionInfo } from '@mandalika/api'
 import { isCashMethod } from '@mandalika/types'
 import { Outbox, MAX_ATTEMPTS, summarizeQueue, type QueueSummary, type OutboxEnvelope, type OutboxCorruption, type OutboxSettle, type OutboxItem, type OutboxStatus, type OutboxType, type ReviewItem } from './outbox'
 import { Snapshot } from './snapshot'
@@ -243,6 +243,16 @@ export interface SyncEngineOptions {
   /** Resolves true when the server host answers over the network at all (see `probeHost` in @mandalika/api). Asked at most
    *  once per version poll and only after a network/timeout failure, to tell "server problem" from "no internet". */
   probeHost?: () => Promise<boolean>
+  /** This tablet's app version, read at each version poll (null while unknown). Must be cheap and synchronous. */
+  appVersion?: () => AppVersionInfo | null
+}
+
+/** The version-poll path; with no info it is exactly the pre-existing path. */
+export function versionPollPath(deviceId: string, info: AppVersionInfo | null): string {
+  let path = `/api/v1/sync/version?deviceId=${encodeURIComponent(deviceId)}`
+  if (info?.appVersion) path += `&appVersion=${encodeURIComponent(info.appVersion)}`
+  if (info?.nativeVersionCode !== undefined) path += `&nativeVersionCode=${encodeURIComponent(String(info.nativeVersionCode))}`
+  return path
 }
 
 /** A refund not yet acknowledged by the server, as the POS gate and shift recap see it. */
@@ -465,6 +475,7 @@ export class SyncEngine {
   private versionTicket = 0
   private versionSettled = 0
   private readonly probe: (() => Promise<boolean>) | undefined
+  private readonly appVersionGetter: (() => AppVersionInfo | null) | undefined
   /** The server's Retry-After pause (A29). Deliberately NOT cleared by resetBackoff, flushNow, retry or `online`. */
   private readonly hold = new ServerHold()
   /** Shift open/close items waiting behind an earlier retryable item: key -> reason. In memory only, never persisted. */
@@ -486,6 +497,7 @@ export class SyncEngine {
     this.kv = kv
     this.actorProvider = options.actor
     this.probe = options.probeHost
+    this.appVersionGetter = options.appVersion
     this.deviceId = getDeviceId(kv)
     this.contacts = new OfflineContact(kv)
     const store = options.outboxStore ?? new KVOutboxStore(kv)
@@ -949,6 +961,15 @@ export class SyncEngine {
     return this.wall
   }
 
+  /** A throwing getter must never break the poll. */
+  private readAppVersion(): AppVersionInfo | null {
+    try {
+      return this.appVersionGetter?.() ?? null
+    } catch {
+      return null
+    }
+  }
+
   /** Poll the lightweight version endpoint; raise the wall on a server bump. */
   async checkVersion(): Promise<WallState> {
     // A real offline always shows, even inside a server hold (no request is made either way).
@@ -964,7 +985,7 @@ export class SyncEngine {
     try {
       const r = await this.api.request<{ data: VersionInfo }>(
         'GET',
-        `/api/v1/sync/version?deviceId=${encodeURIComponent(this.deviceId)}`,
+        versionPollPath(this.deviceId, this.readAppVersion()),
         undefined,
         { timeoutMs: VERSION_TIMEOUT_MS },
       )

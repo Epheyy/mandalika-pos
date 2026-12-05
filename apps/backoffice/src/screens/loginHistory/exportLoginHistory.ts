@@ -1,6 +1,6 @@
 import type { ListResult, LoginEvent } from '@mandalika/api'
 import { dayInZone } from '../../lib/businessDay'
-import { appLabel, reasonLabel, uaSummary, UNVERIFIED_TERMINAL } from './loginHistoryView'
+import { appLabel, appVersionLabel, reasonLabel, uaSummary, UNVERIFIED_TERMINAL } from './loginHistoryView'
 
 /** The server cap on an export; the screen says so when it was hit. */
 export const EXPORT_CAP = 10_000
@@ -44,6 +44,7 @@ export function toExportRows(events: readonly LoginEvent[]): Array<Record<string
     Outlet: e.outletName ?? '',
     Terminal: e.terminalStatus === 'unverified' ? UNVERIFIED_TERMINAL : (e.terminalCode ?? ''),
     Perangkat: uaSummary(e.userAgent),
+    'Versi aplikasi': appVersionLabel(e),
     IP: e.ip,
   }))
 }

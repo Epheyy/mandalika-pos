@@ -602,3 +602,105 @@ func TestWithoutHashClearsPasswordHash(t *testing.T) {
 		t.Fatal("original must be untouched")
 	}
 }
+
+// versionLoginBody is a sign-in body with raw appVersion and nativeVersionCode JSON.
+func versionLoginBody(appVersion, code string) string {
+	return `{"email":"ani@b.com","password":"s3cr3tpw","appVersion":` + appVersion + `,"nativeVersionCode":` + code + `}`
+}
+
+// versionLogin signs in from origin and returns the single recorded event.
+func versionLogin(t *testing.T, origin, body string) LoginEvent {
+	t.Helper()
+	fb := newFake()
+	fb.user = &User{ID: targetID, Email: "ani@b.com", DisplayName: "Ani", Role: "cashier", Permissions: []string{}}
+	sink := &fakeSink{}
+	h := lhHandler(t, fb, sink)
+	req := lhReq("198.51.100.20", body)
+	req.Header.Set("Origin", origin)
+	if rec := lhDo(h, req); rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	return sink.only(t)
+}
+
+func TestLoginStoresAppVersionForPOS(t *testing.T) {
+	ev := versionLogin(t, "https://localhost", versionLoginBody(`"2.29.0"`, `14`))
+	if ev.AppVersion == nil || *ev.AppVersion != "2.29.0" || ev.NativeVersionCode == nil || *ev.NativeVersionCode != 14 {
+		t.Fatalf("version not stored: %+v %+v", ev.AppVersion, ev.NativeVersionCode)
+	}
+}
+
+func TestLoginStoresVersionWithoutTerminal(t *testing.T) {
+	ev := versionLogin(t, "https://localhost", versionLoginBody(`"2.29.0"`, `14`))
+	if ev.TerminalStatus != TerminalNone || ev.AppVersion == nil || ev.NativeVersionCode == nil {
+		t.Fatalf("want version on a no-terminal row: %+v", ev)
+	}
+}
+
+// terminalVersionLogin signs a cashier of lhOutlet in with a terminal pair and a version; verifyOK is what the sink says.
+func terminalVersionLogin(t *testing.T, verifyOK bool) LoginEvent {
+	t.Helper()
+	fb := newFake()
+	fb.user = &User{ID: targetID, Email: "ani@b.com", DisplayName: "Ani", Role: "cashier", OutletID: lhOutlet,
+		OutletIDs: []string{lhOutlet}, Permissions: []string{}}
+	sink := &fakeSink{verifyCode: "T-01", verifyOK: verifyOK}
+	h := lhHandler(t, fb, sink)
+	body := `{"email":"ani@b.com","password":"s3cr3tpw","deviceId":"` + lhDevice + `","outletId":"` + lhOutlet +
+		`","appVersion":"2.29.0","nativeVersionCode":14}`
+	req := lhReq("198.51.100.20", body)
+	req.Header.Set("Origin", "https://localhost")
+	if rec := lhDo(h, req); rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	return sink.only(t)
+}
+
+func TestLoginVerifiedTerminalKeepsVersion(t *testing.T) {
+	ev := terminalVersionLogin(t, true)
+	if ev.TerminalStatus != TerminalVerified || ev.AppVersion == nil || *ev.AppVersion != "2.29.0" ||
+		ev.NativeVersionCode == nil || *ev.NativeVersionCode != 14 {
+		t.Fatalf("want verified terminal with version: %+v", ev)
+	}
+}
+
+func TestLoginUnverifiedTerminalKeepsVersion(t *testing.T) {
+	ev := terminalVersionLogin(t, false)
+	if ev.TerminalStatus != TerminalUnverified || ev.AppVersion == nil || *ev.AppVersion != "2.29.0" ||
+		ev.NativeVersionCode == nil || *ev.NativeVersionCode != 14 {
+		t.Fatalf("want unverified terminal with version: %+v", ev)
+	}
+}
+
+func TestLoginVersionGarbageStillSignsIn(t *testing.T) {
+	cases := []struct {
+		name, appVersion, code string
+		wantVersion            bool
+	}{
+		{"number version and text code", `2.29`, `"abc"`, false},
+		{"fractional code", `"2.29.0"`, `1.5`, true},
+		{"object and array", `{"x":1}`, `[]`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev := versionLogin(t, "https://localhost", versionLoginBody(c.appVersion, c.code))
+			if (ev.AppVersion != nil) != c.wantVersion || ev.NativeVersionCode != nil {
+				t.Fatalf("stored %+v %+v", ev.AppVersion, ev.NativeVersionCode)
+			}
+		})
+	}
+}
+
+func TestLoginIgnoresVersionForBackoffice(t *testing.T) {
+	ev := versionLogin(t, "https://backoffice.example", versionLoginBody(`"2.29.0"`, `14`))
+	if ev.AppVersion != nil || ev.NativeVersionCode != nil {
+		t.Fatalf("backoffice must not store a version: %+v %+v", ev.AppVersion, ev.NativeVersionCode)
+	}
+}
+
+func TestLoginStillRejectsUnknownField(t *testing.T) {
+	h := lhHandler(t, newFake(), &fakeSink{})
+	req := lhReq("198.51.100.20", `{"email":"ani@b.com","password":"s3cr3tpw","foo":1}`)
+	if rec := lhDo(h, req); rec.Code != 400 {
+		t.Fatalf("status %d want 400", rec.Code)
+	}
+}

@@ -16,10 +16,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mandalika/pos-backend/internal/auth"
+	"github.com/mandalika/pos-backend/internal/config"
 	"github.com/mandalika/pos-backend/internal/coverage"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/rules"
+	"github.com/mandalika/pos-backend/internal/service"
+	syncpkg "github.com/mandalika/pos-backend/internal/sync"
 	"github.com/mandalika/pos-backend/internal/write"
 )
 
@@ -83,6 +86,23 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		      VALUES('success','pos','verified',gen_random_uuid(),gen_random_uuid(),'T1')`)
 		mustFail("user_agent too long",
 			`INSERT INTO login_events(result, app, user_agent) VALUES('success','pos',$1)`, strings.Repeat("a", 257))
+	})
+
+	t.Run("tablet_version_checks", func(t *testing.T) {
+		const (
+			oidV = "00000000-0000-4000-8e00-0000000000f1"
+			didV = "00000000-0000-4000-8e00-0000000000f2"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'LH version outlet')`, oidV)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'ZV')`, didV, oidV)
+		const upd = `UPDATE pos_devices SET app_version=$1, native_version_code=$2 WHERE device_id=$3`
+		mustFail("device app_version 33 chars", upd, strings.Repeat("1", 33), 1, didV)
+		mustFail("device native_version_code 0", upd, "2.29.0", 0, didV)
+		exec(upd, strings.Repeat("1", 32), 2147483647, didV)
+		const ins = `INSERT INTO login_events(result, app, app_version, native_version_code) VALUES('success','pos',$1,$2)`
+		mustFail("event app_version 33 chars", ins, strings.Repeat("1", 33), 1)
+		mustFail("event native_version_code -1", ins, "2.29.0", -1)
+		exec(ins, strings.Repeat("1", 32), 2147483647)
 	})
 
 	t.Run("grants", func(t *testing.T) {
@@ -216,6 +236,114 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		if code, ok, err := store.VerifyLoginTerminal(ctx, "00000000-0000-4000-8e00-0000000000ff", oid); err != nil || ok || code != "" {
 			t.Fatalf("unknown device: %q %v %v", code, ok, err)
 		}
+	})
+
+	t.Run("sync_version_touch", func(t *testing.T) {
+		const (
+			oidA = "00000000-0000-4000-8e20-0000000000a1"
+			oidB = "00000000-0000-4000-8e20-0000000000b1"
+			usrA = "00000000-0000-4000-8e20-0000000000c1"
+			dev1 = "00000000-0000-4000-8e20-0000000000d1"
+			dev2 = "00000000-0000-4000-8e20-0000000000d2"
+			dev3 = "00000000-0000-4000-8e20-0000000000d3"
+			dev4 = "00000000-0000-4000-8e20-0000000000d4"
+			dev5 = "00000000-0000-4000-8e20-0000000000d5"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'LH touch A'),($2,'LH touch B')`, oidA, oidB)
+		exec(`INSERT INTO users(id,email,password_hash,display_name,role,outlet_id) VALUES($1,'lh-touch@example.test','x','LH touch','cashier',$2)`, usrA, oidA)
+		for i, d := range []string{dev1, dev2, dev3, dev4} {
+			exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,$3)`, d, oidA, fmt.Sprintf("Y%c", 'A'+i))
+		}
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'YE')`, dev5, oidA)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code) VALUES($1,$2,'YF')`, dev5, oidB)
+
+		rd, wr := read.New(pool), write.New(pool)
+		secret := []byte("LH-TOUCH-SYNTHETIC-KEY-0123456789abcdef")
+		eng := syncpkg.New(pool, rd, service.NewOrderService(pool), wr)
+		eng.ContactKey = syncpkg.DeriveContactKey(secret)
+		h := New(rd, nil, store, wr, nil, eng, nil)
+		tok, err := auth.IssueAccess(secret, time.Hour, usrA, "cashier", oidA, []string{"create_order"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		router := chi.NewRouter()
+		router.With(mw.RequireAuth(&config.Config{AccessSecret: secret})).Get("/sync/version", h.SyncVersion)
+		poll := func(query string) int {
+			t.Helper()
+			r := httptest.NewRequest(http.MethodGet, "/sync/version?"+query, nil)
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			return w.Code
+		}
+		type dev struct {
+			seen, versionSeen bool
+			app               *string
+			code              *int
+		}
+		read1 := func(id, outlet string) dev {
+			t.Helper()
+			var d dev
+			if err := pool.QueryRow(ctx, `SELECT last_seen_at IS NOT NULL, version_seen_at IS NOT NULL, app_version, native_version_code
+			  FROM pos_devices WHERE device_id=$1 AND outlet_id=$2`, id, outlet).Scan(&d.seen, &d.versionSeen, &d.app, &d.code); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+
+		t.Run("with_version", func(t *testing.T) {
+			if code := poll("deviceId=" + dev1 + "&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			d := read1(dev1, oidA)
+			if !d.seen || !d.versionSeen || d.app == nil || *d.app != "2.29.0" || d.code == nil || *d.code != 14 {
+				t.Fatalf("row = %+v, want 2.29.0 / 14 with both timestamps set", d)
+			}
+		})
+
+		t.Run("old_tablet", func(t *testing.T) {
+			exec(`UPDATE pos_devices SET app_version='2.28.0', native_version_code=13 WHERE device_id=$1`, dev2)
+			if code := poll("deviceId=" + dev2); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			d := read1(dev2, oidA)
+			if !d.seen || d.versionSeen || d.app == nil || *d.app != "2.28.0" || d.code == nil || *d.code != 13 {
+				t.Fatalf("row = %+v, want last_seen_at set and version columns untouched", d)
+			}
+		})
+
+		t.Run("invalid_sent", func(t *testing.T) {
+			exec(`UPDATE pos_devices SET app_version='2.28.0', native_version_code=13 WHERE device_id=$1`, dev3)
+			if code := poll("deviceId=" + dev3 + "&appVersion=x&nativeVersionCode=0"); code != 200 {
+				t.Fatalf("poll = %d, want 200 (invalid values are never refused)", code)
+			}
+			d := read1(dev3, oidA)
+			if !d.seen || !d.versionSeen || d.app != nil || d.code != nil {
+				t.Fatalf("row = %+v, want NULL version columns and version_seen_at set", d)
+			}
+		})
+
+		t.Run("unregistered_no_insert", func(t *testing.T) {
+			before := count(`SELECT count(*) FROM pos_devices`)
+			if code := poll("deviceId=00000000-0000-4000-8e20-0000000000ee&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			if after := count(`SELECT count(*) FROM pos_devices`); after != before {
+				t.Fatalf("pos_devices rows %d -> %d, want no insert", before, after)
+			}
+		})
+
+		t.Run("other_outlet_untouched", func(t *testing.T) {
+			if code := poll("deviceId=" + dev5 + "&appVersion=2.29.0&nativeVersionCode=14"); code != 200 {
+				t.Fatalf("poll = %d", code)
+			}
+			if d := read1(dev5, oidA); !d.seen || !d.versionSeen {
+				t.Fatalf("polled outlet row = %+v", d)
+			}
+			if d := read1(dev5, oidB); d.seen || d.versionSeen || d.app != nil {
+				t.Fatalf("other outlet row = %+v, want untouched", d)
+			}
+		})
 	})
 
 	t.Run("purge_bounded", func(t *testing.T) {
@@ -418,6 +546,171 @@ func TestLoginHistoryPostgres(t *testing.T) {
 		if _, _, rows, _ = call(h, admin, "?outletId="+lBSD); len(rows) != 3 {
 			t.Fatalf("admin outletId=BSD = %v, want the 3 verified rows", emails(rows))
 		}
+	})
+
+	t.Run("login_app_version", func(t *testing.T) {
+		clean()
+		ver, code := "2.29.0", 14
+		withV := auth.LoginEvent{Success: true, UserName: "Versi", Email: "ver@lh.test", App: auth.AppPOS, IP: "10.2.0.1",
+			TerminalStatus: auth.TerminalNone, AppVersion: &ver, NativeVersionCode: &code}
+		withoutV := auth.LoginEvent{Success: true, UserName: "Tanpa", Email: "nover@lh.test", App: auth.AppPOS, IP: "10.2.0.2",
+			TerminalStatus: auth.TerminalNone}
+		for _, ev := range []auth.LoginEvent{withV, withoutV} {
+			if err := store.RecordLoginEvent(ctx, ev); err != nil {
+				t.Fatal(err)
+			}
+		}
+		status, msg, rows, _ := call(newH(), admin, "")
+		if status != 200 || len(rows) != 2 {
+			t.Fatalf("list = %d %s rows %d", status, msg, len(rows))
+		}
+		byEmail := map[string]map[string]any{}
+		for _, r := range rows {
+			byEmail[r["email"].(string)] = r
+		}
+		if r := byEmail["ver@lh.test"]; r["appVersion"] != "2.29.0" || r["nativeVersionCode"] != float64(14) {
+			t.Fatalf("versioned row = %v / %v", r["appVersion"], r["nativeVersionCode"])
+		}
+		r, ok := byEmail["nover@lh.test"]
+		if !ok || r["appVersion"] != nil || r["nativeVersionCode"] != nil {
+			t.Fatalf("unversioned row must carry null version, got %v / %v", r["appVersion"], r["nativeVersionCode"])
+		}
+		if _, present := r["appVersion"]; !present {
+			t.Fatal("appVersion key must be present as null")
+		}
+	})
+
+	t.Run("pos_devices_list", func(t *testing.T) {
+		const (
+			pdA    = "00000000-0000-4000-8e40-0000000000a1"
+			pdB    = "00000000-0000-4000-8e40-0000000000b1"
+			devA1  = "00000000-0000-4000-8e40-0000000000d1" // only at A
+			devB1  = "00000000-0000-4000-8e40-0000000000d2" // only at B, no version reported
+			devRe  = "00000000-0000-4000-8e40-0000000000d3" // re-bound: A (older) then B (newer)
+			pdPerm = "manage_settings"
+		)
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'PD Alfa'),($2,'PD Beta')`, pdA, pdB)
+		exec(`INSERT INTO ota_releases(platform,version,url,checksum,native_version_code,created_at) VALUES
+		  ('android','2.28.0','u','c',14, now() - interval '2 days'),
+		  ('android','2.29.0','u','c',14, now() - interval '1 day'),
+		  ('android','2.27.1','u','c',13, now() - interval '3 days')`)
+		exec(`INSERT INTO pos_devices(device_id,outlet_id,code,registered_at,last_seen_at,app_version,native_version_code,version_seen_at) VALUES
+		  ($1,$4,'PDA1', now() - interval '30 days', now() - interval '1 minute', '2.28.0', 14, now() - interval '1 minute'),
+		  ($2,$5,'PDB1', now() - interval '30 days', now() - interval '1 minute', NULL, NULL, NULL),
+		  ($3,$4,'PDR1', now() - interval '30 days', now() - interval '2 hours', '2.1', 12, now() - interval '2 hours'),
+		  ($3,$5,'PDR2', now() - interval '10 days', now() - interval '1 hour',  '2.29.0', 14, now() - interval '1 hour')`,
+			devA1, devB1, devRe, pdA, pdB)
+		const ev = `INSERT INTO login_events(result,reason,user_name,app,outlet_id,device_id,terminal_code,terminal_status,occurred_at)
+		  VALUES($1,$2,$3,$4,$5,$6,'T1','verified', now() - $7 * interval '1 minute')`
+		exec(ev, "success", nil, "Lama", "pos", pdA, devA1, 10)
+		exec(ev, "success", nil, "Baru", "pos", pdA, devA1, 5)
+		exec(ev, "failure", "wrong_password", "Gagal", "pos", pdA, devA1, 1)
+		exec(ev, "success", nil, "Web", "other", pdA, devA1, 2)
+		// Newest of all and verified, but a Backoffice sign-in: it must not become the tablet's last user.
+		exec(ev, "success", nil, "WebBackoffice", "backoffice", pdA, devA1, 0)
+		exec(ev, "success", nil, "SalahOutlet", "pos", pdA, devRe, 1)
+		exec(ev, "success", nil, "BenarOutlet", "pos", pdB, devRe, 20)
+
+		h := New(read.New(pool), nil, store, nil, nil, nil, nil)
+		type pdRow struct {
+			DeviceID, OutletID, OutletName, Code, Status string
+			AppVersion, LatestVersion, LastUserName      *string
+			Active                                       bool
+		}
+		call := func(role string, perms []string, cov coverage.Coverage, outlet string) (int, []pdRow) {
+			t.Helper()
+			router := chi.NewRouter()
+			router.With(mw.RequirePermission(pdPerm)).Get("/pos/devices", h.ListPOSDevices)
+			r := httptest.NewRequest(http.MethodGet, "/pos/devices", nil)
+			c := context.WithValue(r.Context(), auth.CtxRole, role)
+			c = context.WithValue(c, auth.CtxPerms, perms)
+			c = context.WithValue(c, auth.CtxCoverage, cov)
+			if outlet != "" {
+				c = context.WithValue(c, auth.CtxOutletID, outlet)
+			}
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r.WithContext(c))
+			var out struct {
+				Data struct {
+					Devices []pdRow `json:"devices"`
+				} `json:"data"`
+			}
+			if w.Code == 200 {
+				if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+					t.Fatalf("decode: %v: %s", err, w.Body.String())
+				}
+			}
+			return w.Code, out.Data.Devices
+		}
+		// mine keeps only this subtest's tablets: earlier subtests left other pos_devices rows behind.
+		mine := func(rows []pdRow) map[string]pdRow {
+			out := map[string]pdRow{}
+			for _, r := range rows {
+				if r.OutletID == pdA || r.OutletID == pdB {
+					if _, dup := out[r.DeviceID]; dup {
+						t.Fatalf("device %s listed twice", r.DeviceID)
+					}
+					out[r.DeviceID] = r
+				}
+			}
+			return out
+		}
+
+		t.Run("admin_all", func(t *testing.T) {
+			code, rows := call("admin", nil, coverage.Coverage{}, "")
+			got := mine(rows)
+			if code != 200 || len(got) != 3 {
+				t.Fatalf("admin = %d, %d of my tablets, want 200 and 3", code, len(got))
+			}
+			a := got[devA1]
+			if a.Code != "PDA1" || a.Status != "behind" || a.LatestVersion == nil || *a.LatestVersion != "2.29.0" ||
+				a.AppVersion == nil || *a.AppVersion != "2.28.0" || !a.Active || a.OutletName != "PD Alfa" {
+				t.Fatalf("PDA1 = %+v (newest release per code must win)", a)
+			}
+			if b := got[devB1]; b.Status != "unreported" || b.AppVersion != nil || b.LastUserName != nil {
+				t.Fatalf("PDB1 = %+v", b)
+			}
+		})
+
+		t.Run("rebound_one_row", func(t *testing.T) {
+			_, rows := call("admin", nil, coverage.Coverage{}, "")
+			r, ok := mine(rows)[devRe]
+			if !ok || r.OutletID != pdB || r.Code != "PDR2" || r.Status != "up_to_date" {
+				t.Fatalf("re-bound tablet = %+v %v, want the single row at outlet B", r, ok)
+			}
+		})
+
+		t.Run("manager_scope", func(t *testing.T) {
+			code, rows := call("manager", []string{pdPerm}, coverage.Coverage{OutletIDs: []string{pdA}}, pdA)
+			got := mine(rows)
+			if code != 200 || len(got) != 1 || got[devA1].Code != "PDA1" {
+				t.Fatalf("manager at A = %d %v, want only PDA1 (B's and the re-bound tablet are absent)", code, got)
+			}
+			code, rows = call("manager", []string{pdPerm}, coverage.Coverage{}, "")
+			if code != 200 || len(rows) != 0 {
+				t.Fatalf("manager with no outlet = %d %d rows, want empty (fail closed)", code, len(rows))
+			}
+		})
+
+		t.Run("last_user_name", func(t *testing.T) {
+			_, rows := call("admin", nil, coverage.Coverage{}, "")
+			got := mine(rows)
+			if u := got[devA1].LastUserName; u == nil || *u != "Baru" {
+				t.Fatalf("PDA1 lastUserName = %v, want Baru (newest verified POS success)", u)
+			}
+			if u := got[devRe].LastUserName; u == nil || *u != "BenarOutlet" {
+				t.Fatalf("re-bound lastUserName = %v, want the sign-in at its current outlet", u)
+			}
+		})
+
+		t.Run("forbidden_without_perm", func(t *testing.T) {
+			if code, _ := call("manager", []string{"manage_inventory"}, coverage.Coverage{All: true}, ""); code != 403 {
+				t.Fatalf("manager without manage_settings = %d, want 403", code)
+			}
+			if code, _ := call("cashier", nil, coverage.Coverage{}, pdA); code != 403 {
+				t.Fatalf("cashier = %d, want 403", code)
+			}
+		})
 	})
 
 	t.Run("list_filters", func(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mandalika/pos-backend/internal/clientip"
+	"github.com/mandalika/pos-backend/internal/ota"
 )
 
 // loginEventSink is the login-history surface the Login handler needs.
@@ -82,6 +83,10 @@ func (h *Handler) recordLogin(r *http.Request, req loginReq, o loginOutcome) {
 		ev.UserID, ev.UserName, ev.Email = o.user.ID, o.user.DisplayName, o.user.Email
 	} else {
 		ev.Email = EmailSnapshot(req.Email)
+	}
+	if ev.App == AppPOS {
+		rv := ota.ReportedFromJSON(req.AppVersion, req.NativeVersionCode)
+		ev.AppVersion, ev.NativeVersionCode = rv.AppVersion, rv.NativeVersionCode
 	}
 	ev.TerminalStatus, ev.DeviceID, ev.OutletID, ev.TerminalCode = h.loginTerminal(ctx, req, o.user)
 	// The terminal lookup above runs for capped rows too, so capping adds no

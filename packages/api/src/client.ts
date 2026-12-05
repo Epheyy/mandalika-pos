@@ -11,6 +11,8 @@ export type DashboardAggregateParams = Query<'reportDashboard'>
 
 export type User = S['User']
 export type AuthData = S['AuthData']
+/** What a POS tablet reports about itself: OTA bundle version and APK versionCode. Either may be unknown. */
+export interface AppVersionInfo { appVersion?: string; nativeVersionCode?: number }
 export type Outlet = S['Outlet']
 export type Category = S['Category']
 export type Product = S['Product']
@@ -79,6 +81,9 @@ export type CashFlow = S['CashFlow']
 export type ErrorLog = S['ErrorLog']
 export type CrossOutletLookupLog = S['CrossOutletLookupLog']
 export type LoginEvent = S['LoginEvent']
+export type PosDevice = S['PosDevice']
+export type PosDeviceSummary = S['PosDeviceSummary']
+export type PosDeviceList = S['PosDeviceList']
 export type ErpOutboxItem = S['ErpOutboxItem']
 export type ErpOutboxDetail = S['ErpOutboxDetail']
 export type ErpOutboxCounts = S['ErpOutboxCounts']
@@ -418,9 +423,16 @@ export interface Api {
   request: <T>(method: string, path: string, body?: unknown, opts?: RequestOptions) => Promise<T>
 
   // auth
-  /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from. An older backend
-   *  rejects the unknown fields with a 400, so that one case is retried once without them. */
-  login: (email: string, password: string, device?: { deviceId: string; outletId: string }) => Promise<AuthData>
+  /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from; `version`
+   *  (`appVersion`, `nativeVersionCode`) reports the app build. An older backend rejects unknown fields with a 400,
+   *  so that one case is retried once: with a version sent, the retry drops only the version and keeps `device`;
+   *  with no version, it drops `device` too. Never more than one retry; any other status is not retried. */
+  login: (
+    email: string,
+    password: string,
+    device?: { deviceId: string; outletId: string },
+    version?: AppVersionInfo | null,
+  ) => Promise<AuthData>
   refresh: (refresh: string, opts?: RequestOptions) => Promise<AuthData>
   logout: (refresh: string) => Promise<void>
   me: () => Promise<User>
@@ -545,6 +557,8 @@ export interface Api {
   listCrossOutletLookups: (params?: Record<string, string | number>) => Promise<ListResult<CrossOutletLookupLog>>
   /** Riwayat Login: sign-in attempts, scoped by the server to the caller's outlets (view_login_history). */
   listLoginEvents: (params?: Record<string, string | number>) => Promise<ListResult<LoginEvent>>
+  /** Tablet POS: each POS tablet with its reported app version and update status (manage_settings). */
+  listPosDevices: () => Promise<PosDeviceList>
   /** Customer rating: WhatsApp receipt link for a completed sale (online only). Exactly one of orderUuid / orderId. */
   createReceiptLink: (b: { orderUuid?: string; orderId?: string; phone?: string; deviceId?: string }) => Promise<ReceiptLink>
   /** WhatsApp receipt message template (manage_settings). */
@@ -1026,14 +1040,15 @@ export function createClient(opts: ClientOptions): Api {
   return {
     request,
 
-    async login(email, password, device) {
-      if (!device) return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+    async login(email, password, device, version) {
+      if (!device && !version) return data<AuthData>('POST', `${API}/auth/login`, { email, password })
       try {
-        return await data<AuthData>('POST', `${API}/auth/login`, { email, password, ...device })
+        return await data<AuthData>('POST', `${API}/auth/login`, { email, password, ...device, ...version })
       } catch (e) {
         // Only a server answer of 400 means "older backend, unknown fields"; every other failure is real.
         if (!(e instanceof ApiError && e.status === 400 && e.kind === 'http')) throw e
-        return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+        // Version sent: keep the terminal fields, drop only the version. No version: drop the device fields too.
+        return data<AuthData>('POST', `${API}/auth/login`, version ? { email, password, ...device } : { email, password })
       }
     },
     async refresh(refresh, reqOpts) {
@@ -1197,6 +1212,7 @@ export function createClient(opts: ClientOptions): Api {
     crossOutletLookup: (q) => data<CrossOutletOrder[]>('GET', `${API}/cross-outlet-returns/lookup` + qs(q)),
     listCrossOutletLookups: (params) => list<CrossOutletLookupLog>(`${API}/cross-outlet-returns/lookups`, params),
     listLoginEvents: (params) => list<LoginEvent>(`${API}/login-events`, params),
+    listPosDevices: () => data<PosDeviceList>('GET', `${API}/pos/devices`),
     createReceiptLink: (b) => data<ReceiptLink>('POST', `${API}/receipt-links`, b),
     getWaReceiptTemplate: () => data<WaReceiptTemplate>('GET', `${API}/settings/wa-receipt-template`),
     updateWaReceiptTemplate: (template) => data<WaReceiptTemplate>('PUT', `${API}/settings/wa-receipt-template`, { template }),

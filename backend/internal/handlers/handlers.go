@@ -20,6 +20,7 @@ import (
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/cache"
 	"github.com/mandalika/pos-backend/internal/httpx"
+	"github.com/mandalika/pos-backend/internal/ota"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/receiptlink"
 	"github.com/mandalika/pos-backend/internal/service"
@@ -65,6 +66,10 @@ type Handlers struct {
 	receiptLogo *receiptlink.LogoCache
 	// receiptBrandRead replaces Repo.ReceiptBrand for the settings preview (tests only).
 	receiptBrandRead func(ctx context.Context) (logoURL, brand string, err error)
+	// seen throttles the pos_devices touch done by GET /sync/version; deviceSeen replaces
+	// Write.TouchPOSDevice (tests only).
+	seen       deviceSeenThrottle
+	deviceSeen func(ctx context.Context, deviceID, outletID string, v ota.ReportedVersion, sent bool) error
 }
 
 // SetReceiptLinkBase sets the origin the customer receipt/rating links are built on.

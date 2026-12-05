@@ -18,7 +18,7 @@ import { Pagination } from '../ui/Pagination'
 import { useToast } from '../ui/Toast'
 import { exportFilters, loadForExport, toExportRows } from './loginHistory/exportLoginHistory'
 import {
-  DEFAULT_PERIOD, PERIODS, PERIOD_OPTIONS, UNVERIFIED_TERMINAL, appLabel, fmtLoginTime, periodRange,
+  DEFAULT_PERIOD, PERIODS, PERIOD_OPTIONS, UNVERIFIED_TERMINAL, appLabel, appVersionLabel, fmtLoginTime, periodRange,
   reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistory/loginHistoryView'
 import { PAGING_SCHEMA, dayOf, dayToQuery, enumOf, pageOf, pageSizeOf, uuidOf } from './reports/reportFilters'
@@ -86,6 +86,7 @@ const COLUMNS: Column<LoginEvent>[] = [
     },
   },
   { id: 'device', header: 'Perangkat', cell: (r) => uaSummary(r.userAgent) },
+  { id: 'appVersion', header: 'Versi aplikasi', cell: (r) => appVersionLabel(r) },
   { id: 'ip', header: 'IP', cell: (r) => <span className="font-mono">{r.ip}</span> },
 ]
 

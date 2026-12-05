@@ -3086,12 +3086,54 @@ components:
         terminalStatus: { type: string, enum: [none, verified, unverified] }
         userAgent: { type: string }
         ip: { type: string }
+        appVersion: { type: string, nullable: true }
+        nativeVersionCode: { type: integer, nullable: true }
     LoginEventListResponse:
       type: object
       required: [data]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/LoginEvent' } }
         meta: { $ref: '#/components/schemas/Meta' }
+    PosDevice:
+      type: object
+      required: [deviceId, outletId, outletName, code, appVersion, nativeVersionCode, lastSeenAt, versionSeenAt, status, latestVersion, active, lastUserName]
+      properties:
+        deviceId: { type: string, format: uuid }
+        outletId: { type: string, format: uuid }
+        outletName: { type: string }
+        code: { type: string }
+        appVersion: { type: string, nullable: true }
+        nativeVersionCode: { type: integer, nullable: true }
+        lastSeenAt: { type: string, format: date-time, nullable: true }
+        versionSeenAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [up_to_date, behind, needs_apk, unreported] }
+        latestVersion: { type: string, nullable: true }
+        active: { type: boolean }
+        lastUserName: { type: string, nullable: true }
+    PosDeviceRelease:
+      type: object
+      required: [nativeVersionCode, version]
+      properties:
+        nativeVersionCode: { type: integer }
+        version: { type: string }
+    PosDeviceSummary:
+      type: object
+      required: [releases, activeCount, upToDateCount]
+      properties:
+        releases: { type: array, items: { $ref: '#/components/schemas/PosDeviceRelease' } }
+        activeCount: { type: integer }
+        upToDateCount: { type: integer }
+    PosDeviceList:
+      type: object
+      required: [summary, devices]
+      properties:
+        summary: { $ref: '#/components/schemas/PosDeviceSummary' }
+        devices: { type: array, items: { $ref: '#/components/schemas/PosDevice' } }
+    PosDeviceListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/PosDeviceList' }
     ReceiptLinkRequest:
       type: object
       description: Exactly one of orderUuid (client order uuid) or orderId (server id).
@@ -5042,6 +5084,8 @@ paths:
                 password: { type: string, format: password }
                 deviceId: { type: string, description: 'POS only; ignored when not a registered pair' }
                 outletId: { type: string, description: 'POS only; ignored when not a registered pair' }
+                appVersion: { type: string, description: 'POS only; kept in the login history, an invalid value is ignored' }
+                nativeVersionCode: { type: integer, description: 'POS only; kept in the login history, an invalid value is ignored' }
       responses:
         '200':
           description: tokens + user
@@ -7955,6 +7999,20 @@ paths:
               schema: { $ref: '#/components/schemas/LoginEventListResponse' }
         '400': { description: "invalid filter", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/pos/devices:
+    get:
+      operationId: listPosDevices
+      tags: [settings]
+      summary: POS tablets with their reported app version and update status (manage_settings; outlet scope applies)
+      parameters:
+        - { name: outletId, in: query, required: false, schema: { type: string }, description: "an outlet id, or `all` for every covered outlet" }
+      responses:
+        '200':
+          description: one row per tablet at its most recent outlet, plus a fleet summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PosDeviceListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/sales-staff:
     get:
       operationId: listSalesStaff
@@ -8423,6 +8481,16 @@ paths:
           required: false
           description: POS device id; when a valid uuid the response carries a signed contact (A05).
           schema: { type: string, format: uuid }
+        - name: appVersion
+          in: query
+          required: false
+          description: OTA bundle version the tablet runs; recorded on its device row. Invalid values are ignored, never refused.
+          schema: { type: string, maxLength: 32 }
+        - name: nativeVersionCode
+          in: query
+          required: false
+          description: APK versionCode the tablet runs; recorded on its device row. Invalid values are ignored, never refused.
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
       responses:
         '200':
           description: version

@@ -2369,6 +2369,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** POS tablets with their reported app version and update status (manage_settings; outlet scope applies) */
+        get: operations["listPosDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-staff": {
         parameters: {
             query?: never;
@@ -6877,10 +6894,47 @@ export interface components {
             terminalStatus: "none" | "verified" | "unverified";
             userAgent: string;
             ip: string;
+            appVersion?: string | null;
+            nativeVersionCode?: number | null;
         };
         LoginEventListResponse: {
             data: components["schemas"]["LoginEvent"][];
             meta?: components["schemas"]["Meta"];
+        };
+        PosDevice: {
+            /** Format: uuid */
+            deviceId: string;
+            /** Format: uuid */
+            outletId: string;
+            outletName: string;
+            code: string;
+            appVersion: string | null;
+            nativeVersionCode: number | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            /** Format: date-time */
+            versionSeenAt: string | null;
+            /** @enum {string} */
+            status: "up_to_date" | "behind" | "needs_apk" | "unreported";
+            latestVersion: string | null;
+            active: boolean;
+            lastUserName: string | null;
+        };
+        PosDeviceRelease: {
+            nativeVersionCode: number;
+            version: string;
+        };
+        PosDeviceSummary: {
+            releases: components["schemas"]["PosDeviceRelease"][];
+            activeCount: number;
+            upToDateCount: number;
+        };
+        PosDeviceList: {
+            summary: components["schemas"]["PosDeviceSummary"];
+            devices: components["schemas"]["PosDevice"][];
+        };
+        PosDeviceListResponse: {
+            data: components["schemas"]["PosDeviceList"];
         };
         /** @description Exactly one of orderUuid (client order uuid) or orderId (server id). */
         ReceiptLinkRequest: {
@@ -8862,6 +8916,10 @@ export interface operations {
                     deviceId?: string;
                     /** @description POS only; ignored when not a registered pair */
                     outletId?: string;
+                    /** @description POS only; kept in the login history, an invalid value is ignored */
+                    appVersion?: string;
+                    /** @description POS only; kept in the login history, an invalid value is ignored */
+                    nativeVersionCode?: number;
                 };
             };
         };
@@ -14168,6 +14226,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    listPosDevices: {
+        parameters: {
+            query?: {
+                /** @description an outlet id, or `all` for every covered outlet */
+                outletId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description one row per tablet at its most recent outlet, plus a fleet summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosDeviceListResponse"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listSalesStaff: {
         parameters: {
             query?: {
@@ -14974,6 +15056,10 @@ export interface operations {
             query?: {
                 /** @description POS device id; when a valid uuid the response carries a signed contact (A05). */
                 deviceId?: string;
+                /** @description OTA bundle version the tablet runs; recorded on its device row. Invalid values are ignored, never refused. */
+                appVersion?: string;
+                /** @description APK versionCode the tablet runs; recorded on its device row. Invalid values are ignored, never refused. */
+                nativeVersionCode?: number;
             };
             header?: {
                 /** @description Active outlet override (admin only, or must match token outlet). */
