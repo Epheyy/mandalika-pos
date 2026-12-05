@@ -1,6 +1,6 @@
 # POS layout setting ("Tata Letak Kasir") - design spec
 
-Status: DRAFT for owner approval (brainstormed with the owner 2026-12-05).
+Status: DRAFT for owner approval (brainstormed with the owner 2026-12-05; builder check done, L-9 answered).
 Branch: `claude/pos-layout-setting-ef0060` (base `origin/prod-hardening` `34d772a3`).
 Migration: 0116 (re-check origin before merge).
 
@@ -27,6 +27,7 @@ the same; cashiers always see where to pay; quick buttons put the outlet's best 
 | L-6 | The cart column and Bayar are always visible on the right, also with an empty cart (grey, disabled "Bayar Rp 0"). |
 | L-7 | No separate "MOKA-mirip" preset (dropped: L-6 is the fix, for everyone). |
 | L-8 | Build approach 1: copy the receipt-template pattern (see 5). |
+| L-9 | Font size: Sedang and Besar only (no Kecil 14 px; keeps the 16 sp minimum). A tablet that used Kecil gets its layout's size after the OTA. |
 
 Owner accepted these proposals (2026-12-05, "proposals are fine"):
 
@@ -63,7 +64,7 @@ Anti-goals (a failure even if it works):
 | Field | Values | Standar default |
 |---|---|---|
 | Name | 1-60 chars, unique (case-insensitive, trimmed) | "Standar" |
-| Font size | Kecil / Sedang / Besar (today's sm 14 px / md 16 px / lg 18 px root size) | Sedang |
+| Font size | Sedang / Besar (today's md 16 px / lg 18 px root size; no Kecil, L-9) | Sedang |
 | Product columns | 2 / 3 / 4 / 6 | 4 |
 | Tile shows price | on/off | on |
 | Tile shows stock | on/off | on |
