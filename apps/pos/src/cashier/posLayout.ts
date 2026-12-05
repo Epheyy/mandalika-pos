@@ -81,7 +81,8 @@ export function fontPx(size: LayoutFontSize): 16 | 18 {
   return size === 'lg' ? 18 : 16
 }
 
-/** Listed ids first (in list order, unknown ids ignored), then the rest in input order. Stable. */
+/** Listed ids first (in list order, unknown ids ignored), then the rest in input order. Stable.
+ *  Twin: apps/backoffice/src/screens/settings/tataLetak/layoutEditor.ts orderedCategories (C-9 rule; covers categories and products) — keep identical. */
 function orderById<T extends { id: string }>(items: readonly T[], order: readonly string[]): T[] {
   if (order.length === 0) return [...items]
   const byId = new Map(items.map((i) => [i.id, i]))
@@ -97,7 +98,6 @@ function orderById<T extends { id: string }>(items: readonly T[], order: readonl
   return [...head, ...items.filter((i) => !seen.has(i.id))]
 }
 
-// Twin: apps/backoffice/.../layoutEditor.ts orderedCategories (Task 8) — keep the C-9 ordering rule identical.
 export function orderCategories<T extends { id: string }>(
   cats: readonly T[],
   order: readonly string[],
