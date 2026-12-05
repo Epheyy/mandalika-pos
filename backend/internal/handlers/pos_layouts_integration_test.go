@@ -284,25 +284,27 @@ func TestPosLayoutsPostgres(t *testing.T) {
 	})
 
 	t.Run("listed_corrupt_config_shows_standar", func(t *testing.T) {
-		resetLayouts()
-		tmp := ensureLayout("Rusak", false)
-		exec(`UPDATE pos_layouts SET config='"x"'::jsonb WHERE id=$1`, tmp)
-		defer exec(`DELETE FROM pos_layouts WHERE id=$1`, tmp)
-		list, err := rd.PosLayouts(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var found bool
-		for _, l := range list {
-			if l.Id.String() == tmp {
-				found = true
-				if !reflect.DeepEqual(l.Config, poslayout.Standar()) {
-					t.Fatalf("corrupt config listed as %+v", l.Config)
+		for _, bad := range []string{`"x"`, `null`, `{}`} {
+			resetLayouts()
+			tmp := ensureLayout("Rusak", false)
+			exec(`UPDATE pos_layouts SET config=$2::jsonb WHERE id=$1`, tmp, bad)
+			list, err := rd.PosLayouts(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var found bool
+			for _, l := range list {
+				if l.Id.String() == tmp {
+					found = true
+					if !reflect.DeepEqual(l.Config, poslayout.Standar()) {
+						t.Fatalf("config %s listed as %+v", bad, l.Config)
+					}
 				}
 			}
-		}
-		if !found {
-			t.Fatal("corrupt row not listed")
+			if !found {
+				t.Fatalf("corrupt row %s not listed", bad)
+			}
+			exec(`DELETE FROM pos_layouts WHERE id=$1`, tmp)
 		}
 	})
 }

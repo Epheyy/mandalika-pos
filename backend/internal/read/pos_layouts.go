@@ -19,6 +19,21 @@ const posLayoutCols = `t.id::text, t.name, t.config, t.is_default, t.version, t.
 	            FROM outlets o
 	           WHERE o.pos_layout_id = t.id OR (t.is_default AND o.pos_layout_id IS NULL)), '{}')`
 
+// DecodePosLayoutConfig decodes a stored layout config. A config that is unreadable, JSON null or {},
+// or that fails poslayout.Validate (null slices, out-of-range values) yields poslayout.Standar() with a
+// warning and ok=false, so a hand-edited row can still be listed and fixed.
+func DecodePosLayoutConfig(raw []byte, id string) (cfg api.PosLayoutConfig, ok bool) {
+	err := json.Unmarshal(raw, &cfg)
+	if err == nil {
+		err = poslayout.Validate("x", cfg) // name is a placeholder; only the config is checked
+	}
+	if err != nil {
+		slog.Warn("pos layout listed with Standar config: stored config unreadable", "layout_id", id, "err", err)
+		return poslayout.Standar(), false
+	}
+	return cfg, true
+}
+
 func scanPosLayouts(rows pgx.Rows) ([]api.PosLayout, error) {
 	defer rows.Close()
 	out := []api.PosLayout{}
@@ -34,10 +49,7 @@ func scanPosLayouts(rows pgx.Rows) ([]api.PosLayout, error) {
 			return nil, err
 		}
 		// A hand-edited row must not make the whole list unloadable: show it as Standar so it can be fixed.
-		if err := json.Unmarshal(raw, &l.Config); err != nil {
-			slog.Warn("pos layout listed with Standar config: stored config unreadable", "layout_id", id, "err", err)
-			l.Config = poslayout.Standar()
-		}
+		l.Config, _ = DecodePosLayoutConfig(raw, id)
 		var err error
 		if l.Id, err = uuid.Parse(id); err != nil {
 			return nil, err
