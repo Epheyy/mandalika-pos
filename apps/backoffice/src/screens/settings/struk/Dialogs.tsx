@@ -9,17 +9,19 @@ interface NameDialogProps {
   title: string
   confirmLabel: string
   initial: string
+  /** What is being named: shown in the field label (default `template`). */
+  noun?: string
   onConfirm: (name: string) => void
   onClose: () => void
 }
 
 /** Asks for a template name (new, duplicate, rename). */
-export function NameDialog({ open, title, confirmLabel, initial, onConfirm, onClose }: NameDialogProps) {
+export function NameDialog({ open, title, confirmLabel, initial, noun, onConfirm, onClose }: NameDialogProps) {
   if (!open) return null
-  return <NameBody title={title} confirmLabel={confirmLabel} initial={initial} onConfirm={onConfirm} onClose={onClose} />
+  return <NameBody title={title} confirmLabel={confirmLabel} initial={initial} noun={noun} onConfirm={onConfirm} onClose={onClose} />
 }
 
-function NameBody({ title, confirmLabel, initial, onConfirm, onClose }: Omit<NameDialogProps, 'open'>) {
+function NameBody({ title, confirmLabel, initial, noun = 'template', onConfirm, onClose }: Omit<NameDialogProps, 'open'>) {
   const [name, setName] = useState(initial)
   const trimmed = name.trim()
   const valid = trimmed.length >= 1 && [...trimmed].length <= RECEIPT_LIMITS.nameMax
@@ -38,7 +40,7 @@ function NameBody({ title, confirmLabel, initial, onConfirm, onClose }: Omit<Nam
     >
       <form onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(trimmed) }}>
         <Input
-          label="Nama template"
+          label={`Nama ${noun}`}
           type="text"
           value={name}
           maxLength={RECEIPT_LIMITS.nameMax}
@@ -62,6 +64,8 @@ interface AssignOutletsDialogProps {
   assigned: readonly string[]
   /** Standar is where an unassigned outlet lands, so its current outlets can only be moved by picking another template. */
   isStandar: boolean
+  /** What is assigned: shown in the subtitle (default `template`). */
+  noun?: string
   saving: boolean
   error: string | null
   onSave: (outletIds: string[]) => void
@@ -73,7 +77,7 @@ export function AssignOutletsDialog(props: AssignOutletsDialogProps) {
   return <AssignBody {...props} />
 }
 
-function AssignBody({ outlets, assigned, isStandar, saving, error, onSave, onClose }: AssignOutletsDialogProps) {
+function AssignBody({ outlets, assigned, isStandar, noun = 'template', saving, error, onSave, onClose }: AssignOutletsDialogProps) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(assigned))
   const locked = (id: string): boolean => isStandar && assigned.includes(id)
   const toggle = (id: string): void => {
@@ -90,7 +94,7 @@ function AssignBody({ outlets, assigned, isStandar, saving, error, onSave, onClo
       open
       onClose={onClose}
       title="Pakai di outlet"
-      subtitle={isStandar ? 'Outlet tanpa template memakai Standar. Pilih outlet untuk memindahkannya ke Standar.' : 'Outlet yang tidak dicentang kembali memakai Standar.'}
+      subtitle={isStandar ? `Outlet tanpa ${noun} memakai Standar. Pilih outlet untuk memindahkannya ke Standar.` : 'Outlet yang tidak dicentang kembali memakai Standar.'}
       size="md"
       footer={
         <>

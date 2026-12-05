@@ -128,6 +128,7 @@ const SETTINGS_TABS: readonly RouteTab[] = [
   tab('locations', 'outlet-gudang', 'Outlet & Gudang'),
   tab('transaksi', 'transaksi', 'Transaksi'),
   tab('struk', 'struk', 'Struk'),
+  tab('tata-letak', 'tata-letak', 'Tata Letak Kasir'),
   tab('operasional', 'operasional', 'Operasional'),
   tab('recipe', 'resep-bahan', 'Resep & Bahan'),
 ]

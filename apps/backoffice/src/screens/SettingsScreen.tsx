@@ -17,6 +17,7 @@ import { SettingsCard } from './settings/SettingsCard'
 import { SettingRow } from './settings/SettingRow'
 import { TransaksiSection } from './settings/TransaksiSection'
 import { StrukSection } from './settings/struk/StrukSection'
+import { TataLetakSection } from './settings/tataLetak/TataLetakSection'
 import { WaTemplateCard } from './settings/WaTemplateCard'
 import { ReceiptPageCard } from './settings/receiptPage/ReceiptPageCard'
 import { Switch } from '../ui/Switch'
@@ -122,6 +123,9 @@ export default function SettingsScreen() {
           <ReceiptPageCard onOpenDocuments={() => setSection('operasional')} />
         </>
       )}
+
+      {/* ── Tata Letak Kasir: the POS layouts (own save and leave guard) ── */}
+      {section === 'tata-letak' && <TataLetakSection />}
 
       {/* ── Operasional: Shift · Persetujuan Transfer · Dokumen ── */}
       {section === 'operasional' && (

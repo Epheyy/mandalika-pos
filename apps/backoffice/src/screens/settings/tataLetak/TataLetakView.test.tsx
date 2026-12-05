@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { Category, Outlet, PosLayout, Product } from '@mandalika/api'
+import { CATEGORY_ORDER_NOTE, STANDAR_CONFIG, VIRTUAL_STANDAR_KEY, editorReducer, type EditorState } from './layoutEditor'
+import { TataLetakView, type TataLetakViewProps } from './TataLetakView'
+import { pickableSizes } from './QuickButtonPicker'
+
+const virtual = (): EditorState => editorReducer({} as EditorState, { type: 'loadVirtualStandar' })
+const withQuick = (n: number): EditorState => {
+  const s = virtual()
+  return { ...s, config: { ...s.config, quickButtons: Array.from({ length: n }, (_, i) => ({ variantId: `v${i}` })) } }
+}
+
+const product = (id: string, name: string, sizes: Array<{ size: string; active?: boolean }>): Product =>
+  ({
+    id,
+    name,
+    isActive: true,
+    variants: sizes.map((s) => ({ id: `v-${id}-${s.size}`, size: s.size, ...(s.active === false ? { isActive: false } : {}) })),
+  }) as unknown as Product
+const outlet = (id: string, name: string) => ({ id, name }) as unknown as Outlet
+const layout = (over: Partial<PosLayout>): PosLayout =>
+  ({ id: 'l1', name: 'Ramai', config: { ...STANDAR_CONFIG }, isDefault: false, version: 1, outletIds: [], updatedAt: '', ...over }) as PosLayout
+
+const noop = () => {}
+const quickAdd = (html: string): string => /<button[^>]*data-testid="quick-add"[^>]*>/.exec(html)?.[0] ?? ''
+const view = (over: Partial<TataLetakViewProps> = {}): string =>
+  renderToStaticMarkup(
+    <TataLetakView
+      state={virtual()}
+      dispatch={noop}
+      layouts={[]}
+      outlets={[]}
+      catalog={{ categories: [] as Category[], products: [] }}
+      showVirtualStandar
+      selectedKey={VIRTUAL_STANDAR_KEY}
+      usedBy={0}
+      notice={null}
+      saving={false}
+      productSearch=""
+      onProductSearch={noop}
+      pickedProductId=""
+      pickedVariantId=""
+      onPickProduct={noop}
+      onPickVariant={noop}
+      onSelect={noop}
+      onNew={noop}
+      onDuplicate={noop}
+      onRename={noop}
+      onDelete={noop}
+      onAssign={noop}
+      onSave={noop}
+      onReload={noop}
+      {...over}
+    />,
+  )
+
+describe('TataLetakView', () => {
+  it('shows the quick-button counter and blocks the 25th', () => {
+    const p = product('p1', 'Kopi', [{ size: 'M' }])
+    const html = view({ state: withQuick(24), catalog: { categories: [], products: [p] }, pickedProductId: 'p1', pickedVariantId: 'v-p1-M' })
+    expect(html).toContain('24/24')
+    expect(quickAdd(html)).toMatch(/\sdisabled(=|\s|>)/)
+  })
+
+  it('enables the picker Tambah with room and a size picked', () => {
+    const p = product('p1', 'Kopi', [{ size: 'M' }])
+    const html = view({ state: withQuick(3), catalog: { categories: [], products: [p] }, pickedProductId: 'p1', pickedVariantId: 'v-p1-M' })
+    expect(quickAdd(html)).not.toMatch(/\sdisabled(=|\s|>)/)
+  })
+
+  it('explains the category order once', () => {
+    const html = view()
+    expect(html.split(CATEGORY_ORDER_NOTE).length - 1).toBe(1)
+  })
+
+  it('Standar cannot be deleted', () => {
+    expect(view()).toMatch(/<button[^>]*disabled[^>]*>Hapus<\/button>/)
+  })
+
+  it('offers only Sedang and Besar', () => {
+    const html = view()
+    expect(html).toContain('Sedang')
+    expect(html).toContain('Besar')
+    expect(html).not.toContain('Kecil')
+  })
+
+  it('shows which layout each outlet uses', () => {
+    const html = view({
+      layouts: [layout({ outletIds: ['o1'] })],
+      outlets: [outlet('o1', 'BSD'), outlet('o2', 'LWB')],
+    })
+    expect(html).toContain('Memakai: Ramai')
+    expect(html).toContain('Memakai: Standar')
+  })
+
+  it('picker offers only live sizes', () => {
+    const p = product('p1', 'Kopi', [{ size: 'M' }, { size: 'L', active: false }])
+    expect(pickableSizes(p).map((v) => v.size)).toEqual(['M'])
+    const html = view({ catalog: { categories: [], products: [p] }, pickedProductId: 'p1' })
+    expect(html).toContain('value="v-p1-M"')
+    expect(html).not.toContain('value="v-p1-L"')
+  })
+
+  it('shows a quick button whose product is not in the catalogue, kept and removable', () => {
+    const s = withQuick(1)
+    const html = view({ state: s })
+    expect(html).toContain('Produk tidak ditemukan')
+    expect(html).toContain('tetap tersimpan')
+    expect(html).toContain('Hapus tombol cepat')
+  })
+
+  it('tags paused products in the quick list', () => {
+    const p = { ...product('p1', 'Kopi', [{ size: 'M' }]), isActive: false } as Product
+    const s = { ...virtual(), config: { ...STANDAR_CONFIG, quickButtons: [{ variantId: 'v-p1-M' }] } }
+    const html = view({ state: s, catalog: { categories: [], products: [p] } })
+    expect(html).toContain('Kopi · M')
+    expect(html).toContain('Nonaktif')
+  })
+})
