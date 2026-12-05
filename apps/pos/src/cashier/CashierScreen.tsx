@@ -1460,7 +1460,7 @@ export default function CashierScreen() {
       {/* Header — brand logo, then the active-shift chip and the live
           online/offline indicator in the same row (moved up out of the old
           shift bar / the drawer footer). */}
-      <header className="min-h-14 px-3 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 safe-top">
+      <header className="min-h-14 px-3 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 max-[1400px]:gap-1.5 safe-top">
         <div className="flex items-center gap-2 min-w-0 flex-shrink overflow-hidden">
           <img src={brand.logo} alt={`${brand.displayName} POS`} className="h-7 w-auto object-contain flex-shrink-0" />
         </div>

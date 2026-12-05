@@ -34,11 +34,15 @@ export function HeaderSearch({ value, onChange, onSubmit, onScan }: HeaderSearch
         <button
           type="button"
           onClick={onScan}
-          className="press min-h-11 flex-shrink-0 px-1 text-sm font-bold text-brand-strong"
+          className="press flex min-h-11 flex-shrink-0 items-center px-1 text-sm font-bold text-brand-strong"
           title="Scan barcode / QR"
           aria-label="Pindai barcode atau QR"
         >
-          Pindai
+          {/* Below 1400 px the cart column and Besar text leave the search little room: the action shrinks to its icon. */}
+          <span className="max-[1400px]:sr-only">Pindai</span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="hidden max-[1400px]:block">
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" />
+          </svg>
         </button>
       )}
     </div>
