@@ -418,8 +418,10 @@ export interface Api {
   request: <T>(method: string, path: string, body?: unknown, opts?: RequestOptions) => Promise<T>
 
   // auth
-  /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from. An older backend
-   *  rejects the unknown fields with a 400, so that one case is retried once without them. */
+  /** `device` (POS only) tells the server which terminal and outlet this sign-in comes from; `version`
+   *  (`appVersion`, `nativeVersionCode`) reports the app build. An older backend rejects unknown fields with a 400,
+   *  so that one case is retried once: with a version sent, the retry drops only the version and keeps `device`;
+   *  with no version, it drops `device` too. Never more than one retry; any other status is not retried. */
   login: (
     email: string,
     password: string,
@@ -1033,7 +1035,8 @@ export function createClient(opts: ClientOptions): Api {
       } catch (e) {
         // Only a server answer of 400 means "older backend, unknown fields"; every other failure is real.
         if (!(e instanceof ApiError && e.status === 400 && e.kind === 'http')) throw e
-        return data<AuthData>('POST', `${API}/auth/login`, { email, password })
+        // Version sent: keep the terminal fields, drop only the version. No version: drop the device fields too.
+        return data<AuthData>('POST', `${API}/auth/login`, version ? { email, password, ...device } : { email, password })
       }
     },
     async refresh(refresh, reqOpts) {

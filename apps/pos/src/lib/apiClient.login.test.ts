@@ -64,7 +64,18 @@ describe('login with a terminal', () => {
     expect(bodies()).toEqual([{ email: 'a@b.c', password: 'pw', ...VERSION }])
   })
 
-  it('a 400 with only version extras retries once with exactly { email, password }', async () => {
+  it('a 400 with a device and a version retries once keeping the device, dropping the version', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(json(400, { error: 'invalid body' }))
+      .mockResolvedValueOnce(json(200, AUTH))
+    await api().login('a@b.c', 'pw', DEVICE, VERSION)
+    expect(bodies()).toEqual([
+      { email: 'a@b.c', password: 'pw', ...DEVICE, ...VERSION },
+      { email: 'a@b.c', password: 'pw', deviceId: 'dev-1', outletId: 'out-1' },
+    ])
+  })
+
+  it('a 400 with only a version retries once with exactly { email, password }', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(json(400, { error: 'invalid body' }))
       .mockResolvedValueOnce(json(200, AUTH))
