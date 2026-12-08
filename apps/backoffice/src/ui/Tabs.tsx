@@ -17,7 +17,7 @@ export type TabsVariant = 'pill' | 'underline' | 'sub'
 const STRIP: Record<TabsVariant, string> = {
   pill: 'inline-flex h-10 items-center rounded-xl bg-ink-900/5 p-1',
   // Level 1, under a page header: text tabs on a hairline.
-  underline: 'flex min-h-10 items-end gap-1 border-b border-paper-2',
+  underline: 'flex min-h-10 items-end gap-1 overflow-x-auto border-b border-paper-2',
   // Level 2, inside a section: smaller and quieter than the strip above it.
   sub: 'inline-flex h-8 items-center gap-0.5 rounded-lg bg-paper-1 p-0.5',
 }
@@ -35,7 +35,7 @@ const TAB: Record<TabsVariant, { base: string; on: string; off: string }> = {
   },
   sub: {
     base: 'h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold tabular-nums transition-colors',
-    on: 'bg-white text-ink-900 ring-1 ring-ink-900/10',
+    on: 'bg-white text-ink-900 ring-1 ring-brand-strong',
     off: 'text-ink-700 hover:text-ink-900',
   },
 }

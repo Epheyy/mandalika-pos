@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from './cn'
+import { formatCount } from '../lib/countLabel'
 
 interface ListTitleProps {
   title: ReactNode
@@ -19,7 +20,7 @@ export function ListTitle({ title, count, description, actions, className }: Lis
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
         <h3 className="text-sm font-bold text-ink-900">
           {title}
-          {count !== undefined && ` (${count.toLocaleString('id-ID')})`}
+          {count !== undefined && ` (${formatCount(count)})`}
         </h3>
         {description && <p className="text-[13px] text-ink-700">{description}</p>}
       </div>

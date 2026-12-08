@@ -174,9 +174,9 @@ describe('DataTable title row', () => {
     expect(html).toContain('<caption class="sr-only">Daftar</caption>')
   })
   it('with title renders the title row and moves Kolom into it', () => {
-    const html = renderToStaticMarkup(<DataTable {...base} title="Produk (1)" titleActions={<a href="#s">Kelola segmen</a>} />)
+    const html = renderToStaticMarkup(<DataTable {...base} title="Produk" titleCount={1250} titleActions={<a href="#s">Kelola segmen</a>} />)
     expect(html).toContain('<h3')
-    expect(html).toContain('Produk (1)')
+    expect(html).toContain('Produk (1.250)')
     expect(html.indexOf('<h3')).toBeLessThan(html.indexOf('Kolom'))
     expect(html.indexOf('Kelola segmen')).toBeLessThan(html.indexOf('Kolom'))
     expect(html.match(/Kolom</g)?.length).toBe(1)

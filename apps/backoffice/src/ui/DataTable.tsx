@@ -233,10 +233,12 @@ export function DataTable<Row>({
             title={title}
             count={titleCount}
             actions={
-              <>
-                {titleActions}
-                {showColumns && kolomButton}
-              </>
+              titleActions || showColumns ? (
+                <>
+                  {titleActions}
+                  {showColumns && kolomButton}
+                </>
+              ) : undefined
             }
           />
           {showColumns && chooserPanel}

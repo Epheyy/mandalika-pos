@@ -35,7 +35,7 @@ export function MessageStrip({ tone, id, role, title, children, onClose, classNa
         <div>{children}</div>
       </div>
       {onClose && (
-        <IconButton label="Tutup pesan" onClick={onClose} className="-my-1.5 -mr-2 h-8 w-8">
+        <IconButton label="Tutup pesan" onClick={onClose} className="-my-2 -mr-2">
           <X className="h-4 w-4" aria-hidden="true" />
         </IconButton>
       )}
