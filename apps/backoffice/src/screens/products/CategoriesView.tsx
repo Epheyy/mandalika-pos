@@ -31,6 +31,9 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
   // #28: the confirm names how many products use the category (unknown or zero says nothing).
   const deletingCount = manager.deleting ? (counts[manager.deleting.id] ?? 0) : 0
 
+  // A failed load with nothing to show must not read as "0 kategori".
+  const failed = !!error && categories.length === 0
+
   const exportCategories = () =>
     exportToCSV(
       categories.map((c) => ({ Nama: c.name, Deskripsi: c.description || '', Urutan: c.sortOrder || 0 })),
@@ -41,7 +44,7 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
     <>
       <PageHeader
         title="Produk"
-        meta={loading ? undefined : countLabel(categories.length, 'kategori')}
+        meta={loading || failed ? undefined : countLabel(categories.length, 'kategori')}
         subtitle="Kelompok untuk mengurutkan dan menyaring produk."
         tabs={tabs}
         actions={
@@ -58,7 +61,7 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
       {catalogueLocked && <CatalogueLockedNote />}
       <CategoriesTable
         categories={categories}
-        titleCount={loading ? undefined : categories.length}
+        titleCount={loading || failed ? undefined : categories.length}
         counts={counts}
         loading={loading && categories.length === 0}
         error={error ? 'Kategori gagal dimuat.' : null}

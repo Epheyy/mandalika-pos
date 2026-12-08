@@ -28,7 +28,7 @@ describe('Produk list filters', () => {
     expect(html).toContain('value="nonaktif"')
     expect(html).toContain('value="low"')
     expect(html).toContain('value="out"')
-    expect(html).toContain(`Stok rendah (${LOW_STOCK_MAX} atau kurang)`)
+    expect(html).toContain(`Stok rendah (sisa 1–${LOW_STOCK_MAX})`)
     expect(html).toContain('placeholder="Nama, brand, SKU, barcode"')
   })
 

@@ -12,7 +12,7 @@ interface ProductsFiltersProps {
 
 // The chip labels stay the source of the export file name; the selects spell out what "all" and "low" mean.
 const STATUS_OPTIONS = STATUS_ITEMS.map((i) => ({ value: i.id, label: i.id === '' ? 'Semua status' : i.label }))
-const STOCK_OPTIONS = STOCK_ITEMS.map((i) => ({ value: i.id, label: i.id === 'low' ? `${i.label} (${LOW_STOCK_MAX} atau kurang)` : i.label }))
+const STOCK_OPTIONS = STOCK_ITEMS.map((i) => ({ value: i.id, label: i.id === 'low' ? `${i.label} (sisa 1–${LOW_STOCK_MAX})` : i.label }))
 
 export function ProductsFilters({ state, categories, activeCount, onChange, onReset }: ProductsFiltersProps) {
   const categoryOptions = [{ value: '', label: 'Semua kategori' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]
