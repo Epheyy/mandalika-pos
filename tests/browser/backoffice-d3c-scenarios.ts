@@ -90,7 +90,7 @@ const hasFilter = (p: URLSearchParams) => p.has('kind') || p.has('outletId')
 async function approvalsPart(page: ScenarioPage, calls: Calls, results: object[]) {
   const badge = page.getByLabel('3 menunggu persetujuan')
   await navItem(page, 'approvals').click()
-  await page.getByRole('heading', { name: 'Persetujuan Stok' }).waitFor()
+  await page.getByRole('heading', { name: 'Persetujuan Stok', exact: true }).waitFor()
   await page.getByRole('button', { name: 'ADJ-1' }).waitFor()
   await page.getByRole('button', { name: 'OPN-1' }).waitFor()
   await badge.waitFor()
@@ -117,7 +117,7 @@ async function approvalsPart(page: ScenarioPage, calls: Calls, results: object[]
   results.push({ step: 'badge-unchanged' })
 
   await page.reload()
-  await page.getByRole('heading', { name: 'Persetujuan Stok' }).waitFor()
+  await page.getByRole('heading', { name: 'Persetujuan Stok', exact: true }).waitFor()
   check((await page.getByLabel('Jenis', { exact: true }).inputValue()) === 'count', 'the type filter survives a reload')
   check((await page.getByLabel('Outlet', { exact: true }).inputValue()) === OUTLET_B, 'the outlet filter survives a reload')
   await page.getByRole('button', { name: 'Atur ulang filter (2)' }).click()
@@ -127,18 +127,18 @@ async function approvalsPart(page: ScenarioPage, calls: Calls, results: object[]
 
 async function erpPart(page: ScenarioPage, calls: Calls, results: object[], setRelay: (m: RelayMode) => void) {
   await navItem(page, 'erpOutbox').click()
-  await page.getByRole('heading', { name: 'Integrasi ERP' }).waitFor()
+  await page.getByRole('heading', { name: 'Integrasi ERP', exact: true }).waitFor()
   await page.getByRole('button', { name: 'ADJ-9' }).waitFor()
   check(calls.erpLists.some((p) => p.get('status') === 'dead' && p.get('limit') !== '1'), 'the default list asks for dead documents')
   if (process.env.A34C_RUN_DIR) await captureShot(page, 'b4b-erp', BO_SHOT_VIEWPORTS)
   check((await page.locator('main').innerText()).includes('D3 Outlet A'), 'the location shows its name')
   check(!(await page.locator('main').innerText()).includes('ERP_'), 'no setting names in the visible page')
-  await page.getByRole('button', { name: 'Semua', exact: true }).click()
+  await page.getByRole('tab', { name: 'Semua', exact: true }).click()
   await page.waitForFunction(() => location.hash.includes('status=semua'))
   check(calls.erpLists.some((p) => !p.has('status')), '"Semua" asks for every status')
   await page.reload()
   await page.getByRole('button', { name: 'ADJ-9' }).waitFor()
-  check((await page.getByRole('button', { name: 'Semua', exact: true }).getAttribute('aria-pressed')) === 'true', '"Semua" survives a reload')
+  check((await page.getByRole('tab', { name: 'Semua', exact: true }).getAttribute('aria-selected')) === 'true', '"Semua" survives a reload')
   results.push({ step: 'status-url-and-names' })
 
   // Kirim sekarang: Batal sends nothing, a double click on the confirm sends one run

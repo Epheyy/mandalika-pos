@@ -5,6 +5,9 @@ import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { TableSkeleton } from '../../components/Skeleton'
 import { Card } from '../../ui/Card'
+import { ListTitle } from '../../ui/ListTitle'
+import { MessageStrip } from '../../ui/MessageStrip'
+import { countLabel } from '../../lib/countLabel'
 import { EmptyState } from '../../ui/EmptyState'
 import { PageHeader } from '../../ui/PageHeader'
 import { Tabs } from '../../ui/Tabs'
@@ -80,25 +83,31 @@ export default function SyncReview() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Tinjauan Sinkron"
-        subtitle="Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai." />
+      <PageHeader title="Tinjauan Sinkron" meta={countLabel(openCount, 'item terbuka')}
+        tabs={
+          <Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={(v) => setStatus(v)}
+            tabs={[{ id: 'open', label: `Terbuka (${openCount})` }, { id: 'resolved', label: 'Selesai' }]} />
+        } />
+      <MessageStrip tone="info">
+        Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai.
+      </MessageStrip>
       <FilterBar
         onReset={() => setState({ outlet: '', alasan: '', hal: 1 })}
         activeCount={(outletId ? 1 : 0) + (reviewCode ? 1 : 0)}
       >
-        <Tabs<Status> value={status} onChange={(v) => setStatus(v)}
-          tabs={[{ id: 'open', label: `Terbuka (${openCount})` }, { id: 'resolved', label: 'Selesai' }]} />
-        <FilterBar.Select label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })}
+        <FilterBar.Select labelPosition="above" label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })}
           options={[{ value: '', label: 'Semua outlet' }, ...(outletsQ.data ?? []).map((o) => ({ value: o.id, label: o.name }))]} />
-        <FilterBar.Select label="Alasan" value={reviewCode} onChange={(v) => setState({ alasan: v, hal: 1 })}
+        <FilterBar.Select labelPosition="above" label="Alasan" value={reviewCode} onChange={(v) => setState({ alasan: v, hal: 1 })}
           options={REASON_FILTERS.map((r) => ({ value: r.id, label: r.label }))} />
       </FilterBar>
       {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
       <Card className="overflow-clip">
+        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={total} className="border-b border-paper-2" />
         {q.loading && rows.length === 0 ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          q.error ? null : <EmptyState icon={<ClipboardCheck />} title={status === 'open' ? 'Tidak ada item terbuka' : 'Belum ada item selesai'} />
+          q.error ? null : <EmptyState icon={<ClipboardCheck />} title={status === 'open' ? 'Tidak ada item terbuka' : 'Belum ada item selesai'}
+            subtitle={status === 'open' ? 'Item yang ditolak server dari tablet akan muncul di sini.' : 'Item yang sudah ditandai selesai akan muncul di sini.'} />
         ) : (
           <ul className="divide-y divide-paper-2">
             {rows.map((it) => <ReviewListRow key={it.idempotencyKey} item={it} onOpen={() => setSelected(it)} />)}

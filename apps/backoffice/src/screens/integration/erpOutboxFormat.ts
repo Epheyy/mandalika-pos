@@ -1,4 +1,5 @@
 import type { ErpOutboxItem, ErpRelayReport } from '@mandalika/api'
+import { formatCount } from '../../lib/countLabel'
 import { ERP_KIND, ERP_STATUS } from '../../lib/labels/erp'
 
 export type ErpStatus = ErpOutboxItem['status']
@@ -48,6 +49,14 @@ export function locationText(i: Pick<ErpOutboxItem, 'locationType' | 'locationId
 
 /** URL value of the "Semua" status chip. An empty value would be dropped from the URL and read back as the default. */
 export const ALL_STATUSES = 'semua'
+
+/** Status tabs: "Semua" first, then each status with its own count (no count until the first answer). */
+export function statusTabs(counts: Partial<Record<ErpStatus, number>> | undefined): ReadonlyArray<{ id: string; label: string }> {
+  return [
+    { id: ALL_STATUSES, label: 'Semua' },
+    ...STATUS_ORDER.map((s) => ({ id: s as string, label: counts ? `${STATUS_LABEL[s]} (${formatCount(counts[s] ?? 0)})` : STATUS_LABEL[s] })),
+  ]
+}
 
 /** The status filter the list asks the server for; undefined = every status. */
 export function statusFilterOf(value: string): ErpStatus | undefined {

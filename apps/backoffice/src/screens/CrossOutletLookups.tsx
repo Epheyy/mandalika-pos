@@ -7,7 +7,10 @@ import { usePastEndRedirect } from '../lib/pastEndRedirect'
 import { Button } from '../ui/Button'
 import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
+import { MessageStrip } from '../ui/MessageStrip'
 import { PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
+import { countLabel } from '../lib/countLabel'
 import { Pagination } from '../ui/Pagination'
 
 const DEFAULT_PAGE_SIZE = 25
@@ -47,8 +50,8 @@ export default function CrossOutletLookups() {
     {
       id: 'limited', header: 'Status',
       cell: (r) => (r.rateLimited
-        ? <span className="px-2 py-0.5 rounded-full bg-danger/10 text-danger text-xs font-bold">Dibatasi</span>
-        : null),
+        ? <StatusBadge tone="danger" label="Dibatasi" />
+        : <StatusBadge tone="neutral" label="Normal" />),
     },
   ]
 
@@ -56,19 +59,23 @@ export default function CrossOutletLookups() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Pencarian Outlet Lain"
-        count={`${total} pencarian`}
-        subtitle="Setiap pencarian transaksi outlet lain untuk refund, termasuk yang dibatasi. Nomor HP hanya tampil 4 digit terakhir."
+        meta={countLabel(total, 'pencarian')}
         actions={<Button variant="secondary" onClick={() => void q.refetch()}>Muat ulang</Button>}
       />
+      <MessageStrip tone="info">
+        Setiap pencarian transaksi outlet lain untuk refund dicatat, termasuk yang dibatasi. Hanya 4 digit terakhir nomor HP yang ditampilkan.
+      </MessageStrip>
       <DataTable
         caption="Daftar pencarian outlet lain"
+        title="Daftar pencarian outlet lain"
+        titleCount={total}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
         loading={q.loading && rows.length === 0}
         error={q.error ? 'Log pencarian gagal dimuat.' : null}
         onRetry={() => void q.refetch()}
-        empty={<EmptyState icon={<SearchCheck />} title="Belum ada pencarian tercatat" />}
+        empty={<EmptyState icon={<SearchCheck />} title="Belum ada pencarian tercatat" subtitle="Pencarian transaksi outlet lain untuk refund dari kasir akan tercatat di sini." />}
         columnPrefsKey="mandalika.bo.crossOutletLookups.columns"
         footer={
           <Pagination

@@ -14,14 +14,15 @@ import { Button } from '../ui/Button'
 import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
 import { ExportButton, type ExportFormat } from '../ui/ExportButton'
-import { FilterBar } from '../ui/FilterBar'
 import { PageHeader } from '../ui/PageHeader'
+import { Tabs } from '../ui/Tabs'
+import { countLabel } from '../lib/countLabel'
 import { Pagination } from '../ui/Pagination'
 import { SlideOver } from '../ui/SlideOver'
 import { StatusBadge } from '../ui/StatusBadge'
 
 const SOURCE_FILTERS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: '', label: 'Semua Sumber' },
+  { id: '', label: 'Semua sumber' },
   ...Object.keys(ERROR_SOURCE).map((k) => ({ id: k, label: labelOf(ERROR_SOURCE, k).label })),
 ]
 
@@ -92,8 +93,7 @@ export default function ErrorLogs() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Kesalahan"
-        count={`${total} kesalahan`}
-        subtitle="Sinkron, runtime, cetak dan backend, termasuk aktivitas pengguna, outlet dan perangkat."
+        meta={countLabel(total, 'kesalahan')}
         actions={
           <>
             <ExportButton
@@ -108,26 +108,37 @@ export default function ErrorLogs() {
             </Button>
           </>
         }
+        tabs={
+          <Tabs variant="underline" scope="sumber" label="Sumber kesalahan" value={source}
+            onChange={(v) => { setSource(v); setPage(1) }}
+            tabs={SOURCE_FILTERS.map((f) => ({ id: f.id, label: f.label }))} />
+        }
       />
-
-      <FilterBar onReset={() => { setSource(''); setPage(1) }} activeCount={source ? 1 : 0}>
-        <FilterBar.Chips
-          label="Sumber kesalahan"
-          items={SOURCE_FILTERS}
-          value={source}
-          onChange={(v) => { setSource(v); setPage(1) }}
-        />
-      </FilterBar>
 
       <DataTable
         caption="Daftar log kesalahan"
+        title="Daftar log kesalahan"
+        titleCount={total}
+        titleActions={
+          <Button variant="ghost" size="sm" aria-label="Muat ulang daftar kesalahan" onClick={() => void q.refetch()}>
+            Muat ulang
+          </Button>
+        }
         columns={columns}
         rows={rows}
         rowKey={(e) => e.id}
         loading={q.loading && rows.length === 0}
         error={q.error ? 'Log kesalahan gagal dimuat.' : null}
         onRetry={() => void q.refetch()}
-        empty={<EmptyState icon={<AlertTriangle />} title="Tidak ada kesalahan tercatat" />}
+        empty={
+          <EmptyState
+            icon={<AlertTriangle />}
+            title={source ? `Tidak ada kesalahan dari sumber ${labelOf(ERROR_SOURCE, source).label}` : 'Tidak ada kesalahan tercatat'}
+            subtitle={source
+              ? 'Pilih "Semua sumber" untuk melihat kesalahan dari sumber lain.'
+              : 'Log ini mencatat kesalahan sinkron, runtime, cetak dan backend dari tablet dan server. Kosong berarti belum ada yang gagal.'}
+          />
+        }
         onRowClick={setOpened}
         selectedKey={opened?.id ?? null}
         columnPrefsKey="mandalika.bo.errorLogs.columns"

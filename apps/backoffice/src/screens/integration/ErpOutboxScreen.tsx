@@ -11,12 +11,15 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
+import { Tabs } from '../../ui/Tabs'
+import { countLabel } from '../../lib/countLabel'
 import { StatusBadge } from '../../ui/StatusBadge'
 import {
   ALL_STATUSES, KIND_LABEL, KIND_ORDER, STATUS_LABEL, STATUS_ORDER, emptyTitle, humanReason, kindFilterOf, kindLabel, locationText,
-  refText, relaySummary, statusFilterOf, type RelaySummary,
+  refText, relaySummary, statusFilterOf, statusTabs, type RelaySummary,
 } from './erpOutboxFormat'
 import { ErpOutboxDetail } from './ErpOutboxDetail'
 import { fmtTime } from './fmtTime'
@@ -154,10 +157,6 @@ export default function ErpOutboxScreen() {
     if (!q.loading && !q.error && q.data?.meta?.page === page && rows.length === 0 && page > 1) setState({ hal: page - 1 }, { replace: true })
   }, [q.loading, q.error, q.data, rows.length, page, setState])
 
-  const chips = [
-    { id: ALL_STATUSES, label: 'Semua' },
-    ...STATUS_ORDER.map((s) => ({ id: s as string, label: STATUS_LABEL[s], count: counts?.[s] })),
-  ]
   const activeStatus = status ?? ALL_STATUSES
   const activeCount = (state.status !== LIST_SCHEMA.status.default ? 1 : 0) + (kind ? 1 : 0)
 
@@ -183,9 +182,13 @@ export default function ErpOutboxScreen() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Integrasi ERP"
-        count={`${total} dokumen`}
+        meta={countLabel(total, 'dokumen')}
         subtitle="Dokumen stok yang dikirim ke ERP"
         actions={<Button onClick={relay.open}>Kirim sekarang</Button>}
+        tabs={
+          <Tabs variant="underline" scope="erp-status" label="Status dokumen" value={activeStatus} onChange={(v) => setState({ status: v, hal: 1 })}
+            tabs={statusTabs(counts)} />
+        }
       />
       {relay.result && <RelayResult summary={relay.result} />}
       {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
@@ -194,23 +197,22 @@ export default function ErpOutboxScreen() {
         onReset={() => setState({ status: LIST_SCHEMA.status.default, jenis: '', hal: 1 })}
         activeCount={activeCount}
       >
-        <FilterBar.Chips
-          label="Status dokumen"
-          items={chips}
-          value={activeStatus}
-          onChange={(v) => setState({ status: v, hal: 1 })}
-        />
-        <FilterBar.Select label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
       </FilterBar>
+      {kind && (
+        <MessageStrip tone="info">Angka di tab status mencakup semua jenis dokumen, bukan hanya jenis yang dipilih.</MessageStrip>
+      )}
       <StatusLegend />
 
       <DataTable
         caption="Dokumen ke ERP"
+        title={status ? `Dokumen ${STATUS_LABEL[status].toLowerCase()}` : 'Semua dokumen'}
+        titleCount={total}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
         loading={q.loading && rows.length === 0}
-        empty={<EmptyState icon={<Cable />} title={emptyTitle(status ?? '')} />}
+        empty={<EmptyState icon={<Cable />} title={emptyTitle(status ?? '')} subtitle="Pilih tab status lain atau ubah filter Jenis untuk melihat dokumen lainnya." />}
         onRowClick={setSelected}
         selectedKey={selected?.id ?? null}
         columnPrefsKey="mandalika.bo.erpOutbox.columns"
