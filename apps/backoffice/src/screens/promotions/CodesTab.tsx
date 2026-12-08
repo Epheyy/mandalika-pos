@@ -155,7 +155,7 @@ export function CodesTab({ tabs }: CodesTabProps) {
   )
 
   // The count stays on screen while a page or sort refetches; a new filter drops it.
-  const shownTotal = useLastKnown(list.loaded ? list.total : undefined, `${state.q}|${state.jenis}|${state.status}`, list.data)
+  const shownTotal = useLastKnown(list.loaded ? list.total : undefined, `${state.q.trim()}|${state.jenis}|${state.status}`, list.data)
   const totalPages = Math.max(1, Math.ceil(list.total / state.per))
 
   return (
