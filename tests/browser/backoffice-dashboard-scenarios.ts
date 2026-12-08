@@ -74,14 +74,14 @@ async function idle(page: ScenarioPage, ms: number) {
 }
 
 const kpi = async (page: ScenarioPage, label: string) =>
-  (await page.locator('p', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::p[1]').innerText()).replace(/\s/g, '')
+  (await page.locator(`[data-kpi="${label}"]`).innerText()).replace(/\s/g, '')
 
 async function openRingkasan(page: ScenarioPage) {
   await page.clock.install()
   await openBackoffice(page)
   await page.waitForTimeout(600)
   await deepLink(page, '#/ringkasan')
-  await page.getByText('Penjualan', { exact: true }).first().waitFor()
+  await page.locator('[data-kpi="Penjualan bersih"]').waitFor()
   await page.waitForFunction(() => /Rp300\.000/.test(document.body.innerText.replace(/\s/g, '')))
 }
 
@@ -95,17 +95,17 @@ export const dashboardAggregateFlow = async (page: ScenarioPage) => {
   check(served.saleOrders === 0 && served.refundOrders === 0, `no order list is downloaded, got sale ${served.saleOrders} refund ${served.refundOrders}`)
   check(!!served.lastParams.dateTo && !!served.lastParams.dateFrom && !!served.lastParams.prevDateFrom && served.lastParams.trend === 'day', `the default 7-day windows are sent, got ${JSON.stringify(served.lastParams)}`)
   const before = served.aggregate
-  check((await kpi(page, 'Penjualan')) === 'Rp300.000' && (await kpi(page, 'Transaksi')) === '3', 'Penjualan Rp 300.000 and Transaksi 3 from the aggregate')
+  check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000' && (await kpi(page, 'Transaksi')) === '3', 'Penjualan Rp 300.000 and Transaksi 3 from the aggregate')
   await page.getByText('Parfum A', { exact: false }).first().waitFor()
   await idle(page, 30_000)
   check(served.aggregate >= before + 2, `the aggregate keeps its 12 s refresh: ${before} -> ${served.aggregate}`)
   check(served.saleOrders === 0 && served.refundOrders === 0, 'still no order list after 30 s')
-  check((await kpi(page, 'Penjualan')) === 'Rp300.000', 'Penjualan unchanged after the polls')
+  check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000', 'Penjualan unchanged after the polls')
   results.push({ step: 'aggregate-one-request-per-poll', aggregate: served.aggregate })
 
   // (a2) "Semua" scans every order, so the aggregate is asked for once a minute although the screen polls every 12 s.
   await deepLink(page, '#/ringkasan?periode=semua')
-  await page.getByText('Penjualan', { exact: true }).first().waitFor()
+  await page.locator('[data-kpi="Penjualan bersih"]').waitFor()
   await page.waitForFunction(() => /Rp300\.000/.test(document.body.innerText.replace(/\s/g, '')))
   const semuaStart = served.aggregate
   check(served.lastParams.dateFrom === undefined && served.lastParams.trend === 'month', `Semua sends an open start and monthly buckets, got ${JSON.stringify(served.lastParams)}`)
@@ -114,15 +114,15 @@ export const dashboardAggregateFlow = async (page: ScenarioPage) => {
   await idle(page, 70_000)
   // 100 s: one or two minute-refreshes (the 12 s poll would have asked 8 times).
   check(served.aggregate - semuaStart >= 1 && served.aggregate - semuaStart <= 2, `Semua is asked about once a minute, got ${served.aggregate - semuaStart} in 100 s`)
-  check((await kpi(page, 'Penjualan')) === 'Rp300.000', 'Penjualan unchanged on Semua')
+  check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000', 'Penjualan unchanged on Semua')
   results.push({ step: 'semua-aggregate-once-a-minute', requests: served.aggregate - semuaStart })
 
   // (b) an older backend answers 404: the same numbers from the order lists, probed once, then the old cadence.
   const missing = await mockApi(page, 'missing')
   await page.reload()
-  await page.getByText('Penjualan', { exact: true }).first().waitFor()
+  await page.locator('[data-kpi="Penjualan bersih"]').waitFor()
   await page.waitForFunction(() => /Rp300\.000/.test(document.body.innerText.replace(/\s/g, '')))
-  check((await kpi(page, 'Penjualan')) === 'Rp300.000' && (await kpi(page, 'Transaksi')) === '3', 'the fallback shows the same Penjualan and Transaksi')
+  check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000' && (await kpi(page, 'Transaksi')) === '3', 'the fallback shows the same Penjualan and Transaksi')
   // The mount and the outlet-resolved re-run can both probe before the first 404 is remembered; never more than that.
   const probes = missing.aggregate
   check(probes >= 1 && probes <= 2, `the missing route is probed at most twice at load, got ${probes}`)
@@ -130,7 +130,7 @@ export const dashboardAggregateFlow = async (page: ScenarioPage) => {
   await idle(page, 30_000)
   check(missing.aggregate === probes, `no further probe inside the re-probe window: ${probes} -> ${missing.aggregate}`)
   check(missing.saleOrders >= sales + 2 && missing.refundOrders >= 2, `the order lists keep their 12 s poll: sale ${sales} -> ${missing.saleOrders}`)
-  check((await kpi(page, 'Penjualan')) === 'Rp300.000', 'Penjualan unchanged in the fallback')
+  check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000', 'Penjualan unchanged in the fallback')
   results.push({ step: 'fallback-on-404', probes, sales: missing.saleOrders })
 
   return results

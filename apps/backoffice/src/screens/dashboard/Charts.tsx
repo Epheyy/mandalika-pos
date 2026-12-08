@@ -7,28 +7,27 @@ import {
   ReferenceLine,
   Tooltip,
   ResponsiveContainer,
-  Cell,
-  PieChart,
-  Pie,
+  LabelList,
 } from 'recharts'
 import { compactRupiah, isAllZero } from '../../lib/axisFormat'
 import { BRAND } from '../../lib/brand'
 import {
   CHART_PRIMARY,
-  CHART_SERIES,
   CHART_GRID,
   CHART_AXIS,
   CHART_TOOLTIP,
 } from '../../ui/chartColors'
-import type { TrendPoint, PayRow, CashierRow } from './metrics'
+import type { TrendPoint, CashierRow } from './metrics'
 
 
 interface TrendChartProps {
   trend: TrendPoint[]
+  /** The x labels to print (see trendTicks); every bucket still draws its bar. */
+  ticks: string[]
 }
 
 /** Tren Penjualan — daily/hourly/monthly net revenue bars (a refund day can be negative). */
-export function TrendChart({ trend }: TrendChartProps) {
+export function TrendChart({ trend, ticks }: TrendChartProps) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={trend}>
@@ -38,7 +37,8 @@ export function TrendChart({ trend }: TrendChartProps) {
           tick={{ fontSize: 11, fontWeight: 700, fill: CHART_AXIS }}
           axisLine={false}
           tickLine={false}
-          interval="preserveStartEnd"
+          ticks={ticks}
+          interval={0}
         />
         <YAxis
           tickFormatter={compactRupiah}
@@ -60,37 +60,6 @@ export function TrendChart({ trend }: TrendChartProps) {
   )
 }
 
-interface PaymentChartProps {
-  pay: PayRow[]
-}
-
-/** Metode Pembayaran — donut of payment-method amounts. */
-export function PaymentChart({ pay }: PaymentChartProps) {
-  return (
-    <ResponsiveContainer width="100%" height={150}>
-      <PieChart>
-        <Pie
-          data={pay}
-          dataKey="amount"
-          nameKey="label"
-          innerRadius={42}
-          outerRadius={66}
-          paddingAngle={2}
-          stroke="none"
-        >
-          {pay.map((p, i) => (
-            <Cell key={p.method} fill={CHART_SERIES[i % CHART_SERIES.length]} />
-          ))}
-        </Pie>
-        <Tooltip
-          formatter={(v) => BRAND.currency.format(Number(v))}
-          contentStyle={CHART_TOOLTIP}
-        />
-      </PieChart>
-    </ResponsiveContainer>
-  )
-}
-
 interface CashierChartProps {
   cashiers: CashierRow[]
 }
@@ -103,7 +72,7 @@ export function CashierChart({ cashiers }: CashierChartProps) {
         data={cashiers}
         layout="vertical"
         barSize={16}
-        margin={{ left: 0, right: 24, top: 0, bottom: 0 }}
+        margin={{ left: 0, right: 36, top: 0, bottom: 0 }}
       >
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} horizontal={false} />
         <XAxis
@@ -129,11 +98,13 @@ export function CashierChart({ cashiers }: CashierChartProps) {
           cursor={{ fill: 'rgba(176,125,24,0.08)' }}
         />
         {/* One measure, one colour: a cashier is named on the axis, so a hue per bar would say nothing. */}
-        <Bar dataKey="transactions" fill={CHART_PRIMARY} radius={[0, 4, 4, 0]} />
+        <Bar dataKey="transactions" fill={CHART_PRIMARY} radius={[0, 4, 4, 0]}>
+          <LabelList dataKey="transactions" position="right" fontSize={11} fontWeight={700} fill={CHART_AXIS} />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   )
 }
 
-const Charts = { TrendChart, PaymentChart, CashierChart }
+const Charts = { TrendChart, CashierChart }
 export default Charts

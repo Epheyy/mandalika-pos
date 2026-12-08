@@ -4,7 +4,7 @@ import { exportCutoffLabel, orderExportPager } from './ordersExportPaging'
 import { variantLabel } from '@mandalika/types'
 import { format, parseISO } from 'date-fns'
 import { id } from 'date-fns/locale'
-import { ShoppingBag, Search, ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, Search, ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useOutlet } from '../outlet'
@@ -16,6 +16,9 @@ import { isSplitOrder, methodLabel, orderMethodText, orderPaymentCsv, paymentLin
 import { exportToXLSX, buildExportName } from '../lib/csvUtils'
 import { exportScopeOf } from '../lib/outletCoverage'
 import { useListState, type ListSchema } from '../lib/router/useListState'
+import { useRoute } from '../lib/router/useRoute'
+import { Link } from '../lib/router/Link'
+import { backToRingkasanHash } from './dashboard/ringkasanView'
 import { Button } from '../ui/Button'
 import { Input, Select, fieldClass } from '../ui/Field'
 import { Card } from '../ui/Card'
@@ -95,6 +98,8 @@ export function OrdersPanel() {
   const { outletId, activeOutletId, activeOutletName } = useOutlet()
   // Every filter, the date window and the page live in the URL (#/laporan/transaksi?status=refunded&hal=2).
   const [state, setState] = useListState(ORDERS_SCHEMA)
+  // Opened from Ringkasan's "Lihat transaksi": asal/periode ride in the URL (so a reload or a filter change keeps the way back).
+  const backToRingkasan = backToRingkasanHash(useRoute().query)
   const fStatus = enumOf<string>(state.status, TRANSAKSI_STATUSES, '')
   const fPay = paymentOf(state.bayar)
   // Default window: today (D-108); "Semua tanggal" lifts the date bounds (search then spans all dates).
@@ -185,6 +190,15 @@ export function OrdersPanel() {
 
   return (
     <div className="space-y-5">
+      {backToRingkasan && (
+        <Link
+          to={backToRingkasan}
+          className="inline-flex min-h-6 items-center gap-1 rounded text-sm font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Kembali ke Ringkasan
+        </Link>
+      )}
       {(q.error || sq.error) && <p role="alert" className="text-sm text-danger">Gagal memuat data. Data sebelumnya mungkin ditampilkan. {q.error || sq.error}</p>}
       {exportError && <p role="alert" className="text-sm text-danger">{exportError}</p>}
       {exportCutoff && !exportError && <p role="status" className="text-sm text-muted">{exportCutoff}</p>}

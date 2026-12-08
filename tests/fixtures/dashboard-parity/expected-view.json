@@ -910,22 +910,22 @@
   "deltaCustomers": null,
   "trend": [
    {
-    "label": "Agt 26",
+    "label": "Agt 2026",
     "revenue": 180000,
     "orders": 1
    },
    {
-    "label": "Sep 26",
+    "label": "Sep 2026",
     "revenue": 70000,
     "orders": 1
    },
    {
-    "label": "Okt 26",
+    "label": "Okt 2026",
     "revenue": 4655999.5,
     "orders": 23
    },
    {
-    "label": "Nov 26",
+    "label": "Nov 2026",
     "revenue": 3187654.33,
     "orders": 12
    }
@@ -2035,17 +2035,17 @@
   "deltaCustomers": null,
   "trend": [
    {
-    "label": "Sep 26",
+    "label": "Sep 2026",
     "revenue": 250000,
     "orders": 1
    },
    {
-    "label": "Okt 26",
+    "label": "Okt 2026",
     "revenue": 4036000,
     "orders": 21
    },
    {
-    "label": "Nov 26",
+    "label": "Nov 2026",
     "revenue": 2160000,
     "orders": 10
    }
@@ -2840,22 +2840,22 @@
   "deltaCustomers": null,
   "trend": [
    {
-    "label": "Agt 26",
+    "label": "Agt 2026",
     "revenue": 180000,
     "orders": 1
    },
    {
-    "label": "Sep 26",
+    "label": "Sep 2026",
     "revenue": -180000,
     "orders": 0
    },
    {
-    "label": "Okt 26",
+    "label": "Okt 2026",
     "revenue": 619999.5,
     "orders": 2
    },
    {
-    "label": "Nov 26",
+    "label": "Nov 2026",
     "revenue": 1027654.33,
     "orders": 2
    }
@@ -3853,17 +3853,17 @@
   "deltaCustomers": null,
   "trend": [
    {
-    "label": "Sep 26",
+    "label": "Sep 2026",
     "revenue": 250000,
     "orders": 1
    },
    {
-    "label": "Okt 26",
+    "label": "Okt 2026",
     "revenue": 4036000,
     "orders": 21
    },
    {
-    "label": "Nov 26",
+    "label": "Nov 2026",
     "revenue": 2160000,
     "orders": 10
    }

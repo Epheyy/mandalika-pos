@@ -147,7 +147,7 @@ export function trendFromBuckets(buckets: DashboardAggregate['trend'], period: P
     for (const b of buckets) if (b.bucket < min) min = b.bucket
     const byMonth = new Map<string, TrendPoint>()
     const points = eachMonthOfInterval({ start: startOfMonth(parseISO(`${min}-01`)), end: now }).map((m) => {
-      const p: TrendPoint = { label: format(m, 'MMM yy', { locale: idLocale }), revenue: 0, orders: 0 }
+      const p: TrendPoint = { label: format(m, 'MMM yyyy', { locale: idLocale }), revenue: 0, orders: 0 }
       byMonth.set(format(m, 'yyyy-MM'), p)
       return p
     })

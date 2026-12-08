@@ -1,15 +1,4 @@
 import type { ReactNode } from 'react'
-import { Card } from '../../ui/Card'
-
-interface KpiCardProps {
-  label: string
-  value: string
-  sub?: string
-  /** Percent change vs the previous period; null hides the delta. */
-  deltaPct?: number | null
-  /** Comparison words shown in the delta pill, e.g. "vs 30 hari lalu". */
-  compare?: string
-}
 
 /** Delta text of the KPI pill: one id-ID decimal, arrow; the sign is carried by the arrow (and by `deltaDirection`). */
 export function formatDelta(pct: number): string {
@@ -21,24 +10,25 @@ export function formatDelta(pct: number): string {
 /** Spoken direction of a delta, from the same rounded value the pill shows. */
 export const deltaDirection = (pct: number): 'naik' | 'turun' => (Math.round(pct * 10) / 10 >= 0 ? 'naik' : 'turun')
 
-/** Headline metric (Kaca BO5): grey label on top, big value, delta as a tinted pill with the comparison words. */
-export function KpiCard({ label, value, sub, deltaPct, compare }: KpiCardProps) {
-  const up = deltaPct != null && deltaDirection(deltaPct) === 'naik'
+interface DeltaPillProps {
+  /** Percent change vs the previous period; null hides the pill. */
+  deltaPct: number | null | undefined
+  /** Comparison words shown in the pill, e.g. "vs 30 hari lalu". */
+  compare?: string
+}
+
+/** Delta as a tinted pill with the comparison words; the direction is also spoken, never colour alone. */
+export function DeltaPill({ deltaPct, compare }: DeltaPillProps) {
+  if (deltaPct == null) return null
+  const up = deltaDirection(deltaPct) === 'naik'
   return (
-    <Card className="p-5">
-      <p className="text-[13px] text-ink-500">{label}</p>
-      <p className="text-2xl font-black text-ink-900 leading-none my-2 tabular-nums">{value}</p>
-      {deltaPct != null && (
-        <span
-          className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${up ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'}`}
-        >
-          <span className="sr-only">{deltaDirection(deltaPct)} </span>
-          <span aria-hidden="true">{formatDelta(deltaPct)}</span>
-          {compare ? ` ${compare}` : ''}
-        </span>
-      )}
-      {sub && <p className="text-xs text-ink-500 mt-1.5">{sub}</p>}
-    </Card>
+    <span
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${up ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'}`}
+    >
+      <span className="sr-only">{deltaDirection(deltaPct)} </span>
+      <span aria-hidden="true">{formatDelta(deltaPct)}</span>
+      {compare ? ` ${compare}` : ''}
+    </span>
   )
 }
 
