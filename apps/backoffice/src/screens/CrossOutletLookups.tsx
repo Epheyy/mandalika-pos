@@ -11,6 +11,8 @@ import { MessageStrip } from '../ui/MessageStrip'
 import { PageHeader } from '../ui/PageHeader'
 import { StatusBadge } from '../ui/StatusBadge'
 import { countLabel } from '../lib/countLabel'
+import { useLastKnown } from '../lib/useLastKnown'
+
 import { Pagination } from '../ui/Pagination'
 
 const DEFAULT_PAGE_SIZE = 25
@@ -37,6 +39,8 @@ export default function CrossOutletLookups() {
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  // No filters here, so the count only ever needs to survive a page / size change.
+  const shownTotal = useLastKnown(q.data ? total : undefined)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   usePastEndRedirect(q, page, rows.length, totalPages, setPage)
 
@@ -59,7 +63,7 @@ export default function CrossOutletLookups() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Pencarian Outlet Lain"
-        meta={q.data ? countLabel(total, 'pencarian') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'pencarian')}
         actions={<Button variant="secondary" onClick={() => void q.refetch()}>Muat ulang</Button>}
       />
       <MessageStrip tone="info">
@@ -68,7 +72,7 @@ export default function CrossOutletLookups() {
       <DataTable
         caption="Daftar pencarian outlet lain"
         title="Daftar pencarian outlet lain"
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}

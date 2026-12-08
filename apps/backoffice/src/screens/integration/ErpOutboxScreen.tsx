@@ -3,6 +3,8 @@ import type { ErpOutboxItem, ErpRelayReport } from '@mandalika/api'
 import { Cable } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { useLastKnown } from '../../lib/useLastKnown'
+
 import { ERP_STATUS } from '../../lib/labels/erp'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { Button } from '../../ui/Button'
@@ -148,7 +150,9 @@ export default function ErpOutboxScreen() {
   const relay = useRelayRun(() => void q.refetch())
   const rows = q.data?.items ?? []
   const total = q.data?.meta?.total ?? 0
-  const counts = q.data?.counts
+  // Kept across page / size changes. The status-tab counts ignore every filter; the list total follows status and Jenis.
+  const counts = useLastKnown(q.data?.counts)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status ?? ''}|${kind}`)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // A pasted or stale page number past the end (or the last row of a later page retried away): step back.
@@ -206,7 +210,7 @@ export default function ErpOutboxScreen() {
       <DataTable
         caption="Dokumen ke ERP"
         title={status ? `Dokumen ${STATUS_LABEL[status].toLowerCase()}` : 'Semua dokumen'}
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}

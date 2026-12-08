@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { useListState } from '../../lib/router/useListState'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -37,7 +38,7 @@ export function StoreReturnIncoming({ onOpen, onTotal }: { onOpen: (id: string) 
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const loadedTotal = q.data ? total : undefined
+  const loadedTotal = useLastKnown(q.data ? total : undefined, state.q)
   // Tell the parent header; clear on leaving the tab so a stale count never shows.
   useEffect(() => {
     onTotal?.(loadedTotal)

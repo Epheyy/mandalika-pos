@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { STORE_RETURN_STATUS } from '../../lib/labels/storeReturn'
 import { countLabel } from '../../lib/countLabel'
 import { canCheckInReturns, type NavUser } from '../../lib/navAccess'
@@ -126,7 +127,8 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const headerTotal = tab === 'outlet' ? (q.data ? total : undefined) : incomingTotal
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${state.q}|${tab}`)
+  const headerTotal = tab === 'outlet' ? shownTotal : incomingTotal
   const activeCount = (status ? 1 : 0) + (state.q ? 1 : 0)
 
   return (
@@ -179,7 +181,7 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
           <DataTable
             caption="Daftar retur ke gudang"
             title="Retur outlet"
-            titleCount={q.data ? total : undefined}
+            titleCount={shownTotal}
             columns={COLUMNS}
             rows={rows}
             rowKey={(r) => r.id}

@@ -17,6 +17,8 @@ import { ExportButton, type ExportFormat } from '../ui/ExportButton'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { countLabel } from '../lib/countLabel'
+import { useLastKnown } from '../lib/useLastKnown'
+
 import { Pagination } from '../ui/Pagination'
 import { SlideOver } from '../ui/SlideOver'
 import { StatusBadge } from '../ui/StatusBadge'
@@ -56,6 +58,8 @@ export default function ErrorLogs() {
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  // Kept across page / size changes; a new Sumber filter drops it.
+  const shownTotal = useLastKnown(q.data ? total : undefined, source)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   // A page past the end (rows swept or deleted meanwhile) comes back empty with the real total: land on the last page.
   usePastEndRedirect(q, page, rows.length, totalPages, setPage)
@@ -93,7 +97,7 @@ export default function ErrorLogs() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Kesalahan"
-        meta={q.data ? countLabel(total, 'kesalahan') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'kesalahan')}
         actions={
           <>
             <ExportButton
@@ -115,7 +119,7 @@ export default function ErrorLogs() {
       <DataTable
         caption="Daftar log kesalahan"
         title="Daftar log kesalahan"
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         titleActions={
           <Button variant="ghost" size="sm" aria-label="Muat ulang daftar kesalahan" onClick={() => void q.refetch()}>
             Muat ulang

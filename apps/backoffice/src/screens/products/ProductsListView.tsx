@@ -99,7 +99,7 @@ export function ProductsListView({ categories, refetchCategories, tabs }: Produc
     <>
       <PageHeader
         title="Produk"
-        meta={list.loaded ? countLabel(list.total, 'produk') : undefined}
+        meta={list.knownTotal === undefined ? undefined : countLabel(list.knownTotal, 'produk')}
         tabs={tabs}
         actions={
           <>
@@ -128,7 +128,7 @@ export function ProductsListView({ categories, refetchCategories, tabs }: Produc
         rows={list.rows}
         catName={catName}
         loading={list.loading}
-        titleCount={list.loaded ? list.total : undefined}
+        titleCount={list.knownTotal}
         error={list.error ? 'Daftar produk gagal dimuat.' : null}
         onRetry={() => void list.refetch()}
         selectedId={editingId}

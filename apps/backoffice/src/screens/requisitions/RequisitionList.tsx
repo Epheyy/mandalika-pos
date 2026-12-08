@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { useActiveOutletId, useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { TableSkeleton } from '../../components/Skeleton'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -136,12 +137,13 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  const shownTotal = useLastKnown(q.data ? total : undefined, status)
 
   return (
     <div className="p-6 space-y-5">
       <PageHeader
         title="Permintaan Barang"
-        meta={q.data ? countLabel(total, 'permintaan') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'permintaan')}
         actions={canRequest ? (
           <Button
             onClick={onCreate}
@@ -172,7 +174,7 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
       <DataTable
         caption="Daftar permintaan barang"
         title="Daftar permintaan"
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         columns={LIST_COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

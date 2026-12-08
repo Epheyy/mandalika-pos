@@ -5,6 +5,8 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { countLabel } from '../lib/countLabel'
+import { useLastKnown } from '../lib/useLastKnown'
+
 import { exportToCSV, exportToXLSX } from '../lib/csvUtils'
 import { usePastEndRedirect } from '../lib/pastEndRedirect'
 import { useListState, type ListSchema } from '../lib/router/useListState'
@@ -135,6 +137,8 @@ export default function LoginHistory() {
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  // Kept across page / size changes; any filter change drops it.
+  const shownTotal = useLastKnown(q.data ? total : undefined, [from, to, result, app, outletId, search].join('|'))
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   usePastEndRedirect(q, page, rows.length, totalPages, (p) => setState({ hal: p }, { replace: true }))
 
@@ -172,7 +176,7 @@ export default function LoginHistory() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Riwayat Login"
-        meta={q.data ? countLabel(total, 'percobaan') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'percobaan')}
         subtitle="Percobaan masuk ke POS dan Backoffice, terbaru di atas."
         actions={
           <>
@@ -220,7 +224,7 @@ export default function LoginHistory() {
       <DataTable
         caption="Riwayat percobaan masuk"
         title="Riwayat percobaan masuk"
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

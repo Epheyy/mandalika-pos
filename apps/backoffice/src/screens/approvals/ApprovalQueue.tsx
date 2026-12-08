@@ -5,6 +5,7 @@ import { id as idLocale } from 'date-fns/locale'
 import { ClipboardCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { signed } from '../../lib/inventoryApproval'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { useOutlet } from '../../outlet'
@@ -66,7 +67,10 @@ export default function ApprovalQueue() {
   const items = q.data?.data ?? []
   const total = q.data?.meta?.total ?? items.length
   // The pending count ignores the Jenis filter; an admin's Outlet filter narrows it. `total` is what all filters leave.
-  const pendingCount = q.data?.pendingCount
+  const pendingNow = q.data?.pendingCount
+  // Kept across page / size changes; the filters that change what the counts mean reset them.
+  const pendingCount = useLastKnown(pendingNow, `${outlet}|${headerOutletId}`)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${outlet}|${kind}|${headerOutletId}`)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // Approving or rejecting the last row of a later page leaves it empty: step back.
@@ -121,7 +125,7 @@ export default function ApprovalQueue() {
       <DataTable
         caption="Antrean persetujuan stok"
         title="Menunggu persetujuan"
-        titleCount={q.data ? total : undefined}
+        titleCount={shownTotal}
         columns={columns}
         rows={items}
         rowKey={(it) => `${it.type}-${it.id}`}
