@@ -3,9 +3,6 @@ import type { Promotion } from '@mandalika/api'
 import {
   ChevronRight,
   CircleCheck,
-  Crown,
-  ArrowDownNarrowWide,
-  Tag,
   TriangleAlert,
 } from 'lucide-react'
 import { api } from '../api'
@@ -23,6 +20,8 @@ import { MessageStrip } from '../ui/MessageStrip'
 import { CHART_PRIMARY } from '../ui/chartColors'
 import { Link } from '../lib/router/Link'
 import { canSeeNav } from '../lib/navAccess'
+import { canSeeTab, tabsOf } from '../lib/router/routes'
+import { formatCount } from '../lib/countLabel'
 import { DeltaPill, RankedList } from './dashboard/components'
 import { canOpenTransactions, contextLine, paymentShareRows, transactionsLink, trendTicks } from './dashboard/ringkasanView'
 import { useListState } from '../lib/router/useListState'
@@ -57,6 +56,7 @@ const DASHBOARD_PROMO_POLL_MS = 60_000
 /** Stok produk shows this many rows; the footer counts the rest (the card grows with the page, no inner scroll). */
 const LOW_STOCK_ROWS = 12
 
+const CARD_TITLE = 'font-black text-ink-900'
 const LINK_CLASS =
   'inline-flex min-h-6 items-center gap-0.5 rounded text-sm font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong'
 
@@ -85,12 +85,10 @@ function ActivityRow({ label, value, sub, kpi, deltaPct, compare }: ActivityRowP
     <div className="flex items-start justify-between gap-3 py-3">
       <div className="min-w-0">
         <p className="text-sm text-ink-900">{label}</p>
-        {sub && <p className="text-xs text-ink-500">{sub}</p>}
+        {sub && <p className="whitespace-nowrap text-xs text-ink-500">{sub}</p>}
+        <div className="mt-1"><DeltaPill deltaPct={deltaPct} compare={compare} /></div>
       </div>
-      <div className="flex flex-col items-end gap-1">
-        <p data-kpi={kpi} className="text-lg font-black leading-none text-ink-900 tabular-nums">{value}</p>
-        <DeltaPill deltaPct={deltaPct} compare={compare} />
-      </div>
+      <p data-kpi={kpi} className="text-lg font-black leading-none text-ink-900 tabular-nums">{value}</p>
     </div>
   )
 }
@@ -158,7 +156,9 @@ export default function Dashboard() {
   const payRows = paymentShareRows(pay)
   const compare = COMPARE_TEXT[period]
   const canTransactions = canOpenTransactions(user)
-  const canInventory = canSeeNav('warehouses', 'manage_inventory', user)
+  // The link lands on the Stok tab, so it follows that tab's permission.
+  const stokTab = tabsOf('warehouses').find((t) => t.slug === 'stok')
+  const canInventory = !!stokTab && canSeeTab(stokTab, user)
   const canPromotions = canSeeNav('promotions', 'manage_promotions', user)
 
   return (
@@ -173,7 +173,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
         <Card className="xl:col-span-2 p-5">
-          <h3 className="text-sm font-bold text-ink-700">Penjualan bersih</h3>
+          <h3 className={CARD_TITLE}>{net ? 'Penjualan bersih' : 'Penjualan'}</h3>
           <p data-kpi="Penjualan bersih" className="text-3xl font-black text-ink-900 leading-none mt-2 tabular-nums">
             {BRAND.currency.format(v.revenue)}
           </p>
@@ -198,13 +198,13 @@ export default function Dashboard() {
 
         <Card className="p-5">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-black text-gray-900">Aktivitas penjualan</h3>
+            <h3 className={CARD_TITLE}>Aktivitas penjualan</h3>
             {canTransactions && <CardLink to={transactionsLink(period, now)}>Lihat transaksi</CardLink>}
           </div>
-          <div className="mt-2 divide-y divide-gray-50">
+          <div className="mt-2 divide-y divide-paper-2">
             <ActivityRow
               label="Transaksi"
-              value={String(v.orders)}
+              value={formatCount(v.orders)}
               sub={`${BRAND.currency.format(Math.round(v.aov))} per transaksi`}
               kpi="Transaksi"
               deltaPct={v.deltaOrders}
@@ -220,7 +220,7 @@ export default function Dashboard() {
             />
             <ActivityRow
               label="Pelanggan teridentifikasi"
-              value={String(v.customers)}
+              value={formatCount(v.customers)}
               kpi="Pelanggan teridentifikasi"
               deltaPct={v.deltaCustomers}
               compare={compare}
@@ -231,7 +231,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 min-[100rem]:grid-cols-4 gap-4 items-start">
         <Card className="p-5">
-          <h3 className="font-black text-gray-900 mb-4">Metode pembayaran</h3>
+          <h3 className={`${CARD_TITLE} mb-4`}>Metode pembayaran</h3>
           {payRows.length === 0 ? (
             <div className="h-52 flex items-center justify-center text-ink-500 text-sm">Belum ada data</div>
           ) : (
@@ -241,7 +241,7 @@ export default function Dashboard() {
                   <div className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="min-w-0 truncate text-ink-700">{p.label}</span>
                     <span className="whitespace-nowrap tabular-nums">
-                      <span className="font-bold text-gray-900">{BRAND.currency.format(p.amount)}</span>
+                      <span className="font-bold text-ink-900">{BRAND.currency.format(p.amount)}</span>
                       <span className="ml-2 inline-block w-10 text-right text-ink-500">{p.percent}%</span>
                     </span>
                   </div>
@@ -255,10 +255,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <Crown className="w-4 h-4 text-brand-strong" />
-            <h3 className="font-black text-gray-900">Produk Penjualan Teratas</h3>
-          </div>
+          <h3 className={`${CARD_TITLE} mb-3`}>Produk penjualan teratas</h3>
           <RankedList
             rows={v.top.map((p) => ({ name: p.name, right: `${p.qty.toLocaleString('id-ID')} Pcs` }))}
             empty="Belum ada penjualan"
@@ -266,10 +263,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <ArrowDownNarrowWide className="w-4 h-4 text-brand-strong" />
-            <h3 className="font-black text-gray-900">Produk Penjualan Terbawah</h3>
-          </div>
+          <h3 className={`${CARD_TITLE} mb-3`}>Produk penjualan terbawah</h3>
           <RankedList
             rows={v.bottom.map((p) => ({ name: p.name, right: `${p.qty.toLocaleString('id-ID')} Pcs` }))}
             empty="Belum ada penjualan"
@@ -279,13 +273,16 @@ export default function Dashboard() {
         <Card className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="font-black text-gray-900">Stok produk</h3>
+              <h3 className={CARD_TITLE}>Stok produk</h3>
               {/* Not filtered by the period: the stock of this moment. */}
               <p className="text-xs text-ink-500">Kondisi saat ini</p>
             </div>
             {canInventory && <CardLink to="#/inventori/stok">Inventori</CardLink>}
           </div>
           <div className="mt-3">
+            {pq.error && pq.data && (
+              <MessageStrip tone="warning" className="mb-3">Pembaruan stok gagal; data terakhir ditampilkan.</MessageStrip>
+            )}
             {!pq.data ? (
               <p className="text-sm text-ink-500">Stok belum dapat dimuat.</p>
             ) : stock.length === 0 ? (
@@ -299,7 +296,7 @@ export default function Dashboard() {
                   <TriangleAlert className="h-4 w-4 text-warn" aria-hidden="true" />
                   {outCount} habis · {lowCount} menipis
                 </p>
-                <div className="mt-2 divide-y divide-gray-50">
+                <div className="mt-2 divide-y divide-paper-2">
                   {stock.slice(0, LOW_STOCK_ROWS).map((s) => (
                     <div key={s.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                       <span className="text-ink-700 truncate min-w-0">{s.name}</span>
@@ -307,7 +304,7 @@ export default function Dashboard() {
                     </div>
                   ))}
                   {stock.length > LOW_STOCK_ROWS && (
-                    <p className="py-2.5 text-xs font-bold text-ink-700">dan {stock.length - LOW_STOCK_ROWS} lainnya, lihat di Inventori</p>
+                    <p className="py-2.5 text-xs font-bold text-ink-700">dan {stock.length - LOW_STOCK_ROWS} lainnya{canInventory ? ', lihat di Inventori' : ''}</p>
                   )}
                 </div>
               </>
@@ -319,20 +316,17 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <Card className="p-5">
           <div className="flex items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-2">
-              <Tag className="w-4 h-4 text-brand-strong" />
-              <h3 className="font-black text-gray-900">Promosi</h3>
-            </div>
+            <h3 className={CARD_TITLE}>Promosi</h3>
             {canPromotions && <CardLink to="#/promosi/daftar">Daftar promosi</CardLink>}
           </div>
           <div className="flex items-start justify-between mb-3">
             <div>
               <p className="text-xs text-ink-500 font-bold">Total Penggunaan</p>
-              <p className="text-xl font-black text-gray-900">{promo.totalCount}</p>
+              <p className="text-xl font-black text-ink-900">{formatCount(promo.totalCount)}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-ink-500 font-bold">Total Jumlah Promo</p>
-              <p className="text-xl font-black text-gray-900">{BRAND.currency.format(promo.totalAmount)}</p>
+              <p className="text-xl font-black text-ink-900">{BRAND.currency.format(promo.totalAmount)}</p>
             </div>
           </div>
           <RankedList
@@ -345,7 +339,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="xl:col-span-2 p-5">
-          <h3 className="font-black text-gray-900 mb-4">Performa Kasir</h3>
+          <h3 className={`${CARD_TITLE} mb-4`}>Performa kasir</h3>
           {cashiers.length === 0 ? (
             <div className="h-52 flex items-center justify-center text-ink-500 text-sm">Belum ada data</div>
           ) : (
