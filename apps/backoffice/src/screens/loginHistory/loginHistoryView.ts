@@ -113,3 +113,25 @@ export function periodRange(period: string, dari: string, sampai: string, now: D
     default: return lastWeek
   }
 }
+
+interface ActiveFilterParts {
+  periodChanged: boolean
+  from: string
+  to: string
+  outletName?: string
+  resultLabel?: string
+  appLabel?: string
+  search?: string
+}
+
+/** "Filter aktif: Outlet BSD · Gagal · 2026-12-01 sampai 2026-12-07", or '' when nothing differs from the default. */
+export function activeFilterLine(p: ActiveFilterParts): string {
+  const parts = [
+    p.outletName && `Outlet ${p.outletName}`,
+    p.resultLabel,
+    p.appLabel && `Aplikasi ${p.appLabel}`,
+    p.search && `cari "${p.search}"`,
+    p.periodChanged && `${p.from} sampai ${p.to}`,
+  ].filter(Boolean) as string[]
+  return parts.length ? `Filter aktif: ${parts.join(' · ')}` : ''
+}

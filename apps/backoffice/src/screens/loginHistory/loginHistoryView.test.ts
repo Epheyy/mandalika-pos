@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LoginEvent } from '@mandalika/api'
 import {
-  appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
+  activeFilterLine, appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistoryView'
 
 const ev = (over: Partial<LoginEvent> = {}): LoginEvent => ({
@@ -108,5 +108,16 @@ describe('appVersionLabel', () => {
   it('is a dash outside the POS', () => {
     expect(appVersionLabel(ev({ app: 'backoffice' }))).toBe('—')
     expect(appVersionLabel(ev({ app: 'other', appVersion: '2.29.0' }))).toBe('—')
+  })
+})
+
+describe('activeFilterLine', () => {
+  const base = { periodChanged: false, from: '2026-12-01', to: '2026-12-07' }
+  it('is empty when nothing differs from the default', () => {
+    expect(activeFilterLine(base)).toBe('')
+  })
+  it('lists each active filter in a fixed order', () => {
+    expect(activeFilterLine({ ...base, periodChanged: true, outletName: 'BSD', resultLabel: 'Gagal', appLabel: 'POS', search: 'rey' }))
+      .toBe('Filter aktif: Outlet BSD · Gagal · Aplikasi POS · cari "rey" · 2026-12-01 sampai 2026-12-07')
   })
 })

@@ -4,21 +4,22 @@ import { KeyRound } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { usePolledQuery } from '../hooks/usePolledQuery'
+import { countLabel } from '../lib/countLabel'
 import { exportToCSV, exportToXLSX } from '../lib/csvUtils'
 import { usePastEndRedirect } from '../lib/pastEndRedirect'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useOutlet } from '../outlet'
-import { Badge } from '../ui/Badge'
 import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
 import { ExportButton } from '../ui/ExportButton'
 import { FilterBar } from '../ui/FilterBar'
 import { PageHeader } from '../ui/PageHeader'
+import { StatusBadge } from '../ui/StatusBadge'
 import { Pagination } from '../ui/Pagination'
 import { useToast } from '../ui/Toast'
 import { exportFilters, loadForExport, toExportRows } from './loginHistory/exportLoginHistory'
 import {
-  DEFAULT_PERIOD, PERIODS, PERIOD_OPTIONS, UNVERIFIED_TERMINAL, appLabel, appVersionLabel, fmtLoginTime, periodRange,
+  activeFilterLine, DEFAULT_PERIOD, PERIODS, PERIOD_OPTIONS, UNVERIFIED_TERMINAL, appLabel, appVersionLabel, fmtLoginTime, periodRange,
   reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistory/loginHistoryView'
 import { PAGING_SCHEMA, dayOf, dayToQuery, enumOf, pageOf, pageSizeOf, uuidOf } from './reports/reportFilters'
@@ -74,8 +75,8 @@ const COLUMNS: Column<LoginEvent>[] = [
   {
     id: 'result', header: 'Hasil',
     cell: (r) => (r.result === 'success'
-      ? <Badge tone="success">Berhasil</Badge>
-      : <Badge tone="danger">{['Gagal', reasonLabel(r.reason)].filter(Boolean).join(' - ')}</Badge>),
+      ? <StatusBadge tone="ok" label="Berhasil" />
+      : <StatusBadge tone="danger" label={['Gagal', reasonLabel(r.reason)].filter(Boolean).join(' - ')} />),
   },
   { id: 'app', header: 'Aplikasi', cell: (r) => appLabel(r.app) },
   {
@@ -157,12 +158,21 @@ export default function LoginHistory() {
   const showOutlet = canSwitch && outlets.length > 1
   const outletOptions = [{ value: '', label: 'Semua' }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]
   const activeCount = [periode !== DEFAULT_PERIOD, result, app, outletId, search].filter(Boolean).length
+  const filterLine = activeFilterLine({
+    periodChanged: periode !== DEFAULT_PERIOD,
+    from,
+    to,
+    outletName: outletId ? outlets.find((o) => o.id === outletId)?.name : undefined,
+    resultLabel: result ? RESULT_OPTIONS.find((o) => o.value === result)?.label : undefined,
+    appLabel: app ? appLabel(app) : undefined,
+    search,
+  })
 
   return (
     <div className="p-6 space-y-5">
       <PageHeader
         title="Riwayat Login"
-        count={`${total} percobaan`}
+        meta={q.data ? countLabel(total, 'percobaan') : undefined}
         subtitle="Percobaan masuk ke POS dan Backoffice, terbaru di atas."
         actions={
           <>
@@ -175,8 +185,9 @@ export default function LoginHistory() {
         activeCount={activeCount}
         onReset={() => setState({ periode: DEFAULT_PERIOD, dari: '', sampai: '', hasil: '', app: '', outlet: '', q: '', hal: 1 })}
       >
-        <FilterBar.Select label="Periode" value={periode} onChange={(v) => setState({ periode: v, hal: 1 })} options={PERIOD_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Periode" value={periode} onChange={(v) => setState({ periode: v, hal: 1 })} options={PERIOD_OPTIONS} />
         {periode === 'sendiri' && (
+          <FilterBar.Field label="Rentang tanggal">
           <div className="flex items-center gap-2 text-[13px] text-ink-700">
             <input
               type="date" aria-label="Dari" value={from} max={to}
@@ -190,21 +201,26 @@ export default function LoginHistory() {
               className="h-10 rounded-xl bg-paper-1 px-3 font-bold text-ink-900"
             />
           </div>
+          </FilterBar.Field>
         )}
-        <FilterBar.Select label="Hasil" value={result} onChange={(v) => setState({ hasil: v, hal: 1 })} options={RESULT_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Hasil" value={result} onChange={(v) => setState({ hasil: v, hal: 1 })} options={RESULT_OPTIONS} />
         {isAdmin && (
-          <FilterBar.Select label="Aplikasi" value={app} onChange={(v) => setState({ app: v, hal: 1 })} options={APP_OPTIONS} />
+          <FilterBar.Select labelPosition="above" label="Aplikasi" value={app} onChange={(v) => setState({ app: v, hal: 1 })} options={APP_OPTIONS} />
         )}
         {showOutlet && (
-          <FilterBar.Select label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
+          <FilterBar.Select labelPosition="above" label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
         )}
         <FilterBar.Search
+          labelPosition="above"
           label="Cari email, nama atau IP" placeholder="Cari email, nama, IP" value={state.q}
           onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })}
         />
       </FilterBar>
+      {filterLine && <p className="text-xs font-bold text-ink-700">{filterLine}</p>}
       <DataTable
         caption="Riwayat percobaan masuk"
+        title="Riwayat login"
+        titleCount={q.data ? total : undefined}
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}
