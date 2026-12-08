@@ -3,6 +3,7 @@ import type { Promotion } from '@mandalika/api'
 import { Plus } from 'lucide-react'
 import { api } from '../../api'
 import { countLabel } from '../../lib/countLabel'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
@@ -86,13 +87,15 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
     [list],
   )
 
+  // The count stays on screen while a page or sort refetches; a new filter drops it.
+  const shownTotal = useLastKnown(list.loaded ? list.total : undefined, `${state.q}|${state.jenis}|${state.status}`)
   const totalPages = Math.max(1, Math.ceil(list.total / state.per))
 
   return (
     <>
       <PageHeader
         title="Promosi"
-        meta={list.loaded ? countLabel(list.total, 'promosi') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'promosi')}
         tabs={tabs}
         actions={
           <>
@@ -105,7 +108,7 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
       />
 
       <MessageStrip tone="info">
-        Promo otomatis diterapkan di kasir saat syarat terpenuhi. Perubahan tersedia di tablet setelah sinkron berikutnya. Promo yang tidak otomatis ditambahkan kasir lewat panel Promo.
+        Promo otomatis diterapkan di kasir saat syarat terpenuhi. Promo yang tidak otomatis ditambahkan kasir lewat panel Promo. Perubahan tersedia di tablet setelah sinkron berikutnya.
       </MessageStrip>
 
       <PromoListFilters kind="promotions" state={state} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
@@ -114,7 +117,7 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
         rows={list.rows}
         today={today}
         loading={list.loading}
-        total={list.loaded ? list.total : undefined}
+        total={shownTotal}
         onCreate={() => openEditor({ baru: true, ubah: '' })}
         error={list.error ? 'Daftar promosi gagal dimuat.' : null}
         onRetry={() => void list.refetch()}

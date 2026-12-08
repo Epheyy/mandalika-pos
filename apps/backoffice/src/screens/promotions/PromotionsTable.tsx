@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import type { Promotion } from '@mandalika/api'
-import { Copy, Edit2, Tag, Trash2 } from 'lucide-react'
+import { Copy, Edit2, Plus, Tag, Trash2 } from 'lucide-react'
 import { PROMOTION_STATUS, labelOf } from '../../lib/labels'
 import { Badge } from '../../ui/Badge'
-import { Plus } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -91,7 +90,7 @@ export function PromotionsTable({ rows, today, loading, total, onCreate, error, 
           icon={<Tag />}
           title={filtered ? 'Tidak ada promosi yang cocok' : 'Belum ada promosi'}
           subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat promosi pertama supaya bisa dipakai kasir di tablet.'}
-          action={!filtered && onCreate ? <Button icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah promosi</Button> : undefined}
+          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah promosi</Button> : undefined}
         />
       }
       footer={footer}

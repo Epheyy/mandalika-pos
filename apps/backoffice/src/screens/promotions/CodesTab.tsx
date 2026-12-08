@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { newIdempotencyKey } from '../../lib/inventoryApproval'
 import { countLabel } from '../../lib/countLabel'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
@@ -153,13 +154,15 @@ export function CodesTab({ tabs }: CodesTabProps) {
     [list],
   )
 
+  // The count stays on screen while a page or sort refetches; a new filter drops it.
+  const shownTotal = useLastKnown(list.loaded ? list.total : undefined, `${state.q}|${state.jenis}|${state.status}`)
   const totalPages = Math.max(1, Math.ceil(list.total / state.per))
 
   return (
     <>
       <PageHeader
         title="Promosi"
-        meta={list.loaded ? countLabel(list.total, 'kode') : undefined}
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'kode')}
         tabs={tabs}
         actions={
           <>
@@ -179,7 +182,7 @@ export function CodesTab({ tabs }: CodesTabProps) {
         promotions={promotions}
         today={today}
         loading={list.loading}
-        total={list.loaded ? list.total : undefined}
+        total={shownTotal}
         onCreate={() => openEditor({ baru: true, ubah: '' })}
         error={list.error ? 'Daftar kode diskon gagal dimuat.' : null}
         onRetry={() => void list.refetch()}

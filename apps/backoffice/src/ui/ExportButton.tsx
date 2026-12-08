@@ -113,7 +113,7 @@ export function ExportButton({
     <div className="relative inline-flex flex-col items-end" ref={root}>
       {showReason ? (
         <div className="flex items-center gap-2">
-          <DisabledHint id={reasonId}>{emptyReason}</DisabledHint>
+          <DisabledHint id={reasonId} className="whitespace-nowrap">{emptyReason}</DisabledHint>
           {button}
         </div>
       ) : (

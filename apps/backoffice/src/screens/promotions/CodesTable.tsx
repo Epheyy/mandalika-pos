@@ -94,7 +94,7 @@ export function CodesTable({ rows, promotions, today, loading, total, onCreate, 
           icon={<Tag />}
           title={filtered ? 'Tidak ada kode yang cocok' : 'Belum ada kode diskon'}
           subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat kode pertama supaya kasir bisa memasukkannya di tablet.'}
-          action={!filtered && onCreate ? <Button icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah kode</Button> : undefined}
+          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah kode</Button> : undefined}
         />
       }
       footer={footer}
