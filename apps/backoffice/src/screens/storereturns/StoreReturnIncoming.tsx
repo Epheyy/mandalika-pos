@@ -38,7 +38,7 @@ export function StoreReturnIncoming({ onOpen, onTotal }: { onOpen: (id: string) 
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const loadedTotal = useLastKnown(q.data ? total : undefined, state.q)
+  const loadedTotal = useLastKnown(q.data ? total : undefined, state.q, q.data)
   // Tell the parent header; clear on leaving the tab so a stale count never shows.
   useEffect(() => {
     onTotal?.(loadedTotal)

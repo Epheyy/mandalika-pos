@@ -133,11 +133,11 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
 
   const q = usePolledQuery(
     () => api.listRequisitions({ ...(status ? { status } : {}), page, limit: pageSize }),
-    [status, page, pageSize],
+    [status, page, pageSize, outletId],
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const shownTotal = useLastKnown(q.data ? total : undefined, status)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${outletId}`, q.data)
 
   return (
     <div className="p-6 space-y-5">

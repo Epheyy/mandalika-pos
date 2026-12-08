@@ -45,7 +45,7 @@ export function useProductsList(categories: readonly Category[]) {
   const total = query.data?.meta?.total ?? 0
   // The count shown in the header and list title survives a page / size / sort change; a new filter or outlet drops it.
   const countKey = `${outletId}|${JSON.stringify({ ...filter, sort: undefined })}`
-  const knownTotal = useLastKnown(query.data ? total : undefined, countKey)
+  const knownTotal = useLastKnown(query.data ? total : undefined, countKey, query.data)
 
   // The server answers total 0 beyond the last page: ask for the real total once, then step back to the last page.
   const pastEnd = query.data !== undefined && isPastLastPage(hal, rows.length)

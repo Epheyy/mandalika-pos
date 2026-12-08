@@ -123,11 +123,11 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
 
   const q = usePolledQuery(
     () => api.listStoreReturns({ ...(status ? { status } : {}), ...(state.q ? { q: state.q } : {}), page, limit: pageSize }),
-    [status, state.q, page, pageSize, tab],
+    [status, state.q, page, pageSize, tab, outletId],
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${state.q}|${tab}`)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${state.q}|${tab}|${outletId}`, q.data)
   const headerTotal = tab === 'outlet' ? shownTotal : incomingTotal
   const activeCount = (status ? 1 : 0) + (state.q ? 1 : 0)
 

@@ -77,8 +77,8 @@ export default function SyncReview() {
   const total = q.data?.meta?.total ?? 0
   const openNow = q.data?.openCount
   // Kept across page / size changes. The Terbuka count ignores the filters; the list total follows them.
-  const openCount = useLastKnown(openNow)
-  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${outletId}|${reviewCode}`)
+  const openCount = useLastKnown(openNow, '', q.data)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${outletId}|${reviewCode}`, q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // Resolving the last row on a later page (here or by another user) leaves it empty.

@@ -138,7 +138,7 @@ export default function LoginHistory() {
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
   // Kept across page / size changes; any filter change drops it.
-  const shownTotal = useLastKnown(q.data ? total : undefined, [from, to, result, app, outletId, search].join('|'))
+  const shownTotal = useLastKnown(q.data ? total : undefined, [from, to, result, app, outletId, search].join('|'), q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   usePastEndRedirect(q, page, rows.length, totalPages, (p) => setState({ hal: p }, { replace: true }))
 

@@ -137,8 +137,8 @@ export default function Customers() {
   // No count until the query has answered: a loading list must not read "0 pelanggan".
   const registeredNow = isNarrowed ? allQ.data?.meta?.total : cq.data ? total : undefined
   // Counts survive a page, sort or page-size change; a new filter drops them (they are about that filter).
-  const registered = useLastKnown(registeredNow, isNarrowed ? 'narrowed' : 'all') ?? null
-  const matching = useLastKnown(cq.data ? total : undefined, `${search}|${tagId}|${segmentId}`)
+  const registered = useLastKnown(registeredNow, isNarrowed ? 'narrowed' : 'all', isNarrowed ? allQ.data : cq.data) ?? null
+  const matching = useLastKnown(cq.data ? total : undefined, `${search}|${tagId}|${segmentId}`, cq.data)
   const filterSummary = describeCustomerFilters(
     { q: search, sort, tagId, segmentId },
     (id) => allTags.find((t) => t.id === id)?.name,

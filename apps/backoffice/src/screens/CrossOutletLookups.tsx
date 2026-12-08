@@ -40,7 +40,7 @@ export default function CrossOutletLookups() {
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
   // No filters here, so the count only ever needs to survive a page / size change.
-  const shownTotal = useLastKnown(q.data ? total : undefined)
+  const shownTotal = useLastKnown(q.data ? total : undefined, '', q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   usePastEndRedirect(q, page, rows.length, totalPages, setPage)
 

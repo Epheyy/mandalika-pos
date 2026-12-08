@@ -151,8 +151,8 @@ export default function ErpOutboxScreen() {
   const rows = q.data?.items ?? []
   const total = q.data?.meta?.total ?? 0
   // Kept across page / size changes. The status-tab counts ignore every filter; the list total follows status and Jenis.
-  const counts = useLastKnown(q.data?.counts)
-  const shownTotal = useLastKnown(q.data ? total : undefined, `${status ?? ''}|${kind}`)
+  const counts = useLastKnown(q.data?.counts, '', q.data)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status ?? ''}|${kind}`, q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // A pasted or stale page number past the end (or the last row of a later page retried away): step back.

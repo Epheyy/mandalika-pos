@@ -66,6 +66,8 @@ export function usePromoList<T extends { id: string }>(
     rows,
     total,
     loaded: query.data !== undefined,
+    /** The response object the rows and total come from (identity changes with every answer). */
+    data: query.data,
     loading: query.loading || pastEnd,
     error: query.error,
     refetch: query.refetch,

@@ -96,9 +96,11 @@ export default function SettingsScreen() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Pengaturan" subtitle="Pengaturan berlaku untuk semua outlet" />
-
-      <Tabs value={section} onChange={setSection} label="Bagian Pengaturan" tabs={sections.map((t) => ({ ...t, dirty: markers.tabs.has(t.id) }))} />
+      <PageHeader
+        title="Pengaturan"
+        subtitle="Pengaturan berlaku untuk semua outlet"
+        tabs={<Tabs variant="underline" value={section} onChange={setSection} label="Bagian Pengaturan" tabs={sections.map((t) => ({ ...t, dirty: markers.tabs.has(t.id) }))} />}
+      />
       <MessageStrip tone="info">Tablet mengambil perubahan saat sinkron berikutnya.</MessageStrip>
 
       {/* ── Outlet & Gudang ── */}

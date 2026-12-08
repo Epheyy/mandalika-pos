@@ -69,8 +69,8 @@ export default function ApprovalQueue() {
   // The pending count ignores the Jenis filter; an admin's Outlet filter narrows it. `total` is what all filters leave.
   const pendingNow = q.data?.pendingCount
   // Kept across page / size changes; the filters that change what the counts mean reset them.
-  const pendingCount = useLastKnown(pendingNow, `${outlet}|${headerOutletId}`)
-  const shownTotal = useLastKnown(q.data ? total : undefined, `${outlet}|${kind}|${headerOutletId}`)
+  const pendingCount = useLastKnown(pendingNow, `${outlet}|${headerOutletId}`, q.data)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${outlet}|${kind}|${headerOutletId}`, q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // Approving or rejecting the last row of a later page leaves it empty: step back.
