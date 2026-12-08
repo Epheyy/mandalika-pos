@@ -4,6 +4,7 @@ import { Edit2, Mail, Phone, Star, Trash2, Users } from 'lucide-react'
 import { BRAND } from '../../lib/brand'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
+import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { tagChipClasses } from './tagColors'
 
@@ -20,13 +21,16 @@ interface CustomersTableProps {
   query?: string
   /** The customer whose edit panel is open (row tint). */
   selectedId?: string | null
+  /** Matching customers across all pages; shown in the list title once known. */
+  total?: number
+  onManageSegments: () => void
   onOpen: (c: Customer) => void
   onEdit: (c: Customer) => void
   onDelete: (c: Customer) => void
   footer?: ReactNode
 }
 
-export function CustomersTable({ rows, loading, error, onRetry, showPoints, filtered, query, selectedId, onOpen, onEdit, onDelete, footer }: CustomersTableProps) {
+export function CustomersTable({ rows, loading, error, onRetry, showPoints, filtered, query, selectedId, total, onManageSegments, onOpen, onEdit, onDelete, footer }: CustomersTableProps) {
   const columns: Column<Customer>[] = [
     {
       id: 'customer',
@@ -105,6 +109,9 @@ export function CustomersTable({ rows, loading, error, onRetry, showPoints, filt
   return (
     <DataTable
       caption="Daftar pelanggan"
+      title="Daftar pelanggan"
+      titleCount={total}
+      titleActions={<Button variant="ghost" size="sm" onClick={onManageSegments}>Kelola segmen</Button>}
       columns={columns}
       rows={rows}
       rowKey={(c) => c.id}

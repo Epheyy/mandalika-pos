@@ -30,6 +30,7 @@ import { IconButton } from '../ui/IconButton'
 import { EmptyState } from '../ui/EmptyState'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
+import { countLabel, formatCount } from '../lib/countLabel'
 import { useToast } from '../ui/Toast'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useListState } from '../lib/router/useListState'
@@ -132,8 +133,8 @@ export default function Customers() {
   const allQ = usePolledQuery(() => (isNarrowed ? api.listCustomers(1, 1, '', 'belanja', '', '') : Promise.resolve(null)), [isNarrowed], 300_000)
   // The page query and the headline total are separate reads: every change to the customer set refreshes both.
   const refreshCounts = () => Promise.all([cq.refetch(), allQ.refetch()])
-  const registered = isNarrowed ? (allQ.data?.meta?.total ?? null) : total
-  const registeredText = registered === null ? '…' : String(registered)
+  // No count until the query has answered: a loading list must not read "0 pelanggan".
+  const registered = isNarrowed ? (allQ.data?.meta?.total ?? null) : cq.data ? total : null
   const filterSummary = describeCustomerFilters(
     { q: search, sort, tagId, segmentId },
     (id) => allTags.find((t) => t.id === id)?.name,
@@ -368,19 +369,29 @@ export default function Customers() {
         <div className="p-6 space-y-5">
           <PageHeader
         title="Pelanggan"
-        subtitle={isNarrowed ? `${registeredText} pelanggan terdaftar · ${total} cocok` : `${registeredText} pelanggan terdaftar`}
+        meta={
+          registered === null
+            ? undefined
+            : isNarrowed
+              ? `${countLabel(registered, 'pelanggan terdaftar')} · ${formatCount(total)} cocok`
+              : countLabel(registered, 'pelanggan terdaftar')
+        }
+        tabs={
+          <Tabs
+            variant="underline"
+            label="Tampilan pelanggan"
+            value={view}
+            onChange={setView}
+            tabs={[
+              { id: 'daftar', label: 'Daftar' },
+              { id: 'pengingat', label: 'Pengingat' },
+              { id: 'duplikat', label: dupCount ? `Duplikat (${dupCount})` : 'Duplikat' },
+              { id: 'loyalitas', label: 'Loyalitas' },
+            ]}
+          />
+        }
         actions={
           <>
-            <Tabs
-              value={view}
-              onChange={setView}
-              tabs={[
-                { id: 'daftar', label: 'Daftar' },
-                { id: 'pengingat', label: 'Pengingat' },
-                { id: 'duplikat', label: dupCount ? `Duplikat (${dupCount})` : 'Duplikat' },
-                { id: 'loyalitas', label: 'Loyalitas' },
-              ]}
-            />
             {view === 'daftar' && (
               <>
                 <ImportExportMenu
@@ -559,34 +570,34 @@ export default function Customers() {
         </Card>
       ) : (
         <>
-          <FilterBar
-            onReset={() => setList({ q: '', urut: 'belanja', tag: '', segmen: '', hal: 1 })}
-            activeCount={activeFilters}
-            actions={<Button variant="secondary" size="sm" onClick={() => setSegModalOpen(true)}>Kelola Segmen</Button>}
-          >
+          <FilterBar onReset={() => setList({ q: '', urut: 'belanja', tag: '', segmen: '', hal: 1 })} activeCount={activeFilters}>
             <FilterBar.Search
+              labelPosition="above"
               label="Cari pelanggan"
-              placeholder="Cari nama / telepon / email..."
+              placeholder="Nama, telepon, email"
               value={search}
               onChange={(q) => setList({ q, hal: 1 }, { replace: true })}
             />
-            <FilterBar.Chips
-              label="Urutkan"
-              items={[{ id: 'belanja', label: 'Belanja Tertinggi' }, { id: 'terbaru', label: 'Terbaru' }]}
-              value={sort}
-              onChange={(urut) => setList({ urut, hal: 1 })}
-            />
             <FilterBar.Select
+              labelPosition="above"
               label="Tag"
               value={tagId}
               onChange={(tag) => setList({ tag, hal: 1 })}
               options={[{ value: '', label: 'Semua tag' }, ...allTags.map((t) => ({ value: t.id, label: t.name }))]}
             />
             <FilterBar.Select
+              labelPosition="above"
               label="Segmen"
               value={segmentId}
               onChange={(segmen) => setList({ segmen, hal: 1 })}
               options={[{ value: '', label: 'Semua segmen' }, ...allSegments.map((sg) => ({ value: sg.id, label: sg.name }))]}
+            />
+            <FilterBar.Select
+              labelPosition="above"
+              label="Urutkan"
+              value={sort}
+              onChange={(urut) => setList({ urut, hal: 1 })}
+              options={[{ value: 'belanja', label: 'Belanja tertinggi' }, { value: 'terbaru', label: 'Terbaru' }]}
             />
           </FilterBar>
           <CustomersTable
@@ -595,6 +606,8 @@ export default function Customers() {
             error={cq.error ? `Daftar pelanggan gagal dimuat: ${cq.error}` : null}
             onRetry={() => void cq.refetch()}
             showPoints={loyalty.enabled}
+            total={cq.data ? total : undefined}
+            onManageSegments={() => setSegModalOpen(true)}
             filtered={activeFilters > 0}
             query={search}
             selectedId={editor?.customer?.id ?? null}

@@ -107,7 +107,7 @@ export const routeBackFlow = async (page: ScenarioPage) => {
   // (f) junk values fall back to the defaults
   await deepLink(page, '#/pelanggan/daftar?urut=zzz&hal=-3&tag=nope&per=7')
   await page.getByText('Pelanggan 1', { exact: true }).waitFor()
-  check((await page.getByRole('button', { name: 'Belanja Tertinggi' }).getAttribute('aria-pressed')) === 'true', 'a junk sort shows the default')
+  check((await page.getByLabel('Urutkan').inputValue()) === 'belanja', 'a junk sort shows the default')
   check(last().page === '1' && last().limit === String(PAGE_SIZE) && last().sort === 'belanja', `junk page, size and sort fall back: ${JSON.stringify(last())}`)
   results.push({ step: 'junk-values' })
   return results
