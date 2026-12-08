@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Download } from 'lucide-react'
 import { Button } from './Button'
+import { DisabledHint } from './DisabledHint'
 
 export type ExportFormat = 'csv' | 'xlsx'
 
@@ -16,6 +17,8 @@ export interface ExportButtonProps {
   onExport: (format: ExportFormat) => Promise<void> | void
   /** Disabled at rowCount 0 as well. */
   disabled?: boolean
+  /** Why the button is off at zero rows ("Belum ada data untuk diunduh."): shown beside it and tied to it with aria-describedby. Off by default. */
+  emptyReason?: string
 }
 
 const FORMAT_NAME: Record<ExportFormat, string> = { csv: 'CSV', xlsx: 'Excel' }
@@ -39,12 +42,14 @@ export function ExportButton({
   filterSummary,
   onExport,
   disabled,
+  emptyReason,
 }: ExportButtonProps) {
   const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const reasonId = useId()
 
   useEffect(() => {
     if (!menu) return
@@ -76,12 +81,12 @@ export function ExportButton({
   }
 
   const off = disabled || rowCount === 0
+  const showReason = !!emptyReason && rowCount === 0
   const count = rowCount === null ? null : <span aria-hidden="true"> · {rowCount}</span>
   const single = formats.length === 1 ? formats[0] : null
   const name = single ? exportButtonName(single, qualifier) : ['Unduh', qualifier].filter(Boolean).join(' ')
 
-  return (
-    <div className="relative inline-flex flex-col items-end" ref={root}>
+  const button = (
       <Button
         variant="secondary"
         size="sm"
@@ -89,6 +94,7 @@ export function ExportButton({
         disabled={off}
         loading={busy}
         aria-label={name}
+        aria-describedby={showReason ? reasonId : undefined}
         title={tooltip(single ? name : `${name} (${formats.map((f) => FORMAT_NAME[f]).join(' / ')})`, rowCount, filterSummary)}
         {...(single
           ? { onClick: () => void run(single) }
@@ -101,6 +107,18 @@ export function ExportButton({
         )}
         {count}
       </Button>
+  )
+
+  return (
+    <div className="relative inline-flex flex-col items-end" ref={root}>
+      {showReason ? (
+        <div className="flex items-center gap-2">
+          <DisabledHint id={reasonId}>{emptyReason}</DisabledHint>
+          {button}
+        </div>
+      ) : (
+        button
+      )}
       {!single && menu && (
         <div
           id={menuId}

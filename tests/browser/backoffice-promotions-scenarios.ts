@@ -175,8 +175,8 @@ async function listAndFilters(page: ScenarioPage, state: State, results: object[
   }
   results.push({ step: 'default-page-and-badges' })
 
-  // a status chip and a search are server parameters AND URL state; the page returns to 1
-  await page.getByRole('button', { name: 'Terjadwal', exact: true }).click()
+  // a status select and a search are server parameters AND URL state; the page returns to 1
+  await page.getByLabel('Status', { exact: true }).selectOption('terjadwal')
   await page.waitForFunction(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('status') === 'terjadwal')
   await page.getByText('1 promosi', { exact: true }).waitFor()
   check(lastList(state.calls, '/promotions')!.query.status === 'terjadwal', 'status reaches the server')
@@ -189,7 +189,7 @@ async function listAndFilters(page: ScenarioPage, state: State, results: object[
   await page.reload()
   await page.getByText('1 promosi', { exact: true }).waitFor()
   check((await page.getByLabel('Cari promosi').inputValue()) === 'Raya', 'search text survives a reload')
-  check((await page.getByRole('button', { name: 'Terjadwal', exact: true }).getAttribute('aria-pressed')) === 'true', 'status chip survives a reload')
+  check((await page.getByLabel('Status', { exact: true }).inputValue()) === 'terjadwal', 'status select survives a reload')
   state.calls.length = 0
   const filtered = await captureCsv(page, async () => {
     await page.getByRole('button', { name: 'Unduh', exact: true }).click()
@@ -337,7 +337,7 @@ async function activationFromEditor(page: ScenarioPage, state: State, results: o
   const confirm = page.getByRole('alertdialog')
   const writes = () => state.calls.filter((c) => c.method !== 'GET' && c.path.startsWith('/promotions'))
   // a new promotion, active by default: Simpan asks; Batal leaves the editor open with the form, sends nothing
-  await page.getByRole('button', { name: 'Tambah Promosi', exact: true }).click()
+  await page.getByRole('button', { name: 'Tambah promosi', exact: true }).click()
   await dialog.getByLabel('Nama Promosi *').fill('Promo Baru Aktif')
   await dialog.getByLabel('Nilai Diskon (1% – 100%) *', { exact: true }).fill('10') // a plain percentage promotion needs a value > 0
   check((await dialog.getByRole('switch', { name: 'Promosi Aktif', exact: true }).getAttribute('aria-checked')) === 'true', 'a new promotion is active by default')
@@ -404,7 +404,7 @@ async function codesTab(page: ScenarioPage, state: State, results: object[]) {
   await rowOf(page, 'Raw-Mixed').waitFor()
   await rowOf(page, 'Raw-Mixed').getByText(/Tertaut: Raya Aktif Baru/).waitFor()
   await rowOf(page, 'Raw-Mixed').getByText('Khusus: Synthetic Customer').waitFor()
-  await page.getByText('2 kode diskon', { exact: true }).waitFor()
+  await page.getByText('2 kode', { exact: true }).waitFor()
   results.push({ step: 'codes-list' })
 
   // an untouched edit keeps the code as stored (mixed case), the holder, the quota and the per-customer cap
@@ -572,7 +572,7 @@ export async function spinWheelPromoForm(page: ScenarioPage) {
   const confirm = page.getByRole('alertdialog')
   const writes = () => state.calls.filter((c) => c.method !== 'GET' && c.path.startsWith('/promotions'))
 
-  await page.getByRole('button', { name: 'Tambah Promosi', exact: true }).click()
+  await page.getByRole('button', { name: 'Tambah promosi', exact: true }).click()
   await dialog.getByLabel('Nama Promosi *').fill('Spin Akhir Tahun')
   // positive control: a plain type shows the product-scope picker, so the locator below matches something
   const scopePicker = dialog.getByText('Varian Spesifik (opsional)', { exact: true })

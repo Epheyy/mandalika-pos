@@ -4,9 +4,11 @@ import { Layers, Plus } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { newIdempotencyKey } from '../../lib/inventoryApproval'
+import { countLabel } from '../../lib/countLabel'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { useConfirm } from '../../ui/ConfirmDialog'
@@ -157,17 +159,18 @@ export function CodesTab({ tabs }: CodesTabProps) {
     <>
       <PageHeader
         title="Promosi"
-        count={list.loaded ? `${list.total} kode diskon` : undefined}
-        subtitle="Kode yang dimasukkan kasir. Perubahan dipakai tablet setelah sinkron berikutnya."
+        meta={list.loaded ? countLabel(list.total, 'kode') : undefined}
+        tabs={tabs}
         actions={
           <>
-            {tabs}
-            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} />
+            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} emptyReason="Belum ada data untuk diunduh." />
             <Button variant="secondary" icon={<Layers className="h-4 w-4" />} onClick={openBatch}>Buat Massal</Button>
-            <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openEditor({ baru: true, ubah: '' })}>Tambah Kode</Button>
+            <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openEditor({ baru: true, ubah: '' })}>Tambah kode</Button>
           </>
         }
       />
+
+      <MessageStrip tone="info">Kode yang dimasukkan kasir. Perubahan tersedia di tablet setelah sinkron berikutnya.</MessageStrip>
 
       <PromoListFilters kind="codes" state={state} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
 
@@ -176,6 +179,8 @@ export function CodesTab({ tabs }: CodesTabProps) {
         promotions={promotions}
         today={today}
         loading={list.loading}
+        total={list.loaded ? list.total : undefined}
+        onCreate={() => openEditor({ baru: true, ubah: '' })}
         error={list.error ? 'Daftar kode diskon gagal dimuat.' : null}
         onRetry={() => void list.refetch()}
         selectedId={editingId}
