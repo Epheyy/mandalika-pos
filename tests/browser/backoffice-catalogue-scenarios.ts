@@ -117,8 +117,8 @@ export const catalogueIdleFlow = async (page: ScenarioPage) => {
   live.stock = 7
   await page.waitForTimeout(300)
   await deepLink(page, '#/ringkasan')
-  await page.getByText('Penjualan', { exact: true }).first().waitFor()
-  const kpi = async () => (await page.locator('p', { hasText: /^Penjualan$/ }).locator('xpath=following-sibling::p[1]').innerText()).replace(/\s/g, '')
+  await page.locator('[data-kpi="Penjualan bersih"]').waitFor()
+  const kpi = async () => (await page.locator('[data-kpi="Penjualan bersih"]').innerText()).replace(/\s/g, '')
   await page.waitForFunction(() => /Rp300\.000/.test(document.body.innerText.replace(/\s/g, '')))
   const first = await kpi()
   await page.waitForTimeout(300)

@@ -16,9 +16,9 @@ import { hasRefundIn, isRefundedStatus, methodNetRows, refundedMoney, refundSlic
 export type Period = 'today' | '7d' | '30d' | 'all'
 
 export const PERIOD_TABS: ReadonlyArray<{ id: Period; label: string }> = [
-  { id: 'today', label: 'Hari Ini' },
-  { id: '7d', label: '7 Hari' },
-  { id: '30d', label: '30 Hari' },
+  { id: 'today', label: 'Hari ini' },
+  { id: '7d', label: '7 hari' },
+  { id: '30d', label: '30 hari' },
   { id: 'all', label: 'Semua' },
 ]
 
@@ -257,7 +257,7 @@ export function buildTrend(
     const months = eachMonthOfInterval({ start: startOfMonth(min), end: now })
     const byMonth = new Map<string, TrendPoint>()
     const points = months.map((m) => {
-      const p: TrendPoint = { label: format(m, 'MMM yy', { locale: idLocale }), revenue: 0, orders: 0 }
+      const p: TrendPoint = { label: format(m, 'MMM yyyy', { locale: idLocale }), revenue: 0, orders: 0 }
       byMonth.set(format(m, 'yyyy-MM'), p)
       return p
     })

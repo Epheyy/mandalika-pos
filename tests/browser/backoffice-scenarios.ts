@@ -80,11 +80,11 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     await navTo(page, 'dashboard');
     // T7: the revenue KPI is net; its subtitle shows Kotor / Refund (was "N transaksi"), proving the refund side loaded.
     const money=(n*1000).toLocaleString('id-ID');
-    await page.getByText(new RegExp('^Kotor Rp\\s*'+money.replace(/\./g,'\\.')+'\\s*/ Refund Rp\\s*0$')).waitFor();
-    const kpiValue=(await page.locator('p',{hasText:/^Penjualan$/}).locator('xpath=following-sibling::p[1]').innerText()).replace(/\s/g,'');
+    await page.getByText(new RegExp('^Kotor Rp\\s*'+money.replace(/\./g,'\\.')+'\\s*· Refund Rp\\s*0$')).waitFor();
+    const kpiValue=(await page.locator('[data-kpi="Penjualan bersih"]').innerText()).replace(/\s/g,'');
     check(kpiValue===`Rp${money}`,'dashboard net KPI value');
     const dashboard=await page.locator('main').innerText();
-    check(dashboard.includes('Tren Penjualan (Bersih)'),'dashboard net trend heading');
+    check(dashboard.includes('Penjualan bersih'),'dashboard net sales card');
     check(page.__a26.calls.some(c=>c.path.endsWith('/orders')&&c.dateBasis==='refund'),'dashboard refund-basis request');
     check(dashboard.includes(`Rp ${(n*1000).toLocaleString('id-ID')}`)||dashboard.replace(/\s/g,'').includes(`Rp${(n*1000).toLocaleString('id-ID')}`),'dashboard total');
     check(dashboard.includes('Product 200'),'last-page low stock missing');
@@ -129,7 +129,7 @@ export const backofficeChecks = async (page: ScenarioPage) => {
   check((await page.locator('main').innerText()).includes('1000 transaksi'),'complete snapshot lost');
   results.push({laterPageFailure:'visible error; no partial CSV; list snapshot retained'});
   await navTo(page, 'dashboard');
-  await page.getByRole('alert').filter({hasText:'Gagal memuat data lengkap'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Data penjualan belum dapat dimuat lengkap'}).waitFor();
   results.push({dashboardInitialFailure:'error instead of prefix KPIs'});
   page.__a26.fail=null;
   return results;
