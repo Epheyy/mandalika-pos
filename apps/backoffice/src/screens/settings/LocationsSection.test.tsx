@@ -30,4 +30,16 @@ describe('LocationsSection ERP setup badge', () => {
     expect(badge).toBeGreaterThan(pending)
     expect(badge).toBeLessThan(other)
   })
+
+  it('titles the outlet card with its count and carries the save timing beside the controls', () => {
+    expect(html).toContain('Outlet (2)')
+    expect(html).toContain('Tambah outlet')
+    expect(html).toContain('Tambah gudang')
+    expect(html.match(/Disimpan langsung/g)).toHaveLength(2)
+  })
+
+  it('writes each outlet state as a word beside its switch', () => {
+    expect(html).toContain('>Aktif<')
+    expect(html).toContain('>Nonaktif<')
+  })
 })
