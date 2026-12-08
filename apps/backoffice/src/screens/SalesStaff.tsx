@@ -50,13 +50,15 @@ export default function SalesStaff() {
     setSearch('')
   }
   const activeFilters = (outletId ? 1 : 0) + (status !== 'active' ? 1 : 0) + (search ? 1 : 0)
+  // Status is on its default (Aktif) and nothing else narrows the list: inactive staff may still exist.
+  const onlyDefaultActive = status === 'active' && !outletId && !search
   const columns = salesStaffColumns({ outlets, onEdit: (s) => { setNote(null); void openEditor(s) } })
 
   return (
     <div className="space-y-5 p-6">
       <PageHeader
         title="Tim Sales"
-        meta={q.data ? countLabel(rows.length, 'sales') : undefined}
+        meta={q.data ? `${countLabel(rows.length, 'sales')}${status === 'active' ? ' aktif' : status === 'inactive' ? ' nonaktif' : ''}` : undefined}
         subtitle="Orang yang bisa dipilih sebagai Sales di kasir, per outlet."
         actions={
           <Button icon={<Plus className="h-4 w-4" />} onClick={() => { setNote(null); void openEditor(null) }}>Tambah sales</Button>
@@ -92,8 +94,8 @@ export default function SalesStaff() {
         empty={
           <EmptyState
             icon={<UserRoundCheck />}
-            title={activeFilters > 0 ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada staf. Tambahkan staf agar muncul di layar kasir.'}
-            subtitle={activeFilters > 0 ? 'Filter menyembunyikan semua staf. Atur ulang filter untuk melihat semuanya.' : undefined}
+            title={onlyDefaultActive ? 'Belum ada staf aktif.' : activeFilters > 0 ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada staf. Tambahkan staf agar muncul di layar kasir.'}
+            subtitle={onlyDefaultActive ? 'Staf nonaktif tidak muncul di kasir. Pilih Status Semua untuk melihatnya.' : activeFilters > 0 ? 'Filter menyembunyikan semua staf. Atur ulang filter untuk melihat semuanya.' : undefined}
             action={activeFilters > 0 ? <Button variant="secondary" onClick={resetFilters}>Atur ulang filter</Button> : undefined}
           />
         }

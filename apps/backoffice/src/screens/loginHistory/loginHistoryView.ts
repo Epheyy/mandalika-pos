@@ -115,7 +115,7 @@ export function periodRange(period: string, dari: string, sampai: string, now: D
 }
 
 interface ActiveFilterParts {
-  periodChanged: boolean
+  period: string
   from: string
   to: string
   outletName?: string
@@ -124,14 +124,28 @@ interface ActiveFilterParts {
   search?: string
 }
 
-/** "Filter aktif: Outlet BSD · Gagal · 2026-12-01 sampai 2026-12-07", or '' when nothing differs from the default. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+/** "1–7 Des 2026", or "28 Nov – 3 Des 2026" across months and "31 Des 2025 – 2 Jan 2026" across years. Input YYYY-MM-DD. */
+export function rangeLabel(from: string, to: string): string {
+  const [fy, fm, fd] = from.split('-').map(Number)
+  const [ty, tm, td] = to.split('-').map(Number)
+  if (!fy || !fm || !fd || !ty || !tm || !td) return `${from} sampai ${to}`
+  const mon = (m: number) => MONTHS[m - 1]
+  if (from === to) return `${td} ${mon(tm)} ${ty}`
+  if (fy === ty && fm === tm) return `${fd}–${td} ${mon(tm)} ${ty}`
+  if (fy === ty) return `${fd} ${mon(fm)} – ${td} ${mon(tm)} ${ty}`
+  return `${fd} ${mon(fm)} ${fy} – ${td} ${mon(tm)} ${ty}`
+}
+
+/** "Filter aktif: Outlet BSD · Gagal · 30 hari terakhir", or '' when nothing differs from the default. */
 export function activeFilterLine(p: ActiveFilterParts): string {
   const parts = [
     p.outletName && `Outlet ${p.outletName}`,
     p.resultLabel,
     p.appLabel && `Aplikasi ${p.appLabel}`,
     p.search && `cari "${p.search}"`,
-    p.periodChanged && `${p.from} sampai ${p.to}`,
+    p.period !== DEFAULT_PERIOD && (p.period === 'sendiri' ? rangeLabel(p.from, p.to) : PERIOD_OPTIONS.find((o) => o.value === p.period)?.label),
   ].filter(Boolean) as string[]
   return parts.length ? `Filter aktif: ${parts.join(' · ')}` : ''
 }

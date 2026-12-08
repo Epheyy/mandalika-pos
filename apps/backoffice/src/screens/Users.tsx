@@ -266,7 +266,7 @@ export default function Users() {
       <PageHeader
         title="Pengguna"
         meta={uq.data ? `${countLabel(users.length, 'pengguna')} · ${countLabel(roles.length, 'role kustom')}` : undefined}
-        tabs={<Tabs variant="underline" value={tab} onChange={setTab} tabs={tabStrip} />}
+        tabs={<Tabs variant="underline" label="Tampilan pengguna" value={tab} onChange={setTab} tabs={tabStrip} />}
         actions={
           <>
             {tab === 'users' && (

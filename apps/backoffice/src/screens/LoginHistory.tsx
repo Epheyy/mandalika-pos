@@ -159,7 +159,7 @@ export default function LoginHistory() {
   const outletOptions = [{ value: '', label: 'Semua' }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]
   const activeCount = [periode !== DEFAULT_PERIOD, result, app, outletId, search].filter(Boolean).length
   const filterLine = activeFilterLine({
-    periodChanged: periode !== DEFAULT_PERIOD,
+    period: periode,
     from,
     to,
     outletName: outletId ? outlets.find((o) => o.id === outletId)?.name : undefined,
