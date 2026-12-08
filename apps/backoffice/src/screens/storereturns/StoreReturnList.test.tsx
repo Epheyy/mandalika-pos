@@ -48,7 +48,7 @@ describe('Retur ke Gudang list frame', () => {
     h.outletId = null
     h.user = { role: 'cashier', permissions: [] }
     const html = renderToStaticMarkup(<StoreReturns />)
-    expect(html).not.toContain('Buat Retur')
+    expect(html).not.toContain('Buat retur')
     expect(html).not.toContain('store-return-needs-outlet')
     expect(html).not.toContain('aria-describedby')
   })
@@ -66,7 +66,7 @@ describe('Retur ke Gudang list frame', () => {
     const html = renderToStaticMarkup(<StoreReturns />)
     expect(html).toContain('Retur yang sudah dikirim dan menunggu diterima gudang.')
     expect(html).toContain('Retur masuk (0)')
-    expect(html).not.toContain('Buat Retur')
+    expect(html).not.toContain('Buat retur')
     expect(html).not.toContain('store-return-needs-outlet')
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { StoreReturn } from '@mandalika/api'
 import { ArrowLeft, Plus, Undo2 } from 'lucide-react'
 import { api } from '../../api'
@@ -113,6 +113,8 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
   // Raising a Retur needs one outlet (X-Outlet-Id); the combined view has none, and the server answers 400.
   const needsOutlet = allowCombined && !outletId
   const [state, setState] = useListState(STORE_RETURN_LIST_SCHEMA)
+  // Retur masuk reports its own total so the header count follows the active tab.
+  const [incomingTotal, setIncomingTotal] = useState<number | undefined>(undefined)
   const tab = canIncoming ? storeReturnTabOf(state.tab) : 'outlet'
   const status = storeReturnStatusOf(state.status)
   const page = storeReturnPageOf(state.hal)
@@ -124,13 +126,14 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  const headerTotal = tab === 'outlet' ? (q.data ? total : undefined) : incomingTotal
   const activeCount = (status ? 1 : 0) + (state.q ? 1 : 0)
 
   return (
     <div className="p-6 space-y-5">
       <PageHeader
         title="Retur ke Gudang"
-        meta={tab === 'outlet' ? countLabel(total, 'retur') : undefined}
+        meta={headerTotal === undefined ? undefined : countLabel(headerTotal, 'retur')}
         actions={
           tab === 'outlet' && canRequest ? (
             <Button
@@ -140,7 +143,7 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
               aria-describedby={needsOutlet ? NEEDS_OUTLET_ID : undefined}
               icon={<Plus className="w-4 h-4" />}
             >
-              Buat Retur
+              Buat retur
             </Button>
           ) : undefined
         }
@@ -154,7 +157,7 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
         }
       />
       {tab === 'masuk' ? (
-        <StoreReturnIncoming onOpen={onOpen} />
+        <StoreReturnIncoming onOpen={onOpen} onTotal={setIncomingTotal} />
       ) : (
         <>
           {canRequest && needsOutlet && (
@@ -176,7 +179,7 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
           <DataTable
             caption="Daftar retur ke gudang"
             title="Retur outlet"
-            titleCount={total}
+            titleCount={q.data ? total : undefined}
             columns={COLUMNS}
             rows={rows}
             rowKey={(r) => r.id}

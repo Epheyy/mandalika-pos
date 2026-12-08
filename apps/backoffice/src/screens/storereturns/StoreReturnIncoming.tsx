@@ -1,4 +1,5 @@
 import type { StoreReturn } from '@mandalika/api'
+import { useEffect } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -26,7 +27,7 @@ const COLUMNS: Column<StoreReturn>[] = [
 ]
 
 /** Retur masuk: every sent Retur still waiting at a warehouse, across all outlets. Admin and "Semua Outlet" managers only. */
-export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }) {
+export function StoreReturnIncoming({ onOpen, onTotal }: { onOpen: (id: string) => void; onTotal?: (total: number | undefined) => void }) {
   const [state, setState] = useListState(STORE_RETURN_LIST_SCHEMA)
   const page = storeReturnPageOf(state.hal)
   const pageSize = storeReturnSizeOf(state.per)
@@ -36,6 +37,12 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  const loadedTotal = q.data ? total : undefined
+  // Tell the parent header; clear on leaving the tab so a stale count never shows.
+  useEffect(() => {
+    onTotal?.(loadedTotal)
+    return () => onTotal?.(undefined)
+  }, [loadedTotal, onTotal])
   return (
     <>
       <MessageStrip tone="info">Retur yang sudah dikirim dan menunggu diterima gudang.</MessageStrip>
@@ -45,7 +52,7 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
       <DataTable
         caption="Retur menunggu diterima di gudang"
         title="Retur masuk"
-        titleCount={total}
+        titleCount={loadedTotal}
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

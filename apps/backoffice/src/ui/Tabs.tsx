@@ -31,7 +31,7 @@ const TAB: Record<TabsVariant, { base: string; on: string; off: string }> = {
     off: 'text-ink-700 hover:text-ink-900',
   },
   underline: {
-    base: 'h-10 whitespace-nowrap border-b-2 px-3 text-sm font-semibold tabular-nums transition-colors',
+    base: 'h-10 whitespace-nowrap border-b-2 px-3 focus-visible:ring-inset text-sm font-semibold tabular-nums transition-colors',
     on: 'border-brand-strong text-ink-900',
     off: 'border-transparent text-ink-700 hover:text-ink-900',
   },

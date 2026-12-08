@@ -50,8 +50,6 @@ export default function SalesStaff() {
     setSearch('')
   }
   const activeFilters = (outletId ? 1 : 0) + (status !== 'active' ? 1 : 0) + (search ? 1 : 0)
-  // Status is on its default (Aktif) and nothing else narrows the list: inactive staff may still exist.
-  const onlyDefaultActive = status === 'active' && !outletId && !search
   const columns = salesStaffColumns({ outlets, onEdit: (s) => { setNote(null); void openEditor(s) } })
 
   return (
@@ -83,7 +81,7 @@ export default function SalesStaff() {
 
       <DataTable
         caption="Daftar tim sales"
-        title="Daftar sales"
+        title="Daftar tim sales"
         titleCount={q.data ? rows.length : undefined}
         columns={columns}
         rows={rows}
@@ -94,8 +92,8 @@ export default function SalesStaff() {
         empty={
           <EmptyState
             icon={<UserRoundCheck />}
-            title={onlyDefaultActive ? 'Belum ada staf aktif.' : activeFilters > 0 ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada staf. Tambahkan staf agar muncul di layar kasir.'}
-            subtitle={onlyDefaultActive ? 'Staf nonaktif tidak muncul di kasir. Pilih Status Semua untuk melihatnya.' : activeFilters > 0 ? 'Filter menyembunyikan semua staf. Atur ulang filter untuk melihat semuanya.' : undefined}
+            title={outletId || search ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada sales. Tambahkan sales agar muncul di layar kasir.'}
+            subtitle={outletId || search ? 'Filter menyembunyikan semua sales. Atur ulang filter untuk melihat semuanya.' : undefined}
             action={activeFilters > 0 ? <Button variant="secondary" onClick={resetFilters}>Atur ulang filter</Button> : undefined}
           />
         }

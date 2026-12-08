@@ -86,7 +86,7 @@ export default function SyncReview() {
       <PageHeader title="Tinjauan Sinkron" meta={q.data ? countLabel(openCount, 'item terbuka') : undefined}
         tabs={
           <Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={(v) => setStatus(v)}
-            tabs={[{ id: 'open', label: `Terbuka (${formatCount(openCount)})` }, { id: 'resolved', label: 'Selesai' }]} />
+            tabs={[{ id: 'open', label: q.data ? `Terbuka (${formatCount(openCount)})` : 'Terbuka' }, { id: 'resolved', label: 'Selesai' }]} />
         } />
       <MessageStrip tone="info">
         Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai.

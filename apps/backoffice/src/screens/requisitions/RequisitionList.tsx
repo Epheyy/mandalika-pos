@@ -141,7 +141,7 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Permintaan Barang"
-        meta={countLabel(total, 'permintaan')}
+        meta={q.data ? countLabel(total, 'permintaan') : undefined}
         actions={canRequest ? (
           <Button
             onClick={onCreate}
@@ -150,7 +150,7 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
             aria-describedby={needsOutlet ? NEEDS_OUTLET_ID : undefined}
             icon={<Plus className="w-4 h-4" />}
           >
-            Permintaan Baru
+            Permintaan baru
           </Button>
         ) : undefined}
       />
@@ -172,7 +172,7 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
       <DataTable
         caption="Daftar permintaan barang"
         title="Daftar permintaan"
-        titleCount={total}
+        titleCount={q.data ? total : undefined}
         columns={LIST_COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

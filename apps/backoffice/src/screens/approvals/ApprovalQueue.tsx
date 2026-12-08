@@ -110,6 +110,7 @@ export default function ApprovalQueue() {
       <PageHeader title="Persetujuan Stok" meta={pendingCount === undefined ? undefined : countLabel(pendingCount, 'menunggu')} />
       <MessageStrip tone="info">
         <p>Pengaju tidak dapat menyetujui pengajuannya sendiri.</p>
+        {kind && <p>Angka di bawah judul menghitung semua jenis.</p>}
         {outlet && <p>Dokumen gudang tidak tampil saat satu outlet dipilih.</p>}
       </MessageStrip>
       <FilterBar onReset={() => setState({ outlet: '', jenis: '', hal: 1 })} activeCount={activeCount}>
@@ -120,7 +121,7 @@ export default function ApprovalQueue() {
       <DataTable
         caption="Antrean persetujuan stok"
         title="Menunggu persetujuan"
-        titleCount={total}
+        titleCount={q.data ? total : undefined}
         columns={columns}
         rows={items}
         rowKey={(it) => `${it.type}-${it.id}`}

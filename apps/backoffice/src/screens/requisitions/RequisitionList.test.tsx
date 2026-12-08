@@ -41,7 +41,7 @@ describe('Permintaan Barang list frame', () => {
     h.outletId = null
     h.user = { role: 'cashier', permissions: [] }
     const html = renderToStaticMarkup(<Requisitions />)
-    expect(html).not.toContain('Permintaan Baru')
+    expect(html).not.toContain('Permintaan baru')
     expect(html).not.toContain('requisition-needs-outlet')
     expect(html).not.toContain('aria-describedby')
     h.user = { role: 'admin', permissions: [] }

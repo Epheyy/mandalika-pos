@@ -103,9 +103,6 @@ export default function ErrorLogs() {
               onExport={exportErrorLogs}
               disabled={total === 0}
             />
-            <Button variant="secondary" onClick={() => void q.refetch()}>
-              Muat ulang
-            </Button>
           </>
         }
         tabs={

@@ -219,7 +219,7 @@ export default function LoginHistory() {
       {filterLine && <p className="text-xs font-bold text-ink-700">{filterLine}</p>}
       <DataTable
         caption="Riwayat percobaan masuk"
-        title="Riwayat login"
+        title="Riwayat percobaan masuk"
         titleCount={q.data ? total : undefined}
         columns={COLUMNS}
         rows={rows}
