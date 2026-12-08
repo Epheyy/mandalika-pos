@@ -15,7 +15,6 @@ import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { Tabs } from '../../ui/Tabs'
-import { countLabel } from '../../lib/countLabel'
 import { StatusBadge } from '../../ui/StatusBadge'
 import {
   ALL_STATUSES, KIND_LABEL, KIND_ORDER, STATUS_LABEL, STATUS_ORDER, emptyTitle, humanReason, kindFilterOf, kindLabel, locationText,
@@ -158,7 +157,8 @@ export default function ErpOutboxScreen() {
   }, [q.loading, q.error, q.data, rows.length, page, setState])
 
   const activeStatus = status ?? ALL_STATUSES
-  const activeCount = (state.status !== LIST_SCHEMA.status.default ? 1 : 0) + (kind ? 1 : 0)
+  // Status lives in the tabs, so the reset counts and clears only Jenis.
+  const activeCount = kind ? 1 : 0
 
   const columns: Column<ErpOutboxItem>[] = [
     { id: 'ref', header: 'Dokumen', cell: (r) => <span className="whitespace-nowrap font-bold">{refText(r)}</span> },
@@ -182,7 +182,6 @@ export default function ErpOutboxScreen() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Integrasi ERP"
-        meta={countLabel(total, 'dokumen')}
         subtitle="Dokumen stok yang dikirim ke ERP"
         actions={<Button onClick={relay.open}>Kirim sekarang</Button>}
         tabs={
@@ -194,7 +193,7 @@ export default function ErpOutboxScreen() {
       {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
 
       <FilterBar
-        onReset={() => setState({ status: LIST_SCHEMA.status.default, jenis: '', hal: 1 })}
+        onReset={() => setState({ jenis: '', hal: 1 })}
         activeCount={activeCount}
       >
         <FilterBar.Select labelPosition="above" label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
@@ -207,12 +206,14 @@ export default function ErpOutboxScreen() {
       <DataTable
         caption="Dokumen ke ERP"
         title={status ? `Dokumen ${STATUS_LABEL[status].toLowerCase()}` : 'Semua dokumen'}
-        titleCount={total}
+        titleCount={q.data ? total : undefined}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
         loading={q.loading && rows.length === 0}
-        empty={<EmptyState icon={<Cable />} title={emptyTitle(status ?? '')} subtitle="Pilih tab status lain atau ubah filter Jenis untuk melihat dokumen lainnya." />}
+        empty={<EmptyState icon={<Cable />} title={emptyTitle(status ?? '')} subtitle={status === undefined && !kind
+          ? 'Dokumen stok (penjualan, transfer, penyesuaian, dan lainnya) yang akan dikirim ke ERP tercatat di sini.'
+          : 'Pilih tab status lain atau ubah filter Jenis untuk melihat dokumen lainnya.'} />}
         onRowClick={setSelected}
         selectedKey={selected?.id ?? null}
         columnPrefsKey="mandalika.bo.erpOutbox.columns"

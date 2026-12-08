@@ -59,7 +59,7 @@ export default function CrossOutletLookups() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Pencarian Outlet Lain"
-        meta={countLabel(total, 'pencarian')}
+        meta={q.data ? countLabel(total, 'pencarian') : undefined}
         actions={<Button variant="secondary" onClick={() => void q.refetch()}>Muat ulang</Button>}
       />
       <MessageStrip tone="info">
@@ -68,7 +68,7 @@ export default function CrossOutletLookups() {
       <DataTable
         caption="Daftar pencarian outlet lain"
         title="Daftar pencarian outlet lain"
-        titleCount={total}
+        titleCount={q.data ? total : undefined}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}

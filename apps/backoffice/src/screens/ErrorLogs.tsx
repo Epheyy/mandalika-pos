@@ -93,7 +93,7 @@ export default function ErrorLogs() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Log Kesalahan"
-        meta={countLabel(total, 'kesalahan')}
+        meta={q.data ? countLabel(total, 'kesalahan') : undefined}
         actions={
           <>
             <ExportButton
@@ -118,7 +118,7 @@ export default function ErrorLogs() {
       <DataTable
         caption="Daftar log kesalahan"
         title="Daftar log kesalahan"
-        titleCount={total}
+        titleCount={q.data ? total : undefined}
         titleActions={
           <Button variant="ghost" size="sm" aria-label="Muat ulang daftar kesalahan" onClick={() => void q.refetch()}>
             Muat ulang

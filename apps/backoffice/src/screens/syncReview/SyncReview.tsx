@@ -7,7 +7,7 @@ import { TableSkeleton } from '../../components/Skeleton'
 import { Card } from '../../ui/Card'
 import { ListTitle } from '../../ui/ListTitle'
 import { MessageStrip } from '../../ui/MessageStrip'
-import { countLabel } from '../../lib/countLabel'
+import { countLabel, formatCount } from '../../lib/countLabel'
 import { EmptyState } from '../../ui/EmptyState'
 import { PageHeader } from '../../ui/PageHeader'
 import { Tabs } from '../../ui/Tabs'
@@ -83,13 +83,14 @@ export default function SyncReview() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Tinjauan Sinkron" meta={countLabel(openCount, 'item terbuka')}
+      <PageHeader title="Tinjauan Sinkron" meta={q.data ? countLabel(openCount, 'item terbuka') : undefined}
         tabs={
           <Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={(v) => setStatus(v)}
-            tabs={[{ id: 'open', label: `Terbuka (${openCount})` }, { id: 'resolved', label: 'Selesai' }]} />
+            tabs={[{ id: 'open', label: `Terbuka (${formatCount(openCount)})` }, { id: 'resolved', label: 'Selesai' }]} />
         } />
       <MessageStrip tone="info">
         Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai.
+        {(outletId || reviewCode) && <> Angka di tab Terbuka menghitung semua item, tanpa filter.</>}
       </MessageStrip>
       <FilterBar
         onReset={() => setState({ outlet: '', alasan: '', hal: 1 })}
@@ -102,7 +103,7 @@ export default function SyncReview() {
       </FilterBar>
       {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
       <Card className="overflow-clip">
-        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={total} className="border-b border-paper-2" />
+        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={q.data ? total : undefined} className="border-b border-paper-2" />
         {q.loading && rows.length === 0 ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
