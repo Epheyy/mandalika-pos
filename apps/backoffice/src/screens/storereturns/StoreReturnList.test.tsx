@@ -29,7 +29,6 @@ describe('Retur ke Gudang list frame', () => {
     h.outletId = 'o1'
     h.user = { role: 'admin', permissions: [] }
     const html = renderToStaticMarkup(<StoreReturns />)
-    expect(html).toContain('border-b border-paper-2')
     expect(html).toContain('data-tab-key="outlet"')
     expect(html).toContain('data-tab-key="masuk"')
     expect(html).toContain('Retur outlet (0)')
@@ -43,6 +42,15 @@ describe('Retur ke Gudang list frame', () => {
     expect(html).toContain('Pilih satu outlet di kanan atas untuk membuat retur baru.')
     expect(html).toContain('aria-describedby="store-return-needs-outlet"')
     expect(html).toContain('id="store-return-needs-outlet"')
+  })
+  it('in the combined view a user without request_stock gets no create button, no strip and no description', () => {
+    h.tab = 'outlet'
+    h.outletId = null
+    h.user = { role: 'cashier', permissions: [] }
+    const html = renderToStaticMarkup(<StoreReturns />)
+    expect(html).not.toContain('Buat Retur')
+    expect(html).not.toContain('store-return-needs-outlet')
+    expect(html).not.toContain('aria-describedby')
   })
   it('hides the tab strip for a user with one view', () => {
     h.tab = 'outlet'

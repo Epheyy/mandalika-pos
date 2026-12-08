@@ -37,6 +37,15 @@ describe('Permintaan Barang list frame', () => {
     expect(html).not.toContain('requisition-needs-outlet')
     expect(html).not.toContain('Pilih satu outlet')
   })
+  it('in the combined view a user without request_stock gets no create button, no strip and no description', () => {
+    h.outletId = null
+    h.user = { role: 'cashier', permissions: [] }
+    const html = renderToStaticMarkup(<Requisitions />)
+    expect(html).not.toContain('Permintaan Baru')
+    expect(html).not.toContain('requisition-needs-outlet')
+    expect(html).not.toContain('aria-describedby')
+    h.user = { role: 'admin', permissions: [] }
+  })
   it('puts the count under the title and in the list title, and explains the empty list', () => {
     h.outletId = 'o1'
     const html = renderToStaticMarkup(<Requisitions />)

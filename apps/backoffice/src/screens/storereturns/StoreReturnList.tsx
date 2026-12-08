@@ -185,7 +185,7 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
             onRetry={() => void q.refetch()}
             onRowClick={(r) => onOpen(r.id)}
             empty={<EmptyState icon={<Undo2 />} title={activeCount > 0 ? 'Tidak ada retur yang cocok dengan filter.' : 'Belum ada retur.'}
-              subtitle={activeCount > 0 ? 'Ganti atau atur ulang filter untuk melihat retur lain.' : canRequest ? 'Buat retur untuk mengirim barang kembali ke gudang.' : 'Retur dari outlet ini muncul di sini setelah dibuat.'} />}
+              subtitle={activeCount > 0 ? 'Ganti atau atur ulang filter untuk melihat retur lain.' : canRequest ? 'Buat retur untuk mengirim barang kembali ke gudang.' : 'Retur dari outlet muncul di sini setelah dibuat.'} />}
             footer={
               <Pagination
                 page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={(hal) => setState({ hal })}

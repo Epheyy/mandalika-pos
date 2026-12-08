@@ -65,7 +65,7 @@ export default function ApprovalQueue() {
   )
   const items = q.data?.data ?? []
   const total = q.data?.meta?.total ?? items.length
-  // The unfiltered count the sidebar badge shows; `total` is what the filters leave.
+  // The pending count ignores the Jenis filter; an admin's Outlet filter narrows it. `total` is what all filters leave.
   const pendingCount = q.data?.pendingCount
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
