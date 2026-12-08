@@ -117,7 +117,7 @@ export const storeReturnFlow = async (page: ScenarioPage) => {
   // (2) a new Retur: the reasons come in the fixed order, an unfinished line is refused before any write, and the save is one keyed POST
   await page.getByRole('tab', { name: 'Retur outlet' }).click()
   await page.getByLabel('Cakupan outlet').selectOption(OUTLET)
-  await page.getByRole('button', { name: 'Buat Retur', exact: true }).click()
+  await page.getByRole('button', { name: 'Buat retur', exact: true }).click()
   await page.getByRole('heading', { name: 'Retur ke Gudang Baru', exact: true }).waitFor()
   await page.getByLabel('Gudang tujuan').selectOption(WAREHOUSE)
   await page.getByLabel('Produk', { exact: true }).selectOption({ label: 'Parfum A · 30ml (PA-30)' })

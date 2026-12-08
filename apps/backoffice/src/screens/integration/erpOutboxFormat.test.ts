@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ALL_STATUSES, canRetry, emptyTitle, kindFilterOf, kindLabel, locationText, refText, relaySummary, retryConsequence,
   showsNextAttempt, statusFilterOf, STATUS_LABEL, STATUS_ORDER,
-  humanReason,
+  humanReason, statusTabs,
 } from './erpOutboxFormat'
 
 const report = { disabled: false, claimed: 6, delivered: 3, replayed: 1, held: 2, retried: 1, dead: 4, released: 0 }
@@ -116,5 +116,16 @@ describe('humanReason', () => {
   })
   it('a failure with no HTTP status is a generic send failure', () => {
     expect(humanReason({ ...base, lastError: 'ECONNRESET' })).toBe('Gagal mengirim ke ERP')
+  })
+})
+
+describe('statusTabs', () => {
+  it('lists Semua first, then every status with its own count', () => {
+    const tabs = statusTabs({ dead: 0, held: 0, pending: 1250, sending: 0, delivered: 3, replayed: 0 })
+    expect(tabs[0]).toEqual({ id: ALL_STATUSES, label: 'Semua' })
+    expect(tabs.map((t) => t.label)).toEqual(['Semua', 'Gagal (0)', 'Ditahan (0)', 'Menunggu (1.250)', 'Mengirim (0)', 'Terkirim (3)', 'Diulang (0)'])
+  })
+  it('shows plain status names until the counts arrive', () => {
+    expect(statusTabs(undefined).map((t) => t.label)).toContain('Gagal')
   })
 })

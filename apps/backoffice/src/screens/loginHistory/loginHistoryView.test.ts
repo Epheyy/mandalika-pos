@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LoginEvent } from '@mandalika/api'
 import {
-  appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
+  activeFilterLine, rangeLabel, appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistoryView'
 
 const ev = (over: Partial<LoginEvent> = {}): LoginEvent => ({
@@ -108,5 +108,32 @@ describe('appVersionLabel', () => {
   it('is a dash outside the POS', () => {
     expect(appVersionLabel(ev({ app: 'backoffice' }))).toBe('—')
     expect(appVersionLabel(ev({ app: 'other', appVersion: '2.29.0' }))).toBe('—')
+  })
+})
+
+describe('activeFilterLine', () => {
+  const base = { period: '7-hari', from: '2026-12-01', to: '2026-12-07' }
+  it('is empty when nothing differs from the default', () => {
+    expect(activeFilterLine(base)).toBe('')
+  })
+  it('names a preset period by its option label', () => {
+    expect(activeFilterLine({ ...base, period: '30-hari' })).toBe('Filter aktif: 30 hari terakhir')
+    expect(activeFilterLine({ ...base, period: 'hari-ini' })).toBe('Filter aktif: Hari ini')
+  })
+  it('reads a single filter alone', () => {
+    expect(activeFilterLine({ ...base, resultLabel: 'Gagal' })).toBe('Filter aktif: Gagal')
+  })
+  it('lists each active filter in a fixed order', () => {
+    expect(activeFilterLine({ ...base, period: 'sendiri', outletName: 'BSD', resultLabel: 'Gagal', appLabel: 'POS', search: 'rey' }))
+      .toBe('Filter aktif: Outlet BSD · Gagal · Aplikasi POS · cari "rey" · 1–7 Des 2026')
+  })
+})
+
+describe('rangeLabel', () => {
+  it('formats a range in one month, across months, across years and a single day', () => {
+    expect(rangeLabel('2026-12-01', '2026-12-07')).toBe('1–7 Des 2026')
+    expect(rangeLabel('2026-11-28', '2026-12-03')).toBe('28 Nov – 3 Des 2026')
+    expect(rangeLabel('2025-12-31', '2026-01-02')).toBe('31 Des 2025 – 2 Jan 2026')
+    expect(rangeLabel('2026-12-05', '2026-12-05')).toBe('5 Des 2026')
   })
 })

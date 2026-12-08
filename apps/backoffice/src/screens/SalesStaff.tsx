@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import type { Outlet, SalesStaff as SalesStaffRow } from '@mandalika/api'
-import { Plus, UserRoundCheck, X } from 'lucide-react'
+import { Plus, UserRoundCheck } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { usePolledQuery } from '../hooks/usePolledQuery'
+import { countLabel } from '../lib/countLabel'
 import { coveredOutlets, outletCoverageOf } from '../lib/outletCoverage'
 import { Button } from '../ui/Button'
 import { DataTable } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
 import { FilterBar } from '../ui/FilterBar'
-import { IconButton } from '../ui/IconButton'
+import { MessageStrip } from '../ui/MessageStrip'
 import { PageHeader } from '../ui/PageHeader'
 import { SalesStaffDialog } from './salesStaff/SalesStaffDialog'
 import { salesStaffColumns } from './salesStaff/salesStaffColumns'
@@ -55,6 +56,7 @@ export default function SalesStaff() {
     <div className="space-y-5 p-6">
       <PageHeader
         title="Tim Sales"
+        meta={q.data ? `${countLabel(rows.length, 'sales')}${status === 'active' ? ' aktif' : status === 'inactive' ? ' nonaktif' : ''}` : undefined}
         subtitle="Orang yang bisa dipilih sebagai Sales di kasir, per outlet."
         actions={
           <Button icon={<Plus className="h-4 w-4" />} onClick={() => { setNote(null); void openEditor(null) }}>Tambah sales</Button>
@@ -62,25 +64,25 @@ export default function SalesStaff() {
       />
 
       {note && (
-        <div role="status" className="flex items-center gap-3 rounded-xl border border-paper-2 bg-ok-bg px-4 py-3 text-sm font-bold text-ok">
-          <span className="flex-1">{note}</span>
-          <IconButton label="Tutup pemberitahuan" onClick={() => setNote(null)}><X className="h-4 w-4" /></IconButton>
-        </div>
+        <MessageStrip tone="success" onClose={() => setNote(null)}>{note}</MessageStrip>
       )}
 
       <FilterBar onReset={resetFilters} activeCount={activeFilters}>
         <FilterBar.Select
+          labelPosition="above"
           label="Outlet"
           value={outletId}
           onChange={setOutletId}
           options={[{ value: '', label: 'Semua' }, ...outlets.map((o) => ({ value: o.id, label: o.name }))]}
         />
-        <FilterBar.Select label="Status" value={status} onChange={(v) => setStatus(v as StatusFilter)} options={STATUS_OPTIONS} />
-        <FilterBar.Search label="Cari sales" placeholder="Cari nama..." value={search} onChange={setSearch} />
+        <FilterBar.Select labelPosition="above" label="Status" value={status} onChange={(v) => setStatus(v as StatusFilter)} options={STATUS_OPTIONS} />
+        <FilterBar.Search labelPosition="above" label="Cari sales" placeholder="Cari nama..." value={search} onChange={setSearch} />
       </FilterBar>
 
       <DataTable
         caption="Daftar tim sales"
+        title="Daftar tim sales"
+        titleCount={q.data ? rows.length : undefined}
         columns={columns}
         rows={rows}
         rowKey={(s) => s.id}
@@ -90,7 +92,9 @@ export default function SalesStaff() {
         empty={
           <EmptyState
             icon={<UserRoundCheck />}
-            title={activeFilters > 0 ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada tim sales. Tambahkan sales agar muncul di pilihan Sales di kasir.'}
+            title={outletId || search ? 'Tidak ada sales yang cocok dengan filter.' : 'Belum ada sales. Tambahkan sales agar muncul di layar kasir.'}
+            subtitle={outletId || search ? 'Filter menyembunyikan semua sales. Atur ulang filter untuk melihat semuanya.' : undefined}
+            action={activeFilters > 0 ? <Button variant="secondary" onClick={resetFilters}>Atur ulang filter</Button> : undefined}
           />
         }
       />

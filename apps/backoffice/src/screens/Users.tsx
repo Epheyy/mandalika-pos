@@ -1,6 +1,6 @@
 import { useReducer, useState } from 'react'
 import { fetchAllPages, type User, type CustomRole, type Outlet } from '@mandalika/api'
-import { Edit2, Users as UsersIcon, Shield, Plus, Trash2, X } from 'lucide-react'
+import { Edit2, Users as UsersIcon, Shield, Plus, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { usePolledQuery } from '../hooks/usePolledQuery'
@@ -15,6 +15,8 @@ import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import { IconButton } from '../ui/IconButton'
 import { EmptyState } from '../ui/EmptyState'
+import { MessageStrip } from '../ui/MessageStrip'
+import { countLabel } from '../lib/countLabel'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
@@ -263,14 +265,10 @@ export default function Users() {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Pengguna"
-        subtitle={`${users.length} pengguna · ${roles.length} role kustom`}
+        meta={uq.data && rq.data ? `${countLabel(users.length, 'pengguna')} · ${countLabel(roles.length, 'role kustom')}` : undefined}
+        tabs={<Tabs variant="underline" label="Tampilan pengguna" value={tab} onChange={setTab} tabs={tabStrip} />}
         actions={
           <>
-            <Tabs
-              value={tab}
-              onChange={setTab}
-              tabs={tabStrip}
-            />
             {tab === 'users' && (
               <>
                 <ExportButton rowCount={uq.data ? users.length : null} filterSummary={['semua pengguna']} disabled={!!uq.error || !uq.data} onExport={exportUsers} />
@@ -289,15 +287,14 @@ export default function Users() {
       />
 
       {resetNotice && (
-        <div role="status" className="flex items-center gap-3 rounded-xl border border-paper-2 bg-ok-bg px-4 py-3 text-sm font-bold text-ok">
-          <span className="flex-1">{resetNotice}</span>
-          <IconButton label="Tutup pemberitahuan" onClick={() => setResetNotice(null)}><X className="w-4 h-4" /></IconButton>
-        </div>
+        <MessageStrip tone="success" onClose={() => setResetNotice(null)}>{resetNotice}</MessageStrip>
       )}
 
       {tab === 'users' && (
         <DataTable
           caption="Daftar pengguna"
+          title="Daftar pengguna"
+          titleCount={uq.data ? users.length : undefined}
           columns={columns}
           rows={users}
           rowKey={(u) => u.id}

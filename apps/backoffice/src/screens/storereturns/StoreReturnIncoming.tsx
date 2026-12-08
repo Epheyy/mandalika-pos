@@ -1,4 +1,5 @@
 import type { StoreReturn } from '@mandalika/api'
+import { useEffect } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -6,6 +7,7 @@ import { useListState } from '../../lib/router/useListState'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { Pagination } from '../../ui/Pagination'
 import { fmtDateTime } from './storeReturnStatus'
 import {
@@ -25,7 +27,7 @@ const COLUMNS: Column<StoreReturn>[] = [
 ]
 
 /** Retur masuk: every sent Retur still waiting at a warehouse, across all outlets. Admin and "Semua Outlet" managers only. */
-export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }) {
+export function StoreReturnIncoming({ onOpen, onTotal }: { onOpen: (id: string) => void; onTotal?: (total: number | undefined) => void }) {
   const [state, setState] = useListState(STORE_RETURN_LIST_SCHEMA)
   const page = storeReturnPageOf(state.hal)
   const pageSize = storeReturnSizeOf(state.per)
@@ -35,13 +37,22 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
   )
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  const loadedTotal = q.data ? total : undefined
+  // Tell the parent header; clear on leaving the tab so a stale count never shows.
+  useEffect(() => {
+    onTotal?.(loadedTotal)
+    return () => onTotal?.(undefined)
+  }, [loadedTotal, onTotal])
   return (
     <>
+      <MessageStrip tone="info">Retur yang sudah dikirim dan menunggu diterima gudang.</MessageStrip>
       <FilterBar onReset={() => setState({ q: '', hal: 1 })} activeCount={state.q ? 1 : 0}>
-        <FilterBar.Search label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
+        <FilterBar.Search labelPosition="above" label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
       </FilterBar>
       <DataTable
         caption="Retur menunggu diterima di gudang"
+        title="Retur masuk"
+        titleCount={loadedTotal}
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}
@@ -49,7 +60,8 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
         error={q.error ? `Daftar retur gagal dimuat: ${q.error}` : null}
         onRetry={() => void q.refetch()}
         onRowClick={(r) => onOpen(r.id)}
-        empty={<EmptyState icon={<PackageCheck />} title="Tidak ada retur yang menunggu diterima." />}
+        empty={<EmptyState icon={<PackageCheck />} title="Tidak ada retur yang menunggu diterima."
+          subtitle={state.q ? 'Tidak ada yang cocok dengan nomor itu. Atur ulang filter untuk melihat semuanya.' : 'Retur dari outlet muncul di sini setelah dikirim, sampai gudang menerimanya.'} />}
         footer={
           <Pagination
             page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={(hal) => setState({ hal })}
