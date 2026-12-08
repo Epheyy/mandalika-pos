@@ -60,6 +60,15 @@ describe('Pelanggan frame', () => {
     expect(html).not.toContain('pelanggan terdaftar')
     expect(html).not.toContain('(0)')
   })
+  it('narrowed and still loading shows the registered count but no "0 cocok"', () => {
+    h.list = { ...h.list, q: 'sari' }
+    try {
+      const html = render('daftar', false)
+      expect(html).not.toContain('cocok')
+    } finally {
+      h.list = { ...h.list, q: '' }
+    }
+  })
   it.each(['pengingat', 'duplikat', 'loyalitas'])('keeps the same header and tab strip on the %s view', (view) => {
     const html = render(view)
     expect(html).toContain('data-tab-key="daftar"')

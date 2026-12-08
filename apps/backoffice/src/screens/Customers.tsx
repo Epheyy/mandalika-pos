@@ -31,6 +31,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { countLabel, formatCount } from '../lib/countLabel'
+import { useLastKnown } from '../lib/useLastKnown'
 import { useToast } from '../ui/Toast'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useListState } from '../lib/router/useListState'
@@ -134,7 +135,10 @@ export default function Customers() {
   // The page query and the headline total are separate reads: every change to the customer set refreshes both.
   const refreshCounts = () => Promise.all([cq.refetch(), allQ.refetch()])
   // No count until the query has answered: a loading list must not read "0 pelanggan".
-  const registered = isNarrowed ? (allQ.data?.meta?.total ?? null) : cq.data ? total : null
+  const registeredNow = isNarrowed ? allQ.data?.meta?.total : cq.data ? total : undefined
+  // Counts survive a page, sort or page-size change; a new filter drops them (they are about that filter).
+  const registered = useLastKnown(registeredNow, isNarrowed ? 'narrowed' : 'all') ?? null
+  const matching = useLastKnown(cq.data ? total : undefined, `${search}|${tagId}|${segmentId}`)
   const filterSummary = describeCustomerFilters(
     { q: search, sort, tagId, segmentId },
     (id) => allTags.find((t) => t.id === id)?.name,
@@ -372,8 +376,8 @@ export default function Customers() {
         meta={
           registered === null
             ? undefined
-            : isNarrowed
-              ? `${countLabel(registered, 'pelanggan terdaftar')} · ${formatCount(total)} cocok`
+            : isNarrowed && matching !== undefined
+              ? `${countLabel(registered, 'pelanggan terdaftar')} · ${formatCount(matching)} cocok`
               : countLabel(registered, 'pelanggan terdaftar')
         }
         tabs={
@@ -606,7 +610,7 @@ export default function Customers() {
             error={cq.error ? `Daftar pelanggan gagal dimuat: ${cq.error}` : null}
             onRetry={() => void cq.refetch()}
             showPoints={loyalty.enabled}
-            total={cq.data ? total : undefined}
+            total={matching}
             onManageSegments={() => setSegModalOpen(true)}
             filtered={activeFilters > 0}
             query={search}
