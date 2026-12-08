@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Columns3 } from 'lucide-react'
 import { Button } from './Button'
 import { cn } from './cn'
+import { ListTitle } from './ListTitle'
 import { useHorizontalOverflow } from './useHorizontalOverflow'
 
 export interface Column<Row> {
@@ -59,6 +60,10 @@ export interface DataTableProps<Row> {
    *  (`whitespace-nowrap`, a truncating tag cell) so rows stay even; a cell that must wrap just makes its own row taller.
    *  Unset keeps the content-sized rows. */
   rowHeight?: number
+  /** A ListTitle row above the header ("Pelanggan (1.250)"); the "Kolom" button then lives in it. Unset keeps the Kolom-only row. */
+  title?: ReactNode
+  /** Extra actions in the title row, before "Kolom". Only shown with `title`. */
+  titleActions?: ReactNode
 }
 
 const SKELETON_ROWS = 5
@@ -125,6 +130,8 @@ export function DataTable<Row>({
   totalRow,
   footer,
   rowHeight,
+  title,
+  titleActions,
 }: DataTableProps<Row>) {
   const [hidden, setHidden] = useState<string[]>(
     () => readHidden(columnPrefsKey) ?? columns.filter((c) => c.defaultHidden).map((c) => c.id),
@@ -154,6 +161,30 @@ export function DataTable<Row>({
   })
   const cellClass = (c: Column<Row>) =>
     cn(c.align === 'right' && 'text-right tabular-nums', offsets.has(c.id) && 'sticky z-[1]')
+
+  const showColumns = chooseable.length > 0 && !!columnPrefsKey
+  const kolomButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon={<Columns3 className="h-3.5 w-3.5" aria-hidden="true" />}
+      aria-expanded={chooser}
+      onClick={() => setChooser((v) => !v)}
+    >
+      Kolom
+    </Button>
+  )
+  const chooserPanel = chooser && (
+    <fieldset className="absolute right-3 top-full z-10 min-w-44 rounded-xl border border-paper-2 bg-white p-2 shadow-lg">
+      <legend className="sr-only">Kolom yang ditampilkan</legend>
+      {chooseable.map((c) => (
+        <label key={c.id} className="flex items-center gap-2 px-2 py-1.5 text-xs font-bold text-ink-700">
+          <input type="checkbox" checked={!hidden.includes(c.id)} onChange={() => toggle(c.id)} />
+          {c.header}
+        </label>
+      ))}
+    </fieldset>
+  )
 
   const th = (c: Column<Row>) => {
     const sorted = c.sortKey !== undefined && sort?.key === c.sortKey ? sort.dir : null
@@ -193,28 +224,24 @@ export function DataTable<Row>({
 
   return (
     <div className="surface-card overflow-clip rounded-2xl">
-      {chooseable.length > 0 && columnPrefsKey && (
+      {title !== undefined && (
+        <div className="relative border-b border-paper-2">
+          <ListTitle
+            title={title}
+            actions={
+              <>
+                {titleActions}
+                {showColumns && kolomButton}
+              </>
+            }
+          />
+          {showColumns && chooserPanel}
+        </div>
+      )}
+      {title === undefined && showColumns && (
         <div className="relative flex justify-end border-b border-paper-2 px-3 py-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Columns3 className="h-3.5 w-3.5" aria-hidden="true" />}
-            aria-expanded={chooser}
-            onClick={() => setChooser((v) => !v)}
-          >
-            Kolom
-          </Button>
-          {chooser && (
-            <fieldset className="absolute right-3 top-full z-10 min-w-44 rounded-xl border border-paper-2 bg-white p-2 shadow-lg">
-              <legend className="sr-only">Kolom yang ditampilkan</legend>
-              {chooseable.map((c) => (
-                <label key={c.id} className="flex items-center gap-2 px-2 py-1.5 text-xs font-bold text-ink-700">
-                  <input type="checkbox" checked={!hidden.includes(c.id)} onChange={() => toggle(c.id)} />
-                  {c.header}
-                </label>
-              ))}
-            </fieldset>
-          )}
+          {kolomButton}
+          {chooserPanel}
         </div>
       )}
 

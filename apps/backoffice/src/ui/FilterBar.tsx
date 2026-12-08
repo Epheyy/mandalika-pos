@@ -13,6 +13,9 @@ interface FilterBarProps {
   activeCount?: number
 }
 
+type LabelPosition = 'inline' | 'above'
+const LABEL_ABOVE = 'text-xs font-semibold text-ink-700'
+
 const CONTROL =
   'h-10 rounded-xl border border-paper-2 bg-white px-3 text-[13px] text-ink-900 focus:outline-none ' +
   'focus:ring-2 focus:ring-brand-strong'
@@ -26,7 +29,7 @@ const CHIP_ON = 'bg-brand-strong text-on-brand'
 export function FilterBar({ children, actions, onReset, activeCount }: FilterBarProps) {
   const showReset = !!onReset && (activeCount === undefined || activeCount > 0)
   return (
-    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3">
+    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 has-[[data-field-above]]:items-end">
       {children}
       {(actions || showReset) && (
         <div className="ml-auto flex items-center gap-2">
@@ -65,11 +68,14 @@ interface SearchProps {
   label: string
   placeholder?: string
   debounceMs?: number
+  /** 'above' puts a real <label> over the field (aria-label kept, same text). Default 'inline' = no visible label. */
+  labelPosition?: LabelPosition
 }
 
 const DEFAULT_DEBOUNCE_MS = 300
 
-function SearchField({ value, onChange, label, placeholder, debounceMs = DEFAULT_DEBOUNCE_MS }: SearchProps) {
+function SearchField({ value, onChange, label, placeholder, debounceMs = DEFAULT_DEBOUNCE_MS, labelPosition = 'inline' }: SearchProps) {
+  const uid = useId()
   const [text, setText] = useState(value)
   const emitted = useRef(value)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -104,10 +110,12 @@ function SearchField({ value, onChange, label, placeholder, debounceMs = DEFAULT
     }, debounceMs)
   }
 
-  return (
+  const above = labelPosition === 'above'
+  const field = (
     <div className="relative">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" aria-hidden="true" />
       <input
+        id={above ? `${uid}-search` : undefined}
         type="search"
         aria-label={label}
         placeholder={placeholder}
@@ -115,6 +123,15 @@ function SearchField({ value, onChange, label, placeholder, debounceMs = DEFAULT
         onChange={(e) => type(e.target.value)}
         className={cn(CONTROL, 'w-64 pl-9')}
       />
+    </div>
+  )
+  if (!above) return field
+  return (
+    <div data-field-above="" className="flex flex-col gap-1">
+      <label htmlFor={`${uid}-search`} className={LABEL_ABOVE}>
+        {label}
+      </label>
+      {field}
     </div>
   )
 }
@@ -238,11 +255,44 @@ interface SelectProps {
   onChange: (value: string) => void
   options: readonly { value: string; label: string }[]
   disabled?: boolean
+  /** 'above' puts a real <label> over the select (aria-label kept, same text). Default 'inline' = "Label: value" prefix. */
+  labelPosition?: LabelPosition
 }
 
 /** A native <select> with an inline prefix ("Kategori: Semua"). The accessible name is the label via aria-label,
  *  so no label sits stacked above the control (plan 2.3). */
-function SelectField({ label, value, onChange, options, disabled }: SelectProps) {
+function SelectField({ label, value, onChange, options, disabled, labelPosition = 'inline' }: SelectProps) {
+  const uid = useId()
+  if (labelPosition === 'above') {
+    return (
+      <div data-field-above="" className="flex flex-col gap-1">
+        <label htmlFor={`${uid}-select`} className={LABEL_ABOVE}>
+          {label}
+        </label>
+        <div
+          className={cn(
+            'flex h-10 items-center rounded-xl bg-paper-1 pl-3 pr-1 text-[13px] focus-within:ring-2 focus-within:ring-brand-strong',
+            disabled && 'opacity-60',
+          )}
+        >
+          <select
+            id={`${uid}-select`}
+            aria-label={label}
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+            className="h-full min-w-0 flex-1 bg-transparent pr-1 font-bold text-ink-900 focus:outline-none"
+          >
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    )
+  }
   return (
     <div
       className={cn(
@@ -270,7 +320,33 @@ function SelectField({ label, value, onChange, options, disabled }: SelectProps)
   )
 }
 
+interface FieldProps {
+  label: string
+  /** The id of the control inside; without one the label names a group instead of a single control. */
+  htmlFor?: string
+  children: ReactNode
+}
+
+/** Any other control with a label above it, lined up with the 'above' fields. */
+function Field({ label, htmlFor, children }: FieldProps) {
+  return (
+    <div data-field-above="" role={htmlFor ? undefined : 'group'} aria-label={htmlFor ? undefined : label} className="flex flex-col gap-1">
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className={LABEL_ABOVE}>
+          {label}
+        </label>
+      ) : (
+        <span aria-hidden="true" className={LABEL_ABOVE}>
+          {label}
+        </span>
+      )}
+      {children}
+    </div>
+  )
+}
+
 FilterBar.Scope = Scope
+FilterBar.Field = Field
 FilterBar.Search = SearchField
 FilterBar.DateRange = DateRange
 FilterBar.Chips = Chips
