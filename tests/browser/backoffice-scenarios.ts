@@ -129,7 +129,7 @@ export const backofficeChecks = async (page: ScenarioPage) => {
   check((await page.locator('main').innerText()).includes('1000 transaksi'),'complete snapshot lost');
   results.push({laterPageFailure:'visible error; no partial CSV; list snapshot retained'});
   await navTo(page, 'dashboard');
-  await page.getByRole('alert').filter({hasText:'Gagal memuat data lengkap'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Data penjualan belum dapat dimuat lengkap'}).waitFor();
   results.push({dashboardInitialFailure:'error instead of prefix KPIs'});
   page.__a26.fail=null;
   return results;

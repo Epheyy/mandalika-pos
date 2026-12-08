@@ -139,7 +139,7 @@ export default function Dashboard() {
     return (
       <div className="p-6 space-y-6">
         {header(new Date())}
-        <MessageStrip tone="error">Data penjualan belum dapat dimuat.</MessageStrip>
+        <MessageStrip tone="error">Data penjualan belum dapat dimuat lengkap. {oq.error}</MessageStrip>
       </div>
     )
 
