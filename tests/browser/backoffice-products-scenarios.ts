@@ -119,10 +119,10 @@ async function listFiltersFlow(page: ScenarioPage, state: { calls: Call[] }, res
   check((await newest.innerText()).includes('Stok: Habis'), 'single-unit stock badge reads Stok: Habis')
   results.push({ step: 'default-server-page' })
 
-  // (b) search and a status chip go to the server and into the URL; the page returns to 1
+  // (b) search and a status filter go to the server and into the URL; the page returns to 1
   await page.getByLabel('Cari produk').fill('Parfum 22')
   await page.waitForFunction(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('q') === 'Parfum 22')
-  await page.getByRole('button', { name: 'Aktif', exact: true }).click()
+  await page.getByLabel('Status', { exact: true }).selectOption('aktif')
   await page.waitForFunction(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('status') === 'aktif')
   await page.getByText('8 produk', { exact: true }).waitFor()
   const filtered = lastList(state.calls)!
@@ -133,7 +133,7 @@ async function listFiltersFlow(page: ScenarioPage, state: { calls: Call[] }, res
   await page.reload()
   await page.getByText('8 produk', { exact: true }).waitFor()
   check((await page.getByLabel('Cari produk').inputValue()) === 'Parfum 22', 'search text survives a reload')
-  check((await page.getByRole('button', { name: 'Aktif', exact: true }).getAttribute('aria-pressed')) === 'true', 'status chip survives a reload')
+  check((await page.getByLabel('Status', { exact: true }).inputValue()) === 'aktif', 'status filter survives a reload')
   await page.getByRole('button', { name: /^Atur ulang filter/ }).click()
   await page.waitForFunction(() => location.hash === '#/produk' || location.hash === '#/produk/daftar')
   await page.getByText(`${TOTAL} produk`, { exact: true }).waitFor()
@@ -148,13 +148,13 @@ async function listFiltersFlow(page: ScenarioPage, state: { calls: Call[] }, res
   await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 5)
   results.push({ step: 'page-clamp', hash: await hashOf(page) })
 
-  // (e) the stock chip maps to the stock parameter
-  await page.getByRole('button', { name: 'Habis', exact: true }).click()
+  // (e) the stock filter maps to the stock parameter
+  await page.getByLabel('Stok', { exact: true }).selectOption('out')
   await page.waitForFunction(() => new URLSearchParams(location.hash.split('?')[1] ?? '').get('stok') === 'out')
   check(lastList(state.calls)!.query.stock === 'out' && lastList(state.calls)!.query.page === '1', 'stock=out reaches the server on page 1')
   await page.getByRole('button', { name: /^Atur ulang filter/ }).click()
   await page.getByText(`${TOTAL} produk`, { exact: true }).waitFor()
-  results.push({ step: 'stock-chip' })
+  results.push({ step: 'stock-filter' })
 }
 
 async function exportFlow(page: ScenarioPage, state: { calls: Call[] }, results: object[]) {
@@ -169,7 +169,7 @@ async function exportFlow(page: ScenarioPage, state: { calls: Call[] }, results:
   const pages = state.calls.filter((c) => c.path === '/products' && c.query.limit === '200').map((c) => c.query.page)
   check(pages.join() === '1,2', `export walks two pages, got ${pages.join()}`)
   // only what matches the filters
-  await page.getByRole('button', { name: 'Aktif', exact: true }).click()
+  await page.getByLabel('Status', { exact: true }).selectOption('aktif')
   await page.getByText('184 produk', { exact: true }).waitFor()
   state.calls.length = 0
   const active = await captureCsv(page, () => unduh('Ekspor CSV'))

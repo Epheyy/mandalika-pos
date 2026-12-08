@@ -23,6 +23,8 @@ interface ProductsTableProps {
   catalogueLocked?: boolean
   /** True when filters narrow the list: the empty state then says so. */
   filtered?: boolean
+  /** Matching products, shown after the list title once loaded. */
+  titleCount?: number
   footer?: ReactNode
 }
 
@@ -75,7 +77,7 @@ function StockChips({ variants }: { variants: readonly ProductVariant[] }) {
   )
 }
 
-export function ProductsTable({ rows, catName, loading, error, onRetry, selectedId, onEdit, onDelete, catalogueLocked = false, filtered, footer }: ProductsTableProps) {
+export function ProductsTable({ rows, catName, loading, error, onRetry, selectedId, onEdit, onDelete, catalogueLocked = false, filtered, titleCount, footer }: ProductsTableProps) {
   const columns: Column<Product>[] = [
     {
       id: 'product',
@@ -93,12 +95,12 @@ export function ProductsTable({ rows, catName, loading, error, onRetry, selected
         </div>
       ),
     },
-    { id: 'category', header: 'Kategori', cell: (p) => <span className="block min-w-24 text-sm text-ink-900 2xl:whitespace-nowrap">{catName(p.categoryId)}</span> },
     {
       id: 'stock',
       header: 'Varian & Stok',
       cell: (p) => <StockChips variants={p.variants} />,
     },
+    { id: 'category', header: 'Kategori', cell: (p) => <span className="block min-w-24 text-sm text-ink-900 2xl:whitespace-nowrap">{catName(p.categoryId)}</span> },
     {
       id: 'status',
       header: 'Status',
@@ -143,6 +145,8 @@ export function ProductsTable({ rows, catName, loading, error, onRetry, selected
   return (
     <DataTable
       caption="Daftar produk"
+      title="Daftar produk"
+      titleCount={titleCount}
       columns={columns}
       rows={rows}
       rowKey={(p) => p.id}

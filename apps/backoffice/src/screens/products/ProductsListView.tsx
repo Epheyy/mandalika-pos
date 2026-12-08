@@ -3,6 +3,7 @@ import type { Category, Product } from '@mandalika/api'
 import { Plus } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
+import { countLabel } from '../../lib/countLabel'
 import { canEditCatalogue } from '../../lib/navAccess'
 import { exportToCSV } from '../../lib/csvUtils'
 import { PRODUCT_TEMPLATE_ROWS } from '../../lib/importTemplates'
@@ -98,10 +99,10 @@ export function ProductsListView({ categories, refetchCategories, tabs }: Produc
     <>
       <PageHeader
         title="Produk"
-        count={list.loaded ? <span className="font-normal">{`${list.total} produk`}</span> : undefined}
+        meta={list.loaded ? countLabel(list.total, 'produk') : undefined}
+        tabs={tabs}
         actions={
           <>
-            {tabs}
             {/* View-only: an export-only menu (no import kind, so no Impor / Unduh templat). */}
             <ImportExportMenu
               onExport={list.exportAll}
@@ -120,13 +121,14 @@ export function ProductsListView({ categories, refetchCategories, tabs }: Produc
         }
       />
 
-      {catalogueLocked && <CatalogueLockedNote className="mb-3" />}
+      {catalogueLocked && <CatalogueLockedNote />}
       <ProductsFilters state={state} categories={categories} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
 
       <ProductsTable
         rows={list.rows}
         catName={catName}
         loading={list.loading}
+        titleCount={list.loaded ? list.total : undefined}
         error={list.error ? 'Daftar produk gagal dimuat.' : null}
         onRetry={() => void list.refetch()}
         selectedId={editingId}

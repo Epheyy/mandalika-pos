@@ -3,6 +3,7 @@ import type { Category } from '@mandalika/api'
 import { Plus } from 'lucide-react'
 import { useAuth } from '../../auth'
 import { canEditCatalogue } from '../../lib/navAccess'
+import { countLabel } from '../../lib/countLabel'
 import { buildExportName, exportToCSV } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton } from '../../ui/ExportButton'
@@ -40,11 +41,11 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
     <>
       <PageHeader
         title="Produk"
-        count={loading ? undefined : `${categories.length} kategori`}
+        meta={loading ? undefined : countLabel(categories.length, 'kategori')}
         subtitle="Kelompok untuk mengurutkan dan menyaring produk."
+        tabs={tabs}
         actions={
           <>
-            {tabs}
             <ExportButton rowCount={categories.length} filterSummary={[]} onExport={exportCategories} disabled={categories.length === 0} />
             {!catalogueLocked && (
               <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={manager.openNew}>
@@ -54,9 +55,10 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
           </>
         }
       />
-      {catalogueLocked && <CatalogueLockedNote className="mb-3" />}
+      {catalogueLocked && <CatalogueLockedNote />}
       <CategoriesTable
         categories={categories}
+        titleCount={loading ? undefined : categories.length}
         counts={counts}
         loading={loading && categories.length === 0}
         error={error ? 'Kategori gagal dimuat.' : null}

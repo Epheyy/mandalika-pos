@@ -15,9 +15,11 @@ interface CategoriesTableProps {
   onDelete: (c: Category) => void
   /** View-only catalogue: no edit or delete buttons. */
   catalogueLocked?: boolean
+  /** Shown after the list title once the categories have loaded. */
+  titleCount?: number
 }
 
-export function CategoriesTable({ categories, counts, loading, error, onRetry, onEdit, onDelete, catalogueLocked = false }: CategoriesTableProps) {
+export function CategoriesTable({ categories, counts, loading, error, onRetry, onEdit, onDelete, catalogueLocked = false, titleCount }: CategoriesTableProps) {
   const columns: Column<Category>[] = [
     { id: 'name', header: 'Nama', cell: (c) => <span className="font-bold text-ink-900">{c.name}</span> },
     { id: 'description', header: 'Deskripsi', cell: (c) => <span className="text-sm text-ink-700">{c.description || '—'}</span> },
@@ -37,6 +39,8 @@ export function CategoriesTable({ categories, counts, loading, error, onRetry, o
   return (
     <DataTable
       caption="Daftar kategori produk"
+      title="Daftar kategori"
+      titleCount={titleCount}
       columns={columns}
       rows={categories}
       rowKey={(c) => c.id}
