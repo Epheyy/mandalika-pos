@@ -62,6 +62,8 @@ export interface DataTableProps<Row> {
   rowHeight?: number
   /** A ListTitle row above the header ("Pelanggan (1.250)"); the "Kolom" button then lives in it. Unset keeps the Kolom-only row. */
   title?: ReactNode
+  /** Count shown after the title as "(1.250)". Only shown with `title`. */
+  titleCount?: number
   /** Extra actions in the title row, before "Kolom". Only shown with `title`. */
   titleActions?: ReactNode
 }
@@ -131,6 +133,7 @@ export function DataTable<Row>({
   footer,
   rowHeight,
   title,
+  titleCount,
   titleActions,
 }: DataTableProps<Row>) {
   const [hidden, setHidden] = useState<string[]>(
@@ -228,6 +231,7 @@ export function DataTable<Row>({
         <div className="relative border-b border-paper-2">
           <ListTitle
             title={title}
+            count={titleCount}
             actions={
               <>
                 {titleActions}

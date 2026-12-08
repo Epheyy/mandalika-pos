@@ -29,7 +29,7 @@ const TAB: Record<TabsVariant, { base: string; on: string; off: string }> = {
     off: 'text-ink-700 hover:text-ink-900',
   },
   underline: {
-    base: '-mb-px h-10 whitespace-nowrap rounded-t-md border-b-2 px-3 text-sm font-semibold tabular-nums transition-colors',
+    base: '-mb-px h-10 whitespace-nowrap border-b-2 px-3 text-sm font-semibold tabular-nums transition-colors',
     on: 'border-brand-strong text-ink-900',
     off: 'border-transparent text-ink-700 hover:text-ink-900',
   },
