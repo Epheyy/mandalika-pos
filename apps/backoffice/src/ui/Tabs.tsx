@@ -17,7 +17,9 @@ export type TabsVariant = 'pill' | 'underline' | 'sub'
 const STRIP: Record<TabsVariant, string> = {
   pill: 'inline-flex h-10 items-center rounded-xl bg-ink-900/5 p-1',
   // Level 1, under a page header: text tabs on a hairline.
-  underline: 'flex min-h-10 items-end gap-1 overflow-x-auto border-b border-paper-2',
+  // Hairline as an inset shadow (not a border) so the selected tab's underline covers it without a -1px overlap,
+  // which would make the scrolling strip show a vertical scrollbar.
+  underline: 'flex min-h-10 items-end gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-paper-2)]',
   // Level 2, inside a section: smaller and quieter than the strip above it.
   sub: 'inline-flex h-8 items-center gap-0.5 rounded-lg bg-paper-1 p-0.5',
 }
@@ -29,7 +31,7 @@ const TAB: Record<TabsVariant, { base: string; on: string; off: string }> = {
     off: 'text-ink-700 hover:text-ink-900',
   },
   underline: {
-    base: '-mb-px h-10 whitespace-nowrap border-b-2 px-3 text-sm font-semibold tabular-nums transition-colors',
+    base: 'h-10 whitespace-nowrap border-b-2 px-3 text-sm font-semibold tabular-nums transition-colors',
     on: 'border-brand-strong text-ink-900',
     off: 'border-transparent text-ink-700 hover:text-ink-900',
   },

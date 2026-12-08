@@ -35,7 +35,8 @@ describe('Tabs variants', () => {
   })
   it('underline marks the selected tab with a brand border and a hairline strip', () => {
     const html = renderToStaticMarkup(<Tabs variant="underline" value="a" onChange={noop} tabs={tabs} scope="s" />)
-    expect(html).toContain('border-b border-paper-2')
+    expect(html).toContain('var(--color-paper-2)')
+    expect(html).toContain('overflow-y-hidden')
     expect(html).toContain('border-brand-strong')
     expect(html).toContain('role="tab"')
     expect(html).toContain('data-tab-key="s.a"')

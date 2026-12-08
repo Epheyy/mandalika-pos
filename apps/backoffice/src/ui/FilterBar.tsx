@@ -29,7 +29,7 @@ const CHIP_ON = 'bg-brand-strong text-on-brand'
 export function FilterBar({ children, actions, onReset, activeCount }: FilterBarProps) {
   const showReset = !!onReset && (activeCount === undefined || activeCount > 0)
   return (
-    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 has-[[data-field-above]]:items-end">
+    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 has-[[data-field-above]]:items-end has-[[data-field-above]]:[&>[data-filter-scope]]:order-last has-[[data-field-above]]:[&>[data-filter-scope]]:basis-full">
       {children}
       {(actions || showReset) && (
         <div className="ml-auto flex items-center gap-2">
@@ -55,7 +55,7 @@ function Scope({ extra }: { extra?: string }) {
   // The outlet the data is scoped to: a Manajer with no choice reads their home outlet, not "Semua outlet".
   const name = outlet?.activeOutletId ? (outlet.activeOutletName ?? 'Outlet terpilih') : 'Semua outlet'
   return (
-    <p className="self-center text-xs font-bold text-ink-700">
+    <p data-filter-scope="" className="self-center text-xs font-bold text-ink-700">
       Cakupan: {[name, extra].filter(Boolean).join(' · ')} · mengikuti pilihan di header
     </p>
   )
