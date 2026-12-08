@@ -6,6 +6,7 @@ import { useListState } from '../../lib/router/useListState'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { Pagination } from '../../ui/Pagination'
 import { fmtDateTime } from './storeReturnStatus'
 import {
@@ -37,11 +38,14 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
   const total = q.data?.meta?.total ?? 0
   return (
     <>
+      <MessageStrip tone="info">Retur yang sudah dikirim dan menunggu diterima gudang.</MessageStrip>
       <FilterBar onReset={() => setState({ q: '', hal: 1 })} activeCount={state.q ? 1 : 0}>
-        <FilterBar.Search label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
+        <FilterBar.Search labelPosition="above" label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
       </FilterBar>
       <DataTable
         caption="Retur menunggu diterima di gudang"
+        title="Retur masuk"
+        titleCount={total}
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}
@@ -49,7 +53,8 @@ export function StoreReturnIncoming({ onOpen }: { onOpen: (id: string) => void }
         error={q.error ? `Daftar retur gagal dimuat: ${q.error}` : null}
         onRetry={() => void q.refetch()}
         onRowClick={(r) => onOpen(r.id)}
-        empty={<EmptyState icon={<PackageCheck />} title="Tidak ada retur yang menunggu diterima." />}
+        empty={<EmptyState icon={<PackageCheck />} title="Tidak ada retur yang menunggu diterima."
+          subtitle={state.q ? 'Tidak ada yang cocok dengan nomor itu. Atur ulang filter untuk melihat semuanya.' : 'Retur dari outlet muncul di sini setelah dikirim, sampai gudang menerimanya.'} />}
         footer={
           <Pagination
             page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={(hal) => setState({ hal })}

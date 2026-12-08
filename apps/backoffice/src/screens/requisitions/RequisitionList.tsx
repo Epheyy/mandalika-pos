@@ -12,8 +12,10 @@ import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
+import { countLabel } from '../../lib/countLabel'
 import { backOrNavigate, navigate } from '../../lib/router/navigate'
 import { useListState } from '../../lib/router/useListState'
 import { useRoute } from '../../lib/router/useRoute'
@@ -113,6 +115,8 @@ const LIST_COLUMNS: Column<StockRequisition>[] = [
   { id: 'transfer', header: 'Transfer', cell: (r) => <span className="font-mono text-sm text-ink-700">{r.transfer?.transferNo ?? '—'}</span> },
 ]
 
+const NEEDS_OUTLET_ID = 'requisition-needs-outlet'
+
 function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
   const { user } = useAuth()
   const { outletId, allowCombined } = useOutlet()
@@ -137,17 +141,28 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
     <div className="p-6 space-y-5">
       <PageHeader
         title="Permintaan Barang"
-        subtitle={`${total} permintaan`}
+        meta={countLabel(total, 'permintaan')}
         actions={canRequest ? (
-          <Button onClick={onCreate} disabled={needsOutlet} title={needsOutlet ? 'Pilih outlet dulu' : undefined} icon={<Plus className="w-4 h-4" />}>
+          <Button
+            onClick={onCreate}
+            disabled={needsOutlet}
+            title={needsOutlet ? 'Pilih outlet dulu' : undefined}
+            aria-describedby={needsOutlet ? NEEDS_OUTLET_ID : undefined}
+            icon={<Plus className="w-4 h-4" />}
+          >
             Permintaan Baru
           </Button>
         ) : undefined}
       />
-      {canRequest && needsOutlet && <p className="text-sm text-ink-700">Pilih outlet dulu (menu di kanan atas) untuk membuat permintaan baru.</p>}
+      {canRequest && needsOutlet && (
+        <MessageStrip tone="info" id={NEEDS_OUTLET_ID}>
+          Pilih satu outlet di kanan atas untuk membuat permintaan baru.
+        </MessageStrip>
+      )}
       <FilterBar onReset={() => setState({ status: '', hal: 1 })} activeCount={status ? 1 : 0}>
         <FilterBar.Scope />
         <FilterBar.Select
+          labelPosition="above"
           label="Status"
           value={status}
           onChange={(next) => setState({ status: next, hal: 1 })}
@@ -156,6 +171,8 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
       </FilterBar>
       <DataTable
         caption="Daftar permintaan barang"
+        title="Daftar permintaan"
+        titleCount={total}
         columns={LIST_COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}
@@ -163,7 +180,8 @@ function RequisitionList({ onCreate, onOpen }: RequisitionListProps) {
         error={q.error ? `Daftar permintaan gagal dimuat: ${q.error}` : null}
         onRetry={() => void q.refetch()}
         onRowClick={(r) => onOpen(r.id)}
-        empty={<EmptyState icon={<ClipboardList />} title={status ? 'Tidak ada permintaan dengan status ini' : 'Belum ada permintaan barang'} />}
+        empty={<EmptyState icon={<ClipboardList />} title={status ? 'Tidak ada permintaan dengan status ini' : 'Belum ada permintaan barang'}
+            subtitle={status ? 'Ganti atau atur ulang filter status untuk melihat permintaan lain.' : canRequest ? 'Buat permintaan baru agar gudang bisa menyiapkan barang untuk outlet.' : 'Permintaan dari outlet muncul di sini setelah dikirim.'} />}
         footer={
           <Pagination
             page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={(hal) => setState({ hal })}

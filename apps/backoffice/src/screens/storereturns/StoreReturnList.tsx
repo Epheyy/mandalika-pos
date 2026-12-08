@@ -6,6 +6,7 @@ import { useAuth } from '../../auth'
 import { useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { STORE_RETURN_STATUS } from '../../lib/labels/storeReturn'
+import { countLabel } from '../../lib/countLabel'
 import { canCheckInReturns, type NavUser } from '../../lib/navAccess'
 import { backOrNavigate, navigate } from '../../lib/router/navigate'
 import { useListState } from '../../lib/router/useListState'
@@ -16,6 +17,7 @@ import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -90,6 +92,8 @@ function StoreReturnEdit({ id, onBack, onSaved }: StoreReturnEditProps) {
   return <StoreReturnEditor draft={r} onCancel={onBack} onSaved={onSaved} />
 }
 
+const NEEDS_OUTLET_ID = 'store-return-needs-outlet'
+
 const COLUMNS: Column<StoreReturn>[] = [
   { id: 'number', header: 'Nomor', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
   { id: 'outlet', header: 'Outlet', cell: (r) => <span className="text-sm text-ink-700">{r.outletName}</span> },
@@ -126,32 +130,43 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
     <div className="p-6 space-y-5">
       <PageHeader
         title="Retur ke Gudang"
-        subtitle={tab === 'outlet' ? `${total} retur` : 'Retur yang sudah dikirim dan menunggu diterima gudang'}
+        meta={tab === 'outlet' ? countLabel(total, 'retur') : undefined}
         actions={
-          <>
-            {canIncoming && (
-              <Tabs
-                value={tab} onChange={(next) => setState({ tab: next, status: '', q: '', hal: 1 })} label="Retur ke Gudang"
-                tabs={[{ id: 'outlet', label: 'Retur outlet' }, { id: 'masuk', label: 'Retur masuk' }]}
-              />
-            )}
-            {tab === 'outlet' && canRequest && (
-              <Button onClick={onCreate} disabled={needsOutlet} title={needsOutlet ? 'Pilih outlet dulu' : undefined} icon={<Plus className="w-4 h-4" />}>
-                Buat Retur
-              </Button>
-            )}
-          </>
+          tab === 'outlet' && canRequest ? (
+            <Button
+              onClick={onCreate}
+              disabled={needsOutlet}
+              title={needsOutlet ? 'Pilih outlet dulu' : undefined}
+              aria-describedby={needsOutlet ? NEEDS_OUTLET_ID : undefined}
+              icon={<Plus className="w-4 h-4" />}
+            >
+              Buat Retur
+            </Button>
+          ) : undefined
+        }
+        tabs={
+          canIncoming ? (
+            <Tabs
+              variant="underline" value={tab} onChange={(next) => setState({ tab: next, status: '', q: '', hal: 1 })} label="Retur ke Gudang"
+              tabs={[{ id: 'outlet', label: 'Retur outlet' }, { id: 'masuk', label: 'Retur masuk' }]}
+            />
+          ) : undefined
         }
       />
       {tab === 'masuk' ? (
         <StoreReturnIncoming onOpen={onOpen} />
       ) : (
         <>
-          {canRequest && needsOutlet && <p className="text-sm text-ink-700">Pilih outlet dulu (menu di kanan atas) untuk membuat retur baru.</p>}
+          {canRequest && needsOutlet && (
+            <MessageStrip tone="info" id={NEEDS_OUTLET_ID}>
+              Pilih satu outlet di kanan atas untuk membuat retur baru.
+            </MessageStrip>
+          )}
           <FilterBar onReset={() => setState({ status: '', q: '', hal: 1 })} activeCount={activeCount}>
             <FilterBar.Scope />
-            <FilterBar.Search label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
+            <FilterBar.Search labelPosition="above" label="Cari nomor retur" value={state.q} onChange={(v) => setState({ q: v, hal: 1 }, { replace: true })} placeholder="RT-…" />
             <FilterBar.Select
+              labelPosition="above"
               label="Status"
               value={status}
               onChange={(next) => setState({ status: next, hal: 1 })}
@@ -160,6 +175,8 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
           </FilterBar>
           <DataTable
             caption="Daftar retur ke gudang"
+            title="Retur outlet"
+            titleCount={total}
             columns={COLUMNS}
             rows={rows}
             rowKey={(r) => r.id}
@@ -167,7 +184,8 @@ function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (
             error={q.error ? `Daftar retur gagal dimuat: ${q.error}` : null}
             onRetry={() => void q.refetch()}
             onRowClick={(r) => onOpen(r.id)}
-            empty={<EmptyState icon={<Undo2 />} title="Belum ada retur untuk filter ini." />}
+            empty={<EmptyState icon={<Undo2 />} title={activeCount > 0 ? 'Tidak ada retur yang cocok dengan filter.' : 'Belum ada retur.'}
+              subtitle={activeCount > 0 ? 'Ganti atau atur ulang filter untuk melihat retur lain.' : canRequest ? 'Buat retur untuk mengirim barang kembali ke gudang.' : 'Retur dari outlet ini muncul di sini setelah dibuat.'} />}
             footer={
               <Pagination
                 page={page} totalPages={Math.max(1, Math.ceil(total / pageSize))} total={total} onChange={(hal) => setState({ hal })}

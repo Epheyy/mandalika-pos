@@ -8,10 +8,12 @@ import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { signed } from '../../lib/inventoryApproval'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { useOutlet } from '../../outlet'
+import { countLabel } from '../../lib/countLabel'
 import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { ApprovalDetail } from './ApprovalDetail'
@@ -63,6 +65,8 @@ export default function ApprovalQueue() {
   )
   const items = q.data?.data ?? []
   const total = q.data?.meta?.total ?? items.length
+  // The unfiltered count the sidebar badge shows; `total` is what the filters leave.
+  const pendingCount = q.data?.pendingCount
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // Approving or rejecting the last row of a later page leaves it empty: step back.
@@ -103,26 +107,27 @@ export default function ApprovalQueue() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader
-        title="Persetujuan Stok"
-        count={`${total} menunggu`}
-        subtitle="Penyetuju tidak bisa menyetujui pengajuannya sendiri."
-      />
+      <PageHeader title="Persetujuan Stok" meta={pendingCount === undefined ? undefined : countLabel(pendingCount, 'menunggu')} />
+      <MessageStrip tone="info">
+        <p>Pengaju tidak dapat menyetujui pengajuannya sendiri.</p>
+        {outlet && <p>Dokumen gudang tidak tampil saat satu outlet dipilih.</p>}
+      </MessageStrip>
       <FilterBar onReset={() => setState({ outlet: '', jenis: '', hal: 1 })} activeCount={activeCount}>
-        <FilterBar.Select label="Outlet" value={outlet} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
-        <FilterBar.Select label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Outlet" value={outlet} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
+        <FilterBar.Select labelPosition="above" label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
       </FilterBar>
-      {outlet && <p className="text-xs text-ink-700">Dokumen gudang tidak tampil saat satu outlet dipilih.</p>}
 
       <DataTable
         caption="Antrean persetujuan stok"
+        title="Menunggu persetujuan"
+        titleCount={total}
         columns={columns}
         rows={items}
         rowKey={(it) => `${it.type}-${it.id}`}
         loading={q.loading && items.length === 0}
         error={q.error ? 'Antrean persetujuan gagal dimuat.' : null}
         onRetry={() => void q.refetch()}
-        empty={<EmptyState icon={<ClipboardCheck />} title="Tidak ada yang menunggu persetujuan" />}
+        empty={<EmptyState icon={<ClipboardCheck />} title="Tidak ada yang menunggu persetujuan" subtitle={activeCount > 0 ? 'Tidak ada dokumen yang cocok dengan filter. Atur ulang filter untuk melihat semuanya.' : 'Pengajuan penyesuaian, opname, stok masuk/keluar dan retur gudang muncul di sini.'} />}
         onRowClick={setSelected}
         selectedKey={selected ? `${selected.type}-${selected.id}` : null}
         footer={
