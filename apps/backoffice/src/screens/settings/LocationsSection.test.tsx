@@ -7,8 +7,11 @@ const outlets: Outlet[] = [
   { id: 'o2', name: 'Outlet Lama', code: 'OLD1', isActive: true, timezone: 'Asia/Jakarta', createdAt: '2026-11-24T00:00:00Z', setupPending: false },
 ]
 
+const warehouses = [{ id: 'w1', name: 'Gudang Pusat', code: 'WH1', isActive: true }]
+// LocationsSection asks for the outlets first, then the warehouses.
+let calls = 0
 vi.mock('../../hooks/usePolledQuery', () => ({
-  usePolledQuery: () => ({ data: outlets, error: null, loading: false, refetch: async () => {} }),
+  usePolledQuery: () => ({ data: calls++ % 2 === 0 ? outlets : warehouses, error: null, loading: false, refetch: async () => {} }),
 }))
 vi.mock('../../outlet', () => ({ useOutlet: () => ({ refreshOutlets: () => {} }) }))
 vi.mock('../../auth', () => ({ useAuth: () => ({ user: { role: 'admin' } }) }))
@@ -31,15 +34,19 @@ describe('LocationsSection ERP setup badge', () => {
     expect(badge).toBeLessThan(other)
   })
 
-  it('titles the outlet card with its count and carries the save timing beside the controls', () => {
+  it('titles the cards with their counts and carries the save timing beside the controls', () => {
     expect(html).toContain('Outlet (2)')
+    expect(html).toContain('Gudang (1)')
     expect(html).toContain('Tambah outlet')
     expect(html).toContain('Tambah gudang')
     expect(html.match(/Disimpan langsung/g)).toHaveLength(2)
   })
 
-  it('writes each outlet state as a word beside its switch', () => {
-    expect(html).toContain('>Aktif<')
-    expect(html).toContain('>Nonaktif<')
+  it('writes each outlet state as a word in the same row as its switch', () => {
+    const rows = html.split('Status outlet ')
+    // rows[1] ends with the first outlet's switch, rows[2] with the second's: the word precedes each switch.
+    expect(rows[0]).toMatch(/>Nonaktif<\/span>(?:(?!>Aktif<)[^])*$/)
+    expect(rows[1]).toMatch(/>Aktif<\/span>(?:(?!>Nonaktif<)[^])*$/)
+    expect(html.match(/>Nonaktif</g)).toHaveLength(1)
   })
 })

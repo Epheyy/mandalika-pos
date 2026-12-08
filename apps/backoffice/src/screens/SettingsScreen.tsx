@@ -99,14 +99,14 @@ export default function SettingsScreen() {
       <PageHeader title="Pengaturan" subtitle="Pengaturan berlaku untuk semua outlet" />
 
       <Tabs value={section} onChange={setSection} label="Bagian Pengaturan" tabs={sections.map((t) => ({ ...t, dirty: markers.tabs.has(t.id) }))} />
+      <MessageStrip tone="info">Tablet mengambil perubahan saat sinkron berikutnya.</MessageStrip>
 
       {/* ── Outlet & Gudang ── */}
       {section === 'locations' && (
         <>
-          <MessageStrip tone="info">Tablet mengambil perubahan saat sinkron berikutnya.</MessageStrip>
           <LocationsSection />
           <SettingsCard changed={changed.has('stock')} title="Pengaturan stok" className="p-6 max-w-4xl space-y-5">
-            <SettingRow title="Izinkan stok minus" hint="Jika nonaktif, kasir diberi peringatan saat menjual melebihi stok (masih bisa dilanjutkan). Disimpan saat Anda menekan Simpan." change={changeAt(changes, 'allowNegativeStock')}>
+            <SettingRow title="Izinkan stok minus" hint="Jika nonaktif, kasir diberi peringatan saat menjual melebihi stok (masih bisa dilanjutkan). Berlaku setelah Anda menekan Simpan perubahan." change={changeAt(changes, 'allowNegativeStock')}>
               <span className="flex items-center gap-2">
                 <span className="text-xs font-bold text-ink-700">{s.allowNegativeStock ? 'Aktif' : 'Nonaktif'}</span>
                 <Switch label="Izinkan stok minus" checked={s.allowNegativeStock} onChange={() => setS((p) => ({ ...p, allowNegativeStock: !p.allowNegativeStock }))} />

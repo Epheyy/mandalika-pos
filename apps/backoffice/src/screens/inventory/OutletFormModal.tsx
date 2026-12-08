@@ -119,7 +119,7 @@ export function OutletFormModal({ editing, onClose, onDone }: Props) {
     <Modal
       open
       onClose={onClose}
-      title={editing ? 'Edit Outlet' : 'Tambah Outlet'}
+      title={editing ? 'Edit outlet' : 'Tambah outlet'}
       footer={
         <>
           <Button variant="secondary" className="flex-1" onClick={onClose}>
