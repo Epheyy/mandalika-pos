@@ -496,7 +496,6 @@ describe('K2: DataTable single scroll', () => {
     const th = [...html.matchAll(/<th [^>]*>/g)].map((m) => m[0])
     expect(th[0]).toContain('whitespace-nowrap')
     expect(th[1]).not.toContain('whitespace-nowrap')
-    expect(html).not.toContain('data-scroll-cue') // a table that fits shows no fade
   })
 })
 

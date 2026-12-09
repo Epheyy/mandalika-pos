@@ -158,6 +158,8 @@ export function DataTable<Row>({
   const isHideable = (c: Column<Row>) => c.hideable ?? !c.sticky
   const visible = columns.filter((c) => !hidden.includes(c.id) || !isHideable(c))
   const offsets = stickyOffsets(visible)
+  // The start fade sits at the edge of the pinned columns (what scrolls under them), not over them.
+  const stickyEnd = visible.reduce((sum, c) => (offsets.has(c.id) && typeof c.width === 'number' ? sum + c.width : sum), 0)
   const grouped = visible.some((c) => c.group)
   const chooseable = columns.filter(isHideable)
 
@@ -381,7 +383,7 @@ export function DataTable<Row>({
         </table>
       </div>
       {/* Fade cues: more columns are hidden past this edge (only while the table scrolls sideways). */}
-      {edges.start && <div aria-hidden="true" data-scroll-cue="start" className="pointer-events-none absolute inset-y-0 left-0 z-[4] w-6 bg-linear-to-r from-ink-900/15 to-transparent" />}
+      {edges.start && <div aria-hidden="true" data-scroll-cue="start" style={{ left: stickyEnd }} className="pointer-events-none absolute inset-y-0 z-[4] w-6 bg-linear-to-r from-ink-900/15 to-transparent" />}
       {edges.end && <div aria-hidden="true" data-scroll-cue="end" className="pointer-events-none absolute inset-y-0 right-0 z-[4] w-6 bg-linear-to-l from-ink-900/15 to-transparent" />}
       </div>
 

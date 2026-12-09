@@ -94,6 +94,7 @@ export function locationStockColumns(ctx: LocationStockColumnsContext): Column<W
       {
         id: 'days',
         header: 'Hari persediaan',
+        align: 'right',
         cell: (r) => <DaysOfInventoryCell health={healthOf(r)} loaded={healthLoaded} />,
       },
       {
