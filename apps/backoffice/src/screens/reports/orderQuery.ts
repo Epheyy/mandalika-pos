@@ -67,9 +67,12 @@ export function transaksiFilters(
   }
 }
 
-/** Header text; a count or total that is not loaded (or not allowed) shows a dash, never 0. */
-export function transaksiHeader(total: number | undefined, sales: number | undefined, formatMoney: (n: number) => string): string {
-  const count = total === undefined ? '–' : String(total)
-  const money = sales === undefined ? '–' : formatMoney(sales)
-  return `${count} transaksi · Total: ${money}`
+/** The list title's total ("Total Rp 16.939.000"); null when the viewer may not see money or it is not loaded: a dash never stands in for 0. */
+export function transaksiTotalLabel(sales: number | undefined, formatMoney: (n: number) => string): string | null {
+  return sales === undefined ? null : `Total ${formatMoney(sales)}`
 }
+
+/** What the list's Total sums (the server's totalSales over the same filters): still-sold money, so refunds are already taken off
+ *  and cancelled sales are not counted, while each row shows its receipt total before refunds. */
+export const TRANSAKSI_TOTAL_NOTE =
+  'Total menjumlahkan penjualan yang masih berlaku pada transaksi ini: refund sudah dikurangi dan transaksi yang dibatalkan tidak dihitung. Angka di tiap baris adalah total struk sebelum refund. Penjualan bersih per hari refund ada di Ringkasan dan Unduh data.'

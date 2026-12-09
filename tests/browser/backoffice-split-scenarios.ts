@@ -83,11 +83,11 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
   await openTab(page, 'reports', 'orders')
 
   // list: the split order reads "Split-Payment", the single one keeps its method; the ⚠ Bayar badge titles the reason
-  const splitRow = page.getByRole('button', { name: /INV-S-1001/ })
+  const splitRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: /INV-S-1001/ }) })
   await splitRow.waitFor()
   check(/Split-Payment/.test(await splitRow.innerText()), 'list shows Split-Payment for split')
   check(!/\bsplit\b/.test((await splitRow.innerText()).replace(/Split-Payment/g, '')), 'list never shows the raw split id')
-  check((await page.getByRole('button', { name: /INV-S-2001/ }).innerText()).toLowerCase().includes('qris'), 'single-method order keeps its method')
+  check((await page.getByRole('row').filter({ has: page.getByRole('button', { name: /INV-S-2001/ }) }).innerText()).toLowerCase().includes('qris'), 'single-method order keeps its method')
   check((await splitRow.getByText('⚠ Bayar').getAttribute('title')) === 'Pembayaran non-tunai melebihi total', 'tender warning title')
   results.push({ step: 'list' })
 

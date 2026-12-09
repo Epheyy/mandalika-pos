@@ -72,6 +72,24 @@ describe('DataTable markup', () => {
     expect(html).toContain('Melati')
   })
 
+  it('expandable rows: off by default, opt-in panel under only the open row with aria-expanded on the first-cell button', () => {
+    const plain = render({ onRowClick: noop })
+    expect(plain).not.toContain('aria-expanded')
+    expect(plain).not.toContain('data-row-toggle')
+    const html = render({ onRowClick: noop, renderExpanded: (r) => <p>Rincian {r.name}</p>, expandedKey: '2' })
+    expect(html).toContain('Rincian Mawar')
+    expect(html).not.toContain('Rincian Melati')
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(1)
+    expect(html).toContain('data-row-toggle="1"')
+  })
+
+  it('shows the title description after the title and count', () => {
+    const html = render({ title: 'Transaksi', titleCount: 2, titleDescription: '· Total Rp 5' })
+    expect(html).toContain('Transaksi (2)')
+    expect(html).toContain('· Total Rp 5')
+  })
+
   it('keeps the header text exact and puts no sort text in it', () => {
     const html = render({ sort: { key: 'name', dir: 'asc' }, onSortChange: noop })
     expect(html).toContain('aria-sort="ascending"')
