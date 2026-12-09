@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import type { AppSettings, Outlet } from '@mandalika/api'
 import { api } from '../api'
@@ -34,6 +34,7 @@ import { getRouteLocation, navigate } from '../lib/router/navigate'
 import { routeById } from '../lib/router/routes'
 import { useRoute } from '../lib/router/useRoute'
 import { ReportChooser } from './reports/ReportChooser'
+import { markFocusTitle, useFocusTitle } from './reports/focusTitle'
 import { reportRangeLabel } from './reports/chooserGroups'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
@@ -78,8 +79,8 @@ const PB_SCHEMA: ListSchema<PeriodBState> = {
 const EXPORT_STATUSES = ['completed', 'partially_refunded', 'refunded'] as const
 
 const REPORTS_BASE = routeById('reports')?.path ?? 'laporan'
-// The report opened last in this session: the chooser highlights it.
-let lastReportKey: string | null = null
+// The report opened last in this session: the chooser highlights it. Kept per signed-in user.
+let lastReport: { userId: string; key: string } | null = null
 
 // A bare #/laporan (no report named) is the chooser; "#/laporan/<slug>" is a report page.
 export default function Reports() {
@@ -88,8 +89,12 @@ export default function Reports() {
   const { tabs } = useScreenTabs<ReportTab>('reports', user)
   const { path } = useRoute()
   const canViewReports = user?.role === 'admin' || (user?.permissions ?? []).includes('view_reports')
-  const oversellOpen = useOversellOpenCount(canViewReports && path[1] === undefined, outletId ?? null)
-  if (path[1] === undefined) return <ReportChooser tabs={tabs} base={REPORTS_BASE} lastKey={lastReportKey} oversellOpen={oversellOpen} />
+  const oversellOpen = useOversellOpenCount(canViewReports && path[1] === undefined && tabs.length > 1, outletId ?? null)
+  // A user with one report has nothing to choose: the bare path is that report.
+  if (path[1] === undefined && tabs.length > 1) {
+    const lastKey = lastReport && lastReport.userId === user?.id ? lastReport.key : null
+    return <ReportChooser tabs={tabs} base={REPORTS_BASE} lastKey={lastKey} oversellOpen={oversellOpen} />
+  }
   return <ReportPage />
 }
 
@@ -108,7 +113,9 @@ function ReportPage() {
   // The tab lives in the path (#/laporan/refund); a bare #/laporan is the first tab this user may open.
   const { tabs: routeTabs, tab: routedTab } = useScreenTabs<ReportTab>('reports', user)
   const tab: ReportTab = routedTab ?? 'export'
-  useEffect(() => { lastReportKey = tab }, [tab])
+  useEffect(() => { if (user) lastReport = { userId: user.id, key: tab } }, [tab, user])
+  const root = useRef<HTMLDivElement>(null)
+  useFocusTitle(root)
 
   // Dari/Sampai, status and payment are URL query state. The server reads dateFrom/dateTo as business days (the day
   // in each outlet's own timezone, a shift's sales on its opening day); the default is the local calendar date.
@@ -153,7 +160,10 @@ function ReportPage() {
   useResetPageOnChange(outletId ?? null, pageOf(state.hal), () => setState({ hal: 1 }, { replace: true }))
 
   // "Pilih laporan" opens the chooser; Dari/Sampai ride along for the reports that share them.
-  const openChooser = () => void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, tab, 'export')))
+  const openChooser = () => {
+    markFocusTitle()
+    void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, tab, 'export')))
+  }
   const title = routeTabs.find((t) => t.key === tab)?.label ?? 'Laporan'
   const bRange = reportRangeLabel(rb.range.from, rb.range.to)
   const aRange = reportRangeLabel(dateFrom, dateTo)
@@ -174,11 +184,11 @@ function ReportPage() {
   const activeName = activeOutletName(activeOutletId, outlets)
 
   return (
-    <div className="p-6 space-y-5" data-report={tab}>
+    <div ref={root} className="p-6 space-y-5" data-report={tab}>
       <PageHeader
         title={title}
         meta={meta}
-        actions={<Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooser}>Pilih laporan</Button>}
+        actions={routeTabs.length > 1 ? <Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooser}>Pilih laporan</Button> : undefined}
       />
 
       {tab === 'orders' && <OrdersPanel key={outletId ?? 'all'} />}

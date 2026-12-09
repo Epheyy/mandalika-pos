@@ -4,7 +4,7 @@
 // design-fidelity side by side (synthetic API, no real backend).
 import { expect } from '@playwright/test'
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, openTab } from './fixture'
+import { openBackoffice, openTab, openReport } from './fixture'
 import { SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET = '00000000-0000-4000-8f6d-0000000000a1'
@@ -129,7 +129,7 @@ export const peakHoursFlow = async (page: ScenarioPage) => {
 
   // Performa Sales at the same width, for the design-fidelity comparison.
   await page.setViewportSize(SHOT_VIEWPORTS['bo-desktop'])
-  await page.locator('[data-tab-key="sales"]').click()
+  await openReport(page, 'sales')
   await page.getByText('Rina', { exact: true }).waitFor()
   if (process.env.A34C_RUN_DIR) await captureShot(page, 'performa-sales', ['bo-desktop'])
   results.push({ step: 'performa-sales-shot' })

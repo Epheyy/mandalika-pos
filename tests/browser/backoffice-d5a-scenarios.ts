@@ -72,6 +72,9 @@ export const reportPagerFlow = async (page: ScenarioPage) => {
   // leave the report and come Back: the page is still 2
   await openReport(page, 'export')
   await page.waitForFunction(() => location.hash.startsWith('#/laporan/ekspor'))
+  // openReport goes through the chooser: two entries to step back over
+  await page.goBack()
+  await page.waitForFunction(() => location.hash === '#/laporan')
   await page.goBack()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^2$/ }).waitFor()
   check(/hal=2/.test(await hashOf(page)), `Back keeps page 2, got ${await hashOf(page)}`)
