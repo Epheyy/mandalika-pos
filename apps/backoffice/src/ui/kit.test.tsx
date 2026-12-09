@@ -15,7 +15,7 @@ import { IconButton } from './IconButton'
 import { ImportExportMenu } from './ImportExportMenu'
 import { Pagination, pageList } from './Pagination'
 import { Tabs, nextTabIndex } from './Tabs'
-import { isOverflowing } from './useHorizontalOverflow'
+import { isOverflowing, scrollEdges } from './useHorizontalOverflow'
 import { PageHeader } from './PageHeader'
 import { Badge } from './Badge'
 import { Button } from './Button'
@@ -473,6 +473,30 @@ describe('K2: DataTable single scroll', () => {
     expect(isOverflowing(801, 800)).toBe(false)
     expect(isOverflowing(802, 800)).toBe(true)
     expect(isOverflowing(500, 800)).toBe(false)
+  })
+  it('reports hidden content on each side of a sideways-scrolling table', () => {
+    expect(scrollEdges(0, 600, 1000)).toEqual({ start: false, end: true })
+    expect(scrollEdges(200, 600, 1000)).toEqual({ start: true, end: true })
+    expect(scrollEdges(400, 600, 1000)).toEqual({ start: true, end: false })
+    expect(scrollEdges(0, 600, 600)).toEqual({ start: false, end: false })
+    expect(scrollEdges(0, 600, 601)).toEqual({ start: false, end: false }) // rounding noise
+  })
+  it('keeps a nowrap column on one line in its header and cells, and leaves other columns alone', () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        caption="t"
+        columns={[
+          { id: 'a', header: 'Nomor', nowrap: true, cell: (r: { a: string; b: string }) => r.a },
+          { id: 'b', header: 'Catatan', cell: (r: { a: string; b: string }) => r.b },
+        ]}
+        rows={[{ a: 'X-1', b: 'y' }]}
+        rowKey={(r) => r.a}
+      />,
+    )
+    const th = [...html.matchAll(/<th [^>]*>/g)].map((m) => m[0])
+    expect(th[0]).toContain('whitespace-nowrap')
+    expect(th[1]).not.toContain('whitespace-nowrap')
+    expect(html).not.toContain('data-scroll-cue') // a table that fits shows no fade
   })
 })
 

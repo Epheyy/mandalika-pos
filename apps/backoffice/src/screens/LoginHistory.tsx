@@ -64,7 +64,7 @@ const SCHEMA: ListSchema<LoginHistoryState> = {
 }
 
 const COLUMNS: Column<LoginEvent>[] = [
-  { id: 'time', header: 'Waktu', cell: (r) => <span className="whitespace-nowrap">{fmtLoginTime(r.occurredAt)}</span> },
+  { id: 'time', header: 'Waktu', nowrap: true, cell: (r) => <span className="whitespace-nowrap">{fmtLoginTime(r.occurredAt)}</span> },
   {
     id: 'account', header: 'Akun',
     cell: (r) => (
@@ -90,7 +90,7 @@ const COLUMNS: Column<LoginEvent>[] = [
   },
   { id: 'device', header: 'Perangkat', cell: (r) => uaSummary(r.userAgent) },
   { id: 'appVersion', header: 'Versi aplikasi', cell: (r) => appVersionLabel(r) },
-  { id: 'ip', header: 'IP', cell: (r) => <span className="font-mono">{r.ip}</span> },
+  { id: 'ip', header: 'IP', nowrap: true, cell: (r) => <span className="font-mono">{r.ip}</span> },
 ]
 
 /** What the history cannot see (spec, "Riwayat Login"): shown so nobody reads a missing row as "nobody signed in". */

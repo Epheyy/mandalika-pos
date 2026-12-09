@@ -22,6 +22,7 @@ vi.mock('../../hooks/usePolledQuery', () => ({
 }))
 vi.mock('../../api', () => ({ api: { getStockHealth: (...a: unknown[]) => getStockHealth(...(a as [])) } }))
 vi.mock('../../ui/Toast', () => ({ useToast: () => () => {} }))
+vi.mock('../../outlet', () => ({ useOptionalOutlet: () => null }))
 vi.mock('../../lib/router/navigate', () => ({ navigate: () => {} }))
 
 import { LocationStockView } from './LocationStockView'
@@ -60,7 +61,7 @@ describe('LocationStockView health columns', () => {
   it('lists Maks right after PAR with its own box, filled from the stored value', () => {
     const html = render()
     const heads = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])
-    expect(heads).toEqual(['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR / Maks', 'Aksi'])
+    expect(heads).toEqual(['Varian / SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR', 'Maks', 'Aksi'])
     expect(html.match(/aria-label="Maks stok"/g)).toHaveLength(3)
     expect(html).toMatch(/aria-label="Maks stok"[^>]*value="50"|value="50"[^>]*aria-label="Maks stok"/)
   })
@@ -71,5 +72,14 @@ describe('LocationStockView health columns', () => {
     expect(html.match(badge(8))?.[0]).toMatch(/danger|red/)
     expect(html.match(badge(20))?.[0]).not.toMatch(/danger|red/)
     expect(html.match(badge(4))?.[0]).not.toMatch(/danger|red/)
+  })
+
+  it('puts name, size and SKU in one first column with the count in the list title', () => {
+    const html = render()
+    expect(html).toContain('Melati 50 ml')
+    expect(html).toContain('M-50')
+    expect(html).toContain('Stok outlet')
+    expect(html).toContain('(3)')
+    expect(html).toContain('Cari produk atau SKU')
   })
 })

@@ -16,6 +16,8 @@ export interface Column<Row> {
   width?: number | string
   /** Leading columns only. Offsets are summed from numeric widths (px). */
   sticky?: boolean
+  /** Keep this column's header and cells on one line (ids, dates). The table scrolls sideways instead of wrapping them. Default off. */
+  nowrap?: boolean
   /** Two-row header: contiguous columns with the same group share one cell. */
   group?: string
   /** Default true unless sticky. */
@@ -149,7 +151,7 @@ export function DataTable<Row>({
     () => readHidden(columnPrefsKey) ?? columns.filter((c) => c.defaultHidden).map((c) => c.id),
   )
   const [chooser, setChooser] = useState(false)
-  const { wrapperRef, tableRef, overflowing } = useHorizontalOverflow()
+  const { wrapperRef, tableRef, overflowing, edges } = useHorizontalOverflow()
   // A sticky th sticks to the nearest scroll container; once the wrapper scrolls sideways that is the wrapper, not <main>.
   const stuck = stickyHeader && !overflowing
 
@@ -172,7 +174,7 @@ export function DataTable<Row>({
     ...extra,
   })
   const cellClass = (c: Column<Row>) =>
-    cn(c.align === 'right' && 'text-right tabular-nums', offsets.has(c.id) && 'sticky z-[1]')
+    cn(c.align === 'right' && 'text-right tabular-nums', c.nowrap && 'whitespace-nowrap', offsets.has(c.id) && 'sticky z-[1]')
 
   const showColumns = chooseable.length > 0 && !!columnPrefsKey
   const kolomButton = (
@@ -210,6 +212,7 @@ export function DataTable<Row>({
         className={cn(
           'bg-white px-4 py-3 text-xs font-semibold uppercase tracking-wider text-ink-500',
           c.align === 'right' ? 'text-right' : 'text-left',
+          c.nowrap && 'whitespace-nowrap',
           stuck && 'sticky top-0 z-[2]',
           'shadow-[inset_0_-1px_0_var(--color-paper-2)]',
           offsets.has(c.id) && 'z-[3]',
@@ -274,6 +277,7 @@ export function DataTable<Row>({
 
       {/* relative: an absolutely positioned cell child (an sr-only note) must take this box as its containing block, or it
           escapes the clip/scroll here and widens <main>'s scroll range past the card (Produk over-scroll, 2026-11-21). */}
+      <div className="relative">
       <div ref={wrapperRef} className={cn('relative', renderExpanded && '[container-type:inline-size]', overflowing ? 'overflow-x-auto' : 'overflow-x-clip')}>
         <table ref={tableRef} className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
@@ -375,6 +379,10 @@ export function DataTable<Row>({
             </tfoot>
           )}
         </table>
+      </div>
+      {/* Fade cues: more columns are hidden past this edge (only while the table scrolls sideways). */}
+      {edges.start && <div aria-hidden="true" data-scroll-cue="start" className="pointer-events-none absolute inset-y-0 left-0 z-[4] w-6 bg-linear-to-r from-ink-900/15 to-transparent" />}
+      {edges.end && <div aria-hidden="true" data-scroll-cue="end" className="pointer-events-none absolute inset-y-0 right-0 z-[4] w-6 bg-linear-to-l from-ink-900/15 to-transparent" />}
       </div>
 
       {footer && <div className="border-t border-paper-2 px-4 py-3">{footer}</div>}

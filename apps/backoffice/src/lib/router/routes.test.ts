@@ -131,6 +131,9 @@ describe('screen tabs', () => {
     const reportsOnly = { role: 'manager', permissions: ['view_reports'] }
     expect(tabForPath(reports, ['laporan', 'refund'], admin)?.key).toBe('refund')
     expect(tabForPath(reports, ['laporan'], admin)).toBeUndefined() // the chooser, no report on show
+    // A user who may open exactly one report lands on it from the bare path, so the breadcrumb names it.
+    expect(tabForPath(reports, ['laporan'], { role: 'manager', permissions: ['view_transactions'] })?.key).toBe('orders')
+    expect(tabForPath(reports, ['laporan'], reportsOnly)).toBeUndefined() // several reports: still the chooser
     expect(tabForPath(reports, ['laporan', 'tidak-ada'], reportsOnly)?.key).toBe('export') // no Transaksi without view_transactions
     expect(tabForPath(reports, ['laporan', 'transaksi'], reportsOnly)?.key).toBe('export')
     expect(tabForPath(reports, ['laporan', 'tidak-ada'], admin)?.key).toBe('orders')
