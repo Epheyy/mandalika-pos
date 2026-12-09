@@ -168,7 +168,7 @@ export const transactionsChecks = async (page: ScenarioPage) => {
     page.__a26.count=n;
     await navTo(page, 'dashboard');
     await openTab(page, 'reports', 'orders');
-    await page.getByText(`${n} transaksi · Total:`,{exact:false}).waitFor();
+    await page.getByText(`Transaksi (${n.toLocaleString('id-ID')})`,{exact:false}).waitFor();
     const browserVersion=await page.evaluate(async()=>{
       const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('/xlsx.js'));
       if(!url)throw Error('Application XLSX module missing');
@@ -198,7 +198,7 @@ export const transactionsChecks = async (page: ScenarioPage) => {
     if(!await page.getByRole('button',{name:'Unduh Excel',exact:true}).isDisabled())throw Error('empty/status export enabled');
     await page.getByLabel('Filter status').selectOption('');
     // Totals now load from the server after each filter change; wait for the unfiltered figure.
-    await page.waitForFunction(([count,total])=>{const t=document.querySelector('main')!.innerText.replace(/\s/g,'');return t.includes(`${count}transaksi·Total:Rp${total}`)},[n,(n*1000).toLocaleString('id-ID')]);
+    await page.waitForFunction(([count,total])=>{const t=document.querySelector('main')!.innerText.replace(/\s/g,'');return t.includes(`Transaksi(${count})·TotalRp${total}`)},[n.toLocaleString('id-ID'),(n*1000).toLocaleString('id-ID')]);
     const body=(await page.locator('main').innerText()).replace(/\s/g,'');
     if(!body.includes(`Rp${(n*1000).toLocaleString('id-ID')}`))throw Error('rendered total changed');
     results.push({n,xlsxRows:rows.length,total:rows.reduce((sum,row)=>sum+row.Total,0),filename,bytes,browserVersion,readerVersion:workbookReader.version,readerEntry:xlsxRequire.resolve('xlsx'),cells,qrisRows:qris.rows.length,singleRows:single.rows.length,emptyDisabled:true});

@@ -23,7 +23,7 @@ import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
 import { MessageStrip } from '../ui/MessageStrip'
 import { Pagination } from '../ui/Pagination'
-import { TRANSAKSI_TOTAL_NOTE, canViewSummary, lastDaysRange, orderFilterParams, paymentFilterHint, transaksiFilters, transaksiTotalLabel } from './reports/orderQuery'
+import { canViewSummary, lastDaysRange, orderFilterParams, paymentFilterHint, transaksiFilters, transaksiTotalLabel, transaksiTotalNote } from './reports/orderQuery'
 import { useOrderReport } from './reports/useOrderReport'
 import { useUrlSearchText } from './reports/useUrlSearchText'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
@@ -257,7 +257,7 @@ export function OrdersPanel() {
       {fPay.trim() !== '' && (
         <p className="text-xs text-ink-500">{paymentFilterHint(fPay, methodLabel(fPay, payMethods))}</p>
       )}
-      {totalLabel && <MessageStrip tone="info">{TRANSAKSI_TOTAL_NOTE}</MessageStrip>}
+      {totalLabel && <MessageStrip tone="info">{transaksiTotalNote(fPay)}</MessageStrip>}
 
       <DataTable
         caption="Daftar transaksi"

@@ -274,7 +274,7 @@ export function DataTable<Row>({
 
       {/* relative: an absolutely positioned cell child (an sr-only note) must take this box as its containing block, or it
           escapes the clip/scroll here and widens <main>'s scroll range past the card (Produk over-scroll, 2026-11-21). */}
-      <div ref={wrapperRef} className={cn('relative', overflowing ? 'overflow-x-auto' : 'overflow-x-clip')}>
+      <div ref={wrapperRef} className={cn('relative', renderExpanded && '[container-type:inline-size]', overflowing ? 'overflow-x-auto' : 'overflow-x-clip')}>
         <table ref={tableRef} className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -354,7 +354,8 @@ export function DataTable<Row>({
                   {isExpanded && (
                     <tr>
                       <td colSpan={Math.max(1, visible.length)} className="bg-paper-0 p-0">
-                        {renderExpanded?.(row)}
+                        {/* Sideways-scrolling table: the panel keeps the visible width and sticks to the left edge instead of stretching to the table width. */}
+                        <div className="sticky left-0" style={{ width: "100cqw", maxWidth: "100%" }}>{renderExpanded?.(row)}</div>
                       </td>
                     </tr>
                   )}

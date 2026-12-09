@@ -16,7 +16,7 @@ it('last-30-days is inclusive of today', () => {
   expect(lastDaysRange(30, new Date(2026, 2, 31, 10))).toEqual({ dateFrom: '2026-03-02', dateTo: '2026-03-31' })
 })
 
-import { canViewSummary, transaksiFilters, transaksiTotalLabel } from './orderQuery'
+import { canViewSummary, transaksiFilters, transaksiTotalLabel, transaksiTotalNote } from './orderQuery'
 
 const range = { dateFrom: '2026-03-02', dateTo: '2026-03-31' }
 
@@ -39,4 +39,13 @@ it('leaves the total out instead of showing 0 when it is unloaded or not allowed
   expect(transaksiTotalLabel(undefined, fmt)).toBeNull()
   expect(transaksiTotalLabel(0, fmt)).toBe('Total Rp0')
   expect(transaksiTotalLabel(16939000, fmt)).toBe('Total Rp16939000')
+})
+
+it('explains the per-method total only under a single payment method filter', () => {
+  const method = 'Dengan filter metode pembayaran, Total hanya menjumlahkan bagian metode itu, dikurangi refund lewat metode itu.'
+  expect(transaksiTotalNote('')).toContain('refund sudah dikurangi')
+  expect(transaksiTotalNote('')).not.toContain(method)
+  expect(transaksiTotalNote('split')).not.toContain(method)
+  expect(transaksiTotalNote('qris')).toContain(method)
+  expect(transaksiTotalNote('qris')).toContain('refund sudah dikurangi')
 })

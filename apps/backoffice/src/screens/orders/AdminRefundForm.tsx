@@ -160,7 +160,7 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
         </div>
       )}
       {code === 'lainnya' && (
-        <Textarea label="Tuliskan alasan *" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
+        <Textarea label="Tuliskan alasan *" aria-required="true" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
       )}
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <div className="flex gap-2">

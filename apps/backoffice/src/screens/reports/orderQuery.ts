@@ -73,6 +73,12 @@ export function transaksiTotalLabel(sales: number | undefined, formatMoney: (n: 
 }
 
 /** What the list's Total sums (the server's totalSales over the same filters): still-sold money, so refunds are already taken off
- *  and cancelled sales are not counted, while each row shows its receipt total before refunds. */
-export const TRANSAKSI_TOTAL_NOTE =
-  'Total menjumlahkan penjualan yang masih berlaku pada transaksi ini: refund sudah dikurangi dan transaksi yang dibatalkan tidak dihitung. Angka di tiap baris adalah total struk sebelum refund. Penjualan bersih per hari refund ada di Ringkasan dan Unduh data.'
+ *  and cancelled sales are not counted, while each row shows its receipt total before refunds. Under one payment method (not
+ *  Split-Payment) the server totals only that method's part of each order. */
+export function transaksiTotalNote(payment: string): string {
+  const base =
+    'Total menjumlahkan penjualan yang masih berlaku pada transaksi ini: refund sudah dikurangi dan transaksi yang dibatalkan tidak dihitung. Angka di tiap baris adalah total struk sebelum refund. Penjualan bersih per hari refund ada di Ringkasan dan Unduh data.'
+  const id = payment.trim().toLowerCase()
+  if (!id || id === 'split') return base
+  return `${base} Dengan filter metode pembayaran, Total hanya menjumlahkan bagian metode itu, dikurangi refund lewat metode itu.`
+}
