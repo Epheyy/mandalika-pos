@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import type { OversellBreakdown, OversellRecord, OversellReport } from '@mandalika/api'
@@ -122,6 +122,7 @@ function oversellColumns({ canAcknowledge, selected, onToggle, expanded, onExpan
       cell: (r) => (
         <button
           type="button"
+          data-oversell-row={r.id}
           aria-expanded={expanded === r.id}
           title="Lihat detail baris"
           onClick={() => onExpand(expanded === r.id ? null : r.id)}
@@ -166,7 +167,7 @@ interface OversellDetailProps {
   onAcknowledge: (id: string, note: string) => Promise<boolean>
 }
 
-function OversellDetail({ row, sameOrder, onClose, canAcknowledge, onAcknowledge }: OversellDetailProps) {
+export function OversellDetail({ row, sameOrder, onClose, canAcknowledge, onAcknowledge }: OversellDetailProps) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const checked = !!row.acknowledgedAt
@@ -184,17 +185,22 @@ function OversellDetail({ row, sameOrder, onClose, canAcknowledge, onAcknowledge
         <h3 className="text-sm font-black text-gray-900">Detail {row.orderNumber}</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>Tutup</Button>
       </div>
-      <p>Produk: <b>{lineLabel(row)}</b> · Qty: <b>{row.quantity}</b> · Stok: <b>{row.stockBefore == null ? '—' : `${row.stockBefore} → ${row.stockAfter}`}</b> · Kurang: <b className="text-danger">{row.shortfall}</b></p>
-      <p>Kasir: <b>{row.cashierName}</b> · Jalur: <b>{channelLabel(row.channel)}</b> · Status: <b>{orderStatusLabel(row.orderStatus)}</b></p>
-      <p>Outlet: <b>{row.outletName}</b> · SKU: <b>{row.sku || '—'}</b> · Stok sekarang: <b>{row.currentStock ?? '—'}</b></p>
-      <p>Dijual {when(row.soldAt)} · diterapkan server {when(row.recordedAt)} · jeda sinkron <b>{syncLagLabel(row.soldAt, row.recordedAt)}</b></p>
-      <p>Shift: {row.shiftId ?? '—'} · Perangkat: {row.deviceId ?? '—'}</p>
-      {row.acknowledgedAt && (
-        <p>Dicek oleh <b>{row.acknowledgedByName ?? '—'}</b> pada {when(row.acknowledgedAt)}{row.acknowledgeNote ? ` — "${row.acknowledgeNote}"` : ''}</p>
-      )}
-      {sameOrder.length > 0 && (
-        <p>Baris lain di transaksi ini (halaman ini): {sameOrder.map((x) => `${lineLabel(x)} (kurang ${x.shortfall})`).join('; ')}</p>
-      )}
+      <section aria-label="Saldo dan sinkronisasi" className="space-y-1">
+        <h4 className="text-xs font-black uppercase tracking-wider text-ink-500">Saldo dan sinkronisasi</h4>
+        <p>Produk: <b>{lineLabel(row)}</b> · Jenis: <b>{kindLabel(row.kind)}</b> · Qty: <b>{row.quantity}</b> · Stok: <b>{row.stockBefore == null ? '—' : `${row.stockBefore} → ${row.stockAfter}`}</b> · Kurang: <b className="text-danger">{row.shortfall}</b></p>
+        <p>Kasir: <b>{row.cashierName}</b> · Jalur: <b>{channelLabel(row.channel)}</b> · Status: <b>{orderStatusLabel(row.orderStatus)}</b></p>
+        <p>Outlet: <b>{row.outletName}</b> · SKU: <b>{row.sku || '—'}</b> · Stok sekarang: <b>{row.currentStock ?? '—'}</b></p>
+        <p>Dijual {when(row.soldAt)} · diterapkan server {when(row.recordedAt)} · jeda sinkron <b>{syncLagLabel(row.soldAt, row.recordedAt)}</b></p>
+        {sameOrder.length > 0 && (
+          <p>Baris lain di transaksi ini (halaman ini): {sameOrder.map((x) => `${lineLabel(x)} (kurang ${x.shortfall})`).join('; ')}</p>
+        )}
+      </section>
+      <section aria-label="Pemeriksaan" className="space-y-1 pt-2">
+        <h4 className="text-xs font-black uppercase tracking-wider text-ink-500">Pemeriksaan</h4>
+        <p>Shift: {row.shiftId ?? '—'} · Perangkat: {row.deviceId ?? '—'}</p>
+        {row.acknowledgedAt && (
+          <p>Dicek oleh <b>{row.acknowledgedByName ?? '—'}</b> pada {when(row.acknowledgedAt)}{row.acknowledgeNote ? ` — "${row.acknowledgeNote}"` : ''}</p>
+        )}
       {canAcknowledge && (
         <div className="flex flex-wrap items-end gap-3 pt-2">
           <div className="flex-1 min-w-56">
@@ -207,10 +213,11 @@ function OversellDetail({ row, sameOrder, onClose, canAcknowledge, onAcknowledge
               placeholder="mis. botol ada di rak, salah hitung"
             />
           </div>
-          <Button loading={busy} disabled={checked} aria-describedby={checked ? `oversell-checked-${row.id}` : undefined} onClick={() => void mark()}>Tandai sudah dicek</Button>
+          <Button loading={busy} disabled={checked} icon={<Check className="w-4 h-4" />} aria-describedby={checked ? `oversell-checked-${row.id}` : undefined} onClick={() => void mark()}>Tandai sudah dicek</Button>
           {checked && <DisabledHint id={`oversell-checked-${row.id}`}>Baris ini sudah dicek.</DisabledHint>}
         </div>
       )}
+      </section>
     </Card>
   )
 }
@@ -306,6 +313,7 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
     try {
       const count = await api.acknowledgeOversell(ids, noteText.trim() || undefined)
       toast({ message: count > 0 ? `${count} baris ditandai sudah dicek` : 'Baris sudah dicek sebelumnya', tone: 'ok' })
+      setSelected((prev) => new Set([...prev].filter((x) => !ids.includes(x))))
       window.dispatchEvent(new Event(OVERSELL_CHANGED))
       await rq.refetch()
       return true
@@ -313,6 +321,18 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
       setActionError(e instanceof Error ? e.message : 'Gagal menandai sudah dicek')
       return false
     }
+  }
+
+  /** One incident: on success the card closes and focus goes back to its row (or the first row if it left the list). */
+  const acknowledgeOne = async (id: string, text: string): Promise<boolean> => {
+    const ok = await acknowledgeIds([id], text)
+    if (!ok) return false
+    setExpanded(null)
+    window.setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(`[data-oversell-row="${id}"]`)
+      ;(row ?? document.querySelector<HTMLElement>('[data-oversell-row]'))?.focus()
+    }, 0)
+    return true
   }
 
   const acknowledge = async () => {
@@ -441,11 +461,12 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
 
       {expandedRow && (
         <OversellDetail
+          key={expandedRow.id}
           row={expandedRow}
           sameOrder={rows.filter((x) => x.orderId === expandedRow.orderId && x.id !== expandedRow.id)}
           onClose={() => setExpanded(null)}
           canAcknowledge={canAcknowledge}
-          onAcknowledge={(id, text) => acknowledgeIds([id], text)}
+          onAcknowledge={acknowledgeOne}
         />
       )}
 
