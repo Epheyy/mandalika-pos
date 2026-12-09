@@ -122,7 +122,7 @@ export function TransferForm({ outlets, warehouses, onCancel, onCreated }: Trans
         actions={
           <>
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onCancel}>
-              Kembali
+              Kembali ke Transfer
             </Button>
             <Button icon={<Save className="w-4 h-4" />} onClick={submit} loading={busy}>
               {busy ? 'Menyimpan...' : 'Simpan Draft'}

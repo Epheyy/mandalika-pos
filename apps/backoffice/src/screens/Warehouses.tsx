@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { Transfers } from './transfers/Transfers'
+import { transferViewFromPath } from './transfers/transferRoute'
+import { stockIoViewFromPath } from './stockio/stockIoRoute'
+import { locationFromPath } from './inventory/overviewRoute'
+import { useRoute } from '../lib/router/useRoute'
 import Ingredients from './ingredients/Ingredients'
 import StokProduk from './inventory/StokProduk'
 import { StockIoSection } from './stockio/StockIoSection'
@@ -19,6 +24,14 @@ export default function Inventori() {
 
   const canInventory = isAdmin || perms.includes('manage_inventory')
   const canOpname = isAdmin || perms.includes('manage_stock_count')
+
+  // A record page (a transfer, a stock document, one location's stock) has its own title and Kembali: no Inventori frame above it.
+  const route = useRoute()
+  const isDrillIn =
+    transferViewFromPath(route.path).kind !== 'list' ||
+    stockIoViewFromPath(route.path, new URLSearchParams(route.query)).kind !== 'list' ||
+    locationFromPath(route.path, ['inventori', 'stok']) !== null ||
+    locationFromPath(route.path, ['inventori', 'bahan'], 1) !== null
 
   const [recipesEnabled, setRecipesEnabled] = useState(false)
 
@@ -38,6 +51,8 @@ export default function Inventori() {
   const { tabs: routeTabs, tab: activeTab, setTab } = useScreenTabs<InventoriTab>('warehouses', user, recipesEnabled ? [] : ['bahan'])
   const tabs = routeTabs.map((t) => ({ id: t.key, label: t.label }))
 
+  const body = isDrillIn ? 'px-6 pb-6 pt-6' : 'px-6 pb-6 pt-2'
+
   if (tabs.length === 0) {
     return (
       <div className="p-6 text-sm text-gray-400">
@@ -48,23 +63,28 @@ export default function Inventori() {
 
   return (
     <div>
-      <div className="px-6 pt-6">
-        <Tabs value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />
-      </div>
+      {!isDrillIn && (
+        <PageHeader
+          className="px-6 pt-6"
+          title="Inventori"
+          subtitle="Stok dan pergerakan barang di semua lokasi"
+          tabs={<Tabs variant="underline" label="Bagian Inventori" value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />}
+        />
+      )}
       {activeTab === 'stok' && canInventory && <StokProduk />}
       {activeTab === 'transfer' && canInventory && (
-        <div className="px-6 pb-6 pt-2">
+        <div className={body}>
           <Transfers />
         </div>
       )}
       {activeTab === 'stokMasukKeluar' && canInventory && <StockIoSection />}
       {activeTab === 'barangMasuk' && canInventory && (
-        <div className="px-6 pb-6 pt-2">
+        <div className={body}>
           <GoodsReceiptsList />
         </div>
       )}
       {activeTab === 'bahan' && canInventory && recipesEnabled && (
-        <div className="px-6 pb-6 pt-2">
+        <div className={body}>
           <Ingredients />
         </div>
       )}

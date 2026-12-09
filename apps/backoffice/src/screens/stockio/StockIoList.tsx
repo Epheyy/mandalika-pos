@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { Select } from '../../ui/Field'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListTitle } from '../../ui/ListTitle'
 import { Pagination } from '../../ui/Pagination'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { fmtDate } from '../requisitions/requisitionStatus'
@@ -75,9 +75,10 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <ListTitle
+        className="px-0 py-0"
         title="Stok Masuk/Keluar"
-        subtitle="Catat barang yang masuk atau keluar dari outlet, lengkap dengan alasannya."
+        description="Catat barang yang masuk atau keluar dari outlet, lengkap dengan alasannya."
         actions={canWrite ? (
           <Button onClick={() => target && onCreate(target)} disabled={!target} title={!target ? 'Pilih outlet dulu' : undefined}>
             + Dokumen baru

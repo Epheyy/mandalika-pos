@@ -48,7 +48,7 @@ export function IngredientLocationStockView({ location, onBack }: IngredientLoca
         actions={
           <>
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>
-              Kembali
+              Kembali ke Ikhtisar
             </Button>
             <Button icon={<PackagePlus className="w-4 h-4" />} onClick={() => setGiOpen(true)}>
               Barang Masuk

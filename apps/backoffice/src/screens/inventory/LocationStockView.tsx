@@ -133,7 +133,7 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
         actions={
           <>
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>
-              Kembali
+              Kembali ke Ikhtisar
             </Button>
             {isOutlet && (
               <Button

@@ -19,7 +19,7 @@ import { OPNAME_STATUS } from '../../lib/labels/opname'
 import { labelOf } from '../../lib/labels/types'
 import { IconButton } from '../../ui/IconButton'
 import { EmptyState } from '../../ui/EmptyState'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListTitle } from '../../ui/ListTitle'
 import { Pagination } from '../../ui/Pagination'
 import { useConfirm } from '../../ui/ConfirmDialog'
 import {
@@ -329,9 +329,10 @@ export default function OpnameTab() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <ListTitle
+        className="px-0 py-0"
         title="Opname Bahan"
-        subtitle="Hitung stok bahan baku per lokasi (outlet atau gudang)."
+        description="Hitung stok bahan baku per lokasi (outlet atau gudang)."
         actions={
           <>
             <ImportExportMenu

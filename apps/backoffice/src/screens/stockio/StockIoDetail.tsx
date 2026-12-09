@@ -117,7 +117,7 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
   if (!doc) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Stok Masuk/Keluar" actions={<Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>} />
+        <PageHeader title="Stok Masuk/Keluar" actions={<Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali ke Stok Masuk/Keluar</Button>} />
         <Card className="p-8">{q.error ? <p className="text-sm text-danger">{q.error}</p> : <TableSkeleton />}</Card>
       </div>
     )
@@ -174,7 +174,7 @@ export function StockIoDetail({ id, outletId, onBack, onEdit }: StockIoDetailPro
         subtitle={doc.outletName ?? 'Outlet'}
         actions={
           <>
-            <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>
+            <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali ke Stok Masuk/Keluar</Button>
             <Button variant="secondary" icon={<Printer className="w-4 h-4" />} onClick={() => setPrinting(true)}>Cetak</Button>
             {doc.status === 'draft' && (
               <>
