@@ -9,12 +9,9 @@ interface HealthCellProps {
   loaded: boolean
 }
 
+/** Cell content (the DataTable owns the `<td>`): units in transit, or — while the health read has not answered. */
 export function InTransitCell({ health, loaded }: HealthCellProps) {
-  return (
-    <td className="px-3 py-3 text-sm text-gray-500 whitespace-nowrap">
-      {loaded ? inTransitLabel(health?.inTransit) : '—'}
-    </td>
-  )
+  return <span className="text-sm text-ink-700 whitespace-nowrap">{loaded ? inTransitLabel(health?.inTransit) : '—'}</span>
 }
 
 /** The dead-stock chip, placed after the product name. */
@@ -22,16 +19,15 @@ export function StokMatiChip({ dead }: { dead: boolean | undefined }) {
   return dead ? <Badge tone="warning" className="shrink-0 whitespace-nowrap">Stok mati</Badge> : null
 }
 
-/** Days of inventory with `<avg> · <last sold>` beneath. */
+/** Days of inventory with `<avg> · <last sold>` beneath (two lines, so a row stays compact). */
 export function DaysOfInventoryCell({ health, loaded }: HealthCellProps) {
-  if (!loaded) return <td className="px-3 py-3 text-sm text-gray-500">—</td>
+  if (!loaded) return <span className="text-sm text-ink-700">—</span>
   return (
-    <td className="px-3 py-3">
-      <div className="text-sm text-gray-900 whitespace-nowrap">
-        {daysOfInventoryLabel(health?.daysOfInventory)}
-      </div>
-      <div className="text-xs text-gray-500 whitespace-nowrap">{avgDailyLabel(health?.soldLast30 ?? 0, health?.sellingDays ?? 1)}</div>
-      <div className="text-xs text-gray-500 whitespace-nowrap">{lastSoldLine(health?.daysSinceSale)}</div>
-    </td>
+    <span className="block">
+      <span className="block whitespace-nowrap text-sm text-ink-900">{daysOfInventoryLabel(health?.daysOfInventory)}</span>
+      <span className="block text-xs text-ink-700">
+        {avgDailyLabel(health?.soldLast30 ?? 0, health?.sellingDays ?? 1)} · {lastSoldLine(health?.daysSinceSale)}
+      </span>
+    </span>
   )
 }

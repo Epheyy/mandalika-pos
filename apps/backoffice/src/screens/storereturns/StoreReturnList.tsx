@@ -96,13 +96,13 @@ function StoreReturnEdit({ id, onBack, onSaved }: StoreReturnEditProps) {
 const NEEDS_OUTLET_ID = 'store-return-needs-outlet'
 
 const COLUMNS: Column<StoreReturn>[] = [
-  { id: 'number', header: 'Nomor', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
+  { id: 'number', header: 'Nomor', nowrap: true, cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
   { id: 'outlet', header: 'Outlet', cell: (r) => <span className="text-sm text-ink-700">{r.outletName}</span> },
   { id: 'warehouse', header: 'Gudang', cell: (r) => <span className="text-sm text-ink-700">{r.warehouseName}</span> },
   { id: 'status', header: 'Status', cell: (r) => <StatusBadge map={STORE_RETURN_STATUS} value={r.status} /> },
   { id: 'lines', header: 'Baris', align: 'right', cell: (r) => <span className="text-sm text-ink-700">{r.lineCount}</span> },
   { id: 'qty', header: 'Jumlah', align: 'right', cell: (r) => <span className="text-sm text-ink-700">{r.totalQty}</span> },
-  { id: 'created', header: 'Dibuat', cell: (r) => <span className="text-sm text-ink-700">{fmtDateTime(r.createdAt)}</span> },
+  { id: 'created', header: 'Dibuat', nowrap: true, cell: (r) => <span className="text-sm text-ink-700">{fmtDateTime(r.createdAt)}</span> },
 ]
 
 function StoreReturnList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (id: string) => void }) {

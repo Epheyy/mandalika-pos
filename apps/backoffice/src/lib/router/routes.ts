@@ -172,9 +172,10 @@ export function canSeeTab(tab: RouteTab, user: NavUser | null): boolean {
 
 /** The tab a path names under `route`, or the first one the user may open when the path names none. */
 export function tabForPath(route: RouteDef, path: readonly string[], user: NavUser | null): RouteTab | undefined {
-  // A bare #/laporan is the chooser, not a report: no tab is on show.
-  if (route.id === 'reports' && path[1] === undefined) return undefined
   const allowed = (route.tabs ?? []).filter((t) => canSeeTab(t, user))
+  // A bare #/laporan is the chooser, not a report: no tab is on show. A user who may open exactly one report goes
+  // straight to it (Reports.tsx), so that report is the one on show.
+  if (route.id === 'reports' && path[1] === undefined) return allowed.length === 1 ? allowed[0] : undefined
   return allowed.find((t) => t.slug === path[1]) ?? allowed[0]
 }
 

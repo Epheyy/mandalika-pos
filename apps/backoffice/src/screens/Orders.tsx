@@ -21,6 +21,7 @@ import { Input, Select, fieldClass } from '../ui/Field'
 import { Badge } from '../ui/Badge'
 import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
+import { FilterBar } from '../ui/FilterBar'
 import { MessageStrip } from '../ui/MessageStrip'
 import { Pagination } from '../ui/Pagination'
 import { canViewSummary, lastDaysRange, orderFilterParams, paymentFilterHint, transaksiFilters, transaksiTotalLabel, transaksiTotalNote } from './reports/orderQuery'
@@ -206,54 +207,65 @@ export function OrdersPanel() {
       {exportCutoff && !exportError && <p role="status" className="text-sm text-muted">{exportCutoff}</p>}
       {debouncedQuery.trim() !== '' && !allDates && <p className="text-sm text-ink-700">Pencarian mencakup semua tanggal.</p>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-500 z-10" />
-          <input
-            type="text"
-            aria-label="Cari order / kasir / pelanggan"
-            placeholder="Cari order / kasir / pelanggan..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className={`${fieldClass} pl-9`}
+      <FilterBar>
+        <FilterBar.Field label="Cari order / kasir / pelanggan" htmlFor="orders-search">
+          <div className="relative w-64 max-w-full">
+            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-500" aria-hidden="true" />
+            <input
+              id="orders-search"
+              type="text"
+              aria-label="Cari order / kasir / pelanggan"
+              placeholder="Cari order / kasir / pelanggan..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className={`${fieldClass} h-10 py-0! pl-9`}
+            />
+          </div>
+        </FilterBar.Field>
+        <FilterBar.Field label="Dari tanggal" htmlFor="orders-dari">
+          <Input
+            id="orders-dari"
+            type="date"
+            aria-label="Dari tanggal"
+            value={range.dateFrom}
+            max={range.dateTo || undefined}
+            disabled={allDates}
+            onChange={(e) => setState({ dari: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
+            className="w-auto"
           />
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
-          type="date"
-          aria-label="Dari tanggal"
-          value={range.dateFrom}
-          max={range.dateTo || undefined}
-          disabled={allDates}
-          onChange={(e) => setState({ dari: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
-          className="w-auto"
-        />
-        <Input
-          type="date"
-          aria-label="Sampai tanggal"
-          value={range.dateTo}
-          min={range.dateFrom || undefined}
-          disabled={allDates}
-          onChange={(e) => setState({ sampai: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
-          className="w-auto"
-        />
-        <label className="flex items-center gap-2 text-sm text-gray-600">
+        </FilterBar.Field>
+        <FilterBar.Field label="Sampai tanggal" htmlFor="orders-sampai">
+          <Input
+            id="orders-sampai"
+            type="date"
+            aria-label="Sampai tanggal"
+            value={range.dateTo}
+            min={range.dateFrom || undefined}
+            disabled={allDates}
+            onChange={(e) => setState({ sampai: dayToQuery(e.target.value), hal: 1 }, { replace: true })}
+            className="w-auto"
+          />
+        </FilterBar.Field>
+        <label className="flex h-10 items-center gap-2 text-sm text-ink-700">
           <input type="checkbox" checked={allDates} onChange={(e) => setState({ semua: e.target.checked, hal: 1 })} />
           Semua tanggal
         </label>
-        <Select value={fStatus} onChange={(e) => setState({ status: e.target.value, hal: 1 })} className="w-auto" aria-label="Filter status">
-          <option value="">Semua Status</option>
-          <option value="completed">Selesai</option>
-          <option value="partially_refunded">Sebagian refund</option>
-          <option value="refunded">Refund</option>
-          <option value="cancelled">Dibatalkan</option>
-        </Select>
-        <Select value={fPay} onChange={(e) => setState({ bayar: e.target.value, hal: 1 })} className="w-auto" aria-label="Filter pembayaran">
-          <option value="">Semua Pembayaran</option>
-          {payOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </Select>
-      </div>
+        <FilterBar.Field label="Status" htmlFor="orders-status">
+          <Select id="orders-status" value={fStatus} onChange={(e) => setState({ status: e.target.value, hal: 1 })} className="w-auto" aria-label="Filter status">
+            <option value="">Semua Status</option>
+            <option value="completed">Selesai</option>
+            <option value="partially_refunded">Sebagian refund</option>
+            <option value="refunded">Refund</option>
+            <option value="cancelled">Dibatalkan</option>
+          </Select>
+        </FilterBar.Field>
+        <FilterBar.Field label="Pembayaran" htmlFor="orders-bayar">
+          <Select id="orders-bayar" value={fPay} onChange={(e) => setState({ bayar: e.target.value, hal: 1 })} className="w-auto" aria-label="Filter pembayaran">
+            <option value="">Semua Pembayaran</option>
+            {payOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </Select>
+        </FilterBar.Field>
+      </FilterBar>
       {fPay.trim() !== '' && (
         <p className="text-xs text-ink-500">{paymentFilterHint(fPay, methodLabel(fPay, payMethods))}</p>
       )}

@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import type { LastCountedRow, StockHealthResponse, WarehouseStockRow } from '@mandalika/api'
-import { ArrowLeft, Package, PackagePlus, Printer, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Package, PackagePlus, Printer } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { TableSkeleton } from '../../components/Skeleton'
 import { Button } from '../../ui/Button'
-import { fieldClass } from '../../ui/Field'
-import { Card } from '../../ui/Card'
-import { Badge } from '../../ui/Badge'
+import { DataTable } from '../../ui/DataTable'
+import { FilterBar } from '../../ui/FilterBar'
 import { Switch } from '../../ui/Switch'
 import { EmptyState } from '../../ui/EmptyState'
 import { PageHeader } from '../../ui/PageHeader'
@@ -17,18 +15,15 @@ import { AdjustSlideOver } from '../warehouses/AdjustSlideOver'
 import { navigate } from '../../lib/router/navigate'
 import { stockIoLinkFor } from '../stockio/stockIoRoute'
 import { saveLevel } from './parLevel'
-import { encodeSku } from './kartuStokUrl'
-import { lastCountedIndex, lastCountedLabel } from './lastCounted'
+import { lastCountedIndex } from './lastCounted'
 import { DEFAULT_TIMEZONE } from '../../lib/businessDay'
-import { DaysOfInventoryCell, InTransitCell, StokMatiChip } from './StockHealthCells'
+import { locationStockColumns, stockRowKey } from './locationStockColumns'
 import { deadDayOptions, stockHealthIndex, visibleStockRows } from './stockHealth'
 import { outletOpts } from '../stockio/outletOpts'
 import { resolveOutletZone } from '../stockio/stockIoForm'
 import { PrintSheet } from '../../ui/PrintSheet'
 import { SheetFooter, StockSheetTable } from '../stockio/SheetTables'
 import { printedAtLabel, stockSheetRows } from '../stockio/stockSheets'
-
-const rowKey = (productId: string, variantSize: string) => `${productId}|${variantSize}`
 
 interface LocationTarget {
   kind: 'outlet' | 'warehouse'
@@ -117,9 +112,17 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
     return 'neutral'
   }
 
-  const columnHeaders = isOutlet
-    ? ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Hari persediaan', 'Terakhir dihitung', 'PAR / Maks', 'Aksi']
-    : ['Produk', 'Ukuran', 'SKU', 'Stok', 'Dalam perjalanan', 'Aksi']
+  const columns = locationStockColumns({
+    isOutlet,
+    healthIdx,
+    healthLoaded,
+    lastIdx,
+    zone,
+    nowIso,
+    stockBadgeTone,
+    saveLevel: save,
+    onAction: (r) => (isOutlet ? goStockIo(r) : setAdjRow(r)),
+  })
 
   const subtitle = isOutlet
     ? `Stok outlet · ${rows.length} varian`
@@ -158,143 +161,46 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-      <div className="relative max-w-md flex-1 min-w-[16rem]">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 z-10" />
-        <input
-          type="text"
-          placeholder="Cari produk / SKU..."
-          aria-label="Cari produk atau SKU"
+      <FilterBar>
+        <FilterBar.Search
+          labelPosition="above"
+          label="Cari produk atau SKU"
+          placeholder="Nama produk atau SKU"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className={`${fieldClass} pl-9`}
+          onChange={setSearch}
         />
-      </div>
-      {isOutlet && (
-        <>
-          <label className="flex items-center gap-2 text-sm text-ink-900">
-            <Switch size="sm" label="Hanya stok mati" checked={onlyDead} disabled={!healthLoaded} onChange={setOnlyDead} />
-            Hanya stok mati
-          </label>
-          {deadDays !== null && (
-            <select
-              aria-label="Batas stok mati"
-              value={deadDays}
-              onChange={(e) => setPicked(Number(e.target.value))}
-              className={`${fieldClass} w-28!`}
-            >
-              {deadDayOptions(knownSaved ?? deadDays).map((d) => (
-                <option key={d} value={d}>{d} hari</option>
-              ))}
-            </select>
-          )}
-        </>
-      )}
-      </div>
+        {isOutlet && (
+          <>
+            <label className="flex h-10 items-center gap-2 text-sm text-ink-900">
+              <Switch size="sm" label="Hanya stok mati" checked={onlyDead} disabled={!healthLoaded} onChange={setOnlyDead} />
+              Hanya stok mati
+            </label>
+            {deadDays !== null && (
+              <FilterBar.Select
+                labelPosition="above"
+                label="Batas stok mati"
+                value={String(deadDays)}
+                onChange={(v) => setPicked(Number(v))}
+                options={deadDayOptions(knownSaved ?? deadDays).map((d) => ({ value: String(d), label: `${d} hari` }))}
+              />
+            )}
+          </>
+        )}
+      </FilterBar>
 
       {parErr && <p role="alert" className="text-sm text-red-600">{parErr}</p>}
 
-      <Card className="overflow-clip">
-        {sq.loading ? (
-          <TableSkeleton />
-        ) : shown.length === 0 ? (
-          <EmptyState
-            icon={<Package />}
-            title={rows.length === 0 ? 'Belum ada stok di lokasi ini' : 'Tidak ada hasil'}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50">
-                  {columnHeaders.map((h) => (
-                    <th
-                      key={h}
-                      className="text-left px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {shown.map((r) => (
-                  <tr key={rowKey(r.productId, r.variantSize)} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-bold text-gray-900 text-sm">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span>{r.productName}</span>
-                        {isOutlet && healthLoaded && <StokMatiChip dead={healthIdx.get(encodeSku(r))?.dead} />}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-sm text-gray-500">{r.variantSize}</td>
-                    <td className="px-3 py-3 text-sm text-gray-500 font-mono whitespace-nowrap">{r.sku || '—'}</td>
-                    <td className="px-3 py-3">
-                      <Badge tone={stockBadgeTone(r)}>{r.stock}</Badge>
-                    </td>
-                    <InTransitCell health={healthIdx.get(encodeSku(r))} loaded={healthLoaded} />
-                    {isOutlet && <DaysOfInventoryCell health={healthIdx.get(encodeSku(r))} loaded={healthLoaded} />}
-                    {isOutlet && (
-                      <td className="px-3 py-3 text-sm text-gray-500 whitespace-nowrap">
-                        {lastIdx === null
-                          ? '—'
-                          : lastCountedLabel(lastIdx.get(encodeSku(r)), zone, nowIso)}
-                      </td>
-                    )}
-                    {isOutlet && (
-                      <td className="px-3 py-3">
-                        <div className="space-y-1.5">
-                        <label className="block text-xs text-gray-500">
-                          PAR
-                          <input
-                            key={`${rowKey(r.productId, r.variantSize)}|${r.parLevel ?? ''}`}
-                            type="number"
-                            min={0}
-                            step={1}
-                            defaultValue={r.parLevel ?? ''}
-                            placeholder="—"
-                            aria-label="PAR level stok"
-                            onBlur={(e) => void save('par', r, e.currentTarget)}
-                            className={`${fieldClass} mt-0.5 block w-20! min-w-20 py-1.5`}
-                          />
-                        </label>
-                        <label className="block text-xs text-gray-500">
-                          Maks
-                          <input
-                            key={`${rowKey(r.productId, r.variantSize)}|${r.maxLevel ?? ''}`}
-                            type="number"
-                            min={0}
-                            step={1}
-                            defaultValue={r.maxLevel ?? ''}
-                            placeholder="—"
-                            aria-label="Maks stok"
-                            onBlur={(e) => void save('max', r, e.currentTarget)}
-                            className={`${fieldClass} mt-0.5 block w-20! min-w-20 py-1.5`}
-                          />
-                        </label>
-                        </div>
-                      </td>
-                    )}
-                    <td className="px-3 py-3">
-                      <div className="flex items-center justify-end whitespace-nowrap">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
-                          onClick={() => (isOutlet ? goStockIo(r) : setAdjRow(r))}
-                          aria-label={isOutlet ? 'Stok masuk/keluar' : undefined}
-                          title={isOutlet ? 'Stok masuk/keluar' : undefined}
-                        >
-                          {isOutlet ? <span className="hidden min-[1440px]:inline">Stok masuk/keluar</span> : 'Penyesuaian'}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      <DataTable
+        caption={isOutlet ? 'Stok outlet per varian' : 'Stok gudang per varian'}
+        title={isOutlet ? 'Stok outlet' : 'Stok gudang'}
+        titleCount={sq.loading ? undefined : shown.length}
+        rowHeight={52}
+        columns={columns}
+        rows={shown}
+        rowKey={(r) => stockRowKey(r.productId, r.variantSize)}
+        loading={sq.loading}
+        empty={<EmptyState icon={<Package />} title={rows.length === 0 ? 'Belum ada stok di lokasi ini' : 'Tidak ada hasil'} />}
+      />
 
       {isOutlet && printAt && (
         <PrintSheet
