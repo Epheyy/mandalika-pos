@@ -41,7 +41,7 @@ export function ReportChooser({ tabs, base, lastKey, oversellOpen }: ReportChoos
                   to={buildHash([base, t.slug], carriedDays(query, 'export', t.key))}
                   data-tab-key={t.key}
                   aria-current={on ? 'true' : undefined}
-                  onClick={markFocusTitle}
+                  onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) markFocusTitle() }}
                   className={cn(
                     'inline-flex h-10 items-center rounded-lg px-4 text-sm font-bold ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong',
                     on ? 'bg-brand-strong text-on-brand ring-transparent' : 'bg-paper-1 text-ink-900 ring-ink-900/10 hover:bg-paper-2',

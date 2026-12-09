@@ -110,7 +110,7 @@ function ReportPage() {
 
   const canAcknowledgeOversell = isAdmin || perms.includes('manage_stock_count')
 
-  // The tab lives in the path (#/laporan/refund); a bare #/laporan is the first tab this user may open.
+  // The tab lives in the path (#/laporan/refund); a bare #/laporan shows the report chooser (or the only report a user may open).
   const { tabs: routeTabs, tab: routedTab } = useScreenTabs<ReportTab>('reports', user)
   const tab: ReportTab = routedTab ?? 'export'
   useEffect(() => { if (user) lastReport = { userId: user.id, key: tab } }, [tab, user])
