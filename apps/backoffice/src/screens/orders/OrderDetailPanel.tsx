@@ -62,8 +62,8 @@ export function OrderDetailPanel({ order: o, methods, canRefund, canVoid, onDone
         <div>
           <p className="text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Item</p>
           <div className="space-y-1.5">
-            {o.items.map((it) => (
-              <div key={`${it.productId}|${it.variantSize}`} className="flex justify-between text-sm">
+            {o.items.map((it, i) => (
+              <div key={`${i}|${it.productId}|${it.variantSize}`} className="flex justify-between text-sm">
                 <span className="text-gray-600">{it.productName}{variantLabel(it.variantSize) ? ` ${variantLabel(it.variantSize)}` : ''} ×{it.quantity}</span>
                 <span className="font-bold text-gray-900">{BRAND.currency.format(it.subtotal)}</span>
               </div>
