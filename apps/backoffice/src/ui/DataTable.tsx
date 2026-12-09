@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Columns3 } from 'lucide-react'
 import { Button } from './Button'
 import { cn } from './cn'
@@ -66,6 +66,12 @@ export interface DataTableProps<Row> {
   titleCount?: number
   /** Extra actions in the title row, before "Kolom". Only shown with `title`. */
   titleActions?: ReactNode
+  /** Muted text after the title / count (the list's total). Only shown with `title`. */
+  titleDescription?: ReactNode
+  /** Opt-in expandable rows: the row `expandedKey` names gets a full-width panel under it, and its first-cell button reports
+   *  aria-expanded (it carries `data-row-toggle` = the row key, so a caller can return focus to it). Default off. */
+  renderExpanded?: (row: Row) => ReactNode
+  expandedKey?: string | null
 }
 
 const SKELETON_ROWS = 5
@@ -135,6 +141,9 @@ export function DataTable<Row>({
   title,
   titleCount,
   titleActions,
+  titleDescription,
+  renderExpanded,
+  expandedKey,
 }: DataTableProps<Row>) {
   const [hidden, setHidden] = useState<string[]>(
     () => readHidden(columnPrefsKey) ?? columns.filter((c) => c.defaultHidden).map((c) => c.id),
@@ -232,6 +241,7 @@ export function DataTable<Row>({
           <ListTitle
             title={title}
             count={titleCount}
+            description={titleDescription}
             actions={
               titleActions || showColumns ? (
                 <>
@@ -264,7 +274,7 @@ export function DataTable<Row>({
 
       {/* relative: an absolutely positioned cell child (an sr-only note) must take this box as its containing block, or it
           escapes the clip/scroll here and widens <main>'s scroll range past the card (Produk over-scroll, 2026-11-21). */}
-      <div ref={wrapperRef} className={cn('relative', overflowing ? 'overflow-x-auto' : 'overflow-x-clip')}>
+      <div ref={wrapperRef} className={cn('relative', renderExpanded && '[container-type:inline-size]', overflowing ? 'overflow-x-auto' : 'overflow-x-clip')}>
         <table ref={tableRef} className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -304,9 +314,10 @@ export function DataTable<Row>({
               rows.map((row) => {
                 const key = rowKey(row)
                 const selected = selectedKey === key
+                const isExpanded = !!renderExpanded && expandedKey === key
                 return (
+                  <Fragment key={key}>
                   <tr
-                    key={key}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     style={rowHeight ? { height: rowHeight } : undefined}
                     className={cn(onRowClick && 'cursor-pointer hover:bg-paper-0', selected && 'bg-paper-1')}
@@ -323,6 +334,8 @@ export function DataTable<Row>({
                             <button
                               type="button"
                               aria-current={selected ? 'true' : undefined}
+                              aria-expanded={renderExpanded ? isExpanded : undefined}
+                              data-row-toggle={renderExpanded ? key : undefined}
                               className="rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
                               onClick={(e) => {
                                 e.stopPropagation()
@@ -338,6 +351,15 @@ export function DataTable<Row>({
                       )
                     })}
                   </tr>
+                  {isExpanded && (
+                    <tr>
+                      <td colSpan={Math.max(1, visible.length)} className="bg-paper-0 p-0">
+                        {/* Sideways-scrolling table: the panel keeps the visible width and sticks to the left edge instead of stretching to the table width. */}
+                        <div className="sticky left-0" style={{ width: "100cqw", maxWidth: "100%" }}>{renderExpanded?.(row)}</div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 )
               })}
           </tbody>

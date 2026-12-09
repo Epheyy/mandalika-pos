@@ -1,7 +1,7 @@
 // Fase D1b: routed tabs and views (deep links) and the leave guard against Forward, typed URLs and the screen's own
 // tabs (synthetic API, no real backend). BO-SETTINGS-GUARD already covers a refused and an allowed Back.
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, deepLink, navTo, navItem, clickTab, tabItem } from './fixture'
+import { openBackoffice, deepLink, navTo, navItem, clickTab, openReport, tabItem } from './fixture'
 
 const OUTLET = '00000000-0000-4000-8f6b-0000000000a1'
 const TRANSFER_ID = '00000000-0000-4000-8f6b-0000000000c1'
@@ -64,6 +64,8 @@ async function mockApi(page: ScenarioPage, opts: MockOptions = {}) {
 const hashOf = (page: ScenarioPage) => page.evaluate(() => location.hash)
 const historyOf = (page: ScenarioPage) =>
   page.evaluate(() => ({ len: history.length, idx: (history.state as { idx?: number } | null)?.idx ?? null }))
+/** Which report page is open (the report pages carry data-report; there is no tab strip). */
+const reportOn = async (page: ScenarioPage, key: string) => (await page.locator(`[data-report="${key}"]`).count()) === 1
 const pressed = async (page: ScenarioPage, tabKey: string) => (await tabItem(page, tabKey).getAttribute('aria-selected')) === 'true'
 /** The breadcrumb's last item: the screen, or its tab when the screen has tabs. */
 const crumb = (page: ScenarioPage) => page.locator('nav[aria-label="Posisi halaman"] [aria-current="page"]')
@@ -76,28 +78,32 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
 
   // (a) a tab is in the URL: #/laporan/refund survives a reload and fills the breadcrumb
   await deepLink(page, '#/laporan/refund')
-  await tabItem(page, 'refund').waitFor()
-  check(await pressed(page, 'refund'), 'reload keeps Refund')
+  await page.locator('[data-report="refund"]').waitFor()
+  check(await reportOn(page, 'refund'), 'reload keeps Refund')
   check((await hashOf(page)) === '#/laporan/refund', `hash stays #/laporan/refund, got ${await hashOf(page)}`)
   check(/Refund/.test((await crumb(page).textContent()) ?? ''), 'breadcrumb ends with the tab')
   results.push({ step: 'tab-deep-link' })
 
-  // (b) a bare path or an unknown tab shows the first tab; a click writes the tab, Back and Forward move between tabs
+  // (b) a bare path is the chooser; an unknown report falls back to the first; a chooser click writes the path, Back and Forward move between them
   await navTo(page, 'reports')
-  await tabItem(page, 'orders').waitFor()
-  check(await pressed(page, 'orders'), 'bare #/laporan shows Transaksi')
+  await page.getByRole('heading', { name: 'Pilih laporan' }).waitFor()
   check((await hashOf(page)) === '#/laporan', 'a bare path is left as typed')
+  check((await tabItem(page, 'export').count()) === 1, 'the chooser lists the reports')
   await deepLink(page, '#/laporan/tidak-ada')
-  await tabItem(page, 'orders').waitFor()
-  check(await pressed(page, 'orders'), 'an unknown tab falls back to the first')
-  await clickTab(page, 'export')
+  await page.locator('[data-report="orders"]').waitFor()
+  check(await reportOn(page, 'orders'), 'an unknown report falls back to the first')
+  await openReport(page, 'export')
   check((await hashOf(page)) === '#/laporan/ekspor', `Unduh data click writes the path, got ${await hashOf(page)}`)
   await page.goBack()
+  await page.waitForFunction(() => location.hash === '#/laporan')
+  await page.getByRole('heading', { name: 'Pilih laporan' }).waitFor()
+  await page.goBack()
   await page.waitForFunction(() => location.hash === '#/laporan/tidak-ada')
-  check(await pressed(page, 'orders'), 'Back returns to the first tab')
+  check(await reportOn(page, 'orders'), 'Back returns to the first report')
+  await page.goForward()
   await page.goForward()
   await page.waitForFunction(() => location.hash === '#/laporan/ekspor')
-  check(await pressed(page, 'export'), 'Forward returns to Unduh data')
+  check(await reportOn(page, 'export'), 'Forward returns to Unduh data')
   results.push({ step: 'bare-unknown-and-history' })
 
   // (c) a transfer detail is a path: #/inventori/transfer/<id> opens it after a reload, Kembali goes to the list
@@ -125,7 +131,7 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
   // (e) Laporan filters are in the URL: a deep link to a tab with dates, a flag and a page fills the controls and the request
   await mockApi(page)
   await deepLink(page, '#/laporan/refund?dari=2026-10-01&sampai=2026-10-31&tanda=any&hal=2')
-  await tabItem(page, 'refund').waitFor()
+  await page.locator('[data-report="refund"]').waitFor()
   const dari = page.getByLabel('Dari', { exact: true })
   const sampai = page.getByLabel('Sampai', { exact: true })
   const flagSelect = page.locator('select').filter({ has: page.locator('option[value="over_total"]') })
@@ -143,7 +149,7 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
   results.push({ step: 'laporan-refund-deep-link' })
 
   // a tab switch carries Dari/Sampai and drops the tab's own keys
-  await clickTab(page, 'export')
+  await openReport(page, 'export')
   await page.waitForFunction(() => location.hash.startsWith('#/laporan/ekspor'))
   check((await hashOf(page)) === '#/laporan/ekspor?dari=2026-10-01&sampai=2026-10-31', `tab switch carries the dates only, got ${await hashOf(page)}`)
   check((await dari.inputValue()) === '2026-10-01', 'Dari survives the tab switch')
@@ -151,7 +157,7 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
 
   // the Unduh data tab with status and payment
   await deepLink(page, '#/laporan/ekspor?status=refunded&bayar=qris')
-  await tabItem(page, 'export').waitFor()
+  await page.locator('[data-report="export"]').waitFor()
   await page.waitForFunction(() => document.querySelector('input[type="date"]') !== null)
   check((await statusSelect.inputValue()) === 'refunded', 'Status comes from the URL')
   check((await paySelect.inputValue()) === 'qris', 'Pembayaran comes from the URL')
@@ -163,7 +169,7 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
   // (f) junk values fall back to the defaults
   await mockApi(page)
   await deepLink(page, '#/laporan/ekspor?status=zzz&hal=-3&dari=nope&per=7')
-  await tabItem(page, 'export').waitFor()
+  await page.locator('[data-report="export"]').waitFor()
   await page.waitForFunction(() => document.querySelector('input[type="date"]') !== null)
   const localToday = await page.evaluate(() => {
     const d = new Date()
@@ -179,15 +185,15 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
   // (g) Back after a narrowing filter lands on the page it left: the clamp must not run on the previous answer
   await mockApi(page)
   await deepLink(page, '#/laporan/transaksi?hal=4')
-  await tabItem(page, 'orders').waitFor()
-  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('500 transaksi'))
+  await page.locator('[data-report="orders"]').waitFor()
+  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Transaksi (500)'))
   const orderStatus = page.locator('select').filter({ has: page.locator('option[value="cancelled"]') })
   await orderStatus.selectOption('refunded')
-  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('7 transaksi'))
+  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Transaksi (7)'))
   check(!/hal=/.test(await hashOf(page)) && /status=refunded/.test(await hashOf(page)), `the filter starts again on page 1, got ${await hashOf(page)}`)
   await page.goBack()
   await page.waitForFunction(() => location.hash.includes('hal=4'))
-  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('500 transaksi'))
+  await page.waitForFunction(() => document.querySelector('main')?.innerText.includes('Transaksi (500)'))
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   check(/hal=4/.test(await hashOf(page)) && !/status=/.test(await hashOf(page)), `Back keeps page 4, got ${await hashOf(page)}`)
   results.push({ step: 'laporan-back-keeps-page' })
@@ -242,8 +248,8 @@ export const routeGuardFlow = async (page: ScenarioPage) => {
   await page.evaluate(() => { location.hash = '#/laporan/refund' })
   await dialog.waitFor()
   await page.getByRole('button', { name: 'Buang perubahan', exact: true }).click()
-  await tabItem(page, 'refund').waitFor()
-  check(await pressed(page, 'refund'), 'the typed URL opened Laporan > Refund')
+  await page.locator('[data-report="refund"]').waitFor()
+  check(await reportOn(page, 'refund'), 'the typed URL opened Laporan > Refund')
   check((await hashOf(page)) === '#/laporan/refund', 'hash is the typed URL')
   const leftAt = await historyOf(page)
   check(leftAt.idx === (before.idx ?? 0) + 1, 'the typed URL is a push')
@@ -267,7 +273,7 @@ export const routeGuardFlow = async (page: ScenarioPage) => {
   await page.goForward()
   await dialog.waitFor()
   await page.getByRole('button', { name: 'Buang perubahan', exact: true }).click()
-  await tabItem(page, 'refund').waitFor()
+  await page.locator('[data-report="refund"]').waitFor()
   check((await hashOf(page)) === '#/laporan/refund', 'an allowed Forward lands on the entry it pointed to')
   check((await historyOf(page)).idx === leftAt.idx, 'Forward reused the same entry, nothing was pushed')
   results.push({ step: 'forward-guard' })

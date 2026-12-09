@@ -130,8 +130,8 @@ describe('screen tabs', () => {
     const reports = routeById('reports')!
     const reportsOnly = { role: 'manager', permissions: ['view_reports'] }
     expect(tabForPath(reports, ['laporan', 'refund'], admin)?.key).toBe('refund')
-    expect(tabForPath(reports, ['laporan'], admin)?.key).toBe('orders')
-    expect(tabForPath(reports, ['laporan'], reportsOnly)?.key).toBe('export') // no Transaksi without view_transactions
+    expect(tabForPath(reports, ['laporan'], admin)).toBeUndefined() // the chooser, no report on show
+    expect(tabForPath(reports, ['laporan', 'tidak-ada'], reportsOnly)?.key).toBe('export') // no Transaksi without view_transactions
     expect(tabForPath(reports, ['laporan', 'transaksi'], reportsOnly)?.key).toBe('export')
     expect(tabForPath(reports, ['laporan', 'tidak-ada'], admin)?.key).toBe('orders')
     expect(tabForPath(routeById('dashboard')!, ['ringkasan'], admin)).toBeUndefined()

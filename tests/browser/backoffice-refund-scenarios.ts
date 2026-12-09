@@ -154,7 +154,7 @@ export const adminPartialRefundFlow = async (page: ScenarioPage) => {
   })
   await openBackoffice(page)
 
-  await navTo(page, 'reports')
+  await openTab(page, 'reports', 'orders')
   await page.getByRole('button', { name: /INV-R-2001/ }).click()
   await page.getByRole('button', { name: 'Proses Refund' }).click()
 
@@ -166,12 +166,15 @@ export const adminPartialRefundFlow = async (page: ScenarioPage) => {
   check((await page.getByLabel(/^Jumlah Paket Satu/).innerText()) === '0', 'bundle cleared together')
   results.push({ step: 'bundle-all-or-nothing' })
 
+  check(/^Tersedia \d+ dari \d+$/.test(await page.getByTestId('refund-available').first().innerText()), 'refund quantity shows Tersedia')
+  await page.getByLabel('Alasan refund *').waitFor()
   await page.getByRole('button', { name: /^Tambah Parfum A/ }).click()
   check((await page.getByLabel(/^Jumlah Parfum A/).innerText()) === '1', 'qty 1 picked')
   await page.locator('select').filter({ hasText: 'Pilih alasan' }).selectOption('rusak_cacat')
   await page.getByRole('button', { name: 'Lanjut', exact: true }).click()
   await page.getByRole('heading', { name: 'Konfirmasi refund' }).waitFor()
   await page.getByRole('listitem').filter({ hasText: /^Parfum A ×1$/ }).waitFor()
+  check((await page.getByTestId('refund-reason').innerText()) === 'Alasan: Rusak/cacat', 'confirmation shows the reason')
   check(/100\.000/.test(await page.getByText(/Perkiraan jumlah refund/).innerText()), 'estimate is half of line 0')
   results.push({ step: 'confirm-modal' })
 

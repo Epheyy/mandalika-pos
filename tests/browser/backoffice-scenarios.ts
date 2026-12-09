@@ -1,5 +1,5 @@
 // Ordinary imported scenario functions, converted from the accepted manual scripts.
-import { openBackoffice, navTo, openTab, clickTab, type ScenarioPage } from './fixture'
+import { openBackoffice, navTo, openTab, openReport, type ScenarioPage } from './fixture'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -63,8 +63,7 @@ export const setupBackoffice = async (page: ScenarioPage) => {
     return route.fulfill({json:{data,meta:{total,page:n,limit}}});
   });
   await openBackoffice(page);
-  await navTo(page, 'reports');
-  await clickTab(page, 'export');
+  await openTab(page, 'reports', 'export');
   await page.evaluate(()=>{window.__a26csv=[];URL.createObjectURL=(b:any)=>{window.__a26csv.push(b.text());return 'blob:synthetic';};HTMLAnchorElement.prototype.click=function(){};});
   await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();
   const csv=await page.evaluate(()=>Promise.all(window.__a26csv));
@@ -88,8 +87,7 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     check(page.__a26.calls.some(c=>c.path.endsWith('/orders')&&c.dateBasis==='refund'),'dashboard refund-basis request');
     check(dashboard.includes(`Rp ${(n*1000).toLocaleString('id-ID')}`)||dashboard.replace(/\s/g,'').includes(`Rp${(n*1000).toLocaleString('id-ID')}`),'dashboard total');
     check(dashboard.includes('Product 200'),'last-page low stock missing');
-    await navTo(page, 'reports');
-    await clickTab(page, 'export');
+    await openTab(page, 'reports', 'export');
     await page.getByText(`${n} transaksi`,{exact:true}).waitFor();
     await page.getByText('Penjualan Kotor',{exact:true}).waitFor();
     const csv=await capture();const csvRows=csv.split('\n').length-1;
@@ -114,11 +112,11 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     const localToday=await page.evaluate(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});
     await page.locator('input[type=date]').nth(1).fill(localToday);
     await page.locator('input[type=date]').first().fill(localToday);
-    await clickTab(page, 'shifts');
+    await openReport(page, 'shifts');
     const shifts=await capture();check(shifts.split('\n').length-1===n,'shift CSV');
     results.push({n,csvRows,shiftCsvRows:n,reportTotal:n*1000,filteredQris:Math.floor(n/2),dashboard,requests:page.__a26.calls});
   }
-  await clickTab(page, 'export');
+  await openReport(page, 'export');
   await page.getByText('1000 transaksi',{exact:true}).waitFor();
   // The list/summary only request one page; a later page can only fail inside the full export.
   page.__a26.fail='/api/v1/orders';
@@ -169,8 +167,8 @@ export const transactionsChecks = async (page: ScenarioPage) => {
   for (const n of [51,201,1000]) {
     page.__a26.count=n;
     await navTo(page, 'dashboard');
-    await navTo(page, 'reports');
-    await page.getByText(`${n} transaksi · Total:`,{exact:false}).waitFor();
+    await openTab(page, 'reports', 'orders');
+    await page.getByText(`Transaksi (${n.toLocaleString('id-ID')})`,{exact:false}).waitFor();
     const browserVersion=await page.evaluate(async()=>{
       const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('/xlsx.js'));
       if(!url)throw Error('Application XLSX module missing');
@@ -200,7 +198,7 @@ export const transactionsChecks = async (page: ScenarioPage) => {
     if(!await page.getByRole('button',{name:'Unduh Excel',exact:true}).isDisabled())throw Error('empty/status export enabled');
     await page.getByLabel('Filter status').selectOption('');
     // Totals now load from the server after each filter change; wait for the unfiltered figure.
-    await page.waitForFunction(([count,total])=>{const t=document.querySelector('main')!.innerText.replace(/\s/g,'');return t.includes(`${count}transaksi·Total:Rp${total}`)},[n,(n*1000).toLocaleString('id-ID')]);
+    await page.waitForFunction(([count,total])=>{const t=document.querySelector('main')!.innerText.replace(/\s/g,'');return t.includes(`Transaksi(${count})·TotalRp${total}`)},[n.toLocaleString('id-ID'),(n*1000).toLocaleString('id-ID')]);
     const body=(await page.locator('main').innerText()).replace(/\s/g,'');
     if(!body.includes(`Rp${(n*1000).toLocaleString('id-ID')}`))throw Error('rendered total changed');
     results.push({n,xlsxRows:rows.length,total:rows.reduce((sum,row)=>sum+row.Total,0),filename,bytes,browserVersion,readerVersion:workbookReader.version,readerEntry:xlsxRequire.resolve('xlsx'),cells,qrisRows:qris.rows.length,singleRows:single.rows.length,emptyDisabled:true});

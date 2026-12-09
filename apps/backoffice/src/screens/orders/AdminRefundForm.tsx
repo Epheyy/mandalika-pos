@@ -123,7 +123,8 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
             return (
               <div key={lineNo} className="flex items-center justify-between gap-2 text-sm">
                 <div className="min-w-0">
-                  <p className="text-gray-700 truncate">{label} <span className="text-ink-500">sisa {max}/{it.quantity}</span></p>
+                  <p className="text-gray-700 truncate">{label}</p>
+                  <p className="text-xs text-ink-700" data-testid="refund-available">Tersedia {max} dari {it.quantity}</p>
                   {it.refundGroup && !lock && <p className="text-xs text-ink-500">Satu paket: dipilih bersama</p>}
                   {lock && <p className="text-xs text-warn-strong">{lock}</p>}
                 </div>
@@ -140,7 +141,7 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
           <p className="text-xs text-ink-500">Tas hadiah tidak ikut direfund</p>
         </div>
       )}
-      <Select label="Alasan Refund *" value={code} onChange={(e) => setCode(e.target.value)}>
+      <Select label="Alasan refund *" aria-required="true" value={code} onChange={(e) => setCode(e.target.value)}>
         <option value="">Pilih alasan...</option>
         {REASON_PRESETS.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
       </Select>
@@ -159,7 +160,7 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
         </div>
       )}
       {code === 'lainnya' && (
-        <Textarea label="Tuliskan alasan *" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
+        <Textarea label="Tuliskan alasan *" aria-required="true" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
       )}
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <div className="flex gap-2">
@@ -190,6 +191,7 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
             </ul>
           )}
           <p className="font-bold">Perkiraan jumlah refund {money(estimate)}</p>
+          {reasonRes.ok && <p data-testid="refund-reason">Alasan: {reasonRes.reason}</p>}
           {shown && <p>Dikembalikan lewat {payoutLabel}</p>}
           <p className="text-xs text-ink-700">Server menghitung jumlah pastinya dan membatasinya pada sisa yang bisa direfund.</p>
         </div>

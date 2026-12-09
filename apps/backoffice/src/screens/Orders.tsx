@@ -1,66 +1,38 @@
 import { useEffect, useState } from 'react'
 import type { AppSettings, Order } from '@mandalika/api'
 import { exportCutoffLabel, orderExportPager } from './ordersExportPaging'
-import { variantLabel } from '@mandalika/types'
-import { format, parseISO } from 'date-fns'
-import { id } from 'date-fns/locale'
-import { ArrowLeft, ShoppingBag, Search, ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, Search, Download } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useOutlet } from '../outlet'
 import { usePolledQuery } from '../hooks/usePolledQuery'
-import { TableSkeleton } from '../components/Skeleton'
 import { BRAND } from '../lib/brand'
 import { paymentFilterOptions } from '../lib/paymentOptions'
-import { isSplitOrder, methodLabel, orderMethodText, orderPaymentCsv, paymentLineRows, tenderWarningTitle } from '../lib/splitPayment'
+import { methodLabel, orderMethodText, orderPaymentCsv, tenderWarningTitle } from '../lib/splitPayment'
 import { exportToXLSX, buildExportName } from '../lib/csvUtils'
 import { exportScopeOf } from '../lib/outletCoverage'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useRoute } from '../lib/router/useRoute'
 import { Link } from '../lib/router/Link'
+import { useLastKnown } from '../lib/useLastKnown'
 import { backToRingkasanHash } from './dashboard/ringkasanView'
 import { Button } from '../ui/Button'
 import { Input, Select, fieldClass } from '../ui/Field'
-import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
+import { DataTable, type Column } from '../ui/DataTable'
 import { EmptyState } from '../ui/EmptyState'
+import { MessageStrip } from '../ui/MessageStrip'
 import { Pagination } from '../ui/Pagination'
-import { canViewSummary, lastDaysRange, orderFilterParams, paymentFilterHint, transaksiFilters, transaksiHeader } from './reports/orderQuery'
+import { canViewSummary, lastDaysRange, orderFilterParams, paymentFilterHint, transaksiFilters, transaksiTotalLabel, transaksiTotalNote } from './reports/orderQuery'
 import { useOrderReport } from './reports/useOrderReport'
 import { useUrlSearchText } from './reports/useUrlSearchText'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
 import { PAGING_SCHEMA, PAGE_SIZES, dateRangeError, dayOf, dayToQuery, enumOf, pageOf, isAnswerFor, pageSizeOf, pageToClamp, paymentOf, withCurrent } from './reports/reportFilters'
-import { refundedByLine } from './refundDisplay'
-import { orderIconClasses, orderStatusLabel, orderStatusTone } from '../lib/orderStatus'
-import { OrderRefundSection } from './orders/OrderRefundSection'
-import { AdminRefundForm } from './orders/AdminRefundForm'
-import { OrderReplacementInfo, OrderVoidInfo } from './orders/OrderVoidInfo'
-import { VoidOrderForm } from './orders/VoidOrderForm'
+import { orderStatusLabel, orderStatusTone } from '../lib/orderStatus'
+import { OrderDetailPanel } from './orders/OrderDetailPanel'
 import { canVoidAny } from '../lib/navAccess'
-import { quoteWarningTitle, receiptTotalLine } from './quoteDisplay'
+import { quoteWarningTitle } from './quoteDisplay'
 import { orderTimeCsv, orderTimeLabels, pointsRedemptionCell } from './orderTimes'
-
-/** Payment lines of an order: one row per line with its reference and change; shown for split orders only. */
-function PaymentLines({ order, methods }: { order: Order; methods: AppSettings['paymentMethods'] | undefined }) {
-  const rows = paymentLineRows(order, methods)
-  // One line of a single-method order says nothing the total and "Kembalian" do not.
-  if (rows.length === 0 || (rows.length === 1 && !isSplitOrder(order))) return null
-  return (
-    <div className="pt-1" data-testid="payment-lines">
-      <p className="text-xs font-black text-ink-500 uppercase tracking-widest mb-1">Pembayaran</p>
-      {rows.map((r) => (
-        <div key={r.key} className="flex justify-between text-sm text-gray-600">
-          <span>
-            {r.label}
-            {r.reference && <span className="text-ink-500"> · ref {r.reference}</span>}
-            {r.change > 0 && <span className="text-ok"> · kembalian {BRAND.currency.format(r.change)}</span>}
-          </span>
-          <span className="font-bold text-gray-900">{BRAND.currency.format(r.amount)}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 const badgeTone = orderStatusTone
 
@@ -124,6 +96,11 @@ export function OrdersPanel() {
   const { summary: sq, list: q } = useOrderReport(filters, page, pageSize, outletId, showSummary)
   const orders = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
+  // Both keep their last answer while a poll refetches for a new page, so the title does not blink.
+  const filterSig = JSON.stringify([filters, outletId])
+  const shownTotal = useLastKnown(q.data ? total : undefined, filterSig, q.data)
+  const shownSales = useLastKnown(showSummary ? sq.data?.totalSales : undefined, filterSig, sq.data)
+  const totalLabel = transaksiTotalLabel(shownSales, (n) => BRAND.currency.format(n))
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   // A page past the end (the last row refunded away, a stale link) moves to the last page instead of showing an empty list.
   useEffect(() => {
@@ -188,6 +165,31 @@ export function OrdersPanel() {
     }
   }
 
+  const columns: Column<Order>[] = [
+    { id: 'struk', header: 'No. struk', cell: (o) => <span className="font-bold whitespace-nowrap">{o.orderNumber}</span> },
+    {
+      id: 'waktu',
+      header: 'Waktu',
+      cell: (o) => (
+        <span className="text-ink-700 whitespace-nowrap">
+          <span data-testid="order-time">{orderTimeLabels(o).main}</span>
+          {orderTimeLabels(o).received && <span data-testid="order-received"> · {orderTimeLabels(o).received}</span>}
+        </span>
+      ),
+    },
+    { id: 'kasir', header: 'Kasir', cell: (o) => o.cashierName },
+    { id: 'pelanggan', header: 'Pelanggan', cell: (o) => o.customerName ?? '–' },
+    { id: 'pembayaran', header: 'Pembayaran', cell: (o) => orderMethodText(o, payMethods) },
+    { id: 'item', header: 'Item', align: 'right', cell: (o) => o.items.length },
+    { id: 'status', header: 'Status', cell: (o) => <OrderStatusCell order={o} /> },
+    { id: 'total', header: 'Total', align: 'right', cell: (o) => <span className="font-black">{BRAND.currency.format(o.total)}</span> },
+  ]
+  const closeDetail = (rowKey: string) => {
+    setExpanded(null)
+    // The detail unmounts with its Tutup button: focus goes back to the row it belongs to.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row-toggle="${CSS.escape(rowKey)}"]`)?.focus())
+  }
+
   return (
     <div className="space-y-5">
       {backToRingkasan && (
@@ -202,10 +204,7 @@ export function OrdersPanel() {
       {(q.error || sq.error) && <p role="alert" className="text-sm text-danger">Gagal memuat data. Data sebelumnya mungkin ditampilkan. {q.error || sq.error}</p>}
       {exportError && <p role="alert" className="text-sm text-danger">{exportError}</p>}
       {exportCutoff && !exportError && <p role="status" className="text-sm text-muted">{exportCutoff}</p>}
-      <p className="text-sm text-ink-700">
-        {transaksiHeader(q.data ? total : undefined, showSummary ? sq.data?.totalSales : undefined, (n) => BRAND.currency.format(n))}
-        {debouncedQuery.trim() !== '' && !allDates && ' · pencarian mencakup semua tanggal'}
-      </p>
+      {debouncedQuery.trim() !== '' && !allDates && <p className="text-sm text-ink-700">Pencarian mencakup semua tanggal.</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-48">
@@ -219,15 +218,6 @@ export function OrdersPanel() {
             className={`${fieldClass} pl-9`}
           />
         </div>
-        <Button
-          variant="secondary"
-          className="shrink-0 whitespace-nowrap"
-          onClick={() => void handleExport()}
-          disabled={exportBusy || q.loading || !!q.error || total === 0 || !!rangeError}
-          icon={<Download className="w-4 h-4" />}
-        >
-          Unduh Excel
-        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Input
@@ -267,165 +257,50 @@ export function OrdersPanel() {
       {fPay.trim() !== '' && (
         <p className="text-xs text-ink-500">{paymentFilterHint(fPay, methodLabel(fPay, payMethods))}</p>
       )}
+      {totalLabel && <MessageStrip tone="info">{transaksiTotalNote(fPay)}</MessageStrip>}
 
-      <Card className="overflow-clip">
-        {rangeError ? (
-          <p role="alert" data-testid="range-error" className="px-5 py-8 text-sm text-danger">{rangeError}</p>
-        ) : q.loading ? (
-          <TableSkeleton />
-        ) : orders.length === 0 ? (
-          <EmptyState icon={<ShoppingBag />} title="Tidak ada transaksi" />
-        ) : (
-          <div className="divide-y divide-gray-50">
-            {orders.map((o) => (
-              <div key={o.id}>
-                <div
-                  className="px-5 py-4 flex items-center gap-4 hover:bg-paper-0 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-strong"
-                  role="button"
-                  aria-expanded={expanded === o.id}
-                  tabIndex={0}
-                  onClick={() => {
-                    setExpanded(expanded === o.id ? null : o.id)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      setExpanded(expanded === o.id ? null : o.id)
-                    }
-                  }}
-                >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${orderIconClasses(o.status).tile}`}>
-                    <ShoppingBag className={`w-4 h-4 ${orderIconClasses(o.status).glyph}`} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-gray-900 text-sm">{o.orderNumber}</p>
-                    <p className="text-xs text-ink-500">
-                      {o.items.length} item · {orderMethodText(o, payMethods)}
-                      {o.customerName && <> · {o.customerName}</>} · {o.cashierName} ·{' '}
-                      <span data-testid="order-time">{orderTimeLabels(o).main}</span>
-                      {orderTimeLabels(o).received && <span data-testid="order-received"> · {orderTimeLabels(o).received}</span>}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    {o.discountWarning && (
-                      <span
-                        title={o.discountWarningReason ?? undefined}
-                        className="px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong"
-                      >
-                        ⚠ Diskon
-                      </span>
-                    )}
-                    {o.stockWarning && (
-                      <span
-                        title="Ada baris yang melebihi stok atau varian tidak ditemukan saat dijual (lihat Laporan → Stok Minus)"
-                        className="px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong"
-                      >
-                        ⚠ Stok
-                      </span>
-                    )}
-                    {o.tenderWarning && (
-                      <span
-                        title={tenderWarningTitle(o.tenderWarningReason)}
-                        className="px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong"
-                      >
-                        ⚠ Bayar
-                      </span>
-                    )}
-                    {o.quoteWarning && (
-                      <span
-                        title={quoteWarningTitle(o, BRAND.currency.format)}
-                        className="px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong"
-                      >
-                        ⚠ Struk
-                      </span>
-                    )}
-                    <Badge tone={badgeTone(o.status)}>{label(o.status)}</Badge>
-                    <p className="font-black text-gray-900 text-sm">{BRAND.currency.format(o.total)}</p>
-                    {expanded === o.id ? <ChevronUp className="w-4 h-4 text-ink-500" /> : <ChevronDown className="w-4 h-4 text-ink-500" />}
-                  </div>
-                </div>
-                {expanded === o.id && (
-                  <div className="px-5 pb-5 bg-gray-50 border-t border-gray-100">
-                    <div className="pt-4 space-y-4">
-                      <div>
-                        <p className="text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Item</p>
-                        <div className="space-y-1.5">
-                          {o.items.map((it) => (
-                            <div key={`${it.productId}|${it.variantSize}`} className="flex justify-between text-sm">
-                              <span className="text-gray-600">{it.productName}{variantLabel(it.variantSize) ? ` ${variantLabel(it.variantSize)}` : ''} ×{it.quantity}</span>
-                              <span className="font-bold text-gray-900">{BRAND.currency.format(it.subtotal)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="border-t border-gray-200 pt-3 space-y-1">
-                        <div className="flex justify-between text-sm text-ink-700"><span>Subtotal</span><span>{BRAND.currency.format(o.subtotal)}</span></div>
-                        {o.discountAmount > 0 && (
-                          o.discountBreakdown && o.discountBreakdown.length > 0 ? (
-                            o.discountBreakdown.map((d) => (
-                              <div key={`${d.label}|${d.kind ?? ''}`} className="flex justify-between text-sm text-ok">
-                                <span>Diskon · {d.label}{d.kind === 'percentage' && d.value ? ` (${d.value}%)` : ''}</span>
-                                <span>-{BRAND.currency.format(d.amount)}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <div className="flex justify-between text-sm text-ok">
-                              <span>Diskon{o.discountLabel ? ` · ${o.discountLabel}` : o.discountCode ? ` · ${o.discountCode}` : ''}</span>
-                              <span>-{BRAND.currency.format(o.discountAmount)}</span>
-                            </div>
-                          )
-                        )}
-                        {(o.pointsRedemptionAmount ?? 0) > 0 && (
-                          <div className="flex justify-between text-sm text-ok" data-testid="order-points-redemption">
-                            <span>Tukar poin{(o.pointsRedeemed ?? 0) > 0 ? ` (${o.pointsRedeemed})` : ''}</span>
-                            <span>-{BRAND.currency.format(o.pointsRedemptionAmount ?? 0)}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between text-sm text-ink-700"><span>Pajak</span><span>{BRAND.currency.format(o.taxAmount)}</span></div>
-                        <div className="flex justify-between font-black text-gray-900"><span>Total</span><span>{BRAND.currency.format(o.total)}</span></div>
-                        {receiptTotalLine(o, BRAND.currency.format) && (
-                          <div className="flex justify-between text-sm text-warn-strong"><span>Total di struk</span><span>{receiptTotalLine(o, BRAND.currency.format)}</span></div>
-                        )}
-                        <PaymentLines order={o} methods={payMethods} />
-                        {o.change > 0 && (
-                          <div className="flex justify-between text-sm text-ok font-bold"><span>Kembalian</span><span>{BRAND.currency.format(o.change)}</span></div>
-                        )}
-                      </div>
-                      {o.notes && (
-                        <div className="bg-warn-bg rounded-xl p-3">
-                          <p className="text-xs font-black text-warn-strong mb-1">Catatan</p>
-                          <p className="text-sm text-warn-strong">{o.notes}</p>
-                        </div>
-                      )}
-                      {(o.refunds ?? []).length === 0 && o.status === 'refunded' && o.refundReason && (
-                        <div className="bg-danger-bg rounded-xl p-3">
-                          <p className="text-xs font-black text-danger mb-1">Alasan Refund</p>
-                          <p className="text-sm text-danger">{o.refundReason}</p>
-                          {o.refundedAt && (
-                            <p className="text-xs text-danger mt-1">
-                              {format(parseISO(o.refundedAt), 'dd MMM yyyy HH:mm', { locale: id })}
-                              {refundedByLine(o) ? ` · ${refundedByLine(o)}` : ''}
-                            </p>
-                          )}
-                          {!o.refundedAt && refundedByLine(o) && (
-                            <p className="text-xs text-danger mt-1">{refundedByLine(o)}</p>
-                          )}
-                        </div>
-                      )}
-                      <OrderRefundSection order={o} methods={payMethods} />
-                      {canRefund && <AdminRefundForm order={o} methods={payMethods} onDone={reloadAfterRefund} />}
-                      <OrderReplacementInfo order={o} />
-                      <OrderVoidInfo order={o} canVoid={canVoid} onDone={reloadAfterRefund} />
-                      {canVoid && o.status === 'completed' && <VoidOrderForm order={o} methods={payMethods} onDone={reloadAfterRefund} />}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+      <DataTable
+        caption="Daftar transaksi"
+        title="Transaksi"
+        titleCount={shownTotal}
+        titleDescription={totalLabel ? `· ${totalLabel}` : undefined}
+        titleActions={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="shrink-0 whitespace-nowrap"
+            onClick={() => void handleExport()}
+            disabled={exportBusy || q.loading || !!q.error || total === 0 || !!rangeError}
+            icon={<Download className="w-4 h-4" />}
+          >
+            Unduh Excel
+          </Button>
+        }
+        columns={columns}
+        rows={rangeError ? [] : orders}
+        rowKey={(o) => o.id}
+        loading={!rangeError && q.loading}
+        empty={
+          rangeError ? (
+            <p role="alert" data-testid="range-error" className="px-5 py-8 text-sm text-danger">{rangeError}</p>
+          ) : (
+            <EmptyState icon={<ShoppingBag />} title="Tidak ada transaksi" />
+          )
+        }
+        onRowClick={(o) => setExpanded(expanded === o.id ? null : o.id)}
+        expandedKey={expanded}
+        renderExpanded={(o) => (
+          <OrderDetailPanel
+            order={o}
+            methods={payMethods}
+            canRefund={canRefund}
+            canVoid={canVoid}
+            onDone={reloadAfterRefund}
+            onClose={() => closeDetail(o.id)}
+          />
         )}
-        {total > 0 && (
-          <div className="px-5 py-3 border-t border-gray-100">
+        footer={
+          total > 0 ? (
             <Pagination
               page={page}
               totalPages={totalPages}
@@ -435,9 +310,25 @@ export function OrdersPanel() {
               onPageSizeChange={(n) => setState({ per: n, hal: 1 })}
               pageSizes={[...PAGE_SIZES]}
             />
-          </div>
-        )}
-      </Card>
+          ) : undefined
+        }
+      />
     </div>
+  )
+}
+
+/** The status as a word, plus the warning chips an order can carry. */
+function OrderStatusCell({ order: o }: { order: Order }) {
+  const warn = 'px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong'
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Badge tone={badgeTone(o.status)}>{label(o.status)}</Badge>
+      {o.discountWarning && <span title={o.discountWarningReason ?? undefined} className={warn}>⚠ Diskon</span>}
+      {o.stockWarning && (
+        <span title="Ada baris yang melebihi stok atau varian tidak ditemukan saat dijual (lihat Laporan → Stok Minus)" className={warn}>⚠ Stok</span>
+      )}
+      {o.tenderWarning && <span title={tenderWarningTitle(o.tenderWarningReason)} className={warn}>⚠ Bayar</span>}
+      {o.quoteWarning && <span title={quoteWarningTitle(o, BRAND.currency.format)} className={warn}>⚠ Struk</span>}
+    </span>
   )
 }
