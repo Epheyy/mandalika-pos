@@ -22,6 +22,7 @@ import { TataLetakSection } from './settings/tataLetak/TataLetakSection'
 import { WaTemplateCard } from './settings/WaTemplateCard'
 import { ReceiptPageCard } from './settings/receiptPage/ReceiptPageCard'
 import { Switch } from '../ui/Switch'
+import { MessageStrip } from '../ui/MessageStrip'
 import { SAVED_MESSAGE, useSettingsDraft } from './settings/useSettingsDraft'
 import { useAuth } from '../auth'
 import { canEditLoginHistory } from '../lib/navAccess'
@@ -83,7 +84,7 @@ export default function SettingsScreen() {
   if (!loaded) {
     return (
       <div className="p-6 space-y-5">
-        <PageHeader title="Pengaturan" subtitle="Berlaku untuk semua outlet; tablet mengambilnya saat sinkron berikutnya." />
+        <PageHeader title="Pengaturan" subtitle="Pengaturan berlaku untuk semua outlet" />
         {loadError ? (
           <p role="alert" className="text-sm font-bold text-danger">Gagal memuat pengaturan: {loadError}. Mencoba lagi otomatis.</p>
         ) : (
@@ -95,17 +96,23 @@ export default function SettingsScreen() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Pengaturan" subtitle="Berlaku untuk semua outlet; tablet mengambilnya saat sinkron berikutnya." />
-
-      <Tabs value={section} onChange={setSection} label="Bagian Pengaturan" tabs={sections.map((t) => ({ ...t, dirty: markers.tabs.has(t.id) }))} />
+      <PageHeader
+        title="Pengaturan"
+        subtitle="Pengaturan berlaku untuk semua outlet"
+        tabs={<Tabs variant="underline" value={section} onChange={setSection} label="Bagian Pengaturan" tabs={sections.map((t) => ({ ...t, dirty: markers.tabs.has(t.id) }))} />}
+      />
+      <MessageStrip tone="info">Tablet mengambil perubahan saat sinkron berikutnya.</MessageStrip>
 
       {/* ── Outlet & Gudang ── */}
       {section === 'locations' && (
         <>
           <LocationsSection />
           <SettingsCard changed={changed.has('stock')} title="Pengaturan stok" className="p-6 max-w-4xl space-y-5">
-            <SettingRow title="Izinkan stok minus" hint="Jika nonaktif, kasir diberi peringatan saat menjual melebihi stok (masih bisa dilanjutkan)." change={changeAt(changes, 'allowNegativeStock')}>
-              <Switch label="Izinkan stok minus" checked={s.allowNegativeStock} onChange={() => setS((p) => ({ ...p, allowNegativeStock: !p.allowNegativeStock }))} />
+            <SettingRow title="Izinkan stok minus" hint="Jika nonaktif, kasir diberi peringatan saat menjual melebihi stok (masih bisa dilanjutkan). Berlaku setelah Anda menekan Simpan perubahan." change={changeAt(changes, 'allowNegativeStock')}>
+              <span className="flex items-center gap-2">
+                <span className="text-xs font-bold text-ink-700">{s.allowNegativeStock ? 'Aktif' : 'Nonaktif'}</span>
+                <Switch label="Izinkan stok minus" checked={s.allowNegativeStock} onChange={() => setS((p) => ({ ...p, allowNegativeStock: !p.allowNegativeStock }))} />
+              </span>
             </SettingRow>
           </SettingsCard>
         </>

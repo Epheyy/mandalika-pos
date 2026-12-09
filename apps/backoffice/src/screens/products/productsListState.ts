@@ -6,7 +6,7 @@ import { isUuidSegment } from '../../lib/router/tabs'
 export const PRODUCT_PAGE_SIZES: readonly number[] = [25, 50, 100]
 export const DEFAULT_PAGE_SIZE = 25
 
-/** A product with an active variant at or below this many units is "Stok rendah" (D-81, same as the POS). */
+/** A product with an active variant holding 1 to this many units is "Stok rendah" (D-81, same as the POS); 0 is "Habis". */
 export const LOW_STOCK_MAX = 2
 
 export const STATUS_ITEMS = [

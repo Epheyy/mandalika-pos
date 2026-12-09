@@ -2,9 +2,12 @@ import { useCallback, useState, type ReactNode } from 'react'
 import type { Promotion } from '@mandalika/api'
 import { Plus } from 'lucide-react'
 import { api } from '../../api'
+import { countLabel } from '../../lib/countLabel'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { useToast } from '../../ui/Toast'
@@ -84,24 +87,29 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
     [list],
   )
 
+  // The count stays on screen while a page or sort refetches; a new filter drops it.
+  const shownTotal = useLastKnown(list.loaded ? list.total : undefined, `${state.q.trim()}|${state.jenis}|${state.status}`, list.data)
   const totalPages = Math.max(1, Math.ceil(list.total / state.per))
 
   return (
     <>
       <PageHeader
         title="Promosi"
-        count={list.loaded ? `${list.total} promosi` : undefined}
-        subtitle="Promo bertanda Otomatis langsung masuk ke keranjang kasir saat syaratnya terpenuhi; promo lain ditambahkan kasir lewat panel Promo. Perubahan dipakai tablet setelah sinkron berikutnya."
+        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'promosi')}
+        tabs={tabs}
         actions={
           <>
-            {tabs}
-            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} />
+            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} emptyReason="Belum ada data untuk diunduh." />
             <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openEditor({ baru: true, ubah: '' })}>
-              Tambah Promosi
+              Tambah promosi
             </Button>
           </>
         }
       />
+
+      <MessageStrip tone="info">
+        Promo otomatis diterapkan di kasir saat syarat terpenuhi. Promo yang tidak otomatis ditambahkan kasir lewat panel Promo. Perubahan tersedia di tablet setelah sinkron berikutnya.
+      </MessageStrip>
 
       <PromoListFilters kind="promotions" state={state} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
 
@@ -109,6 +117,8 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
         rows={list.rows}
         today={today}
         loading={list.loading}
+        total={shownTotal}
+        onCreate={() => openEditor({ baru: true, ubah: '' })}
         error={list.error ? 'Daftar promosi gagal dimuat.' : null}
         onRetry={() => void list.refetch()}
         selectedId={editingId}

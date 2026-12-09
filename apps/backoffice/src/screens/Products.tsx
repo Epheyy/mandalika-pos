@@ -15,7 +15,7 @@ type ProductsTab = 'products' | 'categories' | 'bundles'
 function BundlesView({ tabs }: { tabs: ReactNode }) {
   return (
     <>
-      <PageHeader title="Produk" subtitle="Harga bundle: botol besar + atomizer 10ml + vial 2ml, otomatis dari katalog." actions={tabs} />
+      <PageHeader title="Produk" subtitle="Harga bundle: botol besar + atomizer 10ml + vial 2ml, otomatis dari katalog." tabs={tabs} />
       <BundleSettingsPanel />
     </>
   )
@@ -40,7 +40,7 @@ export default function Products() {
     refocusTab.current = false
     document.querySelector<HTMLElement>(`[role="tab"][data-tab-key="${tab}"]`)?.focus()
   }, [tab])
-  const tabs = <Tabs value={tab} onChange={changeTab} tabs={strip} label="Bagian Produk" />
+  const tabs = <Tabs variant="underline" value={tab} onChange={changeTab} tabs={strip} label="Bagian Produk" />
 
   return (
     <div className="p-6 space-y-5">

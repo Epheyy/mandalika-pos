@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import type { DiscountCode, Promotion } from '@mandalika/api'
-import { Copy, Edit2, Tag, Trash2 } from 'lucide-react'
+import { Copy, Edit2, Plus, Tag, Trash2 } from 'lucide-react'
 import { BRAND } from '../../lib/brand'
 import { PROMOTION_STATUS } from '../../lib/labels'
+import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
@@ -18,6 +19,10 @@ interface CodesTableProps {
   promotions: readonly Promotion[]
   today: string
   loading: boolean
+  /** Matching rows on the server (not just this page); shown in the list title once loaded. */
+  total?: number
+  /** The empty list's "Tambah kode" action. */
+  onCreate?: () => void
   error?: string | null
   onRetry?: () => void
   selectedId?: string | null
@@ -30,7 +35,7 @@ interface CodesTableProps {
   footer?: ReactNode
 }
 
-export function CodesTable({ rows, promotions, today, loading, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, onCopy, onDelete, footer }: CodesTableProps) {
+export function CodesTable({ rows, promotions, today, loading, total, onCreate, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, onCopy, onDelete, footer }: CodesTableProps) {
   const columns: Column<DiscountCode>[] = [
     {
       id: 'code',
@@ -75,6 +80,8 @@ export function CodesTable({ rows, promotions, today, loading, error, onRetry, s
   return (
     <DataTable
       caption="Daftar kode diskon"
+      title="Daftar kode diskon"
+      titleCount={total}
       columns={columns}
       rows={rows}
       rowKey={(c) => c.id}
@@ -82,7 +89,14 @@ export function CodesTable({ rows, promotions, today, loading, error, onRetry, s
       error={error}
       onRetry={onRetry}
       selectedKey={selectedId}
-      empty={<EmptyState icon={<Tag />} title={filtered ? 'Tidak ada kode yang cocok' : 'Belum ada kode diskon'} subtitle={filtered ? 'Ubah atau atur ulang filter.' : undefined} />}
+      empty={
+        <EmptyState
+          icon={<Tag />}
+          title={filtered ? 'Tidak ada kode yang cocok' : 'Belum ada kode diskon'}
+          subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat kode pertama supaya kasir bisa memasukkannya di tablet.'}
+          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah kode</Button> : undefined}
+        />
+      }
       footer={footer}
     />
   )

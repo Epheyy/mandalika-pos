@@ -92,7 +92,7 @@ export function WarehouseFormModal({ editing, onClose, onDone }: Props) {
     <Modal
       open
       onClose={onClose}
-      title={editing ? 'Edit Gudang' : 'Tambah Gudang'}
+      title={editing ? 'Edit gudang' : 'Tambah gudang'}
       footer={
         <>
           <Button variant="secondary" className="flex-1" onClick={onClose}>

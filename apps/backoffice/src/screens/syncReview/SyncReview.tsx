@@ -8,6 +8,8 @@ import { Card } from '../../ui/Card'
 import { ListTitle } from '../../ui/ListTitle'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { countLabel, formatCount } from '../../lib/countLabel'
+import { useLastKnown } from '../../lib/useLastKnown'
+
 import { EmptyState } from '../../ui/EmptyState'
 import { PageHeader } from '../../ui/PageHeader'
 import { Tabs } from '../../ui/Tabs'
@@ -73,7 +75,10 @@ export default function SyncReview() {
   const outletsQ = usePolledQuery<Outlet[]>(() => api.listOutlets(), [], 300_000)
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
-  const openCount = q.data?.openCount ?? 0
+  const openNow = q.data?.openCount
+  // Kept across page / size changes. The Terbuka count ignores the filters; the list total follows them.
+  const openCount = useLastKnown(openNow, '', q.data)
+  const shownTotal = useLastKnown(q.data ? total : undefined, `${status}|${outletId}|${reviewCode}`, q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // Resolving the last row on a later page (here or by another user) leaves it empty.
@@ -83,10 +88,10 @@ export default function SyncReview() {
 
   return (
     <div className="p-6 space-y-5">
-      <PageHeader title="Tinjauan Sinkron" meta={q.data ? countLabel(openCount, 'item terbuka') : undefined}
+      <PageHeader title="Tinjauan Sinkron" meta={openCount === undefined ? undefined : countLabel(openCount, 'item terbuka')}
         tabs={
           <Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={(v) => setStatus(v)}
-            tabs={[{ id: 'open', label: q.data ? `Terbuka (${formatCount(openCount)})` : 'Terbuka' }, { id: 'resolved', label: 'Selesai' }]} />
+            tabs={[{ id: 'open', label: openCount === undefined ? 'Terbuka' : `Terbuka (${formatCount(openCount)})` }, { id: 'resolved', label: 'Selesai' }]} />
         } />
       <MessageStrip tone="info">
         Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai.
@@ -103,7 +108,7 @@ export default function SyncReview() {
       </FilterBar>
       {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
       <Card className="overflow-clip">
-        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={q.data ? total : undefined} className="border-b border-paper-2" />
+        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={shownTotal} className="border-b border-paper-2" />
         {q.loading && rows.length === 0 ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (

@@ -6,6 +6,8 @@ import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { exportScopeOf } from '../../lib/outletCoverage'
 import { productExportRows } from '../../lib/productExport'
 import { useListState } from '../../lib/router/useListState'
+import { useLastKnown } from '../../lib/useLastKnown'
+
 import { useOutlet } from '../../outlet'
 import type { ExportFormat } from '../../ui/ExportButton'
 import {
@@ -41,6 +43,9 @@ export function useProductsList(categories: readonly Category[]) {
   )
   const rows = query.data?.data ?? []
   const total = query.data?.meta?.total ?? 0
+  // The count shown in the header and list title survives a page / size / sort change; a new filter or outlet drops it.
+  const countKey = `${outletId}|${JSON.stringify({ ...filter, sort: undefined })}`
+  const knownTotal = useLastKnown(query.data ? total : undefined, countKey, query.data)
 
   // The server answers total 0 beyond the last page: ask for the real total once, then step back to the last page.
   const pastEnd = query.data !== undefined && isPastLastPage(hal, rows.length)
@@ -92,6 +97,7 @@ export function useProductsList(categories: readonly Category[]) {
     state,
     rows,
     total,
+    knownTotal,
     loaded: query.data !== undefined,
     loading: query.loading || pastEnd,
     error: query.error,

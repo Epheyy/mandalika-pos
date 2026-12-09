@@ -17,11 +17,19 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Modal } from '../../ui/Modal'
 import { Switch } from '../../ui/Switch'
 import { Badge } from '../../ui/Badge'
+import { Card } from '../../ui/Card'
 import { IconButton } from '../../ui/IconButton'
 import { EmptyState } from '../../ui/EmptyState'
 import { OutletFormModal } from '../inventory/OutletFormModal'
 import { outletToggleBody } from '../inventory/outletBody'
 import { WarehouseFormModal } from '../inventory/WarehouseFormModal'
+
+/** Outlet and warehouse changes are written as soon as they are confirmed (no Simpan), so the card says so beside its controls. */
+function SavedNow() {
+  return (
+    <p className="mt-3 border-t border-paper-2 pt-3 text-xs text-ink-700">Disimpan langsung</p>
+  )
+}
 
 export function LocationsSection() {
   const { refreshOutlets } = useOutlet()
@@ -104,16 +112,16 @@ export function LocationsSection() {
     <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ── OUTLET SECTION ── */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-black text-ink-700 uppercase tracking-wider">Outlet <Badge className="ml-1 normal-case tracking-normal">Disimpan langsung</Badge></p>
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h3 className="font-black text-ink-900">Outlet{ouq.data ? ` (${outlets.length})` : ''}</h3>
             <Button
               size="sm"
               variant="secondary"
               icon={<Plus className="w-3.5 h-3.5" />}
               onClick={openAddOutlet}
             >
-              Tambah Outlet
+              Tambah outlet
             </Button>
           </div>
 
@@ -137,7 +145,6 @@ export function LocationsSection() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-ink-900 text-[15px]">{o.name}</span>
-                    {!o.isActive && <Badge tone="neutral">Nonaktif</Badge>}
                     {o.setupPending && <Badge tone="neutral">Dari ERP · belum diatur</Badge>}
                   </div>
                   {o.code && (
@@ -145,33 +152,39 @@ export function LocationsSection() {
                   )}
                 </div>
 
-                {canEditOutlet(user, o.id) && <div className="flex items-center gap-1">
-                  <IconButton onClick={() => openEditOutlet(o)} label={`Edit outlet ${o.name}`}>
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </IconButton>
-                  <Switch
-                    label={o.isActive ? 'Nonaktifkan outlet' : 'Aktifkan outlet'}
-                    checked={o.isActive}
-                    size="sm"
-                    onChange={() => (o.isActive ? setDeactivating(o) : void toggleOutlet(o))}
-                  />
-                </div>}
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-bold text-ink-700">{o.isActive ? 'Aktif' : 'Nonaktif'}</span>
+                  {canEditOutlet(user, o.id) && (
+                    <>
+                      <IconButton onClick={() => openEditOutlet(o)} label={`Edit outlet ${o.name}`}>
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </IconButton>
+                      <Switch
+                        label={`Status outlet ${o.name}`}
+                        checked={o.isActive}
+                        size="sm"
+                        onChange={() => (o.isActive ? setDeactivating(o) : void toggleOutlet(o))}
+                      />
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
-        </div>
+          <SavedNow />
+        </Card>
 
         {/* ── GUDANG SECTION ── */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-black text-ink-700 uppercase tracking-wider">Gudang <Badge className="ml-1 normal-case tracking-normal">Disimpan langsung</Badge></p>
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h3 className="font-black text-ink-900">Gudang{wq.data ? ` (${warehouses.length})` : ''}</h3>
             <Button
               size="sm"
               variant="secondary"
               icon={<Plus className="w-3.5 h-3.5" />}
               onClick={openAddWarehouse}
             >
-              Tambah Gudang
+              Tambah gudang
             </Button>
           </div>
 
@@ -218,7 +231,8 @@ export function LocationsSection() {
               </div>
             ))}
           </div>
-        </div>
+          <SavedNow />
+        </Card>
       </div>
 
       {outletFormOpen && (

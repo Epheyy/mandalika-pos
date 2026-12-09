@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import type { Promotion } from '@mandalika/api'
-import { Copy, Edit2, Tag, Trash2 } from 'lucide-react'
+import { Copy, Edit2, Plus, Tag, Trash2 } from 'lucide-react'
 import { PROMOTION_STATUS, labelOf } from '../../lib/labels'
 import { Badge } from '../../ui/Badge'
+import { Button } from '../../ui/Button'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { IconButton } from '../../ui/IconButton'
@@ -15,6 +16,10 @@ interface PromotionsTableProps {
   /** The business day (WIB) the status badges are derived from. */
   today: string
   loading: boolean
+  /** Matching rows on the server (not just this page); shown in the list title once loaded. */
+  total?: number
+  /** The empty catalogue's "Tambah promosi" action. */
+  onCreate?: () => void
   error?: string | null
   onRetry?: () => void
   selectedId?: string | null
@@ -28,7 +33,7 @@ interface PromotionsTableProps {
   footer?: ReactNode
 }
 
-export function PromotionsTable({ rows, today, loading, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, onDuplicate, onDelete, footer }: PromotionsTableProps) {
+export function PromotionsTable({ rows, today, loading, total, onCreate, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, onDuplicate, onDelete, footer }: PromotionsTableProps) {
   const columns: Column<Promotion>[] = [
     {
       id: 'name',
@@ -71,6 +76,8 @@ export function PromotionsTable({ rows, today, loading, error, onRetry, selected
   return (
     <DataTable
       caption="Daftar promosi"
+      title="Daftar promosi"
+      titleCount={total}
       columns={columns}
       rows={rows}
       rowKey={(p) => p.id}
@@ -78,7 +85,14 @@ export function PromotionsTable({ rows, today, loading, error, onRetry, selected
       error={error}
       onRetry={onRetry}
       selectedKey={selectedId}
-      empty={<EmptyState icon={<Tag />} title={filtered ? 'Tidak ada promosi yang cocok' : 'Belum ada promosi'} subtitle={filtered ? 'Ubah atau atur ulang filter.' : undefined} />}
+      empty={
+        <EmptyState
+          icon={<Tag />}
+          title={filtered ? 'Tidak ada promosi yang cocok' : 'Belum ada promosi'}
+          subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat promosi pertama supaya bisa dipakai kasir di tablet.'}
+          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah promosi</Button> : undefined}
+        />
+      }
       footer={footer}
     />
   )

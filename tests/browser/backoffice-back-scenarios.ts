@@ -61,7 +61,7 @@ export const routeBackFlow = async (page: ScenarioPage) => {
   await deepLink(page, '#/pelanggan/daftar?q=sari&urut=terbaru&hal=2')
   await page.getByText('Pelanggan 26', { exact: true }).waitFor()
   check((await searchBox(page).inputValue()) === 'sari', 'the search box shows q from the URL')
-  check((await page.getByRole('button', { name: 'Terbaru' }).getAttribute('aria-pressed')) === 'true', 'Terbaru is pressed')
+  check((await page.getByLabel('Urutkan').inputValue()) === 'terbaru', 'Terbaru is pressed')
   // The header's unfiltered-total request (limit=1, no q) is not the page list; skip it.
   const last = () => requests.filter((r) => r.limit !== '1').slice(-1)[0]
   check(last().page === '2' && last().q === 'sari' && last().sort === 'terbaru', `list request carries page, q and sort: ${JSON.stringify(last())}`)
@@ -81,7 +81,7 @@ export const routeBackFlow = async (page: ScenarioPage) => {
   await page.getByText('Pelanggan 26', { exact: true }).waitFor()
   check((await hashOf(page)) === listHash, `Back restores the list URL, got ${await hashOf(page)}`)
   check((await searchBox(page).inputValue()) === 'sari', 'Back keeps the search')
-  check((await page.getByRole('button', { name: 'Terbaru' }).getAttribute('aria-pressed')) === 'true', 'Back keeps the sort')
+  check((await page.getByLabel('Urutkan').inputValue()) === 'terbaru', 'Back keeps the sort')
   check(last().page === '2' && last().q === 'sari', `Back refetches the same page: ${JSON.stringify(last())}`)
   await page.goForward()
   await page.getByRole('button', { name: 'Kembali ke Pelanggan' }).waitFor()
@@ -107,7 +107,7 @@ export const routeBackFlow = async (page: ScenarioPage) => {
   // (f) junk values fall back to the defaults
   await deepLink(page, '#/pelanggan/daftar?urut=zzz&hal=-3&tag=nope&per=7')
   await page.getByText('Pelanggan 1', { exact: true }).waitFor()
-  check((await page.getByRole('button', { name: 'Belanja Tertinggi' }).getAttribute('aria-pressed')) === 'true', 'a junk sort shows the default')
+  check((await page.getByLabel('Urutkan').inputValue()) === 'belanja', 'a junk sort shows the default')
   check(last().page === '1' && last().limit === String(PAGE_SIZE) && last().sort === 'belanja', `junk page, size and sort fall back: ${JSON.stringify(last())}`)
   results.push({ step: 'junk-values' })
   return results

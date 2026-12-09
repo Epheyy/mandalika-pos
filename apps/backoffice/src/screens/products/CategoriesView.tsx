@@ -3,6 +3,7 @@ import type { Category } from '@mandalika/api'
 import { Plus } from 'lucide-react'
 import { useAuth } from '../../auth'
 import { canEditCatalogue } from '../../lib/navAccess'
+import { countLabel } from '../../lib/countLabel'
 import { buildExportName, exportToCSV } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton } from '../../ui/ExportButton'
@@ -30,6 +31,9 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
   // #28: the confirm names how many products use the category (unknown or zero says nothing).
   const deletingCount = manager.deleting ? (counts[manager.deleting.id] ?? 0) : 0
 
+  // A failed load with nothing to show must not read as "0 kategori".
+  const failed = !!error && categories.length === 0
+
   const exportCategories = () =>
     exportToCSV(
       categories.map((c) => ({ Nama: c.name, Deskripsi: c.description || '', Urutan: c.sortOrder || 0 })),
@@ -40,11 +44,11 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
     <>
       <PageHeader
         title="Produk"
-        count={loading ? undefined : `${categories.length} kategori`}
+        meta={loading || failed ? undefined : countLabel(categories.length, 'kategori')}
         subtitle="Kelompok untuk mengurutkan dan menyaring produk."
+        tabs={tabs}
         actions={
           <>
-            {tabs}
             <ExportButton rowCount={categories.length} filterSummary={[]} onExport={exportCategories} disabled={categories.length === 0} />
             {!catalogueLocked && (
               <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={manager.openNew}>
@@ -54,9 +58,10 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
           </>
         }
       />
-      {catalogueLocked && <CatalogueLockedNote className="mb-3" />}
+      {catalogueLocked && <CatalogueLockedNote />}
       <CategoriesTable
         categories={categories}
+        titleCount={loading || failed ? undefined : categories.length}
         counts={counts}
         loading={loading && categories.length === 0}
         error={error ? 'Kategori gagal dimuat.' : null}

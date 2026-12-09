@@ -12,7 +12,7 @@ export default function Promotions() {
   // The tab lives in the path; a bare #/promosi is Promosi.
   const { strip, tab: routedTab, setTab } = useScreenTabs<PromotionsTabKey>('promotions', user)
   const tab = routedTab ?? 'promotions'
-  const tabs = <Tabs value={tab} onChange={setTab} tabs={strip} />
+  const tabs = <Tabs variant="underline" label="Bagian Promosi" value={tab} onChange={setTab} tabs={strip} />
 
   return (
     <div className="p-6 space-y-5">
