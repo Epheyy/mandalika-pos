@@ -166,12 +166,12 @@ export function OrdersPanel() {
   }
 
   const columns: Column<Order>[] = [
-    { id: 'struk', header: 'No. struk', cell: (o) => <span className="font-bold">{o.orderNumber}</span> },
+    { id: 'struk', header: 'No. struk', cell: (o) => <span className="font-bold whitespace-nowrap">{o.orderNumber}</span> },
     {
       id: 'waktu',
       header: 'Waktu',
       cell: (o) => (
-        <span className="text-ink-700">
+        <span className="text-ink-700 whitespace-nowrap">
           <span data-testid="order-time">{orderTimeLabels(o).main}</span>
           {orderTimeLabels(o).received && <span data-testid="order-received"> · {orderTimeLabels(o).received}</span>}
         </span>
