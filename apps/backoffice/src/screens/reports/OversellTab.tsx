@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button'
 import { useToast } from '../../ui/Toast'
 import { Badge } from '../../ui/Badge'
 import { Card } from '../../ui/Card'
+import { DisabledHint } from '../../ui/DisabledHint'
 import { EmptyState } from '../../ui/EmptyState'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { ExportButton } from '../../ui/ExportButton'
@@ -17,7 +18,7 @@ import { Input } from '../../ui/Field'
 import { FilterBar } from '../../ui/FilterBar'
 import { Switch } from '../../ui/Switch'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
-import { PAGE_ONLY_SCHEMA, enumOf, isAnswerFor, pageOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
+import { PAGE_ONLY_SCHEMA, enumOf, isAnswerFor, pageOf, pageToClamp, uuidOf } from './reportFilters'
 import { ReportPager } from './ReportPager'
 import {
   KIND_FILTERS,
@@ -156,13 +157,35 @@ function oversellColumns({ canAcknowledge, selected, onToggle, expanded, onExpan
   ]
 }
 
-function OversellDetail({ row, sameOrder, onClose }: { row: OversellRecord; sameOrder: readonly OversellRecord[]; onClose: () => void }) {
+interface OversellDetailProps {
+  row: OversellRecord
+  sameOrder: readonly OversellRecord[]
+  onClose: () => void
+  canAcknowledge: boolean
+  /** Marks just this incident as checked, with an optional note; resolves true when it went through. */
+  onAcknowledge: (id: string, note: string) => Promise<boolean>
+}
+
+function OversellDetail({ row, sameOrder, onClose, canAcknowledge, onAcknowledge }: OversellDetailProps) {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const checked = !!row.acknowledgedAt
+  const mark = async () => {
+    setBusy(true)
+    try {
+      if (await onAcknowledge(row.id, note)) setNote('')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <Card className="space-y-1 px-5 py-4 text-xs text-ink-700">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-black text-gray-900">Detail {row.orderNumber}</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>Tutup</Button>
       </div>
+      <p>Produk: <b>{lineLabel(row)}</b> · Qty: <b>{row.quantity}</b> · Stok: <b>{row.stockBefore == null ? '—' : `${row.stockBefore} → ${row.stockAfter}`}</b> · Kurang: <b className="text-danger">{row.shortfall}</b></p>
+      <p>Kasir: <b>{row.cashierName}</b> · Jalur: <b>{channelLabel(row.channel)}</b> · Status: <b>{orderStatusLabel(row.orderStatus)}</b></p>
       <p>Outlet: <b>{row.outletName}</b> · SKU: <b>{row.sku || '—'}</b> · Stok sekarang: <b>{row.currentStock ?? '—'}</b></p>
       <p>Dijual {when(row.soldAt)} · diterapkan server {when(row.recordedAt)} · jeda sinkron <b>{syncLagLabel(row.soldAt, row.recordedAt)}</b></p>
       <p>Shift: {row.shiftId ?? '—'} · Perangkat: {row.deviceId ?? '—'}</p>
@@ -171,6 +194,22 @@ function OversellDetail({ row, sameOrder, onClose }: { row: OversellRecord; same
       )}
       {sameOrder.length > 0 && (
         <p>Baris lain di transaksi ini (halaman ini): {sameOrder.map((x) => `${lineLabel(x)} (kurang ${x.shortfall})`).join('; ')}</p>
+      )}
+      {canAcknowledge && (
+        <div className="flex flex-wrap items-end gap-3 pt-2">
+          <div className="flex-1 min-w-56">
+            <Input
+              label="Catatan (opsional)"
+              value={note}
+              maxLength={NOTE_MAX}
+              disabled={checked}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="mis. botol ada di rak, salah hitung"
+            />
+          </div>
+          <Button loading={busy} disabled={checked} aria-describedby={checked ? `oversell-checked-${row.id}` : undefined} onClick={() => void mark()}>Tandai sudah dicek</Button>
+          {checked && <DisabledHint id={`oversell-checked-${row.id}`}>Baris ini sudah dicek.</DisabledHint>}
+        </div>
       )}
     </Card>
   )
@@ -261,19 +300,29 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
       return next
     })
 
+  /** The one acknowledge call (same API for the bulk bar and a single incident); true when it went through. */
+  const acknowledgeIds = async (ids: string[], noteText: string): Promise<boolean> => {
+    setActionError(null)
+    try {
+      const count = await api.acknowledgeOversell(ids, noteText.trim() || undefined)
+      toast({ message: count > 0 ? `${count} baris ditandai sudah dicek` : 'Baris sudah dicek sebelumnya', tone: 'ok' })
+      window.dispatchEvent(new Event(OVERSELL_CHANGED))
+      await rq.refetch()
+      return true
+    } catch (e: unknown) {
+      setActionError(e instanceof Error ? e.message : 'Gagal menandai sudah dicek')
+      return false
+    }
+  }
+
   const acknowledge = async () => {
     if (selected.size === 0 || busy) return
     setBusy(true)
-    setActionError(null)
     try {
-      const count = await api.acknowledgeOversell([...selected], note.trim() || undefined)
-      toast({ message: count > 0 ? `${count} baris ditandai sudah dicek` : 'Baris sudah dicek sebelumnya', tone: 'ok' })
-      setSelected(new Set())
-      setNote('')
-      window.dispatchEvent(new Event(OVERSELL_CHANGED))
-      await rq.refetch()
-    } catch (e: unknown) {
-      setActionError(e instanceof Error ? e.message : 'Gagal menandai sudah dicek')
+      if (await acknowledgeIds([...selected], note)) {
+        setSelected(new Set())
+        setNote('')
+      }
     } finally {
       setBusy(false)
     }
@@ -395,6 +444,8 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
           row={expandedRow}
           sameOrder={rows.filter((x) => x.orderId === expandedRow.orderId && x.id !== expandedRow.id)}
           onClose={() => setExpanded(null)}
+          canAcknowledge={canAcknowledge}
+          onAcknowledge={(id, text) => acknowledgeIds([id], text)}
         />
       )}
 
@@ -408,7 +459,7 @@ export function OversellTab({ dateFrom, dateTo, outletId, canAcknowledge, onRang
         error={rq.error ? `Gagal memuat laporan stok minus. ${rq.error}` : null}
         onRetry={() => void rq.refetch()}
         empty={<EmptyState icon={<AlertTriangle />} title="Tidak ada baris stok minus pada filter ini" />}
-        footer={meta && totalPagesOf(meta.total, meta.limit || LIMIT) > 1 ? <ReportPager page={page} total={meta.total} limit={meta.limit || LIMIT} onChange={(p) => setState({ hal: p })} /> : undefined}
+        footer={meta && meta.total > 0 ? <ReportPager page={page} total={meta.total} limit={meta.limit || LIMIT} onChange={(p) => setState({ hal: p })} showSinglePage /> : undefined}
       />
 
 
