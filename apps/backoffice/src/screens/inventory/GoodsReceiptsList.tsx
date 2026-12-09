@@ -2,7 +2,6 @@ import { PackagePlus } from 'lucide-react'
 import type { GoodsReceiptListItem, Outlet, Warehouse } from '@mandalika/api'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { countLabel } from '../../lib/countLabel'
 import { useLastKnown } from '../../lib/useLastKnown'
 import { GOODS_RECEIPT_SOURCE } from '../../lib/labels/goodsReceipt'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
@@ -115,7 +114,7 @@ export function GoodsReceiptsList() {
   return (
     <div className="space-y-5">
       <div>
-        <ListTitle className="px-0 py-0" title="Barang Masuk" description={knownTotal === undefined ? undefined : countLabel(knownTotal, 'penerimaan')} />
+        <ListTitle className="px-0 py-0" title="Barang Masuk" count={knownTotal} />
         <p className="text-sm text-ink-700">
           Setiap barang yang masuk ke outlet dan gudang. Outlet mencatat barang masuk di Stok Masuk/Keluar; gudang dari Kartu Stok.
         </p>

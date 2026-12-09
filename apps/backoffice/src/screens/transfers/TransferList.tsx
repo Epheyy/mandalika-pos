@@ -2,7 +2,6 @@ import { fetchAllPages, type Outlet, type Transfer, type Warehouse } from '@mand
 import { PackageCheck, Plus } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { countLabel } from '../../lib/countLabel'
 import { useLastKnown } from '../../lib/useLastKnown'
 import { exportToCSV, exportToXLSX, buildExportName } from '../../lib/csvUtils'
 import { dayEndIso, dayStartIso } from '../../lib/businessDay'
@@ -127,7 +126,7 @@ export function TransferList({ outlets, warehouses, onCreate, onOpen }: Transfer
       <ListTitle
         className="px-0 py-0"
         title="Transfer Stok"
-        description={knownTotal === undefined ? undefined : countLabel(knownTotal, 'transfer')}
+        count={knownTotal}
         actions={
           <>
             <ExportButton

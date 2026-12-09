@@ -97,7 +97,7 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
   if (!t) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Transfer" actions={<Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>} />
+        <PageHeader title="Transfer" actions={<Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali ke Transfer</Button>} />
         <Card className="p-8"><TableSkeleton /></Card>
       </div>
     )
@@ -114,7 +114,7 @@ export function TransferDetail({ id, onBack }: TransferDetailProps) {
         actions={
           <>
             <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>
-              Kembali
+              Kembali ke Transfer
             </Button>
             {t.status === 'draft' && (
               <Button icon={<Send className="w-4 h-4" />} onClick={() => ask('send', t)}>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { useRoute } from '../../lib/router/useRoute'
 import { useRouteTab } from '../../lib/router/useRouteTab'
+import { locationFromPath } from './overviewRoute'
 import { Tabs } from '../../ui/Tabs'
 import { DaftarStok } from './DaftarStokList'
 import { MovementSummary } from './MovementSummary'
@@ -27,14 +29,18 @@ const PATH_TABS: ReadonlyArray<{ key: SubTab; slug: string }> = [
 export default function StokProduk() {
   const [routed, setSubTab] = useRouteTab<SubTab>(BASE, PATH_TABS)
   const subTab = routed ?? 'overview'
+  // One location's stock is a record page: no sub-tab row above it.
+  const inLocation = locationFromPath(useRoute().path, BASE) !== null
   // Kartu Stok portals its Unduh CSV into the sub-tab row (the filter row stays for filters).
   const [exportSlot, setExportSlot] = useState<HTMLDivElement | null>(null)
   return (
     <div className="px-6 pb-6 pt-4 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs variant="sub" label="Tampilan Stok Produk" value={subTab} onChange={setSubTab} tabs={SUB_TABS} />
-        {subTab === 'kartu' && <div ref={setExportSlot} />}
-      </div>
+      {!inLocation && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs variant="sub" label="Tampilan Stok Produk" value={subTab} onChange={setSubTab} tabs={SUB_TABS} />
+          {subTab === 'kartu' && <div ref={setExportSlot} />}
+        </div>
+      )}
 
       {subTab === 'overview' && <OverviewMatrix />}
 

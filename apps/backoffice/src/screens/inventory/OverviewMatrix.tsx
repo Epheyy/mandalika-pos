@@ -6,7 +6,6 @@ import { TableSkeleton } from '../../components/Skeleton'
 import { Card } from '../../ui/Card'
 import { DataTable } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { countLabel } from '../../lib/countLabel'
 import { Pagination } from '../../ui/Pagination'
 import { LocationStockView } from './LocationStockView'
 import { hasBelowPar, matrixColumns } from './overviewColumns'
@@ -64,6 +63,8 @@ export function OverviewMatrix() {
       : data.locations.filter((l) => l.kind === kindFilter)
   }, [data, kindFilter])
 
+  const shownIds = useMemo(() => filteredLocations.map((l) => l.id), [filteredLocations])
+
   const filteredRows = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
@@ -112,8 +113,8 @@ export function OverviewMatrix() {
 
       {filteredLocations.length > 0 && (
         // The only way into one location's stock (PAR/Maks, stok mati, print sheet): navigation, so it sits apart from the filters.
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stok per lokasi">
-          <span className="text-[13px] font-bold text-ink-700">Buka lokasi:</span>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="buka-lokasi-label">
+          <span id="buka-lokasi-label" className="text-[13px] font-bold text-ink-700">Buka lokasi:</span>
           {filteredLocations.map((loc) => (
             <button
               type="button"
@@ -137,14 +138,13 @@ export function OverviewMatrix() {
         <DataTable
           caption="Stok produk per lokasi"
           title="Stok produk per lokasi"
+          titleCount={data ? filteredRows.length : undefined}
           titleActions={
-            data ? (
-              <>
-                {filteredRows.some(hasBelowPar) && <span className="text-[13px] text-ink-700">Merah = di bawah PAR</span>}
-                <span className="text-sm font-bold text-ink-900">{countLabel(filteredRows.length, 'varian')}</span>
-              </>
+            data && filteredRows.some((r) => hasBelowPar(r, shownIds)) ? (
+              <span className="text-[13px] text-ink-700">Merah = di bawah PAR</span>
             ) : undefined
           }
+          rowHeight={52}
           columns={matrixColumns(filteredLocations, data?.locations.length ?? filteredLocations.length)}
           rows={visibleRows}
           rowKey={(row) => `${row.productId}|${row.variantSize}`}

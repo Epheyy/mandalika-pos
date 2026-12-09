@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { InventoryOverviewLocation, InventoryOverviewRow } from '@mandalika/api'
-import { matrixColumns } from './overviewColumns'
+import { hasBelowPar, matrixColumns } from './overviewColumns'
 
 const loc = (id: string, name: string): InventoryOverviewLocation => ({ id, name, kind: 'outlet' }) as InventoryOverviewLocation
 const LOCATIONS = [loc('a', 'BSD'), loc('b', 'Botani')]
@@ -37,5 +37,10 @@ describe('Ikhtisar matrix columns', () => {
     const filtered = matrixColumns([LOCATIONS[0]!], 2)
     expect(render(filtered[filtered.length - 1]!.cell(row))).toContain('Semua lokasi: 12')
     expect(render(cols[cols.length - 1]!.cell(row))).not.toContain('Semua lokasi')
+  })
+
+  it('counts below-PAR only in the shown locations', () => {
+    expect(hasBelowPar(row, ['a', 'b'])).toBe(true)
+    expect(hasBelowPar(row, ['b'])).toBe(false)
   })
 })

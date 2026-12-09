@@ -103,9 +103,9 @@ export const routeDeepLinkFlow = async (page: ScenarioPage) => {
   // (c) a transfer detail is a path: #/inventori/transfer/<id> opens it after a reload, Kembali goes to the list
   await deepLink(page, `#/inventori/transfer/${TRANSFER_ID}`)
   await page.getByRole('heading', { name: 'TRF-DEEP-1' }).waitFor()
-  check(await pressed(page, 'transfer'), 'the Transfer tab is on')
+  check(!(await tabItem(page, 'transfer').count()), 'a record page drops the Inventori title and section tabs')
   check(/Transfer/.test((await crumb(page).textContent()) ?? ''), 'breadcrumb ends with Transfer')
-  await page.getByRole('button', { name: 'Kembali', exact: true }).click()
+  await page.getByRole('button', { name: 'Kembali ke Transfer', exact: true }).click()
   await page.getByRole('heading', { name: 'TRF-DEEP-1' }).waitFor({ state: 'detached' })
   check((await hashOf(page)) === '#/inventori/transfer', `Kembali goes to the list, got ${await hashOf(page)}`)
   results.push({ step: 'transfer-detail' })
