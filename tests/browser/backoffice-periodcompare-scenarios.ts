@@ -8,7 +8,7 @@
 // month's LAST day only when A is whole months (A.from is day 1 and A.to is the last day of its month).
 import { expect } from '@playwright/test'
 import type { ScenarioPage } from './fixture'
-import { clickTab, openBackoffice, openTab } from './fixture'
+import { openReport, openBackoffice, openTab } from './fixture'
 import { SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET_A = '00000000-0000-4000-8f6d-0000000000a1'
@@ -165,7 +165,7 @@ export const periodCompareFlow = async (page: ScenarioPage) => {
   results.push({ step: 'csv', file: download.suggestedFilename() })
 
   // Jam Ramai at the same width, for the design-fidelity comparison.
-  await clickTab(page, 'peak')
+  await openReport(page, 'peak')
   await page.getByRole('table', { name: 'Jam ramai: hari dan jam' }).waitFor()
   if (process.env.A34C_RUN_DIR) await captureShot(page, 'jam-ramai-for-compare', ['bo-desktop'])
   results.push({ step: 'jam-ramai-shot' })

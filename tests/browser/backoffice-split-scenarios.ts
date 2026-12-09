@@ -1,7 +1,7 @@
 // C6c backoffice split payment: Transaksi list/detail/filter/CSV, the admin refund payout chips, and the
 // "Bayar terpisah" setting (synthetic API, no real backend).
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, navTo, openTab, clickTab } from './fixture'
+import { openBackoffice, openTab, openReport } from './fixture'
 
 const OUTLET = '00000000-0000-4000-8f6a-0000000000a1'
 const uuid = (n: number) => `00000000-0000-4000-8f6a-${String(n).padStart(12, '0')}`
@@ -80,7 +80,7 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
     return route.fulfill({ json: { data: [], meta: { total: 0, page: 1, limit: 50 } } })
   })
   await openBackoffice(page)
-  await navTo(page, 'reports')
+  await openTab(page, 'reports', 'orders')
 
   // list: the split order reads "Split-Payment", the single one keeps its method; the ⚠ Bayar badge titles the reason
   const splitRow = page.getByRole('button', { name: /INV-S-1001/ })
@@ -163,7 +163,7 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
   results.push({ step: 'single-no-chips' })
 
   // Unduh CSV: Metode Bayar lists the lines, Metode Refund the payout
-  await clickTab(page, 'export')
+  await openReport(page, 'export')
   await page.evaluate(() => {
     (window as any).__csv = []
     URL.createObjectURL = (b: any) => { (window as any).__csv.push(b.text()); return 'blob:synthetic' }

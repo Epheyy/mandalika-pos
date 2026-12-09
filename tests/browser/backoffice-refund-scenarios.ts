@@ -154,7 +154,7 @@ export const adminPartialRefundFlow = async (page: ScenarioPage) => {
   })
   await openBackoffice(page)
 
-  await navTo(page, 'reports')
+  await openTab(page, 'reports', 'orders')
   await page.getByRole('button', { name: /INV-R-2001/ }).click()
   await page.getByRole('button', { name: 'Proses Refund' }).click()
 

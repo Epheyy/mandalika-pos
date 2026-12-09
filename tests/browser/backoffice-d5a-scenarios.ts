@@ -1,7 +1,7 @@
 // Fase D5a: a Laporan table on the kit pager keeps its page across a reload and Back, and the Pengguna role delete asks
 // through the ConfirmDialog and keeps the server's refusal inside it (synthetic API, no real backend).
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, deepLink, navTo, clickTab } from './fixture'
+import { openBackoffice, deepLink, navTo, openReport } from './fixture'
 import { BO_SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET = '00000000-0000-4000-8d5a-0000000000a1'
@@ -70,7 +70,7 @@ export const reportPagerFlow = async (page: ScenarioPage) => {
   results.push({ step: 'reload-keeps-page' })
 
   // leave the report and come Back: the page is still 2
-  await clickTab(page, 'export')
+  await openReport(page, 'export')
   await page.waitForFunction(() => location.hash.startsWith('#/laporan/ekspor'))
   await page.goBack()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^2$/ }).waitFor()

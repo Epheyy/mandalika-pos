@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ListChecks } from 'lucide-react'
 import type { AppSettings, Outlet } from '@mandalika/api'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -27,10 +28,13 @@ import { PAGE_ONLY_SCHEMA, carriedDays, dateRangeError, dayOf, dayToQuery, enumO
 import { Input, Select } from '../ui/Field'
 import { Card } from '../ui/Card'
 import { PageHeader } from '../ui/PageHeader'
-import { Tabs } from '../ui/Tabs'
+import { Button } from '../ui/Button'
 import { buildHash } from '../lib/router/hash'
 import { getRouteLocation, navigate } from '../lib/router/navigate'
 import { routeById } from '../lib/router/routes'
+import { useRoute } from '../lib/router/useRoute'
+import { ReportChooser } from './reports/ReportChooser'
+import { reportRangeLabel } from './reports/chooserGroups'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
@@ -73,7 +77,23 @@ const PB_SCHEMA: ListSchema<PeriodBState> = {
 
 const EXPORT_STATUSES = ['completed', 'partially_refunded', 'refunded'] as const
 
+const REPORTS_BASE = routeById('reports')?.path ?? 'laporan'
+// The report opened last in this session: the chooser highlights it.
+let lastReportKey: string | null = null
+
+// A bare #/laporan (no report named) is the chooser; "#/laporan/<slug>" is a report page.
 export default function Reports() {
+  const { user } = useAuth()
+  const { outletId } = useOutlet()
+  const { tabs } = useScreenTabs<ReportTab>('reports', user)
+  const { path } = useRoute()
+  const canViewReports = user?.role === 'admin' || (user?.permissions ?? []).includes('view_reports')
+  const oversellOpen = useOversellOpenCount(canViewReports && path[1] === undefined, outletId ?? null)
+  if (path[1] === undefined) return <ReportChooser tabs={tabs} base={REPORTS_BASE} lastKey={lastReportKey} oversellOpen={oversellOpen} />
+  return <ReportPage />
+}
+
+function ReportPage() {
   const { user } = useAuth()
   const { outletId } = useOutlet()
   // The outlet in force (switcher choice, else the user's own); the request keeps using the raw choice.
@@ -84,15 +104,11 @@ export default function Reports() {
   const canViewReports = isAdmin || perms.includes('view_reports')
 
   const canAcknowledgeOversell = isAdmin || perms.includes('manage_stock_count')
-  const oversellOpen = useOversellOpenCount(canViewReports, outletId ?? null)
 
   // The tab lives in the path (#/laporan/refund); a bare #/laporan is the first tab this user may open.
   const { tabs: routeTabs, tab: routedTab } = useScreenTabs<ReportTab>('reports', user)
-  const visibleTabs = routeTabs.map((t) => ({
-    id: t.key,
-    label: t.key === 'oversell' && oversellOpen > 0 ? `${t.label} (${oversellOpen})` : t.label,
-  }))
   const tab: ReportTab = routedTab ?? 'export'
+  useEffect(() => { lastReportKey = tab }, [tab])
 
   // Dari/Sampai, status and payment are URL query state. The server reads dateFrom/dateTo as business days (the day
   // in each outlet's own timezone, a shift's sales on its opening day); the default is the local calendar date.
@@ -136,14 +152,14 @@ export default function Reports() {
   // outlet keep their race protection, this puts hal back to 1 (replace: Back must not return to the old page).
   useResetPageOnChange(outletId ?? null, pageOf(state.hal), () => setState({ hal: 1 }, { replace: true }))
 
-  // Choosing a tab drops the query (it belongs to the tab it was set on), except Dari/Sampai, which the tabs
-  // that share them carry along. Transaksi keeps its own 30-day window, so it neither gives nor takes them.
-  const selectTab = (next: ReportTab) => {
-    const slug = routeTabs.find((t) => t.key === next)?.slug
-    if (slug === undefined) return
-    const days = carriedDays(getRouteLocation().query, tab, next)
-    void navigate(buildHash([routeById('reports')?.path ?? 'laporan', slug], days))
-  }
+  // "Pilih laporan" opens the chooser; Dari/Sampai ride along for the reports that share them.
+  const openChooser = () => void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, tab, 'export')))
+  const title = routeTabs.find((t) => t.key === tab)?.label ?? 'Laporan'
+  const bRange = reportRangeLabel(rb.range.from, rb.range.to)
+  const aRange = reportRangeLabel(dateFrom, dateTo)
+  let meta: string | undefined
+  if (tab === 'oversell' && !oversellFollowsRange) meta = 'Semua tanggal'
+  else if (tab !== 'orders' && !rangeError) meta = tab === 'compare' && bRange ? `${aRange} dibandingkan dengan ${bRange}` : aRange || undefined
 
   // Only the lightweight lookups live here; each tab fetches its own data while active.
   const ouq = usePolledQuery<Outlet[]>(() => api.listOutlets(), [])
@@ -158,17 +174,11 @@ export default function Reports() {
   const activeName = activeOutletName(activeOutletId, outlets)
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="p-6 space-y-5" data-report={tab}>
       <PageHeader
-        title="Laporan"
-        subtitle="Unduh data untuk analisis lebih lanjut"
-        actions={
-          <Tabs
-            value={tab}
-            onChange={selectTab}
-            tabs={visibleTabs}
-          />
-        }
+        title={title}
+        meta={meta}
+        actions={<Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooser}>Pilih laporan</Button>}
       />
 
       {tab === 'orders' && <OrdersPanel key={outletId ?? 'all'} />}

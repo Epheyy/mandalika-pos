@@ -2,7 +2,7 @@
 // visible text, and rows show the real date and time (never "Hari ini"/"Kemarin"), with a second "Diterima server"
 // time for an offline sale. The Backoffice order list shows the same two times. Synthetic API only.
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, navTo } from './fixture'
+import { openBackoffice, openTab } from './fixture'
 import { setupPos } from './pos-scenarios'
 import { hubRoutes } from './backoffice-refund-scenarios'
 
@@ -70,7 +70,7 @@ export const boOrderTimes = async (page: ScenarioPage) => {
     return route.fulfill({ json: { data: [], meta: { total: 0, page: 1, limit: 50 } } })
   })
   await openBackoffice(page)
-  await navTo(page, 'reports')
+  await openTab(page, 'reports', 'orders')
   await page.getByText('INV-T-0001').first().waitFor()
   const main = await page.getByTestId('order-time').allInnerTexts()
   const received = await page.getByTestId('order-received').allInnerTexts()
