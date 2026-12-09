@@ -2,6 +2,8 @@ import { fetchAllPages, type Outlet, type Transfer, type Warehouse } from '@mand
 import { PackageCheck, Plus } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { countLabel } from '../../lib/countLabel'
+import { useLastKnown } from '../../lib/useLastKnown'
 import { exportToCSV, exportToXLSX, buildExportName } from '../../lib/csvUtils'
 import { dayEndIso, dayStartIso } from '../../lib/businessDay'
 import { labelOf } from '../../lib/labels/types'
@@ -14,7 +16,7 @@ import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
-import { PageHeader } from '../../ui/PageHeader'
+import { ListTitle } from '../../ui/ListTitle'
 import { Pagination } from '../../ui/Pagination'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { effectiveLocation } from './transferAction'
@@ -77,6 +79,8 @@ export function TransferList({ outlets, warehouses, onCreate, onOpen }: Transfer
   const rows = q.data?.data ?? []
   const total = q.data?.meta?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  // The count keeps its last value across a page or poll refetch and drops when a filter changes.
+  const knownTotal = useLastKnown(q.data ? total : undefined, [state.status, state.lokasi, state.dari, state.sampai, outletId].join('|'), q.data)
 
   // Any filter change returns to page 1.
   const setFilter = (patch: Partial<TransferListState>) => setState({ ...patch, hal: 1 })
@@ -120,9 +124,10 @@ export function TransferList({ outlets, warehouses, onCreate, onOpen }: Transfer
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <ListTitle
+        className="px-0 py-0"
         title="Transfer Stok"
-        count={`${total} transfer`}
+        description={knownTotal === undefined ? undefined : countLabel(knownTotal, 'transfer')}
         actions={
           <>
             <ExportButton

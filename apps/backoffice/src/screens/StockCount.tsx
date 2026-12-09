@@ -21,7 +21,7 @@ import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import { IconButton } from '../ui/IconButton'
 import { EmptyState } from '../ui/EmptyState'
-import { PageHeader } from '../ui/PageHeader'
+import { ListTitle } from '../ui/ListTitle'
 import { Pagination } from '../ui/Pagination'
 import { countStatusLabel, countStatusTone, isApprovalRequired, varianceLines } from '../lib/inventoryApproval'
 import { useConfirm } from '../ui/ConfirmDialog'
@@ -357,10 +357,11 @@ export default function StockCount() {
       : outletName(sc.outletId ?? '')
 
   return (
-    <div className="p-6 space-y-5">
-      <PageHeader
+    <div className="px-6 pb-6 pt-4 space-y-5">
+      <ListTitle
+        className="px-0 py-0"
         title="Opname Produk"
-        subtitle="Selisih hitungan diterapkan ke stok saat ini. Transaksi tetap berjalan."
+        description="Selisih hitungan diterapkan ke stok saat ini. Transaksi tetap berjalan."
         actions={
           <>
             <ImportExportMenu

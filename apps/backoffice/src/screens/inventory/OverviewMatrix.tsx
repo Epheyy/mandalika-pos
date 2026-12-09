@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
-import type { InventoryOverviewLocation, InventoryOverviewRow } from '@mandalika/api'
 import { Package, Store, Warehouse as WarehouseIcon } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { TableSkeleton } from '../../components/Skeleton'
 import { Card } from '../../ui/Card'
-import { DataTable, type Column } from '../../ui/DataTable'
+import { DataTable } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
+import { countLabel } from '../../lib/countLabel'
 import { Pagination } from '../../ui/Pagination'
 import { LocationStockView } from './LocationStockView'
-import { visibleTotal } from '../../lib/matrixTotals'
+import { hasBelowPar, matrixColumns } from './overviewColumns'
 import { useListState } from '../../lib/router/useListState'
 import { useRoute } from '../../lib/router/useRoute'
 import { backOrNavigate, navigate } from '../../lib/router/navigate'
@@ -38,49 +38,6 @@ function LocationIcon({ kind }: { kind: 'outlet' | 'warehouse' }) {
   ) : (
     <WarehouseIcon className="w-3.5 h-3.5 text-gold-600 flex-shrink-0" aria-hidden="true" />
   )
-}
-
-const VARIANT_COL_WIDTH = 280
-
-/** The matrix columns: the sticky variant, one stock column per shown location, then the total. */
-function matrixColumns(locations: readonly InventoryOverviewLocation[], allLocationCount: number): Column<InventoryOverviewRow>[] {
-  const locationIds = locations.map((l) => l.id)
-  // A kind filter hides columns; the Total then sums what is shown and the server total (every location) moves to a sub-label.
-  const filtered = locations.length < allLocationCount
-  return [
-    {
-      id: 'variant',
-      header: 'Varian',
-      sticky: true,
-      width: VARIANT_COL_WIDTH,
-      cell: (row) => (
-        <span className="font-bold text-sm whitespace-nowrap">
-          {row.productName} <span className="font-normal text-gray-500">{row.variantSize}</span>
-          {row.sku && <span className="ml-1 font-mono text-xs text-gray-400">· {row.sku}</span>}
-        </span>
-      ),
-    },
-    ...locations.map((loc): Column<InventoryOverviewRow> => ({
-      id: `loc-${loc.id}`,
-      header: loc.name,
-      align: 'right',
-      cell: (row) => {
-        const cell = row.cells.find((c) => c.locationId === loc.id)
-        return <span className={cell?.belowPar === true ? 'font-bold text-red-600' : 'text-gray-700'}>{cell?.stock ?? 0}</span>
-      },
-    })),
-    {
-      id: 'total',
-      header: 'Total',
-      align: 'right',
-      cell: (row) => (
-        <span className="font-bold text-gray-900">
-          {filtered ? visibleTotal(row.cells, locationIds, (c) => c.stock) : row.total}
-          {filtered && <span className="block text-[11px] font-normal text-gray-400">Semua lokasi: {row.total}</span>}
-        </span>
-      ),
-    },
-  ]
 }
 
 export function OverviewMatrix() {
@@ -143,17 +100,20 @@ export function OverviewMatrix() {
         onReset={() => setState({ q: '', jenis: 'outlet', hal: 1 })}
         activeCount={[search !== '', kindFilter !== 'outlet'].filter(Boolean).length}
       >
-        <FilterBar.Chips
+        <FilterBar.Select
+          labelPosition="above"
           label="Jenis lokasi"
-          items={KIND_OPTIONS}
           value={kindFilter}
           onChange={(k) => handleKindChange(k as KindFilter)}
+          options={KIND_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
         />
-        <FilterBar.Search label="Cari produk" placeholder="Cari produk…" value={search} onChange={handleSearch} />
+        <FilterBar.Search labelPosition="above" label="Cari produk" placeholder="Nama produk atau varian" value={search} onChange={handleSearch} />
       </FilterBar>
 
       {filteredLocations.length > 0 && (
+        // The only way into one location's stock (PAR/Maks, stok mati, print sheet): navigation, so it sits apart from the filters.
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stok per lokasi">
+          <span className="text-[13px] font-bold text-ink-700">Buka lokasi:</span>
           {filteredLocations.map((loc) => (
             <button
               type="button"
@@ -176,6 +136,15 @@ export function OverviewMatrix() {
       ) : (
         <DataTable
           caption="Stok produk per lokasi"
+          title="Stok produk per lokasi"
+          titleActions={
+            data ? (
+              <>
+                {filteredRows.some(hasBelowPar) && <span className="text-[13px] text-ink-700">Merah = di bawah PAR</span>}
+                <span className="text-sm font-bold text-ink-900">{countLabel(filteredRows.length, 'varian')}</span>
+              </>
+            ) : undefined
+          }
           columns={matrixColumns(filteredLocations, data?.locations.length ?? filteredLocations.length)}
           rows={visibleRows}
           rowKey={(row) => `${row.productId}|${row.variantSize}`}

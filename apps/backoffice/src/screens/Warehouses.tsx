@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { Transfers } from './transfers/Transfers'
@@ -48,9 +49,12 @@ export default function Inventori() {
 
   return (
     <div>
-      <div className="px-6 pt-6">
-        <Tabs value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />
-      </div>
+      <PageHeader
+        className="px-6 pt-6"
+        title="Inventori"
+        subtitle="Stok dan pergerakan barang di semua lokasi"
+        tabs={<Tabs variant="underline" label="Bagian Inventori" value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />}
+      />
       {activeTab === 'stok' && canInventory && <StokProduk />}
       {activeTab === 'transfer' && canInventory && (
         <div className="px-6 pb-6 pt-2">
