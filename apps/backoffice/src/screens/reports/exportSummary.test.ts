@@ -76,13 +76,16 @@ describe('refundCsvFields (C4a)', () => {
 })
 
 describe('exportDisabledReasons', () => {
-  const ready = { exporting: false, loading: false, listError: false, total: 12 }
+  const ready = { exporting: false, summaryLoading: false, listLoading: false, listError: false, total: 12 }
   it('enables both buttons when ready', () => {
     expect(exportDisabledReasons(ready)).toEqual({ refund: null, sale: null })
   })
   it('explains a busy state for both buttons', () => {
     expect(exportDisabledReasons({ ...ready, exporting: true })).toEqual({ refund: 'Unduhan sedang disiapkan.', sale: 'Unduhan sedang disiapkan.' })
-    expect(exportDisabledReasons({ ...ready, loading: true }).refund).toBe('Data masih dimuat.')
+    expect(exportDisabledReasons({ ...ready, listLoading: true })).toEqual({ refund: 'Data masih dimuat.', sale: 'Data masih dimuat.' })
+  })
+  it('keeps the order CSV enabled while only the summary loads', () => {
+    expect(exportDisabledReasons({ ...ready, summaryLoading: true })).toEqual({ refund: 'Data masih dimuat.', sale: null })
   })
   it('only blocks the order CSV for an empty or failed list', () => {
     expect(exportDisabledReasons({ ...ready, total: 0 })).toEqual({ refund: null, sale: 'Tidak ada transaksi pada rentang ini.' })

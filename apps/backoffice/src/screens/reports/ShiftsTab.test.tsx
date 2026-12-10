@@ -53,3 +53,10 @@ describe('ShiftsTab summary tiles', () => {
     expect(html.indexOf('Shift pada rentang tanggal')).toBeLessThan(html.indexOf('Unduh CSV'))
   })
 })
+
+describe('ShiftsTab empty export', () => {
+  it('says why Unduh CSV is off with no shifts', () => {
+    polled.data = []
+    expect(tab('o1', 'o1')).toContain('Tidak ada shift untuk diunduh.')
+  })
+})

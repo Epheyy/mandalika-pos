@@ -7,6 +7,7 @@ import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { Select } from '../../ui/Field'
 import { StatTiles } from '../../ui/StatTiles'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { PAGE_ONLY_SCHEMA, isAnswerFor, pageOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
@@ -22,6 +23,8 @@ type Promotion = components['schemas']['Promotion']
 type Grant = Report['data'][number] & { rowIndex: number }
 
 const LIMIT = 50
+/** Filter selects: one row, long promotion and product names truncate inside the control. */
+const SELECT_WIDTH = 'w-56 max-w-full'
 
 type GrantType = NonNullable<Parameters<typeof api.listPromoRewardGrants>[0]>['promotionType']
 
@@ -138,19 +141,23 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
   return (
     <div className="space-y-5">
       <FilterBar onReset={() => setState({ promo: '', produk: '', jenis: '', hal: 1 })} activeCount={(promotionId ? 1 : 0) + (productId ? 1 : 0) + (promotionType ? 1 : 0)}>
-        <FilterBar.Select
-          label="Promosi"
-          value={promotionId}
-          onChange={(v) => setState({ promo: v, hal: 1 })}
-          options={[{ value: '', label: 'Semua promosi' }, ...promotions.map((p) => ({ value: p.id, label: p.name }))]}
-        />
-        <FilterBar.Select label="Jenis" value={promotionType ?? ''} onChange={(v) => setState({ jenis: v, hal: 1 })} options={TYPE_OPTIONS} />
-        <FilterBar.Select
-          label="Produk"
-          value={productId}
-          onChange={(v) => setState({ produk: v, hal: 1 })}
-          options={[{ value: '', label: 'Semua produk' }, ...products.map((p) => ({ value: p.id, label: p.name }))]}
-        />
+        <FilterBar.Field label="Promosi" htmlFor="grants-promo">
+          <Select id="grants-promo" aria-label="Promosi" value={promotionId} onChange={(e) => setState({ promo: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
+            <option value="">Semua promosi</option>
+            {promotions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </FilterBar.Field>
+        <FilterBar.Field label="Jenis" htmlFor="grants-jenis">
+          <Select id="grants-jenis" aria-label="Jenis" value={promotionType ?? ''} onChange={(e) => setState({ jenis: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
+            {TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </FilterBar.Field>
+        <FilterBar.Field label="Produk" htmlFor="grants-produk">
+          <Select id="grants-produk" aria-label="Produk" value={productId} onChange={(e) => setState({ produk: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
+            <option value="">Semua produk</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </FilterBar.Field>
       </FilterBar>
 
       <StatTiles
@@ -167,6 +174,7 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
       </div>
 
       <DataTable
+        title="Hadiah promo yang diberikan"
         caption="Hadiah promo yang diberikan"
         columns={GRANT_COLUMNS}
         rows={rows}
@@ -197,7 +205,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }
               </span>
               <span className="flex flex-shrink-0 items-baseline gap-3 tabular-nums">
                 <span className="w-12 text-right text-xs text-ink-500">{r.items}x</span>
-                <span className="w-28 text-right font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>
+                <span className="min-w-28 text-right font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>
               </span>
             </div>
           ))}

@@ -86,6 +86,7 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets 
                 rowCount={shifts.length}
                 filterSummary={[activeOutletName(activeOutletId, outlets) ?? 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
                 disabled={sq.loading || !!sq.error}
+                emptyReason="Tidak ada shift untuk diunduh."
                 onExport={exportSh}
               />
             }

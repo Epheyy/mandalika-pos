@@ -170,13 +170,14 @@ export function PeakHoursView({ report, loading, error, measure, view, onRetry, 
   const hasPastMidnight = report.cells.some((c) => c.hourSlot >= 24)
   return (
     <>
-      {error && <p role="alert" className="text-sm font-bold text-danger">Gagal memuat data. Data sebelumnya ditampilkan. {error}</p>}
+      {/* Same position as headerCard in the other branches, so the card (and focus inside it) survives data arriving. */}
       <Card className="space-y-3 p-4">
         {cardHeader}
         <PeakHeatmap report={report} measure={measure} view={view} />
         <p className="text-xs text-ink-700">Jam mengikuti zona waktu masing-masing outlet.</p>
         {hasPastMidnight && <p className="text-xs text-ink-700">24 = lewat tengah malam, masih shift hari itu</p>}
       </Card>
+      {error && <p role="alert" className="text-sm font-bold text-danger">Gagal memuat data. Data sebelumnya ditampilkan. {error}</p>}
       {top && (
         <div data-testid="peak-busiest">
           <MessageStrip tone="info">
@@ -237,11 +238,11 @@ export function PeakHoursTab({ dateFrom, dateTo, outletId, outletName }: TabProp
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex h-10 items-center gap-2">
                 <p className="text-xs font-bold text-ink-700">Ukuran</p>
                 <Tabs value={measure} onChange={setMeasure} tabs={MEASURE_TABS} scope="peak-ukuran" label="Ukuran" />
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex h-10 items-center gap-2">
                 <p className="text-xs font-bold text-ink-700">Tampilan</p>
                 <Tabs value={view} onChange={setView} tabs={VIEW_TABS} scope="peak-tampilan" label="Tampilan" />
               </div>

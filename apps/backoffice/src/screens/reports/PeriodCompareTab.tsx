@@ -157,8 +157,11 @@ function ProductCard({ report, a, b, outletName, view }: ProductCardProps) {
           footerText && (
             <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-700">
               <p>{footerText}</p>
-              {canExpand && <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Tampilkan semua ({rows.length})</Button>}
-              {canCollapse && <Button variant="secondary" size="sm" onClick={() => setShowAll(false)}>Tampilkan lebih sedikit</Button>}
+              {(canExpand || canCollapse) && (
+                <Button variant="secondary" size="sm" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                  {showAll ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${rows.length})`}
+                </Button>
+              )}
             </div>
           )
         }

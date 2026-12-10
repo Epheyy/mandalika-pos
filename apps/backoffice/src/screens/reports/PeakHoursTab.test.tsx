@@ -45,6 +45,12 @@ describe('PeakHoursView', () => {
     expect(out.indexOf('Hari dan jam')).toBeLessThan(out.indexOf('Jam ramai: hari dan jam'))
     expect(out.indexOf('Jam ramai: hari dan jam')).toBeLessThan(out.indexOf('Tersibuk:'))
   })
+  it('keeps the Hari dan jam card ahead of the stale-data alert so it is not remounted when data lands', () => {
+    const out = renderToStaticMarkup(
+      <PeakHoursView report={report} loading={false} error="timeout" measure="transactions" view="total" onRetry={() => {}} cardHeader={<h3>Hari dan jam</h3>} />,
+    )
+    expect(out.indexOf('Hari dan jam')).toBeLessThan(out.indexOf('Data sebelumnya ditampilkan'))
+  })
   it('keeps the card header above the loading text', () => {
     const out = renderToStaticMarkup(
       <PeakHoursView report={undefined} loading error={null} measure="transactions" view="total" onRetry={() => {}} cardHeader={<h3>Hari dan jam</h3>} />,

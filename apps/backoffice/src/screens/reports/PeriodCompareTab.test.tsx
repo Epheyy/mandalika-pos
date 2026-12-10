@@ -57,6 +57,14 @@ describe('Per produk footer', () => {
     expect(out).not.toContain('Tampilkan semua')
     expect(out).not.toContain('Tampilkan lebih sedikit')
   })
+  it('uses one toggle button with aria-expanded in both states', () => {
+    const collapsed = render(54)
+    expect(collapsed.match(/aria-expanded/g)).toHaveLength(1)
+    expect(collapsed).toContain('aria-expanded="false"')
+    const expanded = render(54, { showAll: true })
+    expect(expanded.match(/aria-expanded/g)).toHaveLength(1)
+    expect(expanded).toContain('aria-expanded="true"')
+  })
   it('counts the results for the search term', () => {
     const out = render(54, { search: 'Holy Sweet' })
     expect(out).toContain('4 hasil untuk \u201cHoly Sweet\u201d')

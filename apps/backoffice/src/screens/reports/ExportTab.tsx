@@ -11,7 +11,6 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
-import { DisabledHint } from '../../ui/DisabledHint'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { StatTiles } from '../../ui/StatTiles'
 import { orderIconClasses, orderStatusLabel, orderStatusTone } from '../../lib/orderStatus'
@@ -130,7 +129,8 @@ export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentM
 
   const error = sq.error || lq.error
   const rows = summary ? breakdownRows(summary) : []
-  const reasons = exportDisabledReasons({ exporting, loading: sq.loading || lq.loading, listError: !!lq.error, total })
+  const reasons = exportDisabledReasons({ exporting, summaryLoading: sq.loading, listLoading: lq.loading, listError: !!lq.error, total })
+  const sharedReason = reasons.refund && reasons.refund === reasons.sale ? reasons.refund : null
   const grossTotal = summary?.grossSales ?? 0
   const paymentColumns: Column<BreakdownRow>[] = [
     { id: 'method', header: 'Metode', cell: (r) => <span className="font-bold capitalize">{methodLabel(r.method, paymentMethods)}</span> },
@@ -151,59 +151,68 @@ export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentM
       {exportCutoff && !exportError && <p role="status" className="text-sm text-muted">{exportCutoff}</p>}
       {(sq.loading || lq.loading) && <p role="status">Memuat data…</p>}
       {summary && (
-        <>
-          <StatTiles
-            tiles={[
-              { label: 'Penjualan kotor', value: moneyOrDash(summary.grossSales, BRAND.currency.format), note: summary.grossOrders === undefined ? undefined : `${summary.grossOrders} penjualan` },
-              { label: 'Refund pada hari refund', value: hasRefundBasis(summary) ? BRAND.currency.format(summary.totalRefunds) : '–', note: hasRefundBasis(summary) ? `${summary.refundedOrders} refund` : undefined },
-              { label: 'Penjualan bersih', value: moneyOrDash(summary.netSales, BRAND.currency.format), negative: isNegative(summary.netSales) },
-              { label: 'Jumlah transaksi', value: String(summary.totalOrders) },
-            ]}
-          />
-          {/* The refund CSV pages api.listRefundReport by date range and outlet only (see runExport): status and payment filters do not reach it. */}
-          <MessageStrip tone="info">
-            Refund dihitung pada hari refund, bukan hari penjualan. Daftar di bawah memakai hari penjualan. CSV refund memakai rentang tanggal dan outlet saja.
-          </MessageStrip>
-          {(reasons.refund || reasons.sale) && (
-            <div className="space-y-1">
-              {reasons.refund && <DisabledHint id="export-refund-hint">Unduh CSV refund: {reasons.refund}</DisabledHint>}
-              {reasons.sale && reasons.sale !== reasons.refund && <DisabledHint id="export-sale-hint">Unduh CSV: {reasons.sale}</DisabledHint>}
-            </div>
-          )}
-          <DataTable
-            title="Rincian pembayaran"
-            caption="Rincian pembayaran"
-            columns={paymentColumns}
-            rows={rows}
-            rowKey={(r) => r.method}
-            empty={<p className="px-4 py-6 text-sm text-ink-500">Belum ada pembayaran pada rentang ini</p>}
-            titleActions={
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void runExport('refund')}
-                  disabled={!!reasons.refund}
-                  aria-describedby={reasons.refund ? 'export-refund-hint' : undefined}
-                  icon={<Download className="w-4 h-4" />}
-                >
-                  {exporting ? 'Menyiapkan…' : 'Unduh CSV refund'}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void runExport('sale')}
-                  disabled={!!reasons.sale}
-                  aria-describedby={reasons.sale ? (reasons.sale === reasons.refund ? 'export-refund-hint' : 'export-sale-hint') : undefined}
-                  icon={<Download className="w-4 h-4" />}
-                >
-                  {exporting ? 'Menyiapkan…' : 'Unduh CSV'}
-                </Button>
-              </>
-            }
-          />
-        </>
+        <StatTiles
+          tiles={[
+            { label: 'Penjualan kotor', value: moneyOrDash(summary.grossSales, BRAND.currency.format), note: summary.grossOrders === undefined ? undefined : `${summary.grossOrders} penjualan` },
+            { label: 'Refund pada hari refund', value: hasRefundBasis(summary) ? BRAND.currency.format(summary.totalRefunds) : '–', note: hasRefundBasis(summary) ? `${summary.refundedOrders} refund` : undefined },
+            { label: 'Penjualan bersih', value: moneyOrDash(summary.netSales, BRAND.currency.format), negative: isNegative(summary.netSales) },
+            { label: 'Jumlah transaksi', value: String(summary.totalOrders) },
+          ]}
+        />
       )}
+      {/* The refund CSV pages api.listRefundReport by date range and outlet only (see runExport): status and payment filters do not reach it. */}
+      <MessageStrip tone="info">
+        Refund dihitung pada hari refund, bukan hari penjualan. Daftar di bawah memakai hari penjualan. CSV refund memakai rentang tanggal dan outlet saja.
+      </MessageStrip>
+      {/* Outside the summary guard: each CSV button needs its own data, not the summary. */}
+      <DataTable
+        title="Rincian pembayaran"
+        caption="Rincian pembayaran"
+        columns={paymentColumns}
+        rows={rows}
+        rowKey={(r) => r.method}
+        loading={sq.loading && !summary}
+        error={!summary && sq.error ? 'Rincian pembayaran gagal dimuat.' : null}
+        empty={summary ? <p className="px-4 py-6 text-sm text-ink-500">Belum ada pembayaran pada rentang ini</p> : undefined}
+        titleDescription={
+          (reasons.refund || reasons.sale) && (
+            <span className="text-ink-700">
+              {sharedReason ? (
+                <span id="export-hint">{sharedReason}</span>
+              ) : (
+                <>
+                  {reasons.refund && <span id="export-refund-hint">Unduh CSV refund: {reasons.refund} </span>}
+                  {reasons.sale && <span id="export-sale-hint">Unduh CSV: {reasons.sale}</span>}
+                </>
+              )}
+            </span>
+          )
+        }
+        titleActions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void runExport('refund')}
+              disabled={!!reasons.refund}
+              aria-describedby={reasons.refund ? (sharedReason ? 'export-hint' : 'export-refund-hint') : undefined}
+              icon={<Download className="w-4 h-4" />}
+            >
+              {exporting ? 'Menyiapkan…' : 'Unduh CSV refund'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void runExport('sale')}
+              disabled={!!reasons.sale}
+              aria-describedby={reasons.sale ? (sharedReason ? 'export-hint' : 'export-sale-hint') : undefined}
+              icon={<Download className="w-4 h-4" />}
+            >
+              {exporting ? 'Menyiapkan…' : 'Unduh CSV'}
+            </Button>
+          </>
+        }
+      />
 
       <Card className="overflow-hidden">
         <div className="px-5 py-3 border-b border-gray-100">
