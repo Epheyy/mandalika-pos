@@ -8,6 +8,7 @@ import { MessageStrip } from './MessageStrip'
 import { PageHeader } from './PageHeader'
 import { Tabs } from './Tabs'
 import { Button } from './Button'
+import { StatTiles } from './StatTiles'
 
 const noop = () => {}
 const tabs = [
@@ -187,5 +188,24 @@ describe('DataTable title row', () => {
     const html = renderToStaticMarkup(<DataTable {...base} columnPrefsKey={undefined} title="Produk" />)
     expect(html).toContain('Produk')
     expect(html).not.toContain('Kolom')
+  })
+})
+
+describe('StatTiles', () => {
+  it('puts each label before its value in a description list', () => {
+    const html = renderToStaticMarkup(<StatTiles tiles={[{ label: 'Jumlah shift', value: '12' }, { label: 'Refund', value: 'Rp 5.000', note: 'Mengikuti shift' }]} />)
+    expect(html.startsWith('<dl')).toBe(true)
+    expect(html.indexOf('<dt')).toBeLessThan(html.indexOf('12'))
+    expect(html.indexOf('Jumlah shift')).toBeLessThan(html.indexOf('>12<'))
+    expect(html).toContain('Mengikuti shift')
+  })
+  it('keeps the minus sign and turns a negative value red', () => {
+    const html = renderToStaticMarkup(<StatTiles tiles={[{ label: 'Penjualan bersih', value: '-Rp 5.000', negative: true }, { label: 'Kotor', value: 'Rp 1.000' }]} />)
+    expect(html).toContain('text-danger')
+    expect(html).toContain('-Rp 5.000')
+    expect(html.match(/text-danger/g)).toHaveLength(1)
+  })
+  it('prints no note line without a note', () => {
+    expect(renderToStaticMarkup(<StatTiles tiles={[{ label: 'A', value: '1' }]} />).match(/<dd/g)).toHaveLength(1)
   })
 })

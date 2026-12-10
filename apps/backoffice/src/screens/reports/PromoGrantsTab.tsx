@@ -7,6 +7,7 @@ import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { FilterBar } from '../../ui/FilterBar'
+import { StatTiles } from '../../ui/StatTiles'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { PAGE_ONLY_SCHEMA, isAnswerFor, pageOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
 import { ReportPager } from './ReportPager'
@@ -152,24 +153,17 @@ export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabPro
         />
       </FilterBar>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{BRAND.currency.format(summary?.totalValue ?? 0)}</p>
-          <p className="text-xs text-ink-500">Total Nilai Hadiah</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.totalItems ?? 0)}</p>
-          <p className="text-xs text-ink-500">Jumlah Item</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.totalOrders ?? 0)}</p>
-          <p className="text-xs text-ink-500">Jumlah Transaksi</p>
-        </Card>
-      </div>
+      <StatTiles
+        tiles={[
+          { label: 'Total nilai hadiah', value: BRAND.currency.format(summary?.totalValue ?? 0) },
+          { label: 'Jumlah item', value: String(summary?.totalItems ?? 0) },
+          { label: 'Jumlah transaksi', value: String(summary?.totalOrders ?? 0) },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <BreakdownTable title="Per Promosi" rows={byPromotionRows} />
-        <BreakdownTable title="Per Produk" rows={byProductRows} />
+        <BreakdownTable title="Per promosi" rows={byPromotionRows} />
+        <BreakdownTable title="Per produk" rows={byProductRows} />
       </div>
 
       <DataTable
@@ -197,13 +191,13 @@ function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }
         <div className="space-y-2">
           {rows.map((r) => (
             <div key={r.key} className="flex items-center justify-between text-sm gap-3">
-              <span className="text-gray-600 truncate">
+              <span className="min-w-0 truncate text-gray-600">
                 {r.label}
                 {r.type ? <span className="ml-2 text-xs text-ink-500">{labelOf(PROMOTION_TYPE, r.type).label}</span> : null}
               </span>
-              <span className="flex items-center gap-3 flex-shrink-0">
-                <span className="text-ink-500 text-xs">{r.items}x</span>
-                <span className="font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>
+              <span className="flex flex-shrink-0 items-baseline gap-3 tabular-nums">
+                <span className="w-12 text-right text-xs text-ink-500">{r.items}x</span>
+                <span className="w-28 text-right font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>
               </span>
             </div>
           ))}

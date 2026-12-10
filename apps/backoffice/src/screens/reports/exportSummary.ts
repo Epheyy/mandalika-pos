@@ -86,3 +86,22 @@ export function sharePercent(part: number, gross: number): number {
 export function refundExportParams(params: ListOrdersParams): ListOrdersParams {
   return { ...params, dateBasis: 'refund' }
 }
+
+export interface ExportGate {
+  exporting: boolean
+  /** Summary or list still loading. */
+  loading: boolean
+  /** The order list failed to load. */
+  listError: boolean
+  /** Orders in the filtered set. */
+  total: number
+}
+
+/** Why each CSV button is disabled (null = enabled). The refund CSV has its own server list, so an empty or failed order list does not block it. */
+export function exportDisabledReasons(g: ExportGate): { refund: string | null; sale: string | null } {
+  const busy = g.exporting ? 'Unduhan sedang disiapkan.' : g.loading ? 'Data masih dimuat.' : null
+  return {
+    refund: busy,
+    sale: busy ?? (g.listError ? 'Daftar transaksi gagal dimuat.' : g.total === 0 ? 'Tidak ada transaksi pada rentang ini.' : null),
+  }
+}

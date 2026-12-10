@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Order } from '@mandalika/api'
 import { BRAND } from '../../lib/brand'
-import { breakdownRows, canExportRefunds, hasRefundBasis, isNegative, moneyOrDash, refundCsvFields, refundExportParams, sharePercent } from './exportSummary'
+import { breakdownRows, canExportRefunds, exportDisabledReasons, hasRefundBasis, isNegative, moneyOrDash, refundCsvFields, refundExportParams, sharePercent } from './exportSummary'
 
 it('renders a negative net with a minus sign and flags it', () => {
   expect(BRAND.currency.format(-100)).toContain('-')
@@ -72,5 +72,20 @@ describe('refundCsvFields (C4a)', () => {
       ],
     } as unknown as Order
     expect(refundCsvFields(o)).toEqual({ amount: 50, refundedAt: '2026-03-05T05:00:00Z', refundBusinessDate: '2026-03-05', reason: 'b' })
+  })
+})
+
+describe('exportDisabledReasons', () => {
+  const ready = { exporting: false, loading: false, listError: false, total: 12 }
+  it('enables both buttons when ready', () => {
+    expect(exportDisabledReasons(ready)).toEqual({ refund: null, sale: null })
+  })
+  it('explains a busy state for both buttons', () => {
+    expect(exportDisabledReasons({ ...ready, exporting: true })).toEqual({ refund: 'Unduhan sedang disiapkan.', sale: 'Unduhan sedang disiapkan.' })
+    expect(exportDisabledReasons({ ...ready, loading: true }).refund).toBe('Data masih dimuat.')
+  })
+  it('only blocks the order CSV for an empty or failed list', () => {
+    expect(exportDisabledReasons({ ...ready, total: 0 })).toEqual({ refund: null, sale: 'Tidak ada transaksi pada rentang ini.' })
+    expect(exportDisabledReasons({ ...ready, listError: true })).toEqual({ refund: null, sale: 'Daftar transaksi gagal dimuat.' })
   })
 })
