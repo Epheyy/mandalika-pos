@@ -75,7 +75,7 @@ export const refundReportFlow = async (page: ScenarioPage) => {
   await full.getByText('Penuh', { exact: true }).waitFor()
   const fullText = await full.innerText()
   check(/120\.000/.test(fullText) && !/Melebihi|Jumlah beda/.test(fullText), 'full refund row has no claim and no warning')
-  await page.getByText('Ada Peringatan', { exact: true }).waitFor()
+  await page.getByText('Ada peringatan', { exact: true }).waitFor()
   results.push({ step: 'rows' })
 
   // paging reaches the API
