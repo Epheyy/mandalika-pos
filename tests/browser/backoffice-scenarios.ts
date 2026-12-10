@@ -89,7 +89,7 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     check(dashboard.includes('Product 200'),'last-page low stock missing');
     await openTab(page, 'reports', 'export');
     await page.getByText(`${n} transaksi`,{exact:true}).waitFor();
-    await page.getByText('Penjualan Kotor',{exact:true}).waitFor();
+    await page.getByText('Penjualan kotor',{exact:true}).waitFor();
     const csv=await capture();const csvRows=csv.split('\n').length-1;
     check(csvRows===n,`CSV ${csvRows} expected ${n}`);
     const report=await page.locator('main').innerText();

@@ -35,6 +35,32 @@ describe('PeakHoursView', () => {
   it('adds the outlet time-zone footnote under the heatmap', () => {
     expect(view(report)).toContain('Jam mengikuti zona waktu masing-masing outlet.')
   })
+  it('shows the busiest line as an info strip after the Hari dan jam card, without a live role', () => {
+    const out = renderToStaticMarkup(
+      <PeakHoursView report={report} loading={false} error={null} measure="transactions" view="total" onRetry={() => {}} cardHeader={<h3>Hari dan jam</h3>} />,
+    )
+    expect(out).toContain('data-testid="peak-busiest"')
+    expect(out).toContain('role="note"')
+    expect(out).not.toContain('aria-live')
+    expect(out.indexOf('Hari dan jam')).toBeLessThan(out.indexOf('Jam ramai: hari dan jam'))
+    expect(out.indexOf('Jam ramai: hari dan jam')).toBeLessThan(out.indexOf('Tersibuk:'))
+  })
+  it('keeps the Hari dan jam card ahead of the stale-data alert so it is not remounted when data lands', () => {
+    const out = renderToStaticMarkup(
+      <PeakHoursView report={report} loading={false} error="timeout" measure="transactions" view="total" onRetry={() => {}} cardHeader={<h3>Hari dan jam</h3>} />,
+    )
+    expect(out.indexOf('Hari dan jam')).toBeLessThan(out.indexOf('Data sebelumnya ditampilkan'))
+  })
+  it('keeps the card header above the loading text', () => {
+    const out = renderToStaticMarkup(
+      <PeakHoursView report={undefined} loading error={null} measure="transactions" view="total" onRetry={() => {}} cardHeader={<h3>Hari dan jam</h3>} />,
+    )
+    expect(out.indexOf('Hari dan jam')).toBeLessThan(out.indexOf('Memuat'))
+  })
+  it('follows Tampilan in the table hints', () => {
+    expect(view(report, 'perDay')).toContain('Rata-rata per hari untuk seluruh hari dalam rentang.')
+    expect(view(report, 'total')).toContain('Total untuk seluruh hari dalam rentang.')
+  })
   it('shows the loading state', () => {
     const out = view(undefined, 'total', { loading: true })
     expect(out).toContain('Memuat')

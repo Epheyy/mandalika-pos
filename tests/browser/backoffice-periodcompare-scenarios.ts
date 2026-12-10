@@ -151,7 +151,7 @@ export const periodCompareFlow = async (page: ScenarioPage) => {
   if (process.env.A34C_RUN_DIR) await captureShot(page, 'bandingkan-periode', ['bo-desktop'])
 
   // Unduh CSV in the Per produk card follows the search, and its header row is the export column order.
-  const productHeader = page.getByRole('heading', { name: 'Per produk', exact: true }).locator('..')
+  const productHeader = page.getByTestId('compare-per-produk')
   const waiting = page.waitForEvent('download')
   await productHeader.getByRole('button', { name: 'Unduh CSV', exact: true }).click()
   const download = await waiting

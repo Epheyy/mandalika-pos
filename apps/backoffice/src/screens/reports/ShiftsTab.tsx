@@ -6,11 +6,12 @@ import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { exportToCSV, buildExportName } from '../../lib/csvUtils'
 import { activeOutletName, exportScopeOf } from '../../lib/outletCoverage'
 import { BRAND } from '../../lib/brand'
-import { Card } from '../../ui/Card'
 import { DataTable } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
+import { MessageStrip } from '../../ui/MessageStrip'
+import { StatTiles } from '../../ui/StatTiles'
 import { REFUND_SHIFT_HINT, REFUND_SHIFT_LABEL, shiftColumns, shiftCsvRow, summarizeShifts } from './shiftReport'
 
 interface ShiftsTabProps {
@@ -35,7 +36,6 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets 
   const outletName = (oid: string) => outlets.find((o) => o.id === oid)?.name || oid
   const columns = shiftColumns(outletName)
   const sum = summarizeShifts(shifts)
-  const pendingNote = sum.openCount > 0 ? `+ ${sum.openCount} shift masih buka (belum dihitung)` : null
 
   const exportSh = () =>
     exportToCSV(
@@ -55,40 +55,41 @@ export function ShiftsTab({ dateFrom, dateTo, outletId, activeOutletId, outlets 
         </p>
       )}
       {sq.loading && <p role="status">Memuat data lengkap…</p>}
-      <FilterBar
-        actions={
-          <ExportButton
-            rowCount={sq.data ? shifts.length : null}
-            filterSummary={[activeOutletName(activeOutletId, outlets) ?? 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
-            disabled={sq.loading || !!sq.error || !sq.data}
-            onExport={exportSh}
-          />
-        }
-      >
+      <FilterBar>
         <FilterBar.Scope />
       </FilterBar>
       {sq.data && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { label: 'Total Penjualan', value: BRAND.currency.format(sum.totalSales), note: pendingNote },
-              { label: 'Total Transaksi', value: String(sum.totalOrders), note: pendingNote },
-              { label: REFUND_SHIFT_LABEL, hint: REFUND_SHIFT_HINT, value: BRAND.currency.format(sum.totalRefunds), note: pendingNote },
-              { label: 'Jumlah Shift', value: String(sum.shiftCount), note: sum.openCount > 0 ? `${sum.openCount} masih buka` : null },
-            ].map((c) => (
-              <Card key={c.label} className="p-4">
-                <p className="text-xl font-black text-gray-900">{c.value}</p>
-                <p className="text-xs text-ink-500" title={'hint' in c ? c.hint : undefined}>{c.label}</p>
-                {c.note && <p className="text-[11px] text-ink-500">{c.note}</p>}
-              </Card>
-            ))}
-          </div>
+          {/* Sales, transactions and refunds are written when a shift closes (summarizeShifts counts closed shifts only). */}
+          <StatTiles
+            tiles={[
+              { label: 'Jumlah shift', value: String(sum.shiftCount) },
+              { label: 'Penjualan shift ditutup', value: BRAND.currency.format(sum.totalSales) },
+              { label: 'Transaksi shift ditutup', value: String(sum.totalOrders) },
+              { label: REFUND_SHIFT_LABEL, value: BRAND.currency.format(sum.totalRefunds), note: REFUND_SHIFT_HINT },
+            ]}
+          />
+          {sum.openCount > 0 && (
+            <MessageStrip tone="info">
+              {sum.openCount} shift masih buka. Penjualan, transaksi, dan refund shift dihitung setelah penutupan.
+            </MessageStrip>
+          )}
           <DataTable
+            title="Shift pada rentang tanggal"
             caption="Shift pada rentang tanggal"
             columns={columns}
             rows={shifts}
             rowKey={(s) => s.id}
             empty={<EmptyState icon={<ShoppingBag />} title="Tidak ada shift" />}
+            titleActions={
+              <ExportButton
+                rowCount={shifts.length}
+                filterSummary={[activeOutletName(activeOutletId, outlets) ?? 'Semua outlet', dateFrom ? `dari ${dateFrom}` : 'semua tanggal', dateTo ? `sampai ${dateTo}` : ''].filter(Boolean)}
+                disabled={sq.loading || !!sq.error}
+                emptyReason="Tidak ada shift untuk diunduh."
+                onExport={exportSh}
+              />
+            }
           />
         </>
       )}

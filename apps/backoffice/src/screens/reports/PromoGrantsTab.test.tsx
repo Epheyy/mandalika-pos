@@ -46,7 +46,7 @@ describe('PromoGrantsTab', () => {
   it('offers Semua, BXGY, Bundle and Spin Wheel in the Jenis filter', () => {
     const out = render()
     expect(out).toContain('aria-label="Jenis"')
-    const select = out.match(/<select aria-label="Jenis"[\s\S]*?<\/select>/)?.[0] ?? ''
+    const select = out.match(/<select[^>]*aria-label="Jenis"[\s\S]*?<\/select>/)?.[0] ?? ''
     expect([...select.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]])).toEqual([
       ['', 'Semua'],
       ['buy_x_get_y', 'BXGY'],

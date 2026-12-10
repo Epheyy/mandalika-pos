@@ -86,3 +86,28 @@ export function sharePercent(part: number, gross: number): number {
 export function refundExportParams(params: ListOrdersParams): ListOrdersParams {
   return { ...params, dateBasis: 'refund' }
 }
+
+export interface ExportGate {
+  exporting: boolean
+  /** The summary request is in flight. */
+  summaryLoading: boolean
+  /** The order list request is in flight. */
+  listLoading: boolean
+  /** The order list failed to load. */
+  listError: boolean
+  /** Orders in the filtered set. */
+  total: number
+}
+
+/**
+ * Why each CSV button is disabled (null = enabled); same gates the buttons always had. The refund CSV pages its own
+ * server list but waits for the summary too; the order CSV needs the order list only.
+ */
+export function exportDisabledReasons(g: ExportGate): { refund: string | null; sale: string | null } {
+  const busy = g.exporting ? 'Unduhan sedang disiapkan.' : null
+  const loading = 'Data masih dimuat.'
+  return {
+    refund: busy ?? (g.summaryLoading || g.listLoading ? loading : null),
+    sale: busy ?? (g.listLoading ? loading : g.listError ? 'Daftar transaksi gagal dimuat.' : g.total === 0 ? 'Tidak ada transaksi pada rentang ini.' : null),
+  }
+}
