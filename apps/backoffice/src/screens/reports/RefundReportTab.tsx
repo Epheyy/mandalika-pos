@@ -7,12 +7,13 @@ import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { BRAND } from '../../lib/brand'
 import { buildExportName, exportToCSV } from '../../lib/csvUtils'
 import { Badge } from '../../ui/Badge'
-import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
+import { StatTiles } from '../../ui/StatTiles'
+import { wrapMoney } from '../../ui/wrapMoney'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { PAGING_SCHEMA, enumOf, isAnswerFor, pageOf, pageSizeOf, pageToClamp, totalPagesOf } from './reportFilters'
 import {
@@ -124,10 +125,22 @@ export function RefundReportTab({ dateFrom, dateTo, outletId }: RefundReportTabP
 
   return (
     <div className="space-y-5">
-      <FilterBar
-        onReset={() => setState({ tanda: '', hal: 1 })}
-        activeCount={flag ? 1 : 0}
-        actions={
+      <FilterBar onReset={() => setState({ tanda: '', hal: 1 })} activeCount={flag ? 1 : 0}>
+        <FilterBar.Select label="Peringatan" labelPosition="above" value={flag} onChange={(v) => setState({ tanda: v, hal: 1 })} options={REFUND_FLAG_OPTIONS} />
+      </FilterBar>
+
+      <StatTiles
+        tiles={[
+          { label: 'Jumlah refund', value: String(summary?.count ?? 0) },
+          { label: 'Total refund', value: wrapMoney(BRAND.currency.format(summary?.totalAmount ?? 0)) },
+          { label: 'Ada peringatan', value: String(summary?.flaggedCount ?? 0) },
+        ]}
+      />
+
+      <DataTable
+        title="Daftar refund"
+        caption="Daftar refund"
+        titleActions={
           <ExportButton
             qualifier="refund"
             rowCount={rq.data ? total : null}
@@ -136,27 +149,6 @@ export function RefundReportTab({ dateFrom, dateTo, outletId }: RefundReportTabP
             onExport={runExport}
           />
         }
-      >
-        <FilterBar.Select label="Peringatan" value={flag} onChange={(v) => setState({ tanda: v, hal: 1 })} options={REFUND_FLAG_OPTIONS} />
-      </FilterBar>
-
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.count ?? 0)}</p>
-          <p className="text-xs text-ink-500">Jumlah Refund</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{BRAND.currency.format(summary?.totalAmount ?? 0)}</p>
-          <p className="text-xs text-ink-500">Total Refund</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.flaggedCount ?? 0)}</p>
-          <p className="text-xs text-ink-500">Ada Peringatan</p>
-        </Card>
-      </div>
-
-      <DataTable
-        caption="Daftar refund"
         columns={REFUND_COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}

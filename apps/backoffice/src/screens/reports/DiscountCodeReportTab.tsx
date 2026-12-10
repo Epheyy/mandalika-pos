@@ -3,9 +3,10 @@ import { Tag } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { BRAND } from '../../lib/brand'
-import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
+import { StatTiles } from '../../ui/StatTiles'
+import { wrapMoney } from '../../ui/wrapMoney'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { DISCOUNT_CODE_STATUS } from '../../lib/labels/discountCode'
 import { useListState } from '../../lib/router/useListState'
@@ -66,22 +67,16 @@ export function DiscountCodeReportTab({ dateFrom, dateTo, outletId }: DiscountCo
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.totalRedemptions ?? 0)}</p>
-          <p className="text-xs text-ink-500">Total Penukaran</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{BRAND.currency.format(summary?.totalValue ?? 0)}</p>
-          <p className="text-xs text-ink-500">Total Nilai Diskon</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xl font-black text-gray-900">{String(summary?.distinctCodes ?? 0)}</p>
-          <p className="text-xs text-ink-500">Jumlah Kode</p>
-        </Card>
-      </div>
+      <StatTiles
+        tiles={[
+          { label: 'Total penukaran', value: String(summary?.totalRedemptions ?? 0) },
+          { label: 'Total nilai diskon', value: wrapMoney(BRAND.currency.format(summary?.totalValue ?? 0)) },
+          { label: 'Jumlah kode', value: String(summary?.distinctCodes ?? 0) },
+        ]}
+      />
 
       <DataTable
+        title="Penukaran kode diskon"
         caption="Penukaran kode diskon"
         columns={CODE_COLUMNS}
         rows={rows}

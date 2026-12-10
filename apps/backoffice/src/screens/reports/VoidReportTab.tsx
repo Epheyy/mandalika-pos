@@ -10,12 +10,13 @@ import { buildExportName, exportToCSV } from '../../lib/csvUtils'
 import { VOID_REASONS, voidReasonLabel } from '../../lib/labels/void'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { Badge } from '../../ui/Badge'
-import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
+import { StatTiles } from '../../ui/StatTiles'
+import { wrapMoney } from '../../ui/wrapMoney'
 import { PAGING_SCHEMA, enumOf, isAnswerFor, pageOf, pageSizeOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
 import { formatVoidTime, reasonCards, replacementVoided, tendersText, voidCsvRecords, voidStateLabel } from './voidReport'
 
@@ -167,10 +168,40 @@ export function VoidReportTab({ dateFrom, dateTo, outletId }: VoidReportTabProps
 
   return (
     <div className="space-y-5">
-      <FilterBar
-        onReset={() => setState({ alasan: '', oleh: '', tutup: '', hal: 1 })}
-        activeCount={active}
-        actions={
+      <FilterBar onReset={() => setState({ alasan: '', oleh: '', tutup: '', hal: 1 })} activeCount={active}>
+        <FilterBar.Select label="Alasan" labelPosition="above" value={reason} onChange={(v) => setState({ alasan: v, hal: 1 })} options={REASON_OPTIONS} />
+        {isAdmin && <FilterBar.Select label="Dibatalkan oleh" labelPosition="above" value={voider} onChange={(v) => setState({ oleh: v, hal: 1 })} options={voiderOptions} />}
+        <label className="flex h-10 items-center gap-2 self-end rounded-xl bg-paper-1 px-3 text-[13px] font-bold text-ink-900">
+          <input type="checkbox" checked={afterClose} onChange={(e) => setState({ tutup: e.target.checked ? '1' : '', hal: 1 })} />
+          Setelah shift ditutup
+        </label>
+      </FilterBar>
+
+      <StatTiles
+        columns="grid-cols-2 lg:grid-cols-4"
+        tiles={[
+          { label: 'Pembatalan', value: String(totals?.voids ?? 0) },
+          { label: 'Total asli', value: wrapMoney(money(totals?.originalTotal ?? 0)) },
+          { label: 'Pengganti berlaku', value: wrapMoney(money(totals?.replacementTotal ?? 0)) },
+          { label: 'Penyesuaian koreksi', value: wrapMoney(money(totals?.correctionTotal ?? 0)), negative: (totals?.correctionTotal ?? 0) < 0 },
+        ]}
+      />
+
+      {cards.length > 0 && (
+        <section className="space-y-2">
+          <h3 id="void-per-reason" className="text-sm font-bold text-ink-700">Per alasan</h3>
+          <StatTiles
+            labelledBy="void-per-reason"
+            columns="grid-cols-2 lg:grid-cols-4"
+            tiles={cards.map((c) => ({ id: c.code, label: c.label, value: String(c.voids), note: wrapMoney(money(c.originalTotal)) }))}
+          />
+        </section>
+      )}
+
+      <DataTable
+        title="Daftar pembatalan"
+        caption="Daftar pembatalan"
+        titleActions={
           <ExportButton
             qualifier="pembatalan"
             rowCount={rq.data ? total : null}
@@ -179,36 +210,6 @@ export function VoidReportTab({ dateFrom, dateTo, outletId }: VoidReportTabProps
             onExport={runExport}
           />
         }
-      >
-        <FilterBar.Select label="Alasan" value={reason} onChange={(v) => setState({ alasan: v, hal: 1 })} options={REASON_OPTIONS} />
-        {isAdmin && <FilterBar.Select label="Dibatalkan oleh" value={voider} onChange={(v) => setState({ oleh: v, hal: 1 })} options={voiderOptions} />}
-        <label className="flex h-10 items-center gap-2 rounded-xl bg-paper-1 px-3 text-[13px] font-bold text-ink-900">
-          <input type="checkbox" checked={afterClose} onChange={(e) => setState({ tutup: e.target.checked ? '1' : '', hal: 1 })} />
-          Setelah shift ditutup
-        </label>
-      </FilterBar>
-
-      {cards.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Ringkasan per alasan">
-          {cards.map((c) => (
-            <Card key={c.code} className="p-4">
-              <p className="text-xl font-black text-gray-900">{c.voids}</p>
-              <p className="text-xs text-ink-500">{c.label}</p>
-              <p className="text-xs text-ink-700">{money(c.originalTotal)}</p>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4"><p className="text-xl font-black text-gray-900">{String(totals?.voids ?? 0)}</p><p className="text-xs text-ink-500">Pembatalan</p></Card>
-        <Card className="p-4"><p className="text-xl font-black text-gray-900">{money(totals?.originalTotal ?? 0)}</p><p className="text-xs text-ink-500">Total asli</p></Card>
-        <Card className="p-4"><p className="text-xl font-black text-gray-900">{money(totals?.replacementTotal ?? 0)}</p><p className="text-xs text-ink-500">Pengganti berlaku</p></Card>
-        <Card className="p-4"><p className="text-xl font-black text-gray-900">{money(totals?.correctionTotal ?? 0)}</p><p className="text-xs text-ink-500">Penyesuaian koreksi</p></Card>
-      </div>
-
-      <DataTable
-        caption="Daftar pembatalan"
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.orderId}
