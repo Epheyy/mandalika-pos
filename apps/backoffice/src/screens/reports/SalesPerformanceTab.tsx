@@ -1,30 +1,25 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { SalesPerformanceReport, SalesPerformanceRow, SalesRating } from '@mandalika/api'
 import { Star } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { BRAND } from '../../lib/brand'
 import { Badge } from '../../ui/Badge'
-import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { Input } from '../../ui/Field'
+import { FilterBar } from '../../ui/FilterBar'
 import { SlideOver } from '../../ui/SlideOver'
+import { StatTiles } from '../../ui/StatTiles'
+import { wrapMoney } from '../../ui/wrapMoney'
 import { ReportPager } from './ReportPager'
 import {
   FLAG_HINT, RATINGS_PAGE_SIZE, avgText, isProblemTag, monthOfDay, monthRange, percentText, ratingFlags, ratingsParams,
-  ratingsSalesmanFilter, ratingTagLabel, salesmanLabel, splitCurrency, starShares,
+  ratingsSalesmanFilter, ratingTagLabel, salesmanLabel, starShares,
 } from './salesPerformance'
 
 const money = (n: number) => BRAND.currency.format(n)
 const STAR_TONE = ['bg-danger', 'bg-warn', 'bg-paper-2', 'bg-ok/60', 'bg-ok'] as const
 const dayText = (iso: string) => iso.slice(0, 10)
-
-/** Rp and the digits as separate pieces with a plain space between, so a long amount wraps inside its tile. */
-function TileMoney({ n }: { n: number }) {
-  const { unit, amount } = splitCurrency(money(n))
-  return unit ? <><span>{unit}</span> <span>{amount}</span></> : <>{amount}</>
-}
 
 /** Compact 5-segment distribution (1 star .. 5 stars), left to right. */
 function StarBar({ counts }: { counts: readonly number[] }) {
@@ -89,26 +84,23 @@ interface ViewProps {
 /** Summary strip + per-salesperson table (presentational). */
 export function SalesPerformanceView({ report, loading, error, onRetry, onOpen }: ViewProps) {
   const t = report?.totals
-  const tiles: Array<[string, ReactNode]> = [
-    ['Transaksi', String(t?.transactions ?? 0)],
-    ['Pendapatan', <TileMoney n={t?.revenue ?? 0} />],
-    ['Struk terkirim', String(t?.receiptsSent ?? 0)],
-    ['Penilaian', String(t?.ratingsReceived ?? 0)],
-    ['Respons %', percentText(t?.responseRate ?? 0)],
-    ['Rata-rata ★', avgText(t?.avgStars)],
-  ]
   return (
     <>
       {/* Six across only from 1800 px (rem, so Tailwind orders it after lg): below that a Rupiah total does not fit a sixth of the row. */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 min-[112.5rem]:grid-cols-6" aria-label="Ringkasan">
-        {tiles.map(([label, value]) => (
-          <Card key={label} className="min-w-0 p-4">
-            <p className="break-words text-xl font-black tabular-nums text-gray-900">{value}</p>
-            <p className="text-xs text-ink-500">{label}</p>
-          </Card>
-        ))}
-      </div>
+      <StatTiles
+        label="Ringkasan"
+        columns="grid-cols-2 lg:grid-cols-3 min-[112.5rem]:grid-cols-6"
+        tiles={[
+          { label: 'Transaksi', value: String(t?.transactions ?? 0) },
+          { label: 'Pendapatan', value: wrapMoney(money(t?.revenue ?? 0)) },
+          { label: 'Struk terkirim', value: String(t?.receiptsSent ?? 0) },
+          { label: 'Penilaian', value: String(t?.ratingsReceived ?? 0) },
+          { label: 'Respons', value: percentText(t?.responseRate ?? 0) },
+          { label: 'Rata-rata bintang', value: avgText(t?.avgStars) },
+        ]}
+      />
       <DataTable
+        title="Performa sales"
         caption="Performa sales"
         columns={COLUMNS}
         rows={report?.data ?? []}
@@ -216,18 +208,20 @@ export function SalesPerformanceTab({ dateFrom, dateTo, outletId, onPickMonth }:
   )
   return (
     <div className="space-y-5">
-      <Card className="flex flex-wrap items-end gap-3 p-4">
-        <Input
-          type="month"
-          label="Bulan"
-          value={monthOfDay(dateFrom)}
-          onChange={(e) => {
-            const r = monthRange(e.target.value)
-            if (r) onPickMonth(r.from, r.to)
-          }}
-          className="w-auto"
-        />
-      </Card>
+      <FilterBar>
+        <FilterBar.Field label="Bulan" htmlFor="performa-bulan">
+          <input
+            id="performa-bulan"
+            type="month"
+            value={monthOfDay(dateFrom)}
+            onChange={(e) => {
+              const r = monthRange(e.target.value)
+              if (r) onPickMonth(r.from, r.to)
+            }}
+            className="h-10 rounded-xl bg-paper-1 px-3 text-[13px] font-bold text-ink-900 focus:outline-none focus:ring-2 focus:ring-brand-strong"
+          />
+        </FilterBar.Field>
+      </FilterBar>
       <SalesPerformanceView report={rq.data} loading={rq.loading} error={rq.error} onRetry={() => void rq.refetch()} onOpen={setOpen} />
       {open && <RatingsDrillDown row={open} dateFrom={dateFrom} dateTo={dateTo} outletId={outletId} onClose={() => setOpen(null)} />}
     </div>
