@@ -23,6 +23,7 @@ import { canSeeNav } from '../lib/navAccess'
 import { canSeeTab, tabsOf } from '../lib/router/routes'
 import { formatCount } from '../lib/countLabel'
 import { DeltaPill, RankedList } from './dashboard/components'
+import { ProductRanking } from './dashboard/ProductRanking'
 import { canOpenTransactions, contextLine, paymentShareRows, transactionsLink, trendTicks } from './dashboard/ringkasanView'
 import { useListState } from '../lib/router/useListState'
 import { DASHBOARD_SCHEMA, periodFromSlug, periodSlug } from './dashboard/periodRoute'
@@ -229,7 +230,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 min-[100rem]:grid-cols-4 gap-4 items-start">
+      <div className="grid grid-cols-1 min-[80rem]:grid-cols-3 gap-4 items-start">
         <Card className="p-5">
           <h3 className={`${CARD_TITLE} mb-4`}>Metode pembayaran</h3>
           {payRows.length === 0 ? (
@@ -254,21 +255,7 @@ export default function Dashboard() {
           )}
         </Card>
 
-        <Card className="p-5">
-          <h3 className={`${CARD_TITLE} mb-3`}>Produk penjualan teratas</h3>
-          <RankedList
-            rows={v.top.map((p) => ({ name: p.name, right: `${p.qty.toLocaleString('id-ID')} Pcs` }))}
-            empty="Belum ada penjualan"
-          />
-        </Card>
-
-        <Card className="p-5">
-          <h3 className={`${CARD_TITLE} mb-3`}>Produk penjualan terbawah</h3>
-          <RankedList
-            rows={v.bottom.map((p) => ({ name: p.name, right: `${p.qty.toLocaleString('id-ID')} Pcs` }))}
-            empty="Belum ada penjualan"
-          />
-        </Card>
+        <ProductRanking top={v.top} bottom={v.bottom} />
 
         <Card className="p-5">
           <div className="flex items-start justify-between gap-3">
