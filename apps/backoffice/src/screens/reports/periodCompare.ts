@@ -1,6 +1,7 @@
 // Bandingkan Periode pure helpers: Periode A presets, Periode B derivation, change figures, table rows, export rows.
 // Days are Jakarta YYYY-MM-DD strings. Money follows the server's net-sales rule; nothing here re-derives it.
 import type { PeriodCompareReport } from '@mandalika/api'
+import { countLabel, formatCount } from '../../lib/countLabel'
 import { shiftDay } from '../../lib/businessDay'
 import { peakRangeError } from './peakHours'
 import { dateRangeError, isDay } from './reportFilters'
@@ -154,6 +155,22 @@ export function productRows(r: PeriodCompareReport, search: string, sort: Compar
   // Ties follow the server's order: A desc, then B desc, then name.
   const tieB = (x: CompareProductRow, y: CompareProductRow) => (sort === 'penjualan-a' ? y.revenueB - x.revenueB : 0)
   return rows.sort((x, y) => key(x) - key(y) || tieB(x, y) || x.productName.localeCompare(y.productName))
+}
+
+/** Rows the collapsed Per produk table prints. */
+export const PRODUCT_LIMIT = 50
+
+/**
+ * The line under the Per produk table: "54 produk", "Menampilkan 50 dari 54 produk", or while searching
+ * "4 hasil untuk “Holy Sweet”". Null when there are no rows (the empty text speaks instead).
+ */
+export function productFooterText(total: number, shown: number, search: string): string | null {
+  if (total === 0) return null
+  const q = search.trim()
+  const noun = q === '' ? 'produk' : 'hasil'
+  const tail = q === '' ? '' : ` untuk “${q}”`
+  if (shown < total) return `Menampilkan ${formatCount(shown)} dari ${countLabel(total, noun)}${tail}`
+  return `${countLabel(total, noun)}${tail}`
 }
 
 export function outletRows(r: PeriodCompareReport): CompareOutletRow[] {

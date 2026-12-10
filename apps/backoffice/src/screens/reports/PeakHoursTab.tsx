@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PeakHoursReport } from '@mandalika/api'
 import { Clock } from 'lucide-react'
 import { api } from '../../api'
@@ -9,6 +9,7 @@ import { Card } from '../../ui/Card'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { Tabs } from '../../ui/Tabs'
 import {
   WEEKDAYS, buildPeakGrid, busiest, grandTotal, peakCellMoney, peakFilterSummary, perDayRows, perHourRows, shadeStep, slotLabel,
@@ -141,38 +142,50 @@ interface ViewProps {
   measure: PeakMeasure
   view: PeakView
   onRetry: () => void
+  /** The "Hari dan jam" card's title row and selectors; the heatmap joins that card once there is data. */
+  cardHeader?: ReactNode
 }
 
-/** Busiest line, heatmap and the two tables (presentational). */
-export function PeakHoursView({ report, loading, error, measure, view, onRetry }: ViewProps) {
+const VIEW_HINT: Record<PeakView, string> = {
+  perDay: 'Rata-rata per hari untuk seluruh hari dalam rentang.',
+  total: 'Total untuk seluruh hari dalam rentang.',
+}
+
+/** The Hari dan jam card (selectors + heatmap), the busiest note and the two tables (presentational). */
+export function PeakHoursView({ report, loading, error, measure, view, onRetry, cardHeader }: ViewProps) {
+  const headerCard = cardHeader ? <Card className="space-y-3 p-4">{cardHeader}</Card> : null
   if (error && !report) {
     return (
-      <p role="alert" className="text-sm font-bold text-danger">
-        Gagal memuat data. {error} <button type="button" className="underline" onClick={onRetry}>Coba lagi</button>
-      </p>
+      <>
+        {headerCard}
+        <p role="alert" className="text-sm font-bold text-danger">
+          Gagal memuat data. {error} <button type="button" className="underline" onClick={onRetry}>Coba lagi</button>
+        </p>
+      </>
     )
   }
-  if (loading && !report) return <p className="text-sm text-ink-700">Memuat…</p>
-  if (!report || report.cells.length === 0) return <EmptyState icon={<Clock />} title="Belum ada penjualan pada periode ini" />
+  if (loading && !report) return <>{headerCard}<p className="text-sm text-ink-700">Memuat…</p></>
+  if (!report || report.cells.length === 0) return <>{headerCard}<EmptyState icon={<Clock />} title="Belum ada penjualan pada periode ini" /></>
   const top = busiest(report, view)
   const hasPastMidnight = report.cells.some((c) => c.hourSlot >= 24)
   return (
     <>
       {error && <p role="alert" className="text-sm font-bold text-danger">Gagal memuat data. Data sebelumnya ditampilkan. {error}</p>}
-      {top && (
-        <p className="text-base font-black text-ink-900" data-testid="peak-busiest">
-          Tersibuk: {WEEKDAYS[top.weekday - 1]} {hourRange(top.slot)} - {view === 'perDay' ? 'rata-rata' : 'total'} {trx(top.transactions)} transaksi, {compactRupiah(top.netSales)}
-        </p>
-      )}
       <Card className="space-y-3 p-4">
+        {cardHeader}
         <PeakHeatmap report={report} measure={measure} view={view} />
         <p className="text-xs text-ink-700">Jam mengikuti zona waktu masing-masing outlet.</p>
         {hasPastMidnight && <p className="text-xs text-ink-700">24 = lewat tengah malam, masih shift hari itu</p>}
       </Card>
-      <h3 className="text-base font-black text-ink-900">Per jam</h3>
-      <DataTable caption="Per jam" columns={HOUR_COLUMNS} rows={perHourRows(report, view)} rowKey={(r) => r.label} />
-      <h3 className="text-base font-black text-ink-900">Per hari</h3>
-      <DataTable caption="Per hari" columns={DAY_COLUMNS} rows={perDayRows(report, view)} rowKey={(r) => r.label} />
+      {top && (
+        <div data-testid="peak-busiest">
+          <MessageStrip tone="info">
+            Tersibuk: {WEEKDAYS[top.weekday - 1]} {hourRange(top.slot)} - {view === 'perDay' ? 'rata-rata' : 'total'} {trx(top.transactions)} transaksi, {compactRupiah(top.netSales)}
+          </MessageStrip>
+        </div>
+      )}
+      <DataTable title="Per jam" titleDescription={VIEW_HINT[view]} caption="Per jam" columns={HOUR_COLUMNS} rows={perHourRows(report, view)} rowKey={(r) => r.label} />
+      <DataTable title="Per hari" titleDescription={VIEW_HINT[view]} caption="Per hari" columns={DAY_COLUMNS} rows={perDayRows(report, view)} rowKey={(r) => r.label} />
     </>
   )
 }
@@ -207,24 +220,36 @@ export function PeakHoursTab({ dateFrom, dateTo, outletId, outletName }: TabProp
   }
   return (
     <div className="space-y-5">
-      <Card className="space-y-3 p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-bold text-ink-700">Ukuran</p>
-            <Tabs value={measure} onChange={setMeasure} tabs={MEASURE_TABS} scope="peak-ukuran" label="Ukuran" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-xs font-bold text-ink-700">Tampilan</p>
-            <Tabs value={view} onChange={setView} tabs={VIEW_TABS} scope="peak-tampilan" label="Tampilan" />
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <ExportButton formats={['csv']} {...exportProps} onExport={() => exportToCSV(rows, EXPORT_NAME)} />
-            <ExportButton formats={['xlsx']} {...exportProps} onExport={() => exportToXLSX(rows, EXPORT_NAME)} />
-          </div>
-        </div>
-        <p className="text-xs text-ink-700">Refund dikurangkan dari jam penjualannya.</p>
-      </Card>
-      <PeakHoursView report={rq.data} loading={rq.loading} error={rq.error} measure={measure} view={view} onRetry={() => void rq.refetch()} />
+      <PeakHoursView
+        report={rq.data}
+        loading={rq.loading}
+        error={rq.error}
+        measure={measure}
+        view={view}
+        onRetry={() => void rq.refetch()}
+        cardHeader={
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-base font-black text-ink-900">Hari dan jam</h3>
+              <div className="flex items-center gap-2">
+                <ExportButton formats={['csv']} {...exportProps} onExport={() => exportToCSV(rows, EXPORT_NAME)} />
+                <ExportButton formats={['xlsx']} {...exportProps} onExport={() => exportToXLSX(rows, EXPORT_NAME)} />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-bold text-ink-700">Ukuran</p>
+                <Tabs value={measure} onChange={setMeasure} tabs={MEASURE_TABS} scope="peak-ukuran" label="Ukuran" />
+              </div>
+              <div className="flex items-center gap-2">
+                <p className="text-xs font-bold text-ink-700">Tampilan</p>
+                <Tabs value={view} onChange={setView} tabs={VIEW_TABS} scope="peak-tampilan" label="Tampilan" />
+              </div>
+            </div>
+            <p className="text-xs text-ink-700">Refund dikurangkan dari jam penjualannya.</p>
+          </>
+        }
+      />
     </div>
   )
 }

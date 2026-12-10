@@ -10,6 +10,7 @@ import {
   comparePresetOf,
   compareRangeA,
   compareRangeB,
+  productFooterText,
   kpis,
   outletRows,
   periodDays,
@@ -274,5 +275,23 @@ describe('resolveRangeB', () => {
     expect(resolveRangeB('bulan-lalu', '', '', fits).error).toBeNull()
     const over = { from: '2024-03-01', to: '2025-03-01' } // 366 days; B = 2024-02-01..2025-02-01 = 367 days
     expect(resolveRangeB('bulan-lalu', '', '', over).error).toBe('Periode B: Rentang maksimal 366 hari.')
+  })
+})
+
+describe('productFooterText', () => {
+  it('counts everything when it all fits', () => {
+    expect(productFooterText(54, 54, '')).toBe('54 produk')
+    expect(productFooterText(1, 1, '  ')).toBe('1 produk')
+  })
+  it('says how many of the total the collapsed table shows', () => {
+    expect(productFooterText(54, 50, '')).toBe('Menampilkan 50 dari 54 produk')
+    expect(productFooterText(1250, 50, '')).toBe('Menampilkan 50 dari 1.250 produk')
+  })
+  it('counts results for the search term while searching', () => {
+    expect(productFooterText(4, 4, 'Holy Sweet')).toBe('4 hasil untuk “Holy Sweet”')
+    expect(productFooterText(80, 50, ' oud ')).toBe('Menampilkan 50 dari 80 hasil untuk “oud”')
+  })
+  it('has no footer without rows', () => {
+    expect(productFooterText(0, 0, 'zzz')).toBeNull()
   })
 })

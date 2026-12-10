@@ -11,14 +11,13 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ExportButton } from '../../ui/ExportButton'
 import { Input, Select } from '../../ui/Field'
 import {
-  COMPARE_B_LABEL, COMPARE_B_ORDER, compareFilterSummary, kpis, outletRows, periodDays, periodNotes, productRows,
+  COMPARE_B_LABEL, COMPARE_B_ORDER, PRODUCT_LIMIT, compareFilterSummary, kpis, outletRows, periodDays, periodNotes, productFooterText, productRows,
   toCompareOutletExport, toCompareProductExport,
   type CompareChange, type CompareKpi, type CompareModeB, type CompareOutletRow, type CompareProductRow, type CompareSort, type DayRange,
 } from './periodCompare'
 
 const OUTLET_EXPORT = 'bandingkan-periode-outlet'
 const PRODUCT_EXPORT = 'bandingkan-periode-produk'
-const PRODUCT_LIMIT = 50
 
 const SORT_LABEL: Record<CompareSort, string> = {
   'penjualan-a': 'Penjualan A',
@@ -129,26 +128,43 @@ function ProductCard({ report, a, b, outletName, view }: ProductCardProps) {
   const { search, sort, showAll, setSearch, setSort, setShowAll } = view
   const rows = productRows(report, search, sort)
   const shown = showAll ? rows : rows.slice(0, PRODUCT_LIMIT)
+  const footerText = productFooterText(rows.length, shown.length, search)
+  const canExpand = !showAll && rows.length > PRODUCT_LIMIT
+  const canCollapse = showAll && rows.length > PRODUCT_LIMIT
   return (
-    <Card className="space-y-3 p-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <h3 className="mr-auto text-base font-black text-ink-900">Per produk</h3>
-        <Input type="search" label="Cari produk" placeholder="Cari produk" value={search} onChange={(e) => setSearch(e.target.value)} className="w-auto" />
-        <Select label="Urutkan" value={sort} onChange={(e) => setSort(e.target.value as CompareSort)} className="w-auto">
-          {SORT_ORDER.map((s) => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
-        </Select>
-        <ExportPair
-          rows={toCompareProductExport(rows)}
-          name={exportName(PRODUCT_EXPORT, a, b, outletName, search)}
-          filterSummary={compareFilterSummary(a, b, outletName, search)}
-        />
-      </div>
-      <DataTable caption="Per produk" columns={PRODUCT_COLUMNS} rows={shown} rowKey={(r) => r.productId} empty="Tidak ada produk yang cocok" />
-      {!showAll && rows.length > PRODUCT_LIMIT && (
-        <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Tampilkan semua ({rows.length})</Button>
-      )}
+    <div className="space-y-2" data-testid="compare-per-produk">
+      <DataTable
+        title="Per produk"
+        caption="Per produk"
+        columns={PRODUCT_COLUMNS}
+        rows={shown}
+        rowKey={(r) => r.productId}
+        empty="Tidak ada produk yang cocok"
+        titleActions={
+          <div className="flex flex-wrap items-end justify-end gap-3 py-1">
+            <Input type="search" label="Cari produk" placeholder="Cari produk" value={search} onChange={(e) => setSearch(e.target.value)} className="w-auto" />
+            <Select label="Urutkan" value={sort} onChange={(e) => setSort(e.target.value as CompareSort)} className="w-auto">
+              {SORT_ORDER.map((s) => <option key={s} value={s}>{SORT_LABEL[s]}</option>)}
+            </Select>
+            <ExportPair
+              rows={toCompareProductExport(rows)}
+              name={exportName(PRODUCT_EXPORT, a, b, outletName, search)}
+              filterSummary={compareFilterSummary(a, b, outletName, search)}
+            />
+          </div>
+        }
+        footer={
+          footerText && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-700">
+              <p>{footerText}</p>
+              {canExpand && <Button variant="secondary" size="sm" onClick={() => setShowAll(true)}>Tampilkan semua ({rows.length})</Button>}
+              {canCollapse && <Button variant="secondary" size="sm" onClick={() => setShowAll(false)}>Tampilkan lebih sedikit</Button>}
+            </div>
+          )
+        }
+      />
       <p className="text-xs text-ink-700">Penjualan produk = nilai baris, sebelum diskon transaksi.</p>
-    </Card>
+    </div>
   )
 }
 
@@ -195,17 +211,20 @@ export function PeriodCompareView({ report, loading, error, a, b, showOutlets, o
         <p>Item terjual dan Per produk: unit yang direfund dikurangkan dari periode penjualannya.</p>
       </div>
       {showOutlets && (
-        <Card className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <h3 className="mr-auto text-base font-black text-ink-900">Per outlet</h3>
+        <DataTable
+          title="Per outlet"
+          caption="Per outlet"
+          columns={OUTLET_COLUMNS}
+          rows={outlets}
+          rowKey={(r) => r.outletId}
+          titleActions={
             <ExportPair
               rows={toCompareOutletExport(outlets)}
               name={exportName(OUTLET_EXPORT, a, b, outletName)}
               filterSummary={compareFilterSummary(a, b, outletName)}
             />
-          </div>
-          <DataTable caption="Per outlet" columns={OUTLET_COLUMNS} rows={outlets} rowKey={(r) => r.outletId} />
-        </Card>
+          }
+        />
       )}
       <ProductCard report={report} a={a} b={b} outletName={outletName} view={productView} />
     </>
