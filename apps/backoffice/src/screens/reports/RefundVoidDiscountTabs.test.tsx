@@ -19,6 +19,9 @@ import { RefundReportTab } from './RefundReportTab'
 import { VoidReportTab } from './VoidReportTab'
 import { DiscountCodeReportTab } from './DiscountCodeReportTab'
 
+/** The filter bar's markup: from role="search" up to the first tile list. */
+const searchBar = (out: string) => out.slice(out.indexOf('role="search"'), out.indexOf('<dl'))
+
 const props = { dateFrom: '2026-12-01', dateTo: '2026-12-10', outletId: '' }
 
 describe('RefundReportTab', () => {
@@ -27,9 +30,9 @@ describe('RefundReportTab', () => {
     polled.loading = true
     const out = renderToStaticMarkup(<RefundReportTab {...props} />)
     for (const l of ['Jumlah refund', 'Total refund', 'Ada peringatan']) expect(out).toContain(`>${l}</dt>`)
-    expect(out).toContain('Daftar refund')
-    expect(out).toContain('Unduh CSV refund')
-    expect(out).toContain('<label')
+    expect(out).toContain('>Daftar refund</h3>')
+    expect(out.indexOf('Unduh CSV refund')).toBeGreaterThan(out.indexOf('>Daftar refund</h3>'))
+    expect(searchBar(out)).not.toContain('Unduh CSV')
   })
 })
 
@@ -43,11 +46,15 @@ describe('VoidReportTab', () => {
     }
     const out = renderToStaticMarkup(<VoidReportTab {...props} />)
     for (const l of ['Pembatalan', 'Total asli', 'Pengganti berlaku', 'Penyesuaian koreksi']) expect(out).toContain(`>${l}</dt>`)
-    expect(out).toContain('<dl aria-label="Ringkasan per alasan"')
-    expect(out).toContain('text-danger')
+    expect(out).toContain('>Per alasan</h3>')
+    expect(out).toContain('aria-labelledby="void-per-reason"')
+    expect(out).toMatch(/<dd class="[^"]*text-danger[^"]*">-Rp 100\.000<\/dd>/)
+    expect(out).toContain('Rp 300.000')
     expect(out.indexOf('role="search"')).toBeLessThan(out.indexOf('Setelah shift ditutup'))
     expect(out.indexOf('Setelah shift ditutup')).toBeLessThan(out.indexOf('>Total asli</dt>'))
-    expect(out).toContain('Unduh CSV pembatalan')
+    expect(out).toContain('>Daftar pembatalan</h3>')
+    expect(out.indexOf('Unduh CSV pembatalan')).toBeGreaterThan(out.indexOf('>Daftar pembatalan</h3>'))
+    expect(searchBar(out)).not.toContain('Unduh CSV')
   })
 })
 
@@ -56,7 +63,7 @@ describe('DiscountCodeReportTab', () => {
     polled.data = { data: [], meta: { total: 0, page: 1, limit: 50 }, summary: { totalRedemptions: 4, totalValue: 50000, distinctCodes: 2 } }
     const out = renderToStaticMarkup(<DiscountCodeReportTab {...props} />)
     for (const l of ['Total penukaran', 'Total nilai diskon', 'Jumlah kode']) expect(out).toContain(`>${l}</dt>`)
-    expect(out).toContain('Penukaran kode diskon')
+    expect(out).toContain('>Penukaran kode diskon</h3>')
     expect(out).toContain('Rp 50.000')
   })
 })

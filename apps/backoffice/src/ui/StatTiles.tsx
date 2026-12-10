@@ -21,13 +21,15 @@ interface StatTilesProps {
   columns?: string
   /** Accessible name of the list. */
   label?: string
+  /** Id of a visible heading that names the list (wins over label). */
+  labelledBy?: string
 }
 const AUTO_FIT = 'grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]'
 
 /** A responsive grid of summary tiles: small label on top, the value under it, an optional note. A description list, so the label belongs to its value. */
-export function StatTiles({ tiles, className, columns, label }: StatTilesProps) {
+export function StatTiles({ tiles, className, columns, label, labelledBy }: StatTilesProps) {
   return (
-    <dl aria-label={label} className={cn('grid gap-4', columns ?? AUTO_FIT, className)}>
+    <dl role={label || labelledBy ? 'group' : undefined} aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} className={cn('grid gap-4', columns ?? AUTO_FIT, className)}>
       {tiles.map((t) => (
         <Card key={t.id ?? t.label} className="min-w-0 p-4">
           <dt className="text-xs text-ink-500">{t.label}</dt>

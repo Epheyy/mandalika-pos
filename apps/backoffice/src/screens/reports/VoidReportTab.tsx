@@ -188,11 +188,14 @@ export function VoidReportTab({ dateFrom, dateTo, outletId }: VoidReportTabProps
       />
 
       {cards.length > 0 && (
-        <StatTiles
-          label="Ringkasan per alasan"
-          columns="grid-cols-2 lg:grid-cols-4"
-          tiles={cards.map((c) => ({ id: c.code, label: c.label, value: String(c.voids), note: money(c.originalTotal) }))}
-        />
+        <section className="space-y-2">
+          <h3 id="void-per-reason" className="text-sm font-bold text-ink-700">Per alasan</h3>
+          <StatTiles
+            labelledBy="void-per-reason"
+            columns="grid-cols-2 lg:grid-cols-4"
+            tiles={cards.map((c) => ({ id: c.code, label: c.label, value: String(c.voids), note: wrapMoney(money(c.originalTotal)) }))}
+          />
+        </section>
       )}
 
       <DataTable

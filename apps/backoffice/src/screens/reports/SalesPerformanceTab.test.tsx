@@ -29,7 +29,7 @@ describe('SalesPerformanceTab', () => {
     const out = view(report)
     for (const h of ['Transaksi', 'Pendapatan', 'Struk terkirim', 'Penilaian', 'Respons %', 'Rata-rata ★', 'Ditandai']) expect(out).toContain(h)
     for (const l of ['Respons', 'Rata-rata bintang']) expect(out).toContain(`<dt class="text-xs text-ink-500">${l}</dt>`)
-    expect(out).toContain('<dl aria-label="Ringkasan"')
+    expect(out).toContain('<dl role="group" aria-label="Ringkasan"')
     expect(out.match(/<tbody[\s\S]*<\/tbody>/)?.[0].match(/<tr/g)).toHaveLength(2)
     expect(out).toContain('Rina')
     expect(out).toContain('Tanpa sales')
@@ -40,7 +40,7 @@ describe('SalesPerformanceTab', () => {
   })
   it('lets a long Pendapatan wrap between Rp and the amount, three tiles per row until a wide screen', () => {
     const out = view({ ...report, totals: { ...report.totals, revenue: 84553900000 } })
-    const strip = out.match(/<dl aria-label="Ringkasan" class="([^"]*)">/)
+    const strip = out.match(/<dl role="group" aria-label="Ringkasan" class="([^"]*)">/)
     expect(strip?.[1].split(' ')).toEqual(expect.arrayContaining(['grid-cols-2', 'lg:grid-cols-3', 'min-[112.5rem]:grid-cols-6']))
     expect(strip?.[1]).not.toContain('lg:grid-cols-6')
     expect(out).toContain('Rp 84.553.900.000')

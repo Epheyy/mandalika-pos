@@ -16,6 +16,10 @@ describe('StatTiles', () => {
     expect(out).toContain('grid-cols-2 lg:grid-cols-4')
     expect(out).not.toContain('auto-fit')
   })
+  it('names the list by a visible heading when labelledBy is given', () => {
+    const out = renderToStaticMarkup(<StatTiles labelledBy="h1" tiles={[{ label: 'A', value: '1' }]} />)
+    expect(out).toContain('role="group" aria-labelledby="h1"')
+  })
   it('keys on id so two tiles can share a label', () => {
     const out = renderToStaticMarkup(<StatTiles tiles={[{ id: 'a', label: 'Lain-lain', value: '1' }, { id: 'b', label: 'Lain-lain', value: '2' }]} />)
     expect(out.match(/Lain-lain/g)).toHaveLength(2)
