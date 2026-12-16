@@ -7,6 +7,7 @@ import { stockCardFlow } from './backoffice-stockcard-scenarios'
 import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
 import { peakHoursFlow } from './backoffice-peakhours-scenarios'
 import { periodCompareFlow } from './backoffice-periodcompare-scenarios'
+import { weeklyReportFlow, weeklyTargetFlow } from './backoffice-weekly-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
 import { settingsGuardFlow } from './backoffice-settings-scenarios'
@@ -185,6 +186,18 @@ test('BO-PEAK-HOURS Jam Ramai opens on the 4-week range, Ukuran changes a cell a
 test('BO-PERIOD-COMPARE Bandingkan Periode sends A and B ranges, tiles go green up / red down, search narrows products, Tahun lalu moves B, CSV header matches the export columns', async ({ page }, info) => {
   const result = await periodCompareFlow(page as ScenarioPage)
   expect(result).toHaveLength(7)
+  await evidence(info, result)
+})
+
+test('BO-WEEKLY Pencapaian Mingguan opens from the chooser, the matrix shows the expected target, actual and percentage, Kelompok hari, Kolom, Target and Minggu change the numbers without a new request, Atur target saves only the edited outlet with its version, CSV matches', async ({ page }, info) => {
+  const result = await weeklyReportFlow(page as ScenarioPage)
+  expect(result).toHaveLength(6)
+  await evidence(info, result)
+})
+
+test('BO-WEEKLY-TARGET Atur target: a slow save switches the grid, month and copy off, leaving during it waits and the report shows the new target, a 409 keeps the typed value with Muat ulang, a double click on Ya sends one PUT', async ({ page }, info) => {
+  const result = await weeklyTargetFlow(page as ScenarioPage)
+  expect(result).toHaveLength(4)
   await evidence(info, result)
 })
 
