@@ -51,7 +51,7 @@ export function TargetGrid({ rows, month, errors, onValue, onOpenOverrides, disa
             const totals = rowTotals(r, month)
             const error = errors[r.outletId]
             const errId = `err-${r.outletId}`
-            const wrong = invalidGroups(r)
+            const wrong = new Set(invalidGroups(r))
             return (
               <tr key={r.outletId}>
                 <th scope="row" className="sticky left-0 z-[1] w-56 min-w-56 max-w-56 bg-white py-2 pl-4 pr-2 text-left align-top font-bold text-ink-900">
@@ -74,7 +74,7 @@ export function TargetGrid({ rows, month, errors, onValue, onOpenOverrides, disa
                       aria-label={`${r.outletName}, ${GROUP_SHORT[g]} ${GROUP_LONG[g]}`}
                       placeholder="–"
                       disabled={disabled}
-                      aria-invalid={wrong.includes(g) ? true : undefined}
+                      aria-invalid={wrong.has(g) ? true : undefined}
                       aria-describedby={error ? errId : undefined}
                       value={r.values[g]}
                       onChange={(e) => onValue(r.outletId, g, e.target.value)}

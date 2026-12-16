@@ -49,11 +49,40 @@ export interface TargetEditorViewProps {
   dialog?: ReactNode
 }
 
+/** Simpan and Batalkan, with one line saying why Simpan is off. */
+function EditorSaveBar({ p }: { p: TargetEditorViewProps }) {
+  const hintId = useId()
+  const blocked = p.blockedReason !== null
+  return (
+    <SaveBar
+      count={p.changed.length}
+      items={p.changed}
+      status={p.status}
+      message={p.message}
+      onSave={p.onSave}
+      onDiscard={p.onDiscard}
+      saveDisabled={blocked || p.busy}
+      savingLabel={p.waitingToLeave ? 'Menunggu simpan selesai sebelum keluar…' : undefined}
+      saveDescribedBy={p.conflict || (blocked && p.changed.length > 0) ? hintId : undefined}
+      discardDisabled={p.busy}
+      notice={
+        // One line says why Simpan is off: the server's refusal with "Muat ulang", or what to fix.
+        p.conflict ? (
+          <div className="mb-2 flex flex-wrap items-center gap-3">
+            <p id={hintId} role="alert" className="text-sm font-bold text-danger">{p.conflict}</p>
+            <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>
+          </div>
+        ) : (
+          blocked && p.changed.length > 0 && <DisabledHint id={hintId} className="mb-2">{p.blockedReason}</DisabledHint>
+        )
+      }
+    />
+  )
+}
+
 /** Atur target: back link, month, info strip, the grid and the save bar. Presentational. */
 export function TargetEditorView(p: TargetEditorViewProps) {
-  const hintId = useId()
   const ready = p.state === 'ready'
-  const blocked = p.blockedReason !== null
   return (
     <div className="space-y-5">
       <PageHeader
@@ -91,29 +120,7 @@ export function TargetEditorView(p: TargetEditorViewProps) {
           )}
         </section>
       )}
-      <SaveBar
-        count={p.changed.length}
-        items={p.changed}
-        status={p.status}
-        message={p.message}
-        onSave={p.onSave}
-        onDiscard={p.onDiscard}
-        saveDisabled={blocked || p.busy}
-        savingLabel={p.waitingToLeave ? 'Menunggu simpan selesai sebelum keluar…' : undefined}
-        saveDescribedBy={p.conflict || (blocked && p.changed.length > 0) ? hintId : undefined}
-        discardDisabled={p.busy}
-        notice={
-          // One line says why Simpan is off: the server's refusal with "Muat ulang", or what to fix.
-          p.conflict ? (
-            <div className="mb-2 flex flex-wrap items-center gap-3">
-              <p id={hintId} role="alert" className="text-sm font-bold text-danger">{p.conflict}</p>
-              <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>
-            </div>
-          ) : (
-            blocked && p.changed.length > 0 && <DisabledHint id={hintId} className="mb-2">{p.blockedReason}</DisabledHint>
-          )
-        }
-      />
+      <EditorSaveBar p={p} />
       {p.dialog}
     </div>
   )

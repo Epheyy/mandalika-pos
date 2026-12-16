@@ -50,6 +50,7 @@ function SizeControl({ row, busy, onSet }: { row: SizeRow; busy: boolean; onSet:
 /** Ukuran botol: which size labels count as a bottle. Presentational. */
 export function BottleSizesView(p: BottleSizesViewProps) {
   const unset = p.rows.filter((r) => r.countsAsBottle === undefined).length
+  const pending = new Set(p.pending)
   return (
     <div className="space-y-5">
       <PageHeader
@@ -86,7 +87,7 @@ export function BottleSizesView(p: BottleSizesViewProps) {
                     {r.onlyInSales && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">tidak ada varian</span>}
                   </th>
                   <td className="px-4 py-3 text-right tabular-nums">{formatCount(r.variantCount)}</td>
-                  <td className="px-4 py-2"><SizeControl row={r} busy={p.pending.includes(r.size)} onSet={(v) => p.onSet(r.size, v)} /></td>
+                  <td className="px-4 py-2"><SizeControl row={r} busy={pending.has(r.size)} onSet={(v) => p.onSet(r.size, v)} /></td>
                 </tr>
               ))}
             </tbody>
@@ -122,7 +123,8 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
   // The choice shown while its save is on its way; dropped (rolled back) when the save fails.
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({})
   const [message, setMessage] = useState<string | null>(null)
-  const [focusSize, setFocusSize] = useState<string | null>(null)
+  // The size whose new switch should get focus once its row is drawn again; never shown, so not state.
+  const focusSize = useRef<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -168,8 +170,8 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
     try {
       const fresh = await api.setBottleSize({ size, countsAsBottle })
       const saved = fresh.find((r) => r.size === size) ?? { size, variantCount: 0, countsAsBottle }
+      if (wasUnset) focusSize.current = size
       setList((prev) => (prev === null ? null : withSaved(prev, saved)))
-      if (wasUnset) setFocusSize(size)
     } catch (e) {
       setMessage(`Gagal menyimpan ${size}. Pengaturan dikembalikan. ${messageOf(e)}`)
     } finally {
@@ -179,15 +181,16 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
 
   // A size that was just set gets focus on its new switch (its Ya/Tidak buttons are gone).
   useEffect(() => {
-    if (!focusSize) return
+    const size = focusSize.current
+    if (!size) return
+    focusSize.current = null
     // Only when focus has nowhere else to be (the pressed button is gone): never pull it away from another row.
     const active = document.activeElement
     if (!active || active === document.body) {
-      const row = [...document.querySelectorAll<HTMLElement>('[data-size-row]')].find((e) => e.dataset.sizeRow === focusSize)
+      const row = [...document.querySelectorAll<HTMLElement>('[data-size-row]')].find((e) => e.dataset.sizeRow === size)
       row?.querySelector<HTMLElement>('[role="switch"]')?.focus()
     }
-    setFocusSize(null)
-  }, [focusSize, list])
+  }, [list])
 
   const rows = keepOrder(base, order).map((r) => (r.size in optimistic ? { ...r, countsAsBottle: optimistic[r.size] } : r))
   return (

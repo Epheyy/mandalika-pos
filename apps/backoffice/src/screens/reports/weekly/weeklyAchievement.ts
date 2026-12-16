@@ -204,6 +204,7 @@ export function buildMatrix(input: MatrixInput): Matrix {
     })
   }
   const allDates = columns.flatMap((c) => c.dates)
+  const selected = new Set(allDates)
 
   const rows: MatrixRow[] = rowOutlets.map((o) => {
     const row: MatrixRow = {
@@ -227,7 +228,7 @@ export function buildMatrix(input: MatrixInput): Matrix {
   let runningOutlets = 0
   let closedToday = 0
   for (const o of rowOutlets) {
-    if (!allDates.includes(o.today) || o.today < o.startDate!) continue
+    if (!selected.has(o.today) || o.today < o.startDate!) continue
     if (o.todayClosed) {
       closedToday += 1
     } else {

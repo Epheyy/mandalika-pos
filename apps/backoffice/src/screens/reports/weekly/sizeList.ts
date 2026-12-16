@@ -18,7 +18,7 @@ const byName = new Intl.Collator('id', { numeric: true, sensitivity: 'base' })
  */
 export function sizeRows(list: readonly BottleSize[], unclassified: readonly string[]): SizeRow[] {
   const known = new Set(list.map((s) => s.size))
-  const extras = unclassified.filter((s, i) => !known.has(s) && unclassified.indexOf(s) === i)
+  const extras = [...new Set(unclassified)].filter((s) => !known.has(s))
   const rows: SizeRow[] = [
     ...list.map((s) => ({ size: s.size, variantCount: s.variantCount, countsAsBottle: s.countsAsBottle, onlyInSales: s.variantCount === 0 })),
     ...extras.map((size) => ({ size, variantCount: 0, countsAsBottle: undefined, onlyInSales: true })),
@@ -32,7 +32,8 @@ export function sizeRows(list: readonly BottleSize[], unclassified: readonly str
  * (they are unset too), so nothing already shown moves. Sizes already in the order are left alone.
  */
 export function addToOrder(order: readonly string[], arrived: readonly string[], isUnset: (size: string) => boolean): string[] {
-  const fresh = arrived.filter((s, i) => !order.includes(s) && arrived.indexOf(s) === i)
+  const known = new Set(order)
+  const fresh = [...new Set(arrived)].filter((s) => !known.has(s))
   if (fresh.length === 0) return [...order]
   const lastUnset = order.reduce((at, s, i) => (isUnset(s) ? i : at), -1)
   return [...order.slice(0, lastUnset + 1), ...fresh, ...order.slice(lastUnset + 1)]
@@ -41,9 +42,7 @@ export function addToOrder(order: readonly string[], arrived: readonly string[],
 /** The rows in the order the screen opened with; a size not in it goes last. A row never moves because of a choice, so a second click cannot hit the next size. */
 export function keepOrder(rows: readonly SizeRow[], order: readonly string[] | null): SizeRow[] {
   if (!order) return [...rows]
-  const at = (s: string) => {
-    const i = order.indexOf(s)
-    return i === -1 ? order.length : i
-  }
+  const position = new Map(order.map((s, i) => [s, i]))
+  const at = (s: string) => position.get(s) ?? order.length
   return [...rows].sort((a, b) => at(a.size) - at(b.size))
 }
