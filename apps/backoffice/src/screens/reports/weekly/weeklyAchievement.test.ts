@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildMatrix,
   calendarWeeks,
+  DAY_GROUPS,
   dayGroup,
   fullWeekTarget,
   monthDates,
@@ -193,5 +194,93 @@ describe('buildMatrix', () => {
     const snap = JSON.stringify(o)
     expect(run([o], { week: 'nonsense' }).columns).toHaveLength(5)
     expect(JSON.stringify(o)).toBe(snap)
+  })
+})
+
+describe('buildMatrix review fixes', () => {
+  it('a day-group filter in group mode returns only that column with its original index', () => {
+    const o = outlet({ todayClosed: true })
+    const m = run([o], { columns: 'group', group: 'friday' })
+    expect(m.columns).toHaveLength(1)
+    expect(m.columns[0]).toMatchObject({ key: 'friday', index: 1 })
+    expect(m.rows[0].cells[0]).toEqual(m.rows[0].total)
+  })
+
+  it('each group column equals the row total of the same run filtered to that group', () => {
+    const o = outlet({ todayClosed: true, bottles: { '2026-10-06': 4, '2026-10-09': 7, '2026-10-10': 2 } })
+    const m = run([o], { columns: 'group' })
+    DAY_GROUPS.forEach((g, i) => {
+      const filtered = run([o], { group: g })
+      expect(m.rows[0].cells[i]).toEqual(filtered.rows[0].total)
+      expect(m.footer[i]).toEqual(filtered.total)
+    })
+  })
+
+  it.each(['toDate', 'full'] as const)('first day of the month, nothing closed yet (%s)', (basis) => {
+    const m = run([outlet({ today: '2026-10-01', bottles: { '2026-10-01': 3 } })], { basis })
+    for (const c of [...m.rows[0].cells, m.rows[0].total, ...m.footer, m.total]) {
+      expect(c.pct).toBeNull()
+      expect(c.countedDays).toBe(0)
+      expect(c.actual).toBe(0)
+    }
+  })
+
+  it('a row with no plan but a later start has no unset in a column before the start', () => {
+    const m = run([outlet({ target: undefined, startDate: '2026-10-09' })])
+    expect(m.rows[0].cells[0]).toMatchObject({ unset: 0 })
+    expect(m.footer[0]).toMatchObject({ unset: 0, target: 0 })
+    expect(m.footer[1].unset).toBe(1)
+    expect(m.footer[1].target).toBeNull()
+  })
+
+  it('footer actual includes bottles of a row without a plan', () => {
+    const m = run([
+      outlet({ bottles: { '2026-10-05': 4 } }),
+      outlet({ outletId: 'b', outletName: 'B', target: undefined, bottles: { '2026-10-05': 6 } }),
+    ])
+    expect(m.footer[1].actual).toBe(10)
+    expect(m.total.actual).toBe(10)
+    expect(m.footer[1].target).toBeNull()
+  })
+
+  it('a week filter keeps the original column index', () => {
+    const m = run([outlet()], { week: '2026-10-05' })
+    expect(m.columns).toHaveLength(1)
+    expect(m.columns[0]).toMatchObject({ key: '2026-10-05', index: 1 })
+  })
+
+  it('an outlet that started on the last day of the month is in rows', () => {
+    const m = run([outlet({ startDate: '2026-10-31' })])
+    expect(m.rows).toHaveLength(1)
+    expect(m.notOnPos).toHaveLength(0)
+    expect(m.rows[0].startedOn).toBe('2026-10-31')
+    expect(m.fullTarget).toBe(plannedTarget(P, '2026-10-31'))
+  })
+
+  it('bottles dated before the start date count nowhere', () => {
+    const m = run([outlet({ startDate: '2026-10-09', today: '2026-10-10', bottles: { '2026-10-05': 9, '2026-10-09': 2 } })])
+    expect(m.rows[0].total.actual).toBe(2)
+    const early = run([outlet({ startDate: '2026-10-09', today: '2026-10-05', bottles: { '2026-10-05': 9 } })])
+    expect(early.running).toEqual({ bottles: 0, outlets: 0 })
+  })
+
+  it('isCurrent is true when only the second outlet today falls in the week', () => {
+    const m = run([outlet({ today: '2026-10-15' }), outlet({ outletId: 'b', outletName: 'B', today: '2026-10-27' })])
+    expect(m.columns.map((c) => c.isCurrent)).toEqual([false, false, true, false, true])
+  })
+
+  it('calendar results do not depend on the process timezone', () => {
+    const before = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles'
+    try {
+      expect(new Date(2026, 9, 1).getTimezoneOffset()).not.toBe(0)
+      expect(monthDates(M)).toHaveLength(31)
+      expect(dayGroup('2026-10-04')).toBe('sunday')
+      expect(calendarWeeks(M)[1].start).toBe('2026-10-05')
+      expect(monthTarget(P, M)).toBe(451)
+    } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
   })
 })

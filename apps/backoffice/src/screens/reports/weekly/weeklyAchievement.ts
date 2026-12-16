@@ -199,6 +199,7 @@ export function buildMatrix(input: MatrixInput): Matrix {
     })
   } else {
     DAY_GROUPS.forEach((g, index) => {
+      if (input.group !== 'all' && input.group !== g) return
       columns.push({ key: g, kind: 'group', index, dates: selection.filter((d) => dayGroup(d) === g), isCurrent: false })
     })
   }
