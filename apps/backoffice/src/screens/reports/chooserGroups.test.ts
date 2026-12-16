@@ -9,7 +9,7 @@ describe('chooserGroups', () => {
     expect(chooserGroups(all).map((g) => [g.title, g.tabs.map((t) => t.label)])).toEqual([
       ['Transaksi dan kasir', ['Transaksi', 'Unduh data', 'Shift', 'Refund', 'Pembatalan']],
       ['Promosi dan produk', ['Hadiah Promo', 'Kode Diskon', 'Bundle', 'Stok Minus']],
-      ['Analisis penjualan', ['Performa Sales', 'Jam Ramai', 'Bandingkan Periode']],
+      ['Analisis penjualan', ['Pencapaian Mingguan', 'Performa Sales', 'Jam Ramai', 'Bandingkan Periode']],
     ])
   })
   it('covers every report exactly once', () => {

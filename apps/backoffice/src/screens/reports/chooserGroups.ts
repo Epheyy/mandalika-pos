@@ -15,7 +15,7 @@ export interface ReportGroup {
 export const REPORT_GROUPS: readonly ReportGroup[] = [
   { title: 'Transaksi dan kasir', keys: ['orders', 'export', 'shifts', 'refund', 'voids'] },
   { title: 'Promosi dan produk', keys: ['grants', 'codeReport', 'bundles', 'oversell'] },
-  { title: 'Analisis penjualan', keys: ['sales', 'peak', 'compare'] },
+  { title: 'Analisis penjualan', keys: ['weekly', 'sales', 'peak', 'compare'] },
 ]
 
 export interface ChooserGroup {

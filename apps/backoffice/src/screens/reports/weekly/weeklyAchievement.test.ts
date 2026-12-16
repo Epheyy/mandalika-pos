@@ -270,17 +270,17 @@ describe('buildMatrix review fixes', () => {
   })
 
   it('calendar results do not depend on the process timezone', () => {
-    const before = process.env.TZ
+    // Deleting TZ does not restore the zone on Windows: put the original zone back by name.
+    const before = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
     process.env.TZ = 'America/Los_Angeles'
     try {
-      expect(new Date(2026, 9, 1).getTimezoneOffset()).not.toBe(0)
+      expect(new Date(2026, 9, 1).getTimezoneOffset()).toBe(420)
       expect(monthDates(M)).toHaveLength(31)
       expect(dayGroup('2026-10-04')).toBe('sunday')
       expect(calendarWeeks(M)[1].start).toBe('2026-10-05')
       expect(monthTarget(P, M)).toBe(451)
     } finally {
-      if (before === undefined) delete process.env.TZ
-      else process.env.TZ = before
+      process.env.TZ = before
     }
   })
 })
