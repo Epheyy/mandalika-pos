@@ -10,7 +10,7 @@ import (
 
 // BottleTargets reads one month's targets for every ACTIVE outlet by name, whatever the caller's
 // header says (the editor shows them all), plus inactive outlets that have a stored target for the
-// month or a non-cancelled sale in it (the report lists those too). version 0 = no row; onPos = the
+// month, a non-cancelled sale in it, or a refund dated in it on a sale of theirs (the report lists those too). version 0 = no row; onPos = the
 // outlet's first non-cancelled sale is on or before the month's last day (the same indexed lookup as
 // the report's startDate); inactive is set only for an inactive outlet. month is the first day.
 func (r *Repo) BottleTargets(ctx context.Context, month time.Time) (api.BottleTargetMonth, error) {
@@ -32,8 +32,11 @@ FROM outlets ou
 LEFT JOIN outlet_bottle_targets t ON t.outlet_id = ou.id AND t.month = $1::date
 LEFT JOIN users u ON u.id = t.updated_by
 WHERE ou.is_active OR t.outlet_id IS NOT NULL
-   OR EXISTS (SELECT 1 FROM orders o WHERE o.outlet_id = ou.id AND o.status <> 'cancelled'
-              AND o.business_date >= $1::date AND o.business_date < $1::date + interval '1 month')`, firstSaleDate("ou"))
+   OR ou.id IN (SELECT o.outlet_id FROM orders o WHERE o.status <> 'cancelled'
+                AND o.business_date >= $1::date AND o.business_date < $1::date + interval '1 month')
+   OR ou.id IN (SELECT o.outlet_id FROM order_refunds r JOIN orders o ON o.id = r.order_id
+                WHERE o.status <> 'cancelled'
+                AND r.refund_business_date >= $1::date AND r.refund_business_date < $1::date + interval '1 month')`, firstSaleDate("ou"))
 	v, err := oneJSON[api.BottleTargetMonth](ctx, r.Pool, sql, first)
 	if err != nil {
 		return v, fmt.Errorf("bottle targets: %w", err)

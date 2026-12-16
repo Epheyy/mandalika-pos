@@ -5,7 +5,7 @@ export interface SizeRow {
   variantCount: number
   /** Undefined = belum diatur. */
   countsAsBottle?: boolean
-  /** No sellable product carries this size (variant count 0): it only shows up on the month's sales lines. */
+  /** Variant count 0: no variant has this size (for example a size seen only on sale lines, or a seeded one). */
   onlyInSales: boolean
 }
 

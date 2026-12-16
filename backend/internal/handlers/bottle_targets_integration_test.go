@@ -196,6 +196,42 @@ func runBottleTargets(t *testing.T, pool *pgxpool.Pool, outA, outB, outC, userID
 		}
 	})
 
+	t.Run("inactive_outlet_with_only_a_refund_is_listed", func(t *testing.T) {
+		reset()
+		const (
+			outG = "00000000-0000-4000-8f30-0000000000d7" // inactive, September sale refunded in October
+			outH = "00000000-0000-4000-8f30-0000000000d8" // inactive, the returning outlet of that refund
+		)
+		exec(`INSERT INTO outlets(id,name,is_active) VALUES($1,'WA G Tutup',false),($2,'WA H Tutup',false)`, outG, outH)
+		t.Cleanup(func() {
+			reset()
+			exec(`DELETE FROM outlets WHERE id IN ($1,$2)`, outG, outH)
+		})
+		quickSale(13, outG, "2026-09-20", "120ml EXTRAIT DE PARFUM", 1)
+		var oid, itemID string
+		if err := pool.QueryRow(ctx, `SELECT o.id::text, i.id::text FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.outlet_id=$1`, outG).Scan(&oid, &itemID); err != nil {
+			t.Fatal(err)
+		}
+		const rid = "00000000-0000-4000-8f43-000000000001"
+		// The refund is filed at H (the returning outlet) but belongs to G's sale.
+		exec(`INSERT INTO order_refunds(id,order_id,outlet_id,seq,scope,amount,computed_amount,payment_method,reason,ledger_document_key,refunded_at,refund_business_date)
+		      VALUES($1,$2,$3,1,'partial',1,1,'cash','wa','wa-bt-key-1','2026-10-06T05:00:00Z','2026-10-06')`, rid, oid, outH)
+		exec(`INSERT INTO order_refund_items(refund_id,order_item_id,quantity,amount,restocked) VALUES($1,$2,1,1,false)`, rid, itemID)
+		rows := allRows("2026-10")
+		if g, ok := rows[outG]; !ok || g.Inactive == nil || !*g.Inactive {
+			t.Fatalf("G (refund in the month) not listed: %+v ok=%v", g, ok)
+		}
+		if _, ok := rows[outH]; ok {
+			t.Fatal("H only filed the refund; the selling outlet carries it, so H must not be listed")
+		}
+		if _, ok := allRows("2026-09")[outG]; !ok {
+			t.Fatal("G has a sale in September and must be listed there")
+		}
+		if _, ok := allRows("2026-11")[outG]; ok {
+			t.Fatal("G has nothing in November but is listed")
+		}
+	})
+
 	t.Run("on_pos_means_first_sale_by_end_of_month", func(t *testing.T) {
 		reset()
 		quickSale(12, outB, "2026-12-03", "120ml EXTRAIT DE PARFUM", 1)

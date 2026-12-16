@@ -3408,7 +3408,7 @@ components:
       required: [month, outlets]
       properties:
         month: { type: string, description: "YYYY-MM, echoed." }
-        outlets: { type: array, items: { $ref: '#/components/schemas/BottleTargetRow' }, description: "Every active outlet by name, whatever the header says, plus inactive outlets with a sale or a stored target that month." }
+        outlets: { type: array, items: { $ref: '#/components/schemas/BottleTargetRow' }, description: "Every active outlet by name, whatever the header says, plus inactive outlets with a sale, a refund or a stored target that month." }
     BottleTargetMonthResponse:
       type: object
       required: [data]
@@ -8373,7 +8373,7 @@ paths:
     get:
       operationId: getBottleTargets
       tags: [reports]
-      summary: Bottle targets of one month for every active outlet, plus inactive outlets with sales or a target that month (view_reports; admin or Semua Outlet manager)
+      summary: Bottle targets of one month for every active outlet, plus inactive outlets with sales, a refund or a target that month (view_reports; admin or Semua Outlet manager)
       parameters:
         - { name: month, in: query, required: true, description: "The month, YYYY-MM (years 2020-2100).", schema: { type: string } }
       responses:

@@ -2588,7 +2588,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bottle targets of one month for every active outlet, plus inactive outlets with sales or a target that month (view_reports; admin or Semua Outlet manager) */
+        /** Bottle targets of one month for every active outlet, plus inactive outlets with sales, a refund or a target that month (view_reports; admin or Semua Outlet manager) */
         get: operations["getBottleTargets"];
         /** Save bottle targets of one month in one transaction (view_reports; admin or Semua Outlet manager) */
         put: operations["saveBottleTargets"];
@@ -7258,7 +7258,7 @@ export interface components {
         BottleTargetMonth: {
             /** @description YYYY-MM, echoed. */
             month: string;
-            /** @description Every active outlet by name, whatever the header says, plus inactive outlets with a sale or a stored target that month. */
+            /** @description Every active outlet by name, whatever the header says, plus inactive outlets with a sale, a refund or a stored target that month. */
             outlets: components["schemas"]["BottleTargetRow"][];
         };
         BottleTargetMonthResponse: {
