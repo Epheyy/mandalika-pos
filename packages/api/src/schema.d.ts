@@ -2588,7 +2588,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bottle targets of one month for every active outlet (view_reports; admin or Semua Outlet manager) */
+        /** Bottle targets of one month for every active outlet, plus inactive outlets with sales or a target that month (view_reports; admin or Semua Outlet manager) */
         get: operations["getBottleTargets"];
         /** Save bottle targets of one month in one transaction (view_reports; admin or Semua Outlet manager) */
         put: operations["saveBottleTargets"];
@@ -7235,7 +7235,7 @@ export interface components {
             /** @description YYYY-MM, echoed. */
             month: string;
             outlets: components["schemas"]["WeeklyAchievementOutlet"][];
-            /** @description Size labels with no bottle_sizes row that are on a sellable product or a sale line of the month in scope. */
+            /** @description Size labels with no bottle_sizes row that are on an active variant of an active, sellable product, or on a sale line of the month in scope. */
             unclassifiedSizes: string[];
         };
         WeeklyAchievementResponse: {
@@ -7244,8 +7244,10 @@ export interface components {
         BottleTargetRow: {
             outletId: string;
             outletName: string;
-            /** @description The outlet has a non-cancelled sale on this POS. */
+            /** @description The outlet's first non-cancelled sale is on or before the last day of the month. */
             onPos: boolean;
+            /** @description True for an inactive outlet; absent = active. */
+            inactive?: boolean;
             target?: components["schemas"]["BottleTarget"];
             /** @description 0 = no row stored. */
             version: number;
@@ -7256,7 +7258,7 @@ export interface components {
         BottleTargetMonth: {
             /** @description YYYY-MM, echoed. */
             month: string;
-            /** @description Every active outlet by name, whatever the header says. */
+            /** @description Every active outlet by name, whatever the header says, plus inactive outlets with a sale or a stored target that month. */
             outlets: components["schemas"]["BottleTargetRow"][];
         };
         BottleTargetMonthResponse: {

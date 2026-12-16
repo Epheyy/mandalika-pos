@@ -3385,7 +3385,7 @@ components:
       properties:
         month: { type: string, description: "YYYY-MM, echoed." }
         outlets: { type: array, items: { $ref: '#/components/schemas/WeeklyAchievementOutlet' } }
-        unclassifiedSizes: { type: array, items: { type: string }, description: "Size labels with no bottle_sizes row that are on a sellable product or a sale line of the month in scope." }
+        unclassifiedSizes: { type: array, items: { type: string }, description: "Size labels with no bottle_sizes row that are on an active variant of an active, sellable product, or on a sale line of the month in scope." }
     WeeklyAchievementResponse:
       type: object
       required: [data]
@@ -3397,7 +3397,8 @@ components:
       properties:
         outletId: { type: string }
         outletName: { type: string }
-        onPos: { type: boolean, description: "The outlet has a non-cancelled sale on this POS." }
+        onPos: { type: boolean, description: "The outlet's first non-cancelled sale is on or before the last day of the month." }
+        inactive: { type: boolean, description: "True for an inactive outlet; absent = active." }
         target: { $ref: '#/components/schemas/BottleTarget' }
         version: { type: integer, description: "0 = no row stored." }
         updatedAt: { type: string, format: date-time }
@@ -3407,7 +3408,7 @@ components:
       required: [month, outlets]
       properties:
         month: { type: string, description: "YYYY-MM, echoed." }
-        outlets: { type: array, items: { $ref: '#/components/schemas/BottleTargetRow' }, description: "Every active outlet by name, whatever the header says." }
+        outlets: { type: array, items: { $ref: '#/components/schemas/BottleTargetRow' }, description: "Every active outlet by name, whatever the header says, plus inactive outlets with a sale or a stored target that month." }
     BottleTargetMonthResponse:
       type: object
       required: [data]
@@ -8372,7 +8373,7 @@ paths:
     get:
       operationId: getBottleTargets
       tags: [reports]
-      summary: Bottle targets of one month for every active outlet (view_reports; admin or Semua Outlet manager)
+      summary: Bottle targets of one month for every active outlet, plus inactive outlets with sales or a target that month (view_reports; admin or Semua Outlet manager)
       parameters:
         - { name: month, in: query, required: true, description: "The month, YYYY-MM (years 2020-2100).", schema: { type: string } }
       responses:

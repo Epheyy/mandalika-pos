@@ -140,6 +140,76 @@ func runBottleTargets(t *testing.T, pool *pgxpool.Pool, outA, outB, outC, userID
 		}
 	})
 
+	// allRows reads a month and returns every listed outlet by id (no name check).
+	allRows := func(mon string) map[string]api.BottleTargetRow {
+		t.Helper()
+		code, body := admin("GET", "/bottle-targets?month="+mon, "")
+		if code != 200 {
+			t.Fatalf("%d %s", code, body)
+		}
+		var r struct{ Data api.BottleTargetMonth }
+		if err := json.Unmarshal(body, &r); err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]api.BottleTargetRow{}
+		for _, o := range r.Data.Outlets {
+			rows[o.OutletId] = o
+		}
+		return rows
+	}
+
+	t.Run("inactive_outlets_listed_with_sales_or_target", func(t *testing.T) {
+		reset()
+		const (
+			outD = "00000000-0000-4000-8f30-0000000000d4" // inactive, sale in the month
+			outE = "00000000-0000-4000-8f30-0000000000d5" // inactive, stored target only
+			outF = "00000000-0000-4000-8f30-0000000000d6" // inactive, sale in another month only
+		)
+		exec(`INSERT INTO outlets(id,name,is_active) VALUES($1,'WA D Tutup',false),($2,'WA E Tutup',false),($3,'WA F Tutup',false)`, outD, outE, outF)
+		t.Cleanup(func() {
+			reset()
+			exec(`DELETE FROM outlets WHERE id IN ($1,$2,$3)`, outD, outE, outF)
+		})
+		quickSale(10, outD, "2026-10-12", "120ml EXTRAIT DE PARFUM", 1)
+		quickSale(11, outF, "2026-09-12", "120ml EXTRAIT DE PARFUM", 1)
+		exec(`INSERT INTO outlet_bottle_targets(outlet_id,month,mon_thu,friday,saturday,sunday,overrides)
+		      VALUES($1,'2026-10-01',1,2,3,4,'{}')`, outE)
+		rows := allRows("2026-10")
+		if d, ok := rows[outD]; !ok || d.Inactive == nil || !*d.Inactive || !d.OnPos {
+			t.Fatalf("D (sale in month): %+v ok=%v", d, ok)
+		}
+		if e, ok := rows[outE]; !ok || e.Inactive == nil || !*e.Inactive || e.Target == nil || e.Version != 1 {
+			t.Fatalf("E (stored row): %+v ok=%v", e, ok)
+		}
+		if _, ok := rows[outF]; ok {
+			t.Fatal("F has neither a sale nor a target in the month but is listed")
+		}
+		if rows[outA].Inactive != nil {
+			t.Fatalf("an active outlet must not carry inactive: %+v", rows[outA])
+		}
+		// A target can be saved for a listed inactive outlet.
+		if code, body := save(item(outD, 0, t12)); code != 200 {
+			t.Fatalf("save for inactive D: %d %s", code, body)
+		}
+		if got := allRows("2026-10")[outD]; got.Version != 1 || !reflect.DeepEqual(got.Target, want12) {
+			t.Fatalf("D after save: %+v", got)
+		}
+	})
+
+	t.Run("on_pos_means_first_sale_by_end_of_month", func(t *testing.T) {
+		reset()
+		quickSale(12, outB, "2026-12-03", "120ml EXTRAIT DE PARFUM", 1)
+		if allRows("2026-11")[outB].OnPos {
+			t.Fatal("first sale in December: November must be belum di POS")
+		}
+		if !allRows("2026-12")[outB].OnPos {
+			t.Fatal("first sale in December: December must be on POS")
+		}
+		if !allRows("2027-01")[outB].OnPos {
+			t.Fatal("an earlier first sale stays on POS in later months")
+		}
+	})
+
 	t.Run("save_again_bumps_version", func(t *testing.T) {
 		reset()
 		save(item(outA, 0, t12))
