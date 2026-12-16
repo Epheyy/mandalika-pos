@@ -24,6 +24,7 @@ const props = (over: Partial<WeeklyViewProps> = {}): WeeklyViewProps => ({
   thisMonth: '2026-10',
   scope: 'Cakupan: Semua outlet · mengikuti pilihan di header',
   outletName: null,
+  coverageCount: null,
   canEdit: true,
   chooserButton: <button type="button">Pilih laporan</button>,
   onChange: () => {},
@@ -31,6 +32,9 @@ const props = (over: Partial<WeeklyViewProps> = {}): WeeklyViewProps => ({
   onRetry: () => {},
   ...over,
 })
+const table = (out: string): string => out.match(/<table[\s\S]*<\/table>/)?.[0] ?? ''
+/** The warning strip that names the outlets without a target, up to its closing tag. */
+const noTargetStrip = (out: string): string => out.match(/role="status"[^>]*>(?:(?!role="status")[\s\S])*?belum diatur targetnya[\s\S]*?<\/div><\/div>/)?.[0] ?? ''
 const view = (over: Partial<WeeklyViewProps> = {}) => renderToStaticMarkup(<WeeklyAchievementView {...props(over)} />)
 
 describe('WeeklyAchievementView', () => {
@@ -47,26 +51,32 @@ describe('WeeklyAchievementView', () => {
     expect(out).toContain('Pilih laporan')
   })
 
-  it('marks the current week with the word Kini and a reached target with a hidden text', () => {
-    const out = view()
-    expect(out).toContain('Kini')
-    expect(out).toContain('target tercapai')
+  it('marks the current week with the word Kini and a reached target with a hidden text, inside the table', () => {
+    const t = table(view())
+    expect(t).toContain('Kini')
+    expect(t).toContain('target tercapai')
+    expect(view({ state: { month: '2026-10', week: 'all', group: 'all', basis: 'toDate', columns: 'group' } })).not.toContain('Kini')
   })
 
-  it('shows a dash for no counted day, belum diatur for a missing target, and mulai for a late start', () => {
-    const out = view()
-    expect(out).toContain('—')
-    expect(out).toContain('belum diatur')
-    expect(out).toContain('mulai 9 Okt')
+  it('shows a dash for no counted day, says once under the name that a target is missing, and never fills cells with the words', () => {
+    const t = table(view())
+    expect(t).toContain('—')
+    expect(t).toContain('mulai 9 Okt')
+    expect(t).toContain('target belum diatur')
+    expect(t).not.toContain('>belum diatur<')
+    expect(t).toContain('1 outlet belum diatur')
+    // The words under a name appear once for the one outlet, not once per cell.
+    expect(t.split('target belum diatur')).toHaveLength(2)
   })
 
   it('structures the table with scoped headers', () => {
-    const out = view()
-    expect(out).toContain('scope="colgroup"')
-    expect(out).toContain('scope="col"')
-    expect(out).toContain('scope="row"')
-    expect(out).toContain('headers="')
-    expect(out).toContain('tabular-nums')
+    const t = table(view())
+    expect(t).toContain('scope="colgroup"')
+    expect(t).toContain('scope="col"')
+    expect(t).toContain('scope="row"')
+    expect(t).toContain('headers="')
+    expect(t).toContain('tabular-nums')
+    expect(t).toContain('whitespace-nowrap')
   })
 
   it('lists the outlets that are not on the POS yet, outside the total', () => {
@@ -89,23 +99,25 @@ describe('WeeklyAchievementView', () => {
     expect(viewer).toContain('1 ukuran baru belum diatur: 500ML. Penjualannya belum dihitung.')
   })
 
-  it('warns about new sizes and outlets without a target, with a link for an editor', () => {
+  it('warns about new sizes and outlets without a target; the edit link sits inside the strip, for an editor only', () => {
     const out = view({ report: { ...report, unclassifiedSizes: ['500ML', '1L'] } })
     expect(out).toContain('2 ukuran baru belum diatur: 500ML, 1L. Penjualannya belum dihitung.')
-    expect(out).toContain('Atur ukuran botol')
-    expect(out).toContain('1 outlet belum diatur targetnya')
-    expect(out).toContain('Outlet B')
-    expect(out).toContain('Atur target</button>')
-    const viewer = view({ canEdit: false })
+    expect(out).toMatch(/Penjualannya belum dihitung\.\s*<button[^>]*>Atur ukuran botol<\/button>/)
+    const strip = noTargetStrip(out)
+    expect(strip).toContain('1 outlet belum diatur targetnya: Outlet B')
+    expect(strip).toContain('Atur target</button>')
+    const viewer = noTargetStrip(view({ canEdit: false }))
     expect(viewer).toContain('1 outlet belum diatur targetnya')
-    expect(viewer).not.toContain('Atur target')
+    expect(viewer).not.toContain('<button')
   })
 
   it('renders group columns and the full basis', () => {
     const out = view({ state: { month: '2026-10', week: 'all', group: 'all', basis: 'full', columns: 'group' } })
     expect(out).toContain('Senin–Kamis')
     expect(out).toContain('Hari Minggu')
-    expect(out).toContain('Target penuh')
+    expect(out).toContain('Target sebulan')
+    expect(out).not.toContain('Target s.d. hari ini')
+    expect(out).toContain('sm:grid-cols-3')
     expect(out).not.toContain('Kini')
   })
 
@@ -113,6 +125,16 @@ describe('WeeklyAchievementView', () => {
     const out = view({ report: { month: '2026-10', outlets: [], unclassifiedSizes: [] } })
     expect(out).toContain('Belum ada outlet dengan penjualan pada bulan ini')
     expect(out).not.toContain('<table')
+    expect(out).toContain('Belum ada data untuk diunduh.')
+    expect(out).toContain('Per outlet (0)')
+  })
+
+  it('counts the outlets, not the total row, on the export button', () => {
+    expect(view()).toContain('2 baris')
+  })
+
+  it('gives the notes disclosure a 24 px target', () => {
+    expect(view()).toContain('min-h-6')
   })
 
   it('shows loading, error and stale states', () => {

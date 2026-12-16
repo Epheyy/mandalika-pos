@@ -38,7 +38,7 @@ export function WeeklyFootnotes({ matrix }: { matrix: Matrix }) {
       <p>Hari ini dihitung setelah outlet menutup shift. Refund mengurangi botol pada hari refund.</p>
       {notOnPos.length > 0 && (
         <details>
-          <summary className="cursor-pointer">
+          <summary className="min-h-6 cursor-pointer leading-6">
             <strong className="text-ink-900">{notOnPos.length} outlet belum di POS</strong>, tidak masuk total. <span className="font-bold text-brand-strong underline">Lihat daftar</span>
           </summary>
           <ul className="mt-1 list-disc pl-5">

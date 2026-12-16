@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '../../../ui/cn'
-import { cellText, type ColumnHead } from './weeklyView'
+import { cellText, shortDate, type ColumnHead } from './weeklyView'
 import type { Basis, Cell, Matrix } from './weeklyAchievement'
 
 interface Props {
@@ -12,19 +12,16 @@ interface Props {
   basis: Basis
 }
 
-const TH = 'border-b border-paper-2 px-3 text-[11px] font-black text-ink-700'
+const TH = 'border-b border-paper-2 px-1.5 text-[11px] font-black text-ink-700'
 const SPLIT = 'border-l border-paper-2'
 
 /** Target, Aktual and % of one cell as three table cells; a reached target gets a check mark and a hidden text. */
 function Triple({ cell, basis, headers, tint, strong }: { cell: Cell; basis: Basis; headers: string[]; tint: string; strong?: boolean }) {
   const t = cellText(cell, basis)
-  const base = cn('px-3 py-3 text-right align-middle tabular-nums', tint, strong && 'font-black')
-  const unset = t.target === 'belum diatur'
+  const base = cn('whitespace-nowrap px-1.5 py-3 text-right align-middle tabular-nums', tint, strong && 'font-black')
   return (
     <>
-      <td headers={headers[0]} className={cn(base, SPLIT)}>
-        {unset ? <span className="whitespace-nowrap text-xs font-semibold text-ink-700">{t.target}{cell.unset > 1 && <span className="sr-only"> ({cell.unset} outlet)</span>}</span> : t.target}
-      </td>
+      <td headers={headers[0]} className={cn(base, SPLIT, 'pl-3')}>{t.target}</td>
       <td headers={headers[1]} className={base}>{t.actual}</td>
       <td headers={headers[2]} className={cn(base, t.reached && 'font-bold text-ok')}>
         {t.reached && <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
@@ -72,7 +69,8 @@ export function WeeklyMatrix({ matrix, heads, totalSub, basis }: Props) {
               <tr key={r.outletId}>
                 <th id={rowId} scope="row" className="sticky left-0 z-[1] bg-white px-3 py-3 text-left font-bold text-ink-900">
                   {r.outletName}
-                  {r.startedOn && <span className="block text-[11px] font-normal text-ink-700">mulai {Number(r.startedOn.slice(8))} {monthShort(r.startedOn)}</span>}
+                  {r.startedOn && <span className="block text-[11px] font-normal text-ink-700">mulai {shortDate(r.startedOn)}</span>}
+                  {r.total.unset > 0 && <span className="block text-[11px] font-normal text-ink-700">target belum diatur</span>}
                 </th>
                 {[...r.cells, r.total].map((cell, i) => (
                   <Triple key={cols[i].id} cell={cell} basis={basis} headers={ids(cols[i].id, rowId)} tint={cols[i].tint} strong={i === r.cells.length} />
@@ -83,7 +81,10 @@ export function WeeklyMatrix({ matrix, heads, totalSub, basis }: Props) {
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-paper-2">
-            <th id={`${uid}-foot`} scope="row" className="sticky left-0 z-[1] bg-paper-0 px-3 py-3 text-left font-black text-ink-900">Total {matrix.rows.length} outlet</th>
+            <th id={`${uid}-foot`} scope="row" className="sticky left-0 z-[1] bg-paper-0 px-3 py-3 text-left font-black text-ink-900">
+              Total {matrix.rows.length} outlet
+              {matrix.total.unset > 0 && <span className="block text-[11px] font-normal text-ink-700">{matrix.total.unset} outlet belum diatur</span>}
+            </th>
             {[...matrix.footer, matrix.total].map((cell, i) => (
               <Triple key={cols[i].id} cell={cell} basis={basis} headers={ids(cols[i].id, `${uid}-foot`)} tint={cols[i].tint || 'bg-paper-0'} strong />
             ))}
@@ -93,6 +94,3 @@ export function WeeklyMatrix({ matrix, heads, totalSub, basis }: Props) {
     </div>
   )
 }
-
-const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-const monthShort = (date: string): string => SHORT[Number(date.slice(5, 7)) - 1]

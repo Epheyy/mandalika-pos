@@ -1,6 +1,7 @@
 // Pencapaian Mingguan view logic: URL values, labels, summary tiles, cell text and export rows. Pure; the
 // numbers come from weeklyAchievement.ts, nothing here re-derives them.
 import type { ListSchema } from '../../../lib/router/useListState'
+import { buildExportName } from '../../../lib/csvUtils'
 import type { OutletCoverage } from '../../../lib/outletCoverage'
 import type { StatTile } from '../../../ui/StatTiles'
 import {
@@ -15,6 +16,15 @@ import {
   type Week,
   type WeeklyOutlet,
 } from './weeklyAchievement'
+
+/** What the page reads from the URL, already validated. */
+export interface WeeklyViewState {
+  month: string
+  week: string
+  group: DayGroup | 'all'
+  basis: Basis
+  columns: ColumnMode
+}
 
 export type WeeklyScreen = 'target' | 'ukuran'
 
@@ -52,7 +62,12 @@ export const COLUMN_LABEL: Record<ColumnMode, string> = { week: 'Per minggu', gr
 const integer = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 export const formatBottles = (n: number): string => integer.format(n)
-export const formatPct = (ratio: number): string => `${oneDecimal.format(ratio * 100)}%`
+/** The ratio as a percentage with one decimal; a ratio below 1 never rounds up to 100.0 (a target missed by a bottle is not reached). */
+export function pctValue(ratio: number): number {
+  const rounded = Math.round(ratio * 1000) / 10
+  return ratio < 1 && rounded >= 100 ? 99.9 : rounded
+}
+export const formatPct = (ratio: number): string => `${oneDecimal.format(pctValue(ratio))}%`
 
 // URL values: anything invalid falls back to the default.
 export const monthOf = (raw: string, current: string): string => (MONTH_RE.test(raw) ? raw : current)
@@ -64,7 +79,7 @@ export const screenOf = (raw: string): WeeklyScreen | null => (raw === 'target' 
 
 const monthName = (month: string): string => MONTHS[Number(month.slice(5)) - 1]
 export const monthLabel = (month: string): string => `${monthName(month)} ${month.slice(0, 4)}`
-const shortDate = (date: string): string => `${Number(date.slice(8))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`
+export const shortDate = (date: string): string => `${Number(date.slice(8))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`
 const shortRange = (from: string, to: string): string =>
   from === to ? shortDate(from) : `${Number(from.slice(8))}–${Number(to.slice(8))} ${MONTHS_SHORT[Number(to.slice(5, 7)) - 1]}`
 
@@ -119,16 +134,18 @@ export function headerMeta(month: string, matrix: Matrix, outlets: readonly Week
   const ids = new Set(matrix.rows.map((r) => r.outletId))
   const todays = outlets.filter((o) => ids.has(o.outletId)).map((o) => o.today)
   if (todays.length === 0 || month > thisMonth) return base
-  const monthEnd = monthDates(month).at(-1)!
+  const [monthStart, monthEnd] = [`${month}-01`, monthDates(month).at(-1)!]
   const latest = todays.reduce((a, b) => (a > b ? a : b))
+  if (latest < monthStart) return base
   const day = latest > monthEnd ? monthEnd : latest
   return `${base} · data s.d. ${Number(day.slice(8))} ${monthLabel(month)}`
 }
 
 /** The "Cakupan" line: a covered manager sees all their outlets whatever the header says. */
-export function scopeLine(s: { activeName: string | null; coverageCount: number | null }): string {
+export function scopeLine(s: { activeOutletId: string | null; activeName: string | null; coverageCount: number | null }): string {
   if (s.coverageCount !== null) return `Cakupan: Semua outlet Anda (${s.coverageCount})`
-  return `Cakupan: ${s.activeName ?? 'Semua outlet'} · mengikuti pilihan di header`
+  const name = s.activeOutletId ? (s.activeName ?? 'Outlet terpilih') : 'Semua outlet'
+  return `Cakupan: ${name} · mengikuti pilihan di header`
 }
 
 /** A manager covering two or more (not all) outlets sees them all here, whatever the header says; their count, else null. */
@@ -154,6 +171,7 @@ const bottles = (n: number | null): string => (n === null ? DASH : `${formatBott
 export function tiles(matrix: Matrix, basis: Basis, sel: Selection): StatTile[] {
   const { total, running } = matrix
   const whole = sel.week === 'all' && sel.group === 'all'
+  const counted = total.countedDays > 0
   const pct: StatTile = {
     label: 'Pencapaian',
     value: total.pct === null ? DASH : formatPct(total.pct),
@@ -161,20 +179,22 @@ export function tiles(matrix: Matrix, basis: Basis, sel: Selection): StatTile[] 
   }
   const actual: StatTile = {
     label: 'Aktual',
-    value: bottles(total.actual),
+    value: counted ? bottles(total.actual) : DASH,
     note: running.outlets > 0 ? `Hari ini berjalan: ${formatBottles(running.bottles)} botol di ${running.outlets} outlet, belum dihitung` : undefined,
   }
-  const target: StatTile = {
-    label: basis === 'full' ? 'Target penuh' : 'Target s.d. hari ini',
-    value: bottles(total.target),
-    note: basis === 'full' ? undefined : `${matrix.closedToday} dari ${matrix.rows.length} outlet sudah tutup hari ini`,
+  const reporting = matrix.closedToday + running.outlets
+  const toDate: StatTile = {
+    label: 'Target s.d. hari ini',
+    value: counted ? bottles(total.target) : DASH,
+    note: reporting > 0 ? `${matrix.closedToday} dari ${reporting} outlet sudah tutup hari ini` : undefined,
   }
   const full: StatTile = {
     label: whole ? 'Target sebulan' : 'Target penuh pilihan',
     value: bottles(matrix.fullTarget),
     note: selectionNote(sel),
   }
-  return [pct, actual, target, full]
+  // "Penuh" has no tile of its own: the full target of the selection is the last tile.
+  return basis === 'full' ? [pct, actual, full] : [pct, actual, toDate, full]
 }
 
 export interface CellView {
@@ -184,12 +204,11 @@ export interface CellView {
   reached: boolean
 }
 
-/** What a Target / Aktual / % cell prints. "belum diatur" only when the cell counts an outlet without a target. */
+/** What a Target / Aktual / % cell prints. An outlet without a target is a dash here; the table says so once under its name. */
 export function cellText(cell: Cell, basis: Basis): CellView {
   const counted = cell.countedDays > 0
   let target = DASH
-  if (cell.unset > 0) target = UNSET
-  else if (cell.target !== null && (counted || basis === 'full')) target = formatBottles(cell.target)
+  if (cell.unset === 0 && cell.target !== null && (counted || basis === 'full')) target = formatBottles(cell.target)
   return {
     target,
     actual: counted ? formatBottles(cell.actual) : DASH,
@@ -198,10 +217,10 @@ export function cellText(cell: Cell, basis: Basis): CellView {
   }
 }
 
-function exportCells(cell: Cell, basis: Basis): [string | number, string | number, string] {
+function exportCells(cell: Cell, basis: Basis): [string | number, string | number, string | number] {
   const t = cellText(cell, basis)
-  const target = t.target === DASH || t.target === UNSET ? t.target : (cell.target ?? t.target)
-  return [target, t.actual === DASH ? DASH : cell.actual, t.pct]
+  const target = cell.unset > 0 ? UNSET : t.target === DASH ? DASH : (cell.target ?? DASH)
+  return [target, t.actual === DASH ? DASH : cell.actual, cell.pct === null ? DASH : pctValue(cell.pct)]
 }
 
 /** One record per outlet plus the total row, the columns in the order shown. */
@@ -218,7 +237,9 @@ export function exportRows(matrix: Matrix, heads: readonly ColumnHead[], basis: 
     return out
   }
   const rows = matrix.rows.map((r) => record(r.startedOn ? `${r.outletName} (mulai ${shortDate(r.startedOn)})` : r.outletName, [...r.cells, r.total]))
-  return [...rows, record(`Total ${matrix.rows.length} outlet`, [...matrix.footer, matrix.total])]
+  const unset = matrix.total.unset
+  const totalName = `Total ${matrix.rows.length} outlet${unset > 0 ? ` (${unset} outlet belum diatur)` : ''}`
+  return [...rows, record(totalName, [...matrix.footer, matrix.total])]
 }
 
 export function exportFilterSummary(f: { month: string; week: string; group: DayGroup | 'all'; basis: Basis; columns: ColumnMode; scope: string }): string[] {
@@ -233,3 +254,35 @@ export function exportFilterSummary(f: { month: string; week: string; group: Day
     f.scope,
   ]
 }
+
+/** "Semua outlet Anda (3)" for a covered manager, else the active outlet's name, else "Semua outlet". */
+export const exportScope = (outletName: string | null, coverageCount: number | null): string =>
+  coverageCount !== null ? `Semua outlet Anda (${coverageCount})` : (outletName ?? 'Semua outlet')
+
+const GROUP_FILE: Record<DayGroup, string> = { monThu: 'senin-kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'hari-minggu' }
+
+/** File name base: the outlet (not for a covered manager, who always gets all theirs), month, week and day group when filtered, basis. */
+export function exportFileName(f: Omit<WeeklyViewState, 'columns'>, outletName: string | null, coverageCount: number | null): string {
+  const w = calendarWeeks(f.month).findIndex((x) => x.start === f.week)
+  return buildExportName('pencapaian-mingguan', [
+    coverageCount !== null ? null : outletName,
+    f.month,
+    w < 0 ? null : `minggu-${w + 1}`,
+    f.group === 'all' ? null : GROUP_FILE[f.group],
+    BASIS_LABEL[f.basis],
+  ])
+}
+
+/** The URL keys one filter change writes. A new month starts on the whole month, and the current month stays out of the URL. */
+export function urlPatch(patch: Partial<WeeklyViewState>, thisMonth: string): Record<string, string> {
+  return {
+    ...(patch.month !== undefined && { bulan: patch.month === thisMonth ? '' : patch.month, minggu: 'all' }),
+    ...(patch.week !== undefined && { minggu: patch.week }),
+    ...(patch.group !== undefined && { hari: patch.group }),
+    ...(patch.basis !== undefined && { target: patch.basis }),
+    ...(patch.columns !== undefined && { kolom: patch.columns }),
+  }
+}
+
+/** The sub-screen the URL asks for; only someone who can edit ever gets one. */
+export const screenFor = (canEdit: boolean, raw: string): WeeklyScreen | null => (canEdit ? screenOf(raw) : null)

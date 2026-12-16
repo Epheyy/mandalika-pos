@@ -103,23 +103,24 @@ export default function Reports() {
   return <ReportPage />
 }
 
-// "Pilih laporan" for a report page that does not carry the shared date range along.
-function openChooserPlain() {
+// "Pilih laporan" from Pencapaian Mingguan: Dari/Sampai ride along for the reports that share them, as from the others.
+function openChooserFromWeekly() {
   markFocusTitle()
-  void navigate(buildHash([REPORTS_BASE]))
+  void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, 'weekly', 'export')))
 }
 
 function WeeklyReportPage({ hasChooser }: { hasChooser: boolean }) {
   const { user } = useAuth()
-  const { outletId, activeOutletName: outletName } = useOutlet()
+  const { outletId, activeOutletId, activeOutletName: outletName } = useOutlet()
   useEffect(() => { if (user) lastReport = { userId: user.id, key: 'weekly' } }, [user])
   const root = useRef<HTMLDivElement>(null)
   useFocusTitle(root)
-  const chooser = hasChooser ? <Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooserPlain}>Pilih laporan</Button> : undefined
+  const chooser = hasChooser ? <Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooserFromWeekly}>Pilih laporan</Button> : undefined
   return (
     <div ref={root} className="p-6 space-y-5" data-report="weekly">
       <WeeklyAchievementPage
         outletId={outletId ?? null}
+        activeOutletId={activeOutletId}
         outletName={outletName}
         coverageCount={coverageCountOf(user?.role, outletCoverageOf(user))}
         canEdit={canEditCatalogue(user)}

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { WeeklyAchievementReport } from '@mandalika/api'
 import { BarChart3 } from 'lucide-react'
-import { buildExportName, exportToCSV, exportToXLSX } from '../../../lib/csvUtils'
+import { exportToCSV, exportToXLSX } from '../../../lib/csvUtils'
 import { Button } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
 import { ExportButton } from '../../../ui/ExportButton'
@@ -17,8 +17,10 @@ import {
   BASIS_LABEL,
   COLUMN_LABEL,
   columnHeads,
+  exportFileName,
   exportFilterSummary,
   exportRows,
+  exportScope,
   groupOptions,
   headerMeta,
   monthOptions,
@@ -26,15 +28,8 @@ import {
   totalSub,
   weekOptions,
   type WeeklyScreen,
+  type WeeklyViewState,
 } from './weeklyView'
-
-export interface WeeklyViewState {
-  month: string
-  week: string
-  group: DayGroup | 'all'
-  basis: Basis
-  columns: ColumnMode
-}
 
 export interface WeeklyViewProps {
   report: WeeklyAchievementReport | undefined
@@ -47,6 +42,8 @@ export interface WeeklyViewProps {
   scope: string
   /** The active outlet's name for file names; null = all outlets. */
   outletName: string | null
+  /** A manager covering several (not all) outlets sees them all: how many, else null. */
+  coverageCount: number | null
   canEdit: boolean
   chooserButton?: ReactNode
   onChange: (patch: Partial<WeeklyViewState>) => void
@@ -56,11 +53,19 @@ export interface WeeklyViewProps {
 
 const optionsOf = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }))
 
-function ExportPair({ rows, name, filterSummary }: { rows: Record<string, unknown>[]; name: string; filterSummary: string[] }) {
-  const props = { rowCount: rows.length, filterSummary, disabled: rows.length === 0 }
+interface ExportPairProps {
+  rows: Record<string, unknown>[]
+  /** Outlets in the table; the total row is not counted. */
+  outletCount: number
+  name: string
+  filterSummary: string[]
+}
+
+function ExportPair({ rows, outletCount, name, filterSummary }: ExportPairProps) {
+  const props = { rowCount: outletCount, filterSummary, disabled: outletCount === 0 }
   return (
     <div className="flex items-center gap-2">
-      <ExportButton formats={['csv']} {...props} onExport={() => exportToCSV(rows, name)} />
+      <ExportButton formats={['csv']} {...props} emptyReason="Belum ada data untuk diunduh." onExport={() => exportToCSV(rows, name)} />
       <ExportButton formats={['xlsx']} {...props} onExport={() => exportToXLSX(rows, name)} />
     </div>
   )
@@ -84,15 +89,16 @@ function Results({ p, report, matrix }: { p: WeeklyViewProps; report: WeeklyAchi
   const { state } = p
   const heads = columnHeads(matrix, state.month)
   const rows = exportRows(matrix, heads, state.basis)
-  const name = buildExportName('pencapaian-mingguan', [p.outletName, state.month, state.basis])
-  const summary = exportFilterSummary({ ...state, scope: p.outletName ?? 'Semua outlet' })
+  const name = exportFileName(state, p.outletName, p.coverageCount)
+  const summary = exportFilterSummary({ ...state, scope: exportScope(p.outletName, p.coverageCount) })
+  const shown = tiles(matrix, state.basis, state)
   return (
     <>
       <UnclassifiedStrip sizes={report.unclassifiedSizes} canEdit={p.canEdit} onOpen={() => p.onOpenScreen('ukuran')} />
       <NoTargetStrip matrix={matrix} canEdit={p.canEdit} onOpen={() => p.onOpenScreen('target')} />
-      <StatTiles tiles={tiles(matrix, state.basis, state)} columns="sm:grid-cols-2 xl:grid-cols-4" label="Ringkasan pencapaian" />
+      <StatTiles tiles={shown} columns={shown.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4'} label="Ringkasan pencapaian" />
       <section aria-label="Per outlet" className="surface-card overflow-clip rounded-2xl">
-        <ListTitle className="border-b border-paper-2" title="Per outlet" count={matrix.rows.length} actions={<ExportPair rows={rows} name={name} filterSummary={summary} />} />
+        <ListTitle className="border-b border-paper-2" title="Per outlet" count={matrix.rows.length} actions={<ExportPair rows={rows} outletCount={matrix.rows.length} name={name} filterSummary={summary} />} />
         {matrix.rows.length === 0 ? (
           <EmptyState icon={<BarChart3 />} title="Belum ada outlet dengan penjualan pada bulan ini" />
         ) : (
@@ -107,9 +113,10 @@ function Results({ p, report, matrix }: { p: WeeklyViewProps; report: WeeklyAchi
 /** The report page without data fetching: header, filters, notices, tiles and the outlet-by-column table. */
 export function WeeklyAchievementView(p: WeeklyViewProps) {
   const { report, state } = p
+  const { month, week, group, basis, columns } = state
   const matrix = useMemo(
-    () => (report ? buildMatrix({ month: state.month, outlets: report.outlets, week: state.week, group: state.group, basis: state.basis, columns: state.columns }) : null),
-    [report, state],
+    () => (report ? buildMatrix({ month, outlets: report.outlets, week, group, basis, columns }) : null),
+    [report, month, week, group, basis, columns],
   )
   const actions = (
     <>
