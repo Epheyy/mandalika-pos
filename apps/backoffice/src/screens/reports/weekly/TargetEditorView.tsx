@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Store } from 'lucide-react'
 import { Button } from '../../../ui/Button'
 import { DisabledHint } from '../../../ui/DisabledHint'
 import { EmptyState } from '../../../ui/EmptyState'
@@ -32,6 +32,8 @@ export interface TargetEditorViewProps {
   /** Result of "Salin dari bulan lalu". */
   copyInfo: string | null
   copying: boolean
+  /** A save or a copy is on its way: the grid, month, copy and discard are off meanwhile. */
+  busy: boolean
   onMonth: (month: string) => void
   onValue: (outletId: string, group: DayGroup, text: string) => void
   onOpenOverrides: (outletId: string) => void
@@ -57,13 +59,13 @@ export function TargetEditorView(p: TargetEditorViewProps) {
         meta={`${monthLabel(p.month)} · botol per hari`}
         actions={
           <>
-            <Button variant="secondary" disabled={!ready || p.copying || p.conflict !== null} onClick={p.onCopy}>Salin dari bulan lalu</Button>
+            <Button variant="secondary" disabled={!ready || p.busy || p.conflict !== null} onClick={p.onCopy}>Salin dari bulan lalu</Button>
             <Button variant="secondary" icon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />} onClick={p.onBack}>Kembali ke Pencapaian Mingguan</Button>
           </>
         }
       />
       <div className="max-w-56">
-        <Select label="Bulan" value={p.month} onChange={(e) => p.onMonth(e.target.value)}>
+        <Select label="Bulan" value={p.month} disabled={p.busy} onChange={(e) => p.onMonth(e.target.value)}>
           {p.monthOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
       </div>
@@ -81,9 +83,9 @@ export function TargetEditorView(p: TargetEditorViewProps) {
         <section aria-label="Target per outlet" className="surface-card overflow-clip rounded-2xl">
           <ListTitle className="border-b border-paper-2" title="Target per outlet" count={p.rows.length} description={p.lastEdit ?? undefined} />
           {p.rows.length === 0 ? (
-            <EmptyState icon={<ArrowLeft />} title="Belum ada outlet aktif" />
+            <EmptyState icon={<Store />} title="Belum ada outlet aktif" subtitle="Tambahkan outlet di Pengaturan > Outlet & Gudang, lalu kembali ke sini untuk mengatur targetnya." />
           ) : (
-            <TargetGrid rows={p.rows} month={p.month} errors={p.errors} onValue={p.onValue} onOpenOverrides={p.onOpenOverrides} />
+            <TargetGrid rows={p.rows} month={p.month} errors={p.errors} onValue={p.onValue} onOpenOverrides={p.onOpenOverrides} disabled={p.busy} />
           )}
         </section>
       )}
@@ -96,16 +98,17 @@ export function TargetEditorView(p: TargetEditorViewProps) {
         onDiscard={p.onDiscard}
         saveDisabled={blocked}
         saveDescribedBy={hintId}
+        discardDisabled={p.busy}
         notice={
-          <>
-            {p.conflict && (
-              <div className="mb-2 flex flex-wrap items-center gap-3">
-                <p role="alert" className="text-sm font-bold text-danger">{p.conflict}</p>
-                <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>
-              </div>
-            )}
-            {blocked && p.changed.length > 0 && <DisabledHint id={hintId} className="mb-2">{p.blockedReason}</DisabledHint>}
-          </>
+          // One line says why Simpan is off: the server's refusal with "Muat ulang", or what to fix.
+          p.conflict ? (
+            <div className="mb-2 flex flex-wrap items-center gap-3">
+              <p id={hintId} role="alert" className="text-sm font-bold text-danger">{p.conflict}</p>
+              <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>
+            </div>
+          ) : (
+            blocked && p.changed.length > 0 && <DisabledHint id={hintId} className="mb-2">{p.blockedReason}</DisabledHint>
+          )
         }
       />
       {p.dialog}

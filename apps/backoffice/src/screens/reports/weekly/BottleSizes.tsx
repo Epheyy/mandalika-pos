@@ -8,7 +8,7 @@ import { MessageStrip } from '../../../ui/MessageStrip'
 import { PageHeader } from '../../../ui/PageHeader'
 import { Switch } from '../../../ui/Switch'
 import { formatCount } from '../../../lib/countLabel'
-import { sizeRows, type SizeRow } from './sizeList'
+import { keepOrder, sizeRows, type SizeRow } from './sizeList'
 
 export interface BottleSizesViewProps {
   rows: readonly SizeRow[]
@@ -80,7 +80,7 @@ export function BottleSizesView(p: BottleSizesViewProps) {
             </thead>
             <tbody className="divide-y divide-paper-2">
               {p.rows.map((r) => (
-                <tr key={r.size}>
+                <tr key={r.size} data-size-row={r.size}>
                   <th scope="row" className="px-4 py-3 text-left font-bold text-ink-900">
                     {r.size}
                     {r.onlyInSales && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">hanya di penjualan</span>}
@@ -99,42 +99,61 @@ export function BottleSizesView(p: BottleSizesViewProps) {
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'Terjadi kesalahan.')
 
+/** The saved row of a response goes into the list; the rest of the response is not used, so an older answer cannot undo a newer choice. */
+const withSaved = (list: readonly BottleSize[], saved: BottleSize): BottleSize[] =>
+  list.some((r) => r.size === saved.size) ? list.map((r) => (r.size === saved.size ? saved : r)) : [...list, saved]
+
+interface Props {
+  month: string
+  /** The header's outlet choice: the month's unclassified sizes depend on it, so a change reads them again. */
+  outletId: string | null
+  onBack: () => void
+}
+
 /** Ukuran botol: loads the list and the month's unclassified sizes, saves each choice at once and rolls a failed one back. */
-export function BottleSizes({ month, onBack }: { month: string; onBack: () => void }) {
+export function BottleSizes({ month, outletId, onBack }: Props) {
   const [list, setList] = useState<BottleSize[] | null>(null)
   const [unclassified, setUnclassified] = useState<string[]>([])
+  // The order the screen opened with: rows stay where they are while choices are made.
+  const [order, setOrder] = useState<string[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [settled, setSettled] = useState<Record<string, boolean>>({})
   // The choice shown while its save is on its way; dropped (rolled back) when the save fails.
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({})
   const [message, setMessage] = useState<string | null>(null)
+  const [focusSize, setFocusSize] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
     setList(null)
     setLoadError(null)
-    api.listBottleSizes().then(
-      (sizes) => live && setList(sizes),
-      (e: unknown) => live && setLoadError(messageOf(e)),
-    )
-    api.getWeeklyAchievement(month).then(
-      (r) => live && (setUnclassified(r.unclassifiedSizes), setNote(null)),
-      () => live && setNote('Ukuran yang hanya muncul di penjualan bulan ini tidak bisa ditampilkan sekarang.'),
-    )
+    const sizes = api.listBottleSizes().then((v) => ({ v }), (e: unknown) => ({ e }))
+    const month$ = api.getWeeklyAchievement(month).then((r) => r.unclassifiedSizes, () => null)
+    void Promise.all([sizes, month$]).then(([s, u]) => {
+      if (!live) return
+      if ('e' in s) return setLoadError(messageOf(s.e))
+      const extras = u ?? []
+      setList(s.v)
+      setUnclassified(extras)
+      setOrder(sizeRows(s.v, extras).map((r) => r.size))
+      setNote(u === null ? 'Ukuran yang hanya muncul di penjualan bulan ini tidak bisa ditampilkan sekarang.' : null)
+    })
     return () => {
       live = false
     }
-  }, [month, attempt])
+  }, [month, outletId, attempt])
 
+  const base = sizeRows(list ?? [], unclassified)
   const set = async (size: string, countsAsBottle: boolean) => {
+    const wasUnset = base.find((r) => r.size === size)?.countsAsBottle === undefined
     setMessage(null)
     setOptimistic((o) => ({ ...o, [size]: countsAsBottle }))
     try {
       const fresh = await api.setBottleSize({ size, countsAsBottle })
-      setList(fresh)
-      setSettled((s) => ({ ...s, [size]: countsAsBottle }))
+      const saved = fresh.find((r) => r.size === size) ?? { size, variantCount: 0, countsAsBottle }
+      setList((prev) => withSaved(prev ?? [], saved))
+      if (wasUnset) setFocusSize(size)
     } catch (e) {
       setMessage(`Gagal menyimpan ${size}. Pengaturan dikembalikan. ${messageOf(e)}`)
     } finally {
@@ -142,7 +161,15 @@ export function BottleSizes({ month, onBack }: { month: string; onBack: () => vo
     }
   }
 
-  const rows = sizeRows(list ?? [], unclassified, settled).map((r) => (r.size in optimistic ? { ...r, countsAsBottle: optimistic[r.size] } : r))
+  // A size that was just set gets focus on its new switch (its Ya/Tidak buttons are gone).
+  useEffect(() => {
+    if (!focusSize) return
+    const row = [...document.querySelectorAll<HTMLElement>('[data-size-row]')].find((e) => e.dataset.sizeRow === focusSize)
+    row?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+    setFocusSize(null)
+  }, [focusSize, list])
+
+  const rows = keepOrder(base, order).map((r) => (r.size in optimistic ? { ...r, countsAsBottle: optimistic[r.size] } : r))
   return (
     <BottleSizesView
       rows={rows}

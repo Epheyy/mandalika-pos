@@ -62,7 +62,7 @@ export function WeeklyAchievementPage({ outletId, activeOutletId, outletName, co
   }, [screen, refetch])
   const back = () => void closeWeeklyScreen()
   if (screen === 'target') return <TargetEditor initialMonth={month} thisMonth={thisMonth} onBack={back} />
-  if (screen === 'ukuran') return <BottleSizes month={month} onBack={back} />
+  if (screen === 'ukuran') return <BottleSizes month={month} outletId={outletId} onBack={back} />
   return (
     <WeeklyAchievementView
       report={rq.data}

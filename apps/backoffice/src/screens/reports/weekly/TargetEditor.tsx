@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, type BottleTargetMonth } from '@mandalika/api'
 import { api } from '../../../api'
 import { useUnsavedChanges } from '../../../lib/useUnsavedChanges'
@@ -8,10 +8,11 @@ import { OverridesDialog } from './OverridesDialog'
 import { TargetEditorView } from './TargetEditorView'
 import { previousMonth } from './weeklyAchievement'
 import {
+  applyCopyResult,
+  applySaveResult,
   changedRows,
   clearedRows,
   dirtyItems,
-  fillFromPrevious,
   lastEditText,
   rowError,
   toDraft,
@@ -33,11 +34,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: string } | { state: 
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : 'Terjadi kesalahan.')
 const names = (rows: readonly { outletName: string }[]): string => rows.map((r) => r.outletName).join(', ')
+const isConflict = (e: unknown): boolean => e instanceof ApiError && e.status === 409
 
 /**
  * Atur target. The draft is the user's own copy of the month: nothing a refetch brings (there is no polling here) or
- * a failed save replaces it. A save sends only changed rows with the version they were read at; the server answers with
- * the fresh month, which becomes the new saved state.
+ * a failed save replaces it. While a save or a copy runs the grid is off, and its answer is applied only if the editor
+ * is still on that month and has not been reset since (the token), against the draft as it is by then.
  */
 export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
   const confirm = useConfirm()
@@ -52,13 +54,23 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
   const [copying, setCopying] = useState(false)
   const [overridesFor, setOverridesFor] = useState<string | null>(null)
 
+  // What an answer is checked against when it arrives: the month and draft now, and the reset counter.
+  const now = useRef({ month, token: 0, draft })
+  const inFlight = useRef<Promise<boolean> | null>(null)
+  useEffect(() => {
+    now.current = { ...now.current, month, draft }
+  })
+
   useEffect(() => {
     let live = true
+    now.current.token += 1
     setLoad({ state: 'loading' })
     setDraft([])
     setStatus('idle')
+    setMessage(undefined)
     setConflict(null)
     setCopyInfo(null)
+    setCopying(false)
     api.getBottleTargets(month).then(
       (saved) => {
         if (!live) return
@@ -69,16 +81,19 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
     )
     return () => {
       live = false
+      now.current.token += 1
     }
   }, [month, attempt])
 
   const saved = load.state === 'ready' ? load.saved.outlets : []
   const changed = changedRows(saved, draft)
   const dirty = changed.length > 0
+  const saving = status === 'saving'
+  const busy = saving || copying
   const errors = Object.fromEntries(draft.flatMap((r) => { const e = rowError(r, month); return e ? [[r.outletId, e] as const] : [] }))
   const bad = draft.filter((r) => errors[r.outletId])
   let blockedReason: string | null = null
-  if (conflict) blockedReason = 'Muat ulang dulu: data sudah diubah orang lain.'
+  if (conflict) blockedReason = conflict
   else if (bad.length > 0) blockedReason = `Perbaiki ${bad.length} baris dulu: ${names(bad)}.`
 
   const askDiscard = useCallback(
@@ -86,7 +101,9 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
       (await confirm({ title, consequence: 'Target yang diubah belum disimpan. Kalau dilanjutkan, perubahan ini hilang.', confirmLabel, cancelLabel: 'Lanjut edit', tone: 'danger' })).confirmed,
     [confirm],
   )
-  useUnsavedChanges(dirty, () => askDiscard())
+  // A save on its way counts as unsaved work: leaving waits for it, and only a failed one asks.
+  const askLeave = async (): Promise<boolean> => ((inFlight.current && (await inFlight.current)) ? true : askDiscard())
+  useUnsavedChanges(dirty || saving, askLeave)
 
   const changeMonth = async (next: string) => {
     if (next === month) return
@@ -99,7 +116,8 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
     setAttempt((n) => n + 1)
   }
 
-  const save = async () => {
+  /** Resolves true when the draft was stored. */
+  const doSave = async (): Promise<boolean> => {
     const cleared = clearedRows(saved, draft)
     if (cleared.length > 0) {
       const ok = await confirm({
@@ -109,41 +127,73 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
         cancelLabel: 'Batal',
         tone: 'danger',
       })
-      if (!ok.confirmed) return
+      if (!ok.confirmed) return false
     }
+    const req = { month, token: now.current.token }
     setStatus('saving')
     setMessage(undefined)
+    let result: Parameters<typeof applySaveResult>[2]
     try {
-      const fresh = await api.saveBottleTargets({ month, items: dirtyItems(saved, draft) })
-      setLoad({ state: 'ready', saved: fresh })
-      setDraft(toDraft(fresh.outlets))
+      result = { kind: 'ok', fresh: await api.saveBottleTargets({ month, items: dirtyItems(saved, draft) }) }
+    } catch (e) {
+      result = isConflict(e) ? { kind: 'conflict', message: messageOf(e) } : { kind: 'error', message: `Gagal menyimpan. ${messageOf(e)}` }
+    }
+    const out = applySaveResult(now.current, req, result)
+    if (out.kind === 'ignored') return false
+    if (out.kind === 'saved') {
+      setLoad({ state: 'ready', saved: { month, outlets: out.saved } })
+      setDraft(out.draft)
+      setCopyInfo(null)
+      setConflict(null)
       setStatus('saved')
       setMessage('Target disimpan.')
-    } catch (e) {
-      // The draft stays as it is; a 409 means someone else saved first, and nothing of this save was stored.
-      if (e instanceof ApiError && e.status === 409) setConflict(e.message)
-      setStatus('error')
-      setMessage(e instanceof ApiError && e.status === 409 ? 'Target belum tersimpan.' : `Gagal menyimpan. ${messageOf(e)}`)
+      return true
     }
+    // The draft stays as it is; on a conflict nothing of this save was stored.
+    if (out.kind === 'conflict') {
+      setConflict(out.message)
+      setStatus('idle')
+    } else {
+      setStatus('error')
+      setMessage(out.message)
+    }
+    return false
+  }
+  const save = () => {
+    const p = doSave()
+    inFlight.current = p
+    void p.finally(() => {
+      if (inFlight.current === p) inFlight.current = null
+    })
   }
 
   const copy = async () => {
     const from = previousMonth(month)
+    const req = { month, token: now.current.token }
     setCopying(true)
     setCopyInfo(null)
+    let result: Parameters<typeof applyCopyResult>[2]
     try {
-      const previous = await api.getBottleTargets(from)
-      const r = fillFromPrevious(draft, previous.outlets)
-      if (r.filled === 0) setCopyInfo(`Tidak ada yang bisa disalin dari ${monthLabel(from)}.`)
-      else {
-        setDraft(r.draft)
-        setCopyInfo(`${r.filled} outlet terisi. Periksa lalu simpan.`)
-      }
+      result = { kind: 'ok', previous: (await api.getBottleTargets(from)).outlets }
     } catch (e) {
-      setCopyInfo(`Gagal membaca ${monthLabel(from)}. Tidak ada yang diubah. ${messageOf(e)}`)
-    } finally {
-      setCopying(false)
+      result = { kind: 'error', message: `Gagal membaca ${monthLabel(from)}. Tidak ada yang diubah. ${messageOf(e)}` }
     }
+    const out = applyCopyResult(now.current, req, result)
+    if (out.kind === 'ignored') return
+    setCopying(false)
+    if (out.kind === 'filled') {
+      setDraft(out.draft)
+      setCopyInfo(`${out.filled} outlet terisi. Periksa lalu simpan.`)
+    } else {
+      setCopyInfo(out.kind === 'none' ? `Tidak ada yang bisa disalin dari ${monthLabel(from)}.` : out.message)
+    }
+  }
+
+  const discard = () => {
+    setDraft(toDraft(saved))
+    setCopyInfo(null)
+    setStatus('idle')
+    setMessage(undefined)
   }
 
   const row = draft.find((r) => r.outletId === overridesFor) ?? null
@@ -163,12 +213,13 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
       conflict={conflict}
       copyInfo={copyInfo}
       copying={copying}
+      busy={busy}
       onMonth={(m) => void changeMonth(m)}
       onValue={(id, g, t) => setDraft((d) => withValue(d, id, g, t))}
       onOpenOverrides={setOverridesFor}
       onCopy={() => void copy()}
-      onSave={() => void save()}
-      onDiscard={() => setDraft(toDraft(saved))}
+      onSave={save}
+      onDiscard={discard}
       onReload={() => void reload()}
       onRetry={() => setAttempt((n) => n + 1)}
       onBack={onBack}

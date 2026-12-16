@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { BottleTargetRow } from '@mandalika/api'
+import type { BottleTargetMonth, BottleTargetRow } from '@mandalika/api'
 import {
+  addOverride,
+  applyCopyResult,
+  applySaveResult,
   baseTarget,
   changedRows,
   clearedRows,
   dirtyItems,
   fillFromPrevious,
+  invalidGroups,
   lastEditText,
   overrideDateLabel,
   parseTarget,
@@ -30,7 +34,7 @@ describe('parseTarget', () => {
     expect(parseTarget('100.000')).toBe(100000)
   })
   it('refuses decimals, negatives, text, bad grouping and anything above the limit', () => {
-    for (const bad of ['12,5', '12.5', '-1', 'abc', '', '1.25', '1e3', '100001', '100.001', '1,250', '+5']) expect(parseTarget(bad)).toBeNull()
+    for (const bad of ['12,5', '12.5', '-1', 'abc', '', '1.25', '1e3', '100001', '100.001', '1,250', '+5', '0.001', '000.012']) expect(parseTarget(bad)).toBeNull()
   })
 })
 
@@ -143,5 +147,73 @@ describe('lastEditText', () => {
     expect(lastEditText(rows)).toMatch(/^Terakhir diubah oleh Budi, 12 Des 2026/)
     expect(lastEditText([unsetRow()])).toBeNull()
     expect(lastEditText([row({ updatedAt: '2026-12-10T08:00:00Z' })])).toMatch(/^Terakhir diubah 10 Des 2026/)
+  })
+})
+
+describe('late answers', () => {
+  const fresh = (month: string, version = 4): BottleTargetMonth => ({ month, outlets: [row({ version, target: { ...plan, monThu: 99 } }), unsetRow('b')] })
+  const now = (over: Partial<{ month: string; token: number }> = {}, draft = toDraft([row(), unsetRow('b')])) => ({ month: M, token: 2, draft, ...over })
+  const req = { month: M, token: 2 }
+
+  it('applies a save made for this month and this token: the fresh data becomes saved and draft', () => {
+    const out = applySaveResult(now(), req, { kind: 'ok', fresh: fresh(M) })
+    expect(out.kind).toBe('saved')
+    if (out.kind === 'saved') {
+      expect(out.saved[0].version).toBe(4)
+      expect(out.draft[0].values.monThu).toBe('99')
+    }
+  })
+  it('ignores a late save for another month, or from before a reload (old token)', () => {
+    expect(applySaveResult(now({ month: '2026-11' }), req, { kind: 'ok', fresh: fresh(M) }).kind).toBe('ignored')
+    expect(applySaveResult(now({ token: 3 }), req, { kind: 'ok', fresh: fresh(M) }).kind).toBe('ignored')
+    expect(applySaveResult(now(), req, { kind: 'ok', fresh: fresh('2026-09') }).kind).toBe('ignored')
+  })
+  it('ignores a late conflict or failure too, and passes a current one on with its message', () => {
+    expect(applySaveResult(now({ token: 3 }), req, { kind: 'conflict', message: 'x' }).kind).toBe('ignored')
+    expect(applySaveResult(now({ month: '2026-11' }), req, { kind: 'error', message: 'x' }).kind).toBe('ignored')
+    expect(applySaveResult(now(), req, { kind: 'conflict', message: 'Sudah diubah.' })).toEqual({ kind: 'conflict', message: 'Sudah diubah.' })
+    expect(applySaveResult(now(), req, { kind: 'error', message: 'Gagal.' })).toEqual({ kind: 'failed', message: 'Gagal.' })
+  })
+  it('computes a copy from the draft as it is now, not as it was at the click', () => {
+    const previous = [row({ outletId: 'b', outletName: 'Outlet B' })]
+    const typedMeanwhile = withValue(toDraft([row(), unsetRow('b')]), 'b', 'friday', '7')
+    const out = applyCopyResult(now({}, typedMeanwhile), req, { kind: 'ok', previous })
+    // B already has something typed now, so it is no longer "empty" and is left alone.
+    expect(out).toEqual({ kind: 'none' })
+    const empty = applyCopyResult(now(), req, { kind: 'ok', previous })
+    expect(empty.kind).toBe('filled')
+    if (empty.kind === 'filled') expect(empty.filled).toBe(1)
+  })
+  it('ignores a late copy, and reports a failed one without a draft', () => {
+    expect(applyCopyResult(now({ month: '2026-11' }), req, { kind: 'ok', previous: [] }).kind).toBe('ignored')
+    expect(applyCopyResult(now({ token: 9 }), req, { kind: 'error', message: 'x' }).kind).toBe('ignored')
+    expect(applyCopyResult(now(), req, { kind: 'error', message: 'Gagal.' })).toEqual({ kind: 'failed', message: 'Gagal.' })
+  })
+})
+
+describe('addOverride', () => {
+  const r = toDraft([row()])[0]
+  it('adds or replaces a date with a valid number', () => {
+    expect(addOverride(r, '2026-10-10', '25')).toEqual({ ok: true, overrides: { '2026-10-10': 25 } })
+    expect(addOverride(r, '2026-10-10', '1.250')).toEqual({ ok: true, overrides: { '2026-10-10': 1250 } })
+  })
+  it('refuses a bad number, and any number while the four daily targets are not complete', () => {
+    expect(addOverride(r, '2026-10-10', '12,5')).toEqual({ ok: false, reason: 'number' })
+    expect(addOverride(r, '2026-10-10', '')).toEqual({ ok: false, reason: 'number' })
+    expect(addOverride(toDraft([unsetRow()])[0], '2026-10-10', '5')).toEqual({ ok: false, reason: 'plan' })
+  })
+})
+
+describe('invalidGroups', () => {
+  it('flags only the empty or wrong fields of a row with an error', () => {
+    const partly = withValue(toDraft([unsetRow()]), 'b', 'friday', '10')[0]
+    expect(invalidGroups(partly)).toEqual(['monThu', 'saturday', 'sunday'])
+    const bad = withValue(toDraft([row()]), 'a', 'sunday', '12,5')[0]
+    expect(invalidGroups(bad)).toEqual(['sunday'])
+  })
+  it('flags nothing for a clean row, an unset row, or an error that is about an exception', () => {
+    expect(invalidGroups(toDraft([row()])[0])).toEqual([])
+    expect(invalidGroups(toDraft([unsetRow()])[0])).toEqual([])
+    expect(invalidGroups(withOverrides(toDraft([row()]), 'a', { '2026-11-02': 5 })[0])).toEqual([])
   })
 })

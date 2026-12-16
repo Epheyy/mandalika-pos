@@ -25,6 +25,7 @@ const props = (over: Partial<TargetEditorViewProps> = {}): TargetEditorViewProps
   conflict: null,
   copyInfo: null,
   copying: false,
+  busy: false,
   onMonth: () => {},
   onValue: () => {},
   onOpenOverrides: () => {},
@@ -81,7 +82,9 @@ describe('TargetEditorView', () => {
       blockedReason: 'Perbaiki 1 baris dulu: Outlet B.',
     })
     expect(out).toContain('Outlet B: Isi keempat target harian.')
-    expect(out).toContain('aria-invalid="true"')
+    // Only the three empty fields are wrong; the one that is filled is not.
+    expect(out.match(/aria-invalid="true"/g)).toHaveLength(3)
+    expect(out).toMatch(/aria-label="Outlet B, J Jumat"(?![^>]*aria-invalid)/)
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Simpan perubahan<\/button>/)
     expect(out).toMatch(/<button[^>]*aria-describedby="[^"]+"[^>]*>Simpan perubahan<\/button>/)
     expect(out).toContain('Perbaiki 1 baris dulu: Outlet B.')
@@ -94,15 +97,40 @@ describe('TargetEditorView', () => {
     expect(out).toContain('Simpan perubahan')
   })
 
-  it('keeps the draft in view on a conflict and offers Muat ulang with the server message', () => {
-    const out = view({ changed: ['Outlet A'], conflict: 'Target sudah diubah orang lain.', blockedReason: 'Muat ulang dulu: data sudah diubah orang lain.', status: 'error', message: 'Target belum tersimpan.' })
-    expect(out).toContain('Target sudah diubah orang lain.')
+  it('says a conflict once, with the server text and Muat ulang, keeps the draft and ties Simpan to that line', () => {
+    const out = view({ changed: ['Outlet A'], conflict: 'Target sudah diubah orang lain.', blockedReason: 'Target sudah diubah orang lain.' })
+    expect(out.match(/Target sudah diubah orang lain\./g)).toHaveLength(1)
     expect(out).toContain('Muat ulang')
+    expect(out).toContain('1 perubahan belum disimpan')
     expect(out).toContain('aria-label="Outlet A, S-K Senin–Kamis"')
+    const id = out.match(/<p id="([^"]+)" role="alert"[^>]*>Target sudah diubah/)?.[1]
+    expect(id).toBeTruthy()
+    expect(out).toContain(`aria-describedby="${id}"`)
+  })
+
+  it('turns the grid, month, copy and discard off while a save or copy runs', () => {
+    const out = view({ busy: true, changed: ['Outlet A'] })
+    expect(out.match(/<input[^>]*disabled=""/g)).toHaveLength(8)
+    expect(out).toMatch(/<select[^>]*disabled=""/)
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Salin dari bulan lalu<\/button>/)
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Batalkan perubahan<\/button>/)
+    expect(out).toMatch(/<button[^>]*aria-label="Pengecualian tanggal Outlet A[^>]*disabled=""/)
+    const idle = view({ changed: ['Outlet A'] })
+    expect(idle.match(/<input[^>]*disabled=""/g)).toBeNull()
+    expect(idle).not.toMatch(/<button[^>]*disabled=""[^>]*>Batalkan perubahan<\/button>/)
+  })
+
+  it('names the exceptions button with its visible text, shows a dash as the empty placeholder and says what to do with no outlets', () => {
+    const out = view()
+    expect(out).toContain('aria-label="Pengecualian tanggal Outlet A: 1 tanggal: 9 Okt = 30"')
+    expect(out).toContain('placeholder="–"')
+    const none = view({ rows: [] })
+    expect(none).toContain('Belum ada outlet aktif')
+    expect(none).toContain('Pengaturan &gt; Outlet &amp; Gudang')
   })
 
   it('disables the copy button while loading the previous month and says what it did', () => {
-    expect(view({ copying: true })).toMatch(/<button[^>]*disabled=""[^>]*>Salin dari bulan lalu<\/button>/)
+    expect(view({ copying: true, busy: true })).toMatch(/<button[^>]*disabled=""[^>]*>Salin dari bulan lalu<\/button>/)
     expect(view({ copyInfo: '1 outlet terisi. Periksa lalu simpan.' })).toContain('1 outlet terisi. Periksa lalu simpan.')
     expect(view({ state: 'loading', rows: [] })).toMatch(/<button[^>]*disabled=""[^>]*>Salin dari bulan lalu<\/button>/)
   })
@@ -123,7 +151,8 @@ describe('OverridesDialog', () => {
     expect(out).toContain('aria-label="Hapus pengecualian Jum, 9 Oktober"')
     expect(out).toContain('Target biasa hari itu: 12 botol.')
     expect(out).toContain('baru tersimpan setelah Anda menekan Simpan')
-    expect(out).toContain('(sudah ada)')
+    expect(out).toContain('· ada')
+    expect(out).not.toContain('(sudah ada)')
   })
   it('asks for the four daily targets first when the row has no plan, and renders nothing without a row', () => {
     const empty = { ...row, values: { monThu: '', friday: '', saturday: '', sunday: '' }, overrides: {} }

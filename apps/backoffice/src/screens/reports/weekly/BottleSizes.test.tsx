@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { BottleSize } from '@mandalika/api'
 import { BottleSizesView, type BottleSizesViewProps } from './BottleSizes'
-import { sizeRows } from './sizeList'
+import { keepOrder, sizeRows } from './sizeList'
 
 const list: BottleSize[] = [
   { size: '100ml EXTRAIT', variantCount: 13, countsAsBottle: true },
@@ -15,16 +15,30 @@ describe('sizeRows', () => {
   it('puts sizes without a setting first, then sorts by name', () => {
     expect(sizeRows(list, []).map((r) => r.size)).toEqual(['120ml HAMPERS', '10ml ATOMIZER', '15ml LEATHER', '100ml EXTRAIT'])
   })
-  it('adds the month\'s unclassified sizes that no product carries, once, tagged and with no variants', () => {
+  it('adds the month\'s unclassified sizes that no product carries, once', () => {
     const rows = sizeRows(list, ['500ML', '120ml HAMPERS', '500ML'])
-    const extra = rows.filter((r) => r.onlyInSales)
-    expect(extra).toEqual([{ size: '500ML', variantCount: 0, countsAsBottle: undefined, onlyInSales: true }])
+    expect(rows.filter((r) => r.size === '500ML')).toEqual([{ size: '500ML', variantCount: 0, countsAsBottle: undefined, onlyInSales: true }])
     expect(rows).toHaveLength(5)
   })
-  it('remembers what was chosen for such a size in this session', () => {
-    const rows = sizeRows(list, ['500ML'], { '500ML': true })
-    expect(rows.find((r) => r.size === '500ML')?.countsAsBottle).toBe(true)
-    expect(rows[0].size).toBe('120ml HAMPERS')
+  it('tags a size with no variants as only in sales, also after the server has stored a setting for it', () => {
+    const rows = sizeRows([...list, { size: '500ML', variantCount: 0, countsAsBottle: true }], [])
+    expect(rows.find((r) => r.size === '500ML')).toMatchObject({ onlyInSales: true, countsAsBottle: true })
+    expect(rows.find((r) => r.size === '120ml HAMPERS')?.onlyInSales).toBe(false)
+  })
+})
+
+describe('keepOrder', () => {
+  it('keeps the order the screen opened with, so a row does not jump away under the pointer after a choice', () => {
+    const opened = sizeRows(list, ['500ML']).map((r) => r.size)
+    const afterChoice = sizeRows(list.map((s) => (s.size === '120ml HAMPERS' ? { ...s, countsAsBottle: true } : s)), ['500ML'])
+    // By the sort rules the chosen size would drop below the unset one; kept order says otherwise.
+    expect(afterChoice[0].size).toBe('500ML')
+    expect(keepOrder(afterChoice, opened).map((r) => r.size)).toEqual(opened)
+  })
+  it('puts a size that was not there at the start last, and tolerates a missing order', () => {
+    const rows = sizeRows(list, [])
+    expect(keepOrder(rows, ['100ml EXTRAIT']).map((r) => r.size)[0]).toBe('100ml EXTRAIT')
+    expect(keepOrder(rows, null)).toEqual(rows)
   })
 })
 

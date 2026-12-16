@@ -1,6 +1,6 @@
 // Atur target: the editable draft of one month's daily bottle targets, and everything that decides what may be saved.
 // Pure; the screen only renders it and talks to the API.
-import type { BottleTarget, BottleTargetRow, BottleTargetSave } from '@mandalika/api'
+import type { BottleTarget, BottleTargetMonth, BottleTargetRow, BottleTargetSave } from '@mandalika/api'
 import { DAY_GROUPS, fullWeekTarget, monthDates, monthTarget, plannedTarget, type BottlePlan, type DayGroup } from './weeklyAchievement'
 import { GROUP_SHORT } from './weeklyView'
 
@@ -18,7 +18,7 @@ export interface DraftRow {
 }
 
 const PLAIN = /^\d+$/
-const GROUPED = /^\d{1,3}(\.\d{3})+$/
+const GROUPED = /^[1-9]\d{0,2}(\.\d{3})+$/
 
 /** "1250" and "1.250" are 1250; decimals, signs, text and anything above 100.000 are refused (null). */
 export function parseTarget(text: string): number | null {
@@ -156,4 +156,61 @@ export function lastEditText(rows: readonly BottleTargetRow[]): string | null {
   if (!last?.updatedAt) return null
   const when = stamp.format(new Date(last.updatedAt))
   return last.updatedByName ? `Terakhir diubah oleh ${last.updatedByName}, ${when}` : `Terakhir diubah ${when}`
+}
+
+/** The fields of a row to mark as wrong: the empty or unparsable ones, but only while the row is half done or has exceptions without a plan. */
+export function invalidGroups(row: DraftRow): DayGroup[] {
+  const bad = DAY_GROUPS.filter((g) => row.values[g].trim() === '' || parseTarget(row.values[g]) === null)
+  const unset = bad.length === 4 && Object.keys(row.overrides).length === 0
+  return unset || bad.length === 0 ? [] : bad
+}
+
+export type AddOverride = { ok: true; overrides: Record<string, number> } | { ok: false; reason: 'number' | 'plan' }
+
+/** Add (or replace) one date. Refused while the number is not valid, or the four daily targets are not complete. */
+export function addOverride(row: DraftRow, date: string, text: string): AddOverride {
+  const value = parseTarget(text)
+  if (value === null) return { ok: false, reason: 'number' }
+  if (baseTarget(row, date) === null) return { ok: false, reason: 'plan' }
+  return { ok: true, overrides: { ...row.overrides, [date]: value } }
+}
+
+// ---- answers that arrive late -------------------------------------------------------------------------------
+// A save or a copy is a request for one month at one moment. Its answer may only be applied while the editor is still
+// on that month and nothing has reset it since (a month switch, a reload): the token counts those resets.
+
+export interface RequestTag {
+  month: string
+  token: number
+}
+export interface EditorNow extends RequestTag {
+  draft: readonly DraftRow[]
+}
+const isStale = (now: RequestTag, req: RequestTag): boolean => now.month !== req.month || now.token !== req.token
+
+export type SaveResult = { kind: 'ok'; fresh: BottleTargetMonth } | { kind: 'conflict'; message: string } | { kind: 'error'; message: string }
+export type SaveOutcome =
+  | { kind: 'ignored' }
+  | { kind: 'saved'; saved: BottleTargetRow[]; draft: DraftRow[] }
+  | { kind: 'conflict'; message: string }
+  | { kind: 'failed'; message: string }
+
+export function applySaveResult(now: EditorNow, req: RequestTag, result: SaveResult): SaveOutcome {
+  if (isStale(now, req)) return { kind: 'ignored' }
+  if (result.kind === 'ok') {
+    if (result.fresh.month !== req.month) return { kind: 'ignored' }
+    return { kind: 'saved', saved: result.fresh.outlets, draft: toDraft(result.fresh.outlets) }
+  }
+  return result.kind === 'conflict' ? { kind: 'conflict', message: result.message } : { kind: 'failed', message: result.message }
+}
+
+export type CopyResult = { kind: 'ok'; previous: readonly BottleTargetRow[] } | { kind: 'error'; message: string }
+export type CopyOutcome = { kind: 'ignored' } | { kind: 'none' } | { kind: 'filled'; draft: DraftRow[]; filled: number } | { kind: 'failed'; message: string }
+
+/** What a finished copy does to the draft as it is NOW (not as it was when the button was pressed). */
+export function applyCopyResult(now: EditorNow, req: RequestTag, result: CopyResult): CopyOutcome {
+  if (isStale(now, req)) return { kind: 'ignored' }
+  if (result.kind === 'error') return { kind: 'failed', message: result.message }
+  const r = fillFromPrevious(now.draft, result.previous)
+  return r.filled === 0 ? { kind: 'none' } : { kind: 'filled', draft: r.draft, filled: r.filled }
 }
