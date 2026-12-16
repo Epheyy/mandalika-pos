@@ -36,7 +36,7 @@ func firstSaleDate(outlet string) string {
 // Outlets: the active ones in scope plus inactive ones with bottles in the month, by name. startDate
 // is the outlet's first non-cancelled business day ever, today is business_date_at(outlet, now())
 // and todayClosed means a closed shift dated today exists and no open one does.
-// unclassifiedSizes lists labels with no bottle_sizes row that sit on an active variant of a sellable
+// unclassifiedSizes lists labels with no bottle_sizes row that sit on an active variant of an active, sellable
 // product or on a sale line of the month in scope.
 func (r *Repo) WeeklyAchievement(ctx context.Context, all bool, outletIDs []string, month time.Time) (api.WeeklyAchievementReport, error) {
 	from := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)

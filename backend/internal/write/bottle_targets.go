@@ -30,14 +30,14 @@ func IsBottleTargetInvalid(err error) bool {
 	return errors.As(err, &e)
 }
 
-// BottleTargetIn is a target as it arrives from JSON. Day numbers are pointers and numbers floats so
-// that a missing day and a fractional number are refused with the 422 text, not read as 0 or rounded.
+// BottleTargetIn is a target as it arrives from JSON. Day numbers and exception values are pointers to floats so
+// that a missing or null value and a fractional number are refused with the 422 text, not read as 0 or rounded.
 type BottleTargetIn struct {
-	MonThu    *float64           `json:"monThu"`
-	Friday    *float64           `json:"friday"`
-	Saturday  *float64           `json:"saturday"`
-	Sunday    *float64           `json:"sunday"`
-	Overrides map[string]float64 `json:"overrides"`
+	MonThu    *float64            `json:"monThu"`
+	Friday    *float64            `json:"friday"`
+	Saturday  *float64            `json:"saturday"`
+	Sunday    *float64            `json:"sunday"`
+	Overrides map[string]*float64 `json:"overrides"`
 }
 
 // BottleTargetItem is one outlet of a save: Version is the one the caller read (0 = no row seen) and
@@ -87,8 +87,7 @@ func checkBottleTarget(name string, first time.Time, in *BottleTargetIn) (checke
 		if err != nil || d.Before(first) || !d.Before(next) {
 			return c, badDay
 		}
-		v := in.Overrides[k]
-		n, ok := wholeTarget(&v)
+		n, ok := wholeTarget(in.Overrides[k]) // a JSON null is a nil pointer: refused, never read as 0
 		if !ok {
 			return c, badNum
 		}

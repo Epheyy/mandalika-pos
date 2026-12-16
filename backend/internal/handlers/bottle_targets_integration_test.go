@@ -236,6 +236,8 @@ func runBottleTargets(t *testing.T, pool *pgxpool.Pool, outA, outB, outC, userID
 			"missing day":         {`{"monThu":1,"saturday":1,"sunday":1,"overrides":{}}`, num},
 			"override next month": {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"2026-11-01":3}}`, day},
 			"override negative":   {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"2026-10-05":-1}}`, num},
+			"override null":       {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"2026-10-06":null}}`, num},
+			"day null":            {`{"monThu":null,"friday":1,"saturday":1,"sunday":1,"overrides":{}}`, num},
 			"override fractional": {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"2026-10-05":1.5}}`, num},
 			"override not a date": {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"2026-10-32":3}}`, day},
 			"override junk key":   {`{"monThu":1,"friday":1,"saturday":1,"sunday":1,"overrides":{"nope":3}}`, day},
@@ -299,8 +301,12 @@ func runBottleTargets(t *testing.T, pool *pgxpool.Pool, outA, outB, outC, userID
 			}
 			return r.Data
 		}
+		var seeded int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM bottle_sizes`).Scan(&seeded); err != nil {
+			t.Fatal(err)
+		}
 		list := sizes(admin("GET", "/bottle-sizes", ""))
-		if len(list) != 20 || list[0].Size != "33ml UNSEEN" || list[0].VariantCount != 2 || list[0].CountsAsBottle != nil {
+		if len(list) != seeded+1 || list[0].Size != "33ml UNSEEN" || list[0].VariantCount != 2 || list[0].CountsAsBottle != nil {
 			t.Fatalf("unset size must come first with its variant count: %+v", list[0])
 		}
 		for i := 1; i < len(list); i++ {
@@ -333,7 +339,7 @@ func runBottleTargets(t *testing.T, pool *pgxpool.Pool, outA, outB, outC, userID
 			t.Fatalf("unclassified size counted: %v", b)
 		}
 		list = sizes(admin("PUT", "/bottle-sizes", `{"size":"33ml UNSEEN","countsAsBottle":true}`))
-		if list[0].Size == "33ml UNSEEN" || len(list) != 20 {
+		if list[0].Size == "33ml UNSEEN" || len(list) != seeded+1 {
 			t.Fatalf("set size still unset first: %+v", list[0])
 		}
 		if b := bottles(); !reflect.DeepEqual(b, map[string]int{"2026-10-04": 2}) {
