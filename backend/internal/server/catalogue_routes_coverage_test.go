@@ -105,7 +105,8 @@ func TestBottleTargetRoutesAreGuarded(t *testing.T) {
 	allNoPerm := token("manager", nil, coverage.Coverage{All: true})
 	admin := token("admin", nil, coverage.Coverage{})
 
-	// An empty month or body makes a handler that is reached answer 400 before any database access.
+	// An empty body or month makes a reached handler that takes input answer 400 before any database access;
+	// GET /bottle-sizes takes no input, so a reached one fails on the harness's unreachable database (not 403/404).
 	wide := []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/bottle-targets"},
 		{http.MethodPut, "/api/v1/bottle-targets"},

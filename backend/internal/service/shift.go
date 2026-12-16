@@ -219,9 +219,10 @@ func (s *OrderService) OpenShiftTx(ctx context.Context, tx pgx.Tx, in OpenShiftI
 	// Serialize concurrent opens at one outlet: the count-then-insert below is a race
 	// without it (A04). FOR NO KEY UPDATE still conflicts with itself, but not with
 	// the FOR KEY SHARE every order/shift/cash_flow insert takes on this row, so
-	// sales are never blocked by an open. Only the bottle target save (write/bottle_targets.go)
-	// also locks outlet rows, in id order and with no other lock held, so there is no lock-order cycle
-	// with the transfer paths (transfer row, then stock rows).
+	// sales are never blocked by an open. The only other explicit row lock on outlets is the
+	// bottle target save (write/bottle_targets.go; plain UPDATEs lock rows too), taken in id order
+	// with no other lock held, so there is no lock-order cycle with the transfer paths (transfer
+	// row, then stock rows).
 	var locked int
 	switch err := tx.QueryRow(ctx, `SELECT 1 FROM outlets WHERE id=$1 FOR NO KEY UPDATE`, in.OutletID).Scan(&locked); {
 	case errors.Is(err, pgx.ErrNoRows):

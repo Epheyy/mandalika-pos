@@ -2,6 +2,7 @@ package read
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -108,8 +109,14 @@ SELECT json_build_object(
       UNION
       SELECT l.size FROM lines l
     ) x(size) WHERE NOT EXISTS (SELECT 1 FROM bottle_sizes bs WHERE bs.size = x.size)))`, counted, notFree, firstSaleDate("sh"))
-	v, err := oneJSON[api.WeeklyAchievementReport](ctx, r.Pool, sql,
-		all, ids, from.Format("2006-01-02"), from.AddDate(0, 1, 0).Format("2006-01-02"))
+	// JIT off (jitOffSQL): the planner costs this over the JIT threshold, and compiling cost more than it
+	// saved on the 1M-order load copy (all outlets 1.4-1.7 s with JIT, 0.94-1.03 s without).
+	raw, err := rawJSONBatch(ctx, r.Pool, jitOffSQL, sql,
+		[]any{all, ids, from.Format("2006-01-02"), from.AddDate(0, 1, 0).Format("2006-01-02")})
+	var v api.WeeklyAchievementReport
+	if err == nil {
+		err = json.Unmarshal(raw, &v)
+	}
 	if err != nil {
 		return v, fmt.Errorf("weekly achievement: %w", err)
 	}
