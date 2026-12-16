@@ -9,6 +9,7 @@ import { TargetEditorView } from './TargetEditorView'
 import { previousMonth } from './weeklyAchievement'
 import {
   applyCopyResult,
+  discardAction,
   applySaveResult,
   changedRows,
   clearedRows,
@@ -53,6 +54,7 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
   const [copyInfo, setCopyInfo] = useState<string | null>(null)
   const [copying, setCopying] = useState(false)
   const [overridesFor, setOverridesFor] = useState<string | null>(null)
+  const [waitingToLeave, setWaitingToLeave] = useState(false)
 
   // What an answer is checked against when it arrives: the month and draft now, and the reset counter.
   const now = useRef({ month, token: 0, draft })
@@ -102,7 +104,16 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
     [confirm],
   )
   // A save on its way counts as unsaved work: leaving waits for it, and only a failed one asks.
-  const askLeave = async (): Promise<boolean> => ((inFlight.current && (await inFlight.current)) ? true : askDiscard())
+  const askLeave = async (): Promise<boolean> => {
+    const running = inFlight.current
+    if (running) {
+      setWaitingToLeave(true)
+      const stored = await running
+      setWaitingToLeave(false)
+      if (stored) return true
+    }
+    return askDiscard()
+  }
   useUnsavedChanges(dirty || saving, askLeave)
 
   const changeMonth = async (next: string) => {
@@ -190,6 +201,7 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
   }
 
   const discard = () => {
+    if (discardAction(conflict) === 'reload') return setAttempt((n) => n + 1)
     setDraft(toDraft(saved))
     setCopyInfo(null)
     setStatus('idle')
@@ -214,6 +226,7 @@ export function TargetEditor({ initialMonth, thisMonth, onBack }: Props) {
       copyInfo={copyInfo}
       copying={copying}
       busy={busy}
+      waitingToLeave={waitingToLeave}
       onMonth={(m) => void changeMonth(m)}
       onValue={(id, g, t) => setDraft((d) => withValue(d, id, g, t))}
       onOpenOverrides={setOverridesFor}

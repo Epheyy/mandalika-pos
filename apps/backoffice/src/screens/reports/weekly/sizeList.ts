@@ -27,6 +27,17 @@ export function sizeRows(list: readonly BottleSize[], unclassified: readonly str
   return rows.sort((a, b) => unsetFirst(a) - unsetFirst(b) || byName.compare(a.size, b.size))
 }
 
+/**
+ * Put sizes that arrived after the screen opened into its fixed order: after the last size that has no setting yet
+ * (they are unset too), so nothing already shown moves. Sizes already in the order are left alone.
+ */
+export function addToOrder(order: readonly string[], arrived: readonly string[], isUnset: (size: string) => boolean): string[] {
+  const fresh = arrived.filter((s, i) => !order.includes(s) && arrived.indexOf(s) === i)
+  if (fresh.length === 0) return [...order]
+  const lastUnset = order.reduce((at, s, i) => (isUnset(s) ? i : at), -1)
+  return [...order.slice(0, lastUnset + 1), ...fresh, ...order.slice(lastUnset + 1)]
+}
+
 /** The rows in the order the screen opened with; a size not in it goes last. A row never moves because of a choice, so a second click cannot hit the next size. */
 export function keepOrder(rows: readonly SizeRow[], order: readonly string[] | null): SizeRow[] {
   if (!order) return [...rows]

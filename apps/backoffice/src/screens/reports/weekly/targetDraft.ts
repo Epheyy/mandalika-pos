@@ -165,6 +165,9 @@ export function invalidGroups(row: DraftRow): DayGroup[] {
   return unset || bad.length === 0 ? [] : bad
 }
 
+/** "Batalkan perubahan": after a conflict the saved data is out of date, so it reloads the month instead of only resetting the draft. */
+export const discardAction = (conflict: string | null): 'reload' | 'reset' => (conflict === null ? 'reset' : 'reload')
+
 export type AddOverride = { ok: true; overrides: Record<string, number> } | { ok: false; reason: 'number' | 'plan' }
 
 /** Add (or replace) one date. Refused while the number is not valid, or the four daily targets are not complete. */

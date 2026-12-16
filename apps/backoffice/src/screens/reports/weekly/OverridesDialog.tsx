@@ -76,7 +76,10 @@ function Body({ row, month, onChange, onClose }: Props & { row: DraftRow }) {
               value={text}
               aria-invalid={error ? true : undefined}
               aria-describedby={`${uid}-hint`}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                setRefused(false)
+              }}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return
                 e.preventDefault()

@@ -26,6 +26,7 @@ const props = (over: Partial<TargetEditorViewProps> = {}): TargetEditorViewProps
   copyInfo: null,
   copying: false,
   busy: false,
+  waitingToLeave: false,
   onMonth: () => {},
   onValue: () => {},
   onOpenOverrides: () => {},
@@ -115,9 +116,19 @@ describe('TargetEditorView', () => {
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Salin dari bulan lalu<\/button>/)
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Batalkan perubahan<\/button>/)
     expect(out).toMatch(/<button[^>]*aria-label="Pengecualian tanggal Outlet A[^>]*disabled=""/)
+    // Simpan too: a save answering after a copy would wipe the copied rows.
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Simpan perubahan<\/button>/)
     const idle = view({ changed: ['Outlet A'] })
+    expect(idle).not.toMatch(/<button[^>]*disabled=""[^>]*>Simpan perubahan<\/button>/)
     expect(idle.match(/<input[^>]*disabled=""/g)).toBeNull()
     expect(idle).not.toMatch(/<button[^>]*disabled=""[^>]*>Batalkan perubahan<\/button>/)
+  })
+
+  it('says leaving waits for a running save', () => {
+    const waiting = view({ changed: ['Outlet A'], status: 'saving', busy: true, waitingToLeave: true })
+    expect(waiting).toContain('Menunggu simpan selesai sebelum keluar…')
+    expect(view({ changed: ['Outlet A'], status: 'saving', busy: true })).toContain('Menyimpan...')
+    expect(view({ changed: ['Outlet A'], status: 'saving', busy: true })).not.toContain('Menunggu simpan')
   })
 
   it('names the exceptions button with its visible text, shows a dash as the empty placeholder and says what to do with no outlets', () => {

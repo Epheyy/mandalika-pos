@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { BottleSize } from '@mandalika/api'
 import { api } from '../../../api'
@@ -8,7 +8,7 @@ import { MessageStrip } from '../../../ui/MessageStrip'
 import { PageHeader } from '../../../ui/PageHeader'
 import { Switch } from '../../../ui/Switch'
 import { formatCount } from '../../../lib/countLabel'
-import { keepOrder, sizeRows, type SizeRow } from './sizeList'
+import { addToOrder, keepOrder, sizeRows, type SizeRow } from './sizeList'
 
 export interface BottleSizesViewProps {
   rows: readonly SizeRow[]
@@ -128,23 +128,39 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
     let live = true
     setList(null)
     setLoadError(null)
-    const sizes = api.listBottleSizes().then((v) => ({ v }), (e: unknown) => ({ e }))
-    const month$ = api.getWeeklyAchievement(month).then((r) => r.unclassifiedSizes, () => null)
-    void Promise.all([sizes, month$]).then(([s, u]) => {
-      if (!live) return
-      if ('e' in s) return setLoadError(messageOf(s.e))
-      const extras = u ?? []
-      setList(s.v)
-      setUnclassified(extras)
-      setOrder(sizeRows(s.v, extras).map((r) => r.size))
-      setNote(u === null ? 'Ukuran yang hanya muncul di penjualan bulan ini tidak bisa ditampilkan sekarang.' : null)
-    })
+    setNote(null)
+    // The list shows as soon as it is there; the month's unclassified sizes join when they arrive, in whichever order.
+    let extras: string[] = []
+    let loaded = false
+    api.listBottleSizes().then(
+      (v) => {
+        if (!live) return
+        loaded = true
+        setList(v)
+        setOrder(sizeRows(v, extras).map((r) => r.size))
+      },
+      (e: unknown) => live && setLoadError(messageOf(e)),
+    )
+    api.getWeeklyAchievement(month).then(
+      (r) => {
+        if (!live) return
+        extras = r.unclassifiedSizes
+        setUnclassified(extras)
+        // After the last unset row already shown, so no row moves under the pointer.
+        if (loaded) setOrder((o) => (o ? addToOrder(o, extras, (s) => rowsRef.current.find((x) => x.size === s)?.countsAsBottle === undefined) : o))
+      },
+      () => live && setNote('Ukuran yang hanya muncul di penjualan bulan ini tidak bisa ditampilkan sekarang.'),
+    )
     return () => {
       live = false
     }
   }, [month, outletId, attempt])
 
   const base = sizeRows(list ?? [], unclassified)
+  const rowsRef = useRef(base)
+  useEffect(() => {
+    rowsRef.current = base
+  })
   const set = async (size: string, countsAsBottle: boolean) => {
     const wasUnset = base.find((r) => r.size === size)?.countsAsBottle === undefined
     setMessage(null)
@@ -152,7 +168,7 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
     try {
       const fresh = await api.setBottleSize({ size, countsAsBottle })
       const saved = fresh.find((r) => r.size === size) ?? { size, variantCount: 0, countsAsBottle }
-      setList((prev) => withSaved(prev ?? [], saved))
+      setList((prev) => (prev === null ? null : withSaved(prev, saved)))
       if (wasUnset) setFocusSize(size)
     } catch (e) {
       setMessage(`Gagal menyimpan ${size}. Pengaturan dikembalikan. ${messageOf(e)}`)
@@ -164,8 +180,12 @@ export function BottleSizes({ month, outletId, onBack }: Props) {
   // A size that was just set gets focus on its new switch (its Ya/Tidak buttons are gone).
   useEffect(() => {
     if (!focusSize) return
-    const row = [...document.querySelectorAll<HTMLElement>('[data-size-row]')].find((e) => e.dataset.sizeRow === focusSize)
-    row?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+    // Only when focus has nowhere else to be (the pressed button is gone): never pull it away from another row.
+    const active = document.activeElement
+    if (!active || active === document.body) {
+      const row = [...document.querySelectorAll<HTMLElement>('[data-size-row]')].find((e) => e.dataset.sizeRow === focusSize)
+      row?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+    }
     setFocusSize(null)
   }, [focusSize, list])
 

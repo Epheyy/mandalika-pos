@@ -34,6 +34,8 @@ export interface TargetEditorViewProps {
   copying: boolean
   /** A save or a copy is on its way: the grid, month, copy and discard are off meanwhile. */
   busy: boolean
+  /** Leaving is waiting for the running save to finish. */
+  waitingToLeave: boolean
   onMonth: (month: string) => void
   onValue: (outletId: string, group: DayGroup, text: string) => void
   onOpenOverrides: (outletId: string) => void
@@ -96,7 +98,8 @@ export function TargetEditorView(p: TargetEditorViewProps) {
         message={p.message}
         onSave={p.onSave}
         onDiscard={p.onDiscard}
-        saveDisabled={blocked}
+        saveDisabled={blocked || p.busy}
+        savingLabel={p.waitingToLeave ? 'Menunggu simpan selesai sebelum keluar…' : undefined}
         saveDescribedBy={hintId}
         discardDisabled={p.busy}
         notice={

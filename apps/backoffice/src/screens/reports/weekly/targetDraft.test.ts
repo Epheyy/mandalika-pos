@@ -7,6 +7,7 @@ import {
   baseTarget,
   changedRows,
   clearedRows,
+  discardAction,
   dirtyItems,
   fillFromPrevious,
   invalidGroups,
@@ -215,5 +216,12 @@ describe('invalidGroups', () => {
     expect(invalidGroups(toDraft([row()])[0])).toEqual([])
     expect(invalidGroups(toDraft([unsetRow()])[0])).toEqual([])
     expect(invalidGroups(withOverrides(toDraft([row()]), 'a', { '2026-11-02': 5 })[0])).toEqual([])
+  })
+})
+
+describe('discardAction', () => {
+  it('only resets the draft normally, but reloads the month after a conflict', () => {
+    expect(discardAction(null)).toBe('reset')
+    expect(discardAction('Sudah diubah orang lain.')).toBe('reload')
   })
 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { BottleSize } from '@mandalika/api'
 import { BottleSizesView, type BottleSizesViewProps } from './BottleSizes'
-import { keepOrder, sizeRows } from './sizeList'
+import { addToOrder, keepOrder, sizeRows } from './sizeList'
 
 const list: BottleSize[] = [
   { size: '100ml EXTRAIT', variantCount: 13, countsAsBottle: true },
@@ -24,6 +24,18 @@ describe('sizeRows', () => {
     const rows = sizeRows([...list, { size: '500ML', variantCount: 0, countsAsBottle: true }], [])
     expect(rows.find((r) => r.size === '500ML')).toMatchObject({ onlyInSales: true, countsAsBottle: true })
     expect(rows.find((r) => r.size === '120ml HAMPERS')?.onlyInSales).toBe(false)
+  })
+})
+
+describe('addToOrder', () => {
+  const unset = (s: string) => s.startsWith('u')
+  it('puts sizes that arrive later after the last unset size, so nothing shown moves', () => {
+    expect(addToOrder(['u1', 'u2', 's1', 's2'], ['new'], unset)).toEqual(['u1', 'u2', 'new', 's1', 's2'])
+    expect(addToOrder(['s1', 's2'], ['new'], unset)).toEqual(['new', 's1', 's2'])
+  })
+  it('ignores sizes already there and repeats', () => {
+    expect(addToOrder(['u1', 's1'], ['u1', 'a', 'a'], unset)).toEqual(['u1', 'a', 's1'])
+    expect(addToOrder(['u1'], [], unset)).toEqual(['u1'])
   })
 })
 
