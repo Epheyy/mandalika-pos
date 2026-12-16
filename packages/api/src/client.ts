@@ -211,6 +211,10 @@ export type PeriodCompareReport = S['PeriodCompareReport']
 export type WeeklyAchievementReport = S['WeeklyAchievementReport']
 export type WeeklyAchievementOutlet = S['WeeklyAchievementOutlet']
 export type BottleTarget = S['BottleTarget']
+export type BottleTargetRow = S['BottleTargetRow']
+export type BottleTargetMonth = S['BottleTargetMonth']
+export type BottleTargetSave = S['BottleTargetSave']
+export type BottleSize = S['BottleSize']
 export type SalesRating = S['SalesRating']
 export type SalesStaff = S['SalesStaff']
 export type SalesStaffInput = S['SalesStaffInput']
@@ -576,6 +580,13 @@ export interface Api {
   getPeriodCompare: (o: { aFrom: string; aTo: string; bFrom: string; bTo: string; outletId?: string }) => Promise<PeriodCompareReport>
   /** Pencapaian Mingguan (view_reports, admin or manager): bottles per outlet and day for one month (YYYY-MM) with each outlet's target; the outlet follows the header choice. */
   getWeeklyAchievement: (month: string) => Promise<WeeklyAchievementReport>
+  /** Targets of one month (YYYY-MM) for every active outlet (admin or Semua Outlet manager). */
+  getBottleTargets: (month: string) => Promise<BottleTargetMonth>
+  /** Saves several outlets at once; a stale version refuses the whole save (409). No target on an item clears its row. Answers with the whole month. */
+  saveBottleTargets: (input: BottleTargetSave) => Promise<BottleTargetMonth>
+  listBottleSizes: () => Promise<BottleSize[]>
+  /** Sets whether a size counts as a bottle; answers with the whole list. */
+  setBottleSize: (input: { size: string; countsAsBottle: boolean }) => Promise<BottleSize[]>
   /** Ratings behind Performa Sales (view_reports); `salesmanId` is a sales staff id (also matches its linked user's orders), a user id, or `none`. */
   listSalesRatings: (p?: Record<string, string | number | boolean>) => Promise<SalesRatingListResult>
   /** Digital receipt page texts (manage_settings). Plain responses, not wrapped in {data}. */
@@ -1226,6 +1237,10 @@ export function createClient(opts: ClientOptions): Api {
     getPeakHours: (o) => data<PeakHoursReport>('GET', `${API}/reports/peak-hours` + qsMulti(o)),
     getPeriodCompare: (o) => data<PeriodCompareReport>('GET', `${API}/reports/period-compare` + qsMulti(o)),
     getWeeklyAchievement: (month) => data<WeeklyAchievementReport>('GET', `${API}/reports/weekly-achievement` + qs({ month })),
+    getBottleTargets: (month) => data<BottleTargetMonth>('GET', `${API}/bottle-targets` + qs({ month })),
+    saveBottleTargets: (input) => data<BottleTargetMonth>('PUT', `${API}/bottle-targets`, input),
+    listBottleSizes: () => data<BottleSize[]>('GET', `${API}/bottle-sizes`),
+    setBottleSize: (input) => data<BottleSize[]>('PUT', `${API}/bottle-sizes`, input),
     getReceiptPageSettings: () => request<ReceiptPageSettings>('GET', `${API}/settings/receipt-page`),
     updateReceiptPageSettings: (text, version) => request<ReceiptPageSettings>('PUT', `${API}/settings/receipt-page`, { text, version }),
     previewReceiptPage: (text, rated) => request<S['ReceiptPagePreview']>('POST', `${API}/settings/receipt-page/preview`, { text, rated }),

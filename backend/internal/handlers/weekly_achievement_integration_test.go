@@ -456,4 +456,6 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("bottle_targets", func(t *testing.T) { runBottleTargets(t, pool, outA, outB, outC, cashier) })
 }

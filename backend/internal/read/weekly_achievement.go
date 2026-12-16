@@ -10,6 +10,18 @@ import (
 	"github.com/mandalika/pos-backend/internal/api"
 )
 
+// firstSaleDate is a scalar subquery: the first non-cancelled business day (YYYY-MM-DD) the outlet
+// aliased `outlet` ever sold, NULL when it never sold. Row-comparison form on purpose: only
+// idx_orders_outlet_business_date can serve it. The plain "WHERE outlet_id = x ORDER BY business_date
+// LIMIT 1" makes Postgres walk idx_orders_business_date and filter by outlet, which for an outlet that
+// never sold scans every order. Shared by the report's startDate and the targets' onPos.
+func firstSaleDate(outlet string) string {
+	return fmt.Sprintf(`(SELECT CASE WHEN x.outlet_id = %[1]s.id THEN to_char(x.business_date, 'YYYY-MM-DD') END
+      FROM (SELECT f.outlet_id, f.business_date FROM orders f
+            WHERE (f.outlet_id, f.business_date) >= (%[1]s.id, date '-infinity') AND f.status <> 'cancelled'
+            ORDER BY f.outlet_id, f.business_date LIMIT 1) x)`, outlet)
+}
+
 // WeeklyAchievement reads the Pencapaian Mingguan figures of one month (month = its first day).
 // all selects every outlet; otherwise only outletIDs (the caller's set, possibly empty).
 //
@@ -81,13 +93,7 @@ SELECT json_build_object(
   'month', to_char($3::date, 'YYYY-MM'),
   'outlets', (SELECT COALESCE(json_agg(json_build_object(
       'outletId', sh.id, 'outletName', sh.name,
-      -- Row-comparison form on purpose: only idx_orders_outlet_business_date can serve it. The plain
-      -- "WHERE outlet_id = x ORDER BY business_date LIMIT 1" makes Postgres walk idx_orders_business_date
-      -- and filter by outlet, which for an outlet that never sold scans every order.
-      'startDate', (SELECT CASE WHEN x.outlet_id = sh.id THEN to_char(x.business_date, 'YYYY-MM-DD') END
-                    FROM (SELECT f.outlet_id, f.business_date FROM orders f
-                          WHERE (f.outlet_id, f.business_date) >= (sh.id, date '-infinity') AND f.status <> 'cancelled'
-                          ORDER BY f.outlet_id, f.business_date LIMIT 1) x),
+      'startDate', %[3]s,
       'today', to_char(sh.today, 'YYYY-MM-DD'),
       'todayClosed', EXISTS (SELECT 1 FROM shifts s WHERE s.outlet_id = sh.id AND s.business_date = sh.today AND s.status = 'closed')
                  AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.outlet_id = sh.id AND s.business_date = sh.today AND s.status = 'open'),
@@ -101,7 +107,7 @@ SELECT json_build_object(
        WHERE p.sellable AND p.is_active AND v.is_active
       UNION
       SELECT l.size FROM lines l
-    ) x(size) WHERE NOT EXISTS (SELECT 1 FROM bottle_sizes bs WHERE bs.size = x.size)))`, counted, notFree)
+    ) x(size) WHERE NOT EXISTS (SELECT 1 FROM bottle_sizes bs WHERE bs.size = x.size)))`, counted, notFree, firstSaleDate("sh"))
 	v, err := oneJSON[api.WeeklyAchievementReport](ctx, r.Pool, sql,
 		all, ids, from.Format("2006-01-02"), from.AddDate(0, 1, 0).Format("2006-01-02"))
 	if err != nil {
