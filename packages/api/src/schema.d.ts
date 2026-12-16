@@ -2564,6 +2564,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/weekly-achievement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pencapaian Mingguan, bottle targets and bottles sold per outlet and day for one month (view_reports; admin or manager only) */
+        get: operations["getWeeklyAchievement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sales-ratings": {
         parameters: {
             query?: never;
@@ -7150,6 +7167,43 @@ export interface components {
         };
         PeriodCompareResponse: {
             data: components["schemas"]["PeriodCompareReport"];
+        };
+        /** @description Daily bottle target of one outlet and month, by day group, plus exact-date exceptions that replace that date only. */
+        BottleTarget: {
+            monThu: number;
+            friday: number;
+            saturday: number;
+            sunday: number;
+            /** @description Date (YYYY-MM-DD, inside the month) to that day's target. */
+            overrides: {
+                [key: string]: number;
+            };
+        };
+        WeeklyAchievementOutlet: {
+            outletId: string;
+            outletName: string;
+            /** @description YYYY-MM-DD, the outlet's first non-cancelled business day ever; absent when it never sold. */
+            startDate?: string;
+            /** @description YYYY-MM-DD, today in the outlet's own timezone. */
+            today: string;
+            /** @description A closed shift dated today exists and no shift dated today is open. */
+            todayClosed: boolean;
+            target?: components["schemas"]["BottleTarget"];
+            /** @description Date (YYYY-MM-DD) to net bottles that day (sold minus refunded); only days with a movement. */
+            bottles: {
+                [key: string]: number;
+            };
+        };
+        /** @description Bottles follow bottle_sizes. A sale counts on its business day, a refund on its refund day, charged to the selling outlet. */
+        WeeklyAchievementReport: {
+            /** @description YYYY-MM, echoed. */
+            month: string;
+            outlets: components["schemas"]["WeeklyAchievementOutlet"][];
+            /** @description Size labels with no bottle_sizes row that are on a sellable product or a sale line of the month in scope. */
+            unclassifiedSizes: string[];
+        };
+        WeeklyAchievementResponse: {
+            data: components["schemas"]["WeeklyAchievementReport"];
         };
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
@@ -14736,6 +14790,45 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /** @description no view_reports, or outletId outside the caller's outlet coverage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getWeeklyAchievement: {
+        parameters: {
+            query: {
+                /** @description The month, YYYY-MM (years 2020-2100). */
+                month: string;
+                outletId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyAchievementResponse"];
+                };
+            };
+            /** @description month missing or not YYYY-MM, or outletId malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, a cashier, or outletId outside the caller's outlet coverage */
             403: {
                 headers: {
                     [name: string]: unknown;

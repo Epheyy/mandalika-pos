@@ -542,6 +542,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Get("/reports/sales-ratings", h.SalesRatings)
 				r.Get("/reports/peak-hours", h.PeakHours)
 				r.Get("/reports/period-compare", h.PeriodCompare)
+				r.Get("/reports/weekly-achievement", h.WeeklyAchievement)
 				r.Get("/oversell-report", h.OversellReport)
 				r.Get("/oversell-report/open-count", h.OversellOpenCount)
 			})
