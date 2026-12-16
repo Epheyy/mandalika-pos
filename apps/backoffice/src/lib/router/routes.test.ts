@@ -107,13 +107,22 @@ describe('screen tabs', () => {
   })
 
   it('keeps the Laporan and Inventori tab keys the browser scenarios click', () => {
-    expect(tabsOf('reports').map((t) => t.key)).toEqual(['orders', 'export', 'shifts', 'grants', 'codeReport', 'refund', 'bundles', 'voids', 'sales', 'peak', 'compare', 'oversell'])
+    expect(tabsOf('reports').map((t) => t.key)).toEqual(['orders', 'export', 'shifts', 'grants', 'codeReport', 'refund', 'bundles', 'voids', 'sales', 'peak', 'compare', 'weekly', 'oversell'])
     const compare = tabsOf('reports').find((t) => t.key === 'compare')
     expect(compare).toMatchObject({ slug: 'bandingkan-periode', label: 'Bandingkan Periode', perm: 'view_reports' })
+    expect(tabsOf('reports').find((t) => t.key === 'weekly')).toMatchObject({ slug: 'pencapaian-mingguan', label: 'Pencapaian Mingguan', perm: 'view_reports', noCashier: true })
     expect(tabsOf('warehouses').map((t) => t.key)).toEqual(['stok', 'transfer', 'stokMasukKeluar', 'barangMasuk', 'bahan', 'opname'])
     expect(tabsOf('settings').map((t) => t.key)).toEqual(['locations', 'tabletPos', 'transaksi', 'struk', 'tata-letak', 'operasional', 'recipe'])
     const labels = tabsOf('settings').map((t) => t.label)
     expect(labels[labels.indexOf('Struk') + 1]).toBe('Tata Letak Kasir')
+  })
+
+  it('canSeeTab: Pencapaian Mingguan needs view_reports and is hidden from a cashier even with it', () => {
+    const weekly = tabsOf('reports').find((t) => t.key === 'weekly')!
+    expect(canSeeTab(weekly, { role: 'manager', permissions: ['view_reports'] })).toBe(true)
+    expect(canSeeTab(weekly, { role: 'cashier', permissions: ['view_reports'] })).toBe(false)
+    expect(canSeeTab(weekly, { role: 'manager', permissions: [] })).toBe(false)
+    expect(canSeeTab(weekly, admin)).toBe(true)
   })
 
   it('canSeeTab: admin sees all, others need the tab permission, no permission means anyone', () => {

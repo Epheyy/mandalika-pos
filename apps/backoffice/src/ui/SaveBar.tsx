@@ -16,12 +16,19 @@ interface SaveBarProps {
   onDiscard: () => void
   /** Extra content above the actions (e.g. conflict prompts). */
   notice?: ReactNode
+  /** Turns the save button off while something must be fixed first; point `saveDescribedBy` at the text that says what. */
+  saveDisabled?: boolean
+  saveDescribedBy?: string
+  /** Turns the discard button off, e.g. while something is being saved or copied. */
+  discardDisabled?: boolean
+  /** The save button's text while saving (default "Menyimpan..."). */
+  savingLabel?: string
 }
 
 const MAX_LISTED = 3
 
 /** Sticky bottom bar of a form screen. Renders nothing until there is something to say. */
-export function SaveBar({ count, items, status, message, onSave, onDiscard, notice }: SaveBarProps) {
+export function SaveBar({ count, items, status, message, onSave, onDiscard, notice, saveDisabled, saveDescribedBy, discardDisabled, savingLabel }: SaveBarProps) {
   if (count === 0 && status === 'idle') return null
   const saving = status === 'saving'
   const listed = items.slice(0, MAX_LISTED).join(' · ')
@@ -48,8 +55,8 @@ export function SaveBar({ count, items, status, message, onSave, onDiscard, noti
             </p>
             <p className="text-xs text-ink-700 truncate" title={items.join(' · ')}>{listed}{more}</p>
           </div>
-          <Button variant="secondary" onClick={onDiscard} disabled={saving}>Batalkan perubahan</Button>
-          <Button onClick={onSave} loading={saving}>{saving ? 'Menyimpan...' : 'Simpan perubahan'}</Button>
+          <Button variant="secondary" onClick={onDiscard} disabled={saving || discardDisabled}>Batalkan perubahan</Button>
+          <Button onClick={onSave} loading={saving} disabled={saveDisabled} aria-describedby={saveDisabled ? saveDescribedBy : undefined}>{saving ? (savingLabel ?? 'Menyimpan...') : 'Simpan perubahan'}</Button>
         </div>
       )}
     </div>

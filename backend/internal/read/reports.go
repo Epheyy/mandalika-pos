@@ -51,8 +51,14 @@ func (r *Repo) ReportSummary(ctx context.Context, f OrderFilter) (api.ReportSumm
 // otherwise move to a generic plan after five runs, planned for no particular date range.
 func summaryJSON(ctx context.Context, db batchSender, f OrderFilter) ([]byte, error) {
 	sql, args := reportSummarySQL(f)
+	return rawJSONBatch(ctx, db, searchPreludeSQL, sql, args)
+}
+
+// rawJSONBatch runs prelude and a one-row, one-column statement as one batch and returns that
+// column's raw bytes (ErrNotFound when there is no row).
+func rawJSONBatch(ctx context.Context, db batchSender, prelude, sql string, args []any) ([]byte, error) {
 	var raw []byte
-	err := pagedBatchPrelude(ctx, db, searchPreludeSQL, sql, args, func(rows pgx.Rows) error {
+	err := pagedBatchPrelude(ctx, db, prelude, sql, args, func(rows pgx.Rows) error {
 		if !rows.Next() {
 			if err := rows.Err(); err != nil {
 				return fmt.Errorf("query: %w", err)

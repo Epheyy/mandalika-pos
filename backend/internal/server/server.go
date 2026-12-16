@@ -542,6 +542,15 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Get("/reports/sales-ratings", h.SalesRatings)
 				r.Get("/reports/peak-hours", h.PeakHours)
 				r.Get("/reports/period-compare", h.PeriodCompare)
+				r.Get("/reports/weekly-achievement", h.WeeklyAchievement)
+				// Targets and bottle sizes: the shared setting of every outlet, admin or Semua Outlet manager only.
+				r.Group(func(r chi.Router) {
+					r.Use(mw.RequireCatalogueWide())
+					r.Get("/bottle-targets", h.GetBottleTargets)
+					r.Put("/bottle-targets", h.SaveBottleTargets)
+					r.Get("/bottle-sizes", h.ListBottleSizes)
+					r.Put("/bottle-sizes", h.SetBottleSize)
+				})
 				r.Get("/oversell-report", h.OversellReport)
 				r.Get("/oversell-report/open-count", h.OversellOpenCount)
 			})

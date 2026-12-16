@@ -2564,6 +2564,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/weekly-achievement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pencapaian Mingguan, bottle targets and bottles sold per outlet and day for one month (view_reports; admin or manager only) */
+        get: operations["getWeeklyAchievement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bottle-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bottle targets of one month for every active outlet, plus inactive outlets with sales, a refund or a target that month (view_reports; admin or Semua Outlet manager) */
+        get: operations["getBottleTargets"];
+        /** Save bottle targets of one month in one transaction (view_reports; admin or Semua Outlet manager) */
+        put: operations["saveBottleTargets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bottle-sizes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Size labels with their variant count and bottle setting (view_reports; admin or Semua Outlet manager) */
+        get: operations["listBottleSizes"];
+        /** Set whether a size label counts as a bottle (view_reports; admin or Semua Outlet manager) */
+        put: operations["setBottleSize"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sales-ratings": {
         parameters: {
             query?: never;
@@ -7150,6 +7203,92 @@ export interface components {
         };
         PeriodCompareResponse: {
             data: components["schemas"]["PeriodCompareReport"];
+        };
+        /** @description Daily bottle target of one outlet and month, by day group, plus exact-date exceptions that replace that date only. */
+        BottleTarget: {
+            monThu: number;
+            friday: number;
+            saturday: number;
+            sunday: number;
+            /** @description Date (YYYY-MM-DD, inside the month) to that day's target. */
+            overrides: {
+                [key: string]: number;
+            };
+        };
+        WeeklyAchievementOutlet: {
+            outletId: string;
+            outletName: string;
+            /** @description YYYY-MM-DD, the outlet's first non-cancelled business day ever; absent when it never sold. */
+            startDate?: string;
+            /** @description YYYY-MM-DD, today in the outlet's own timezone. */
+            today: string;
+            /** @description A closed shift dated today exists and no shift dated today is open. */
+            todayClosed: boolean;
+            target?: components["schemas"]["BottleTarget"];
+            /** @description Date (YYYY-MM-DD) to net bottles that day (sold minus refunded); only days with a movement. */
+            bottles: {
+                [key: string]: number;
+            };
+        };
+        /** @description Bottles follow bottle_sizes. A sale counts on its business day, a refund on its refund day, charged to the selling outlet. */
+        WeeklyAchievementReport: {
+            /** @description YYYY-MM, echoed. */
+            month: string;
+            outlets: components["schemas"]["WeeklyAchievementOutlet"][];
+            /** @description Size labels with no bottle_sizes row that are on an active variant of an active, sellable product, or on a sale line of the month in scope. */
+            unclassifiedSizes: string[];
+        };
+        WeeklyAchievementResponse: {
+            data: components["schemas"]["WeeklyAchievementReport"];
+        };
+        BottleTargetRow: {
+            outletId: string;
+            outletName: string;
+            /** @description The outlet's first non-cancelled sale is on or before the last day of the month. */
+            onPos: boolean;
+            /** @description True for an inactive outlet; absent = active. */
+            inactive?: boolean;
+            target?: components["schemas"]["BottleTarget"];
+            /** @description 0 = no row stored. */
+            version: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedByName?: string;
+        };
+        BottleTargetMonth: {
+            /** @description YYYY-MM, echoed. */
+            month: string;
+            /** @description Every active outlet by name, whatever the header says, plus inactive outlets with a sale, a refund or a stored target that month. */
+            outlets: components["schemas"]["BottleTargetRow"][];
+        };
+        BottleTargetMonthResponse: {
+            data: components["schemas"]["BottleTargetMonth"];
+        };
+        BottleTargetSaveItem: {
+            /** Format: uuid */
+            outletId: string;
+            /** @description The version read (0 = no row seen). */
+            version: number;
+            target?: components["schemas"]["BottleTarget"];
+        };
+        /** @description A save without a target on an item clears that outlet's row. All four day numbers are required on a target; exception dates must be real dates inside the month (at most 31). */
+        BottleTargetSave: {
+            /** @description YYYY-MM. */
+            month: string;
+            items: components["schemas"]["BottleTargetSaveItem"][];
+        };
+        BottleSize: {
+            size: string;
+            variantCount: number;
+            /** @description Absent = belum diatur. */
+            countsAsBottle?: boolean;
+        };
+        BottleSizeListResponse: {
+            data: components["schemas"]["BottleSize"][];
+        };
+        BottleSizeSet: {
+            size: string;
+            countsAsBottle: boolean;
         };
         SalesRatingList: {
             data: components["schemas"]["SalesRating"][];
@@ -14737,6 +14876,217 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description no view_reports, or outletId outside the caller's outlet coverage */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getWeeklyAchievement: {
+        parameters: {
+            query: {
+                /** @description The month, YYYY-MM (years 2020-2100). */
+                month: string;
+                outletId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyAchievementResponse"];
+                };
+            };
+            /** @description month missing or not YYYY-MM, or outletId malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, a cashier, or outletId outside the caller's outlet coverage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getBottleTargets: {
+        parameters: {
+            query: {
+                /** @description The month, YYYY-MM (years 2020-2100). */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BottleTargetMonthResponse"];
+                };
+            };
+            /** @description month missing or not YYYY-MM */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or not an admin or Semua Outlet manager */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveBottleTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BottleTargetSave"];
+            };
+        };
+        responses: {
+            /** @description The whole month again, read after commit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BottleTargetMonthResponse"];
+                };
+            };
+            /** @description bad month or body, no items, over 200 items, a malformed or duplicated outlet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or not an admin or Semua Outlet manager */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description an outlet does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description an item's version is not the stored one; nothing was stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a day target is missing, fractional or outside 0..100000, or an exception date is not a date inside the month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listBottleSizes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BottleSizeListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or not an admin or Semua Outlet manager */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setBottleSize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BottleSizeSet"];
+            };
+        };
+        responses: {
+            /** @description The size list again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BottleSizeListResponse"];
+                };
+            };
+            /** @description empty size or countsAsBottle missing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no view_reports, or not an admin or Semua Outlet manager */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the size is on no variant, no setting and no sale line */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -56,6 +56,8 @@ export interface RouteTab<K extends string = string> {
   label: string
   /** Permission the tab needs (admin always passes). Left out = anyone who can open the screen. */
   perm?: string
+  /** Hidden from a cashier even with the permission (the server answers 403 for that role). */
+  noCashier?: boolean
 }
 
 export interface RouteDef {
@@ -85,7 +87,13 @@ export const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 'sistem', label: 'Sistem' },
 ]
 
-const tab = (key: string, slug: string, label: string, perm?: string): RouteTab => ({ key, slug, label, ...(perm ? { perm } : {}) })
+const tab = (key: string, slug: string, label: string, perm?: string, noCashier?: boolean): RouteTab => ({
+  key,
+  slug,
+  label,
+  ...(perm ? { perm } : {}),
+  ...(noCashier ? { noCashier } : {}),
+})
 
 // Slugs are the final Indonesian names (D-69). The first tab is what a bare "#/<screen>" shows.
 const REPORT_TABS: readonly RouteTab[] = [
@@ -100,6 +108,7 @@ const REPORT_TABS: readonly RouteTab[] = [
   tab('sales', 'performa-sales', 'Performa Sales', 'view_reports'),
   tab('peak', 'jam-ramai', 'Jam Ramai', 'view_reports'),
   tab('compare', 'bandingkan-periode', 'Bandingkan Periode', 'view_reports'),
+  tab('weekly', 'pencapaian-mingguan', 'Pencapaian Mingguan', 'view_reports', true),
   tab('oversell', 'stok-minus', 'Stok Minus', 'view_reports'),
 ]
 const INVENTORY_TABS: readonly RouteTab[] = [
@@ -164,6 +173,7 @@ export const tabsOf = <K extends string>(id: NavId): readonly RouteTab<K>[] =>
 
 /** Whether the user may open a tab by its own permission (admin always). Settings that load later are not checked here. */
 export function canSeeTab(tab: RouteTab, user: NavUser | null): boolean {
+  if (tab.noCashier && user?.role === 'cashier') return false
   if (!tab.perm) return true
   if (!user) return false
   if (user.role === 'admin') return true

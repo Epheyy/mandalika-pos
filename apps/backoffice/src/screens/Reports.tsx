@@ -5,7 +5,8 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { useActiveOutletId, useOutlet } from '../outlet'
 import { localDay } from '../lib/businessDay'
-import { activeOutletName } from '../lib/outletCoverage'
+import { activeOutletName, outletCoverageOf } from '../lib/outletCoverage'
+import { canEditCatalogue } from '../lib/navAccess'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { paymentFilterOptions } from '../lib/paymentOptions'
 import { OrdersPanel } from './Orders'
@@ -22,6 +23,8 @@ import { PEAK_PRESET_LABEL, PEAK_PRESET_ORDER, hubDayFallbacks, peakDateEdit, pe
 import { PeriodBControls, PeriodCompareTab } from './reports/PeriodCompareTab'
 import { COMPARE_A_LABEL, COMPARE_A_ORDER, COMPARE_B_ORDER, comparePresetOf, compareRangeA, resolveRangeB, type CompareModeB, type ComparePresetA } from './reports/periodCompare'
 import { OversellTab } from './reports/OversellTab'
+import { WeeklyAchievementPage } from './reports/weekly/WeeklyAchievementPage'
+import { coverageCountOf } from './reports/weekly/weeklyView'
 import { useOversellOpenCount } from './reports/useOversellOpenCount'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
 import { PAGE_ONLY_SCHEMA, carriedDays, dateRangeError, dayOf, dayToQuery, enumOf, pageOf, paymentOf, withCurrent } from './reports/reportFilters'
@@ -40,7 +43,7 @@ import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
 
-type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'compare' | 'oversell'
+type ReportTab = 'orders' | 'export' | 'shifts' | 'grants' | 'codeReport' | 'refund' | 'bundles' | 'voids' | 'sales' | 'peak' | 'compare' | 'weekly' | 'oversell'
 
 interface HubState {
   dari: string
@@ -86,7 +89,7 @@ let lastReport: { userId: string; key: string } | null = null
 export default function Reports() {
   const { user } = useAuth()
   const { outletId } = useOutlet()
-  const { tabs } = useScreenTabs<ReportTab>('reports', user)
+  const { tabs, tab } = useScreenTabs<ReportTab>('reports', user)
   const { path } = useRoute()
   const canViewReports = user?.role === 'admin' || (user?.permissions ?? []).includes('view_reports')
   const oversellOpen = useOversellOpenCount(canViewReports && path[1] === undefined && tabs.length > 1, outletId ?? null)
@@ -95,7 +98,36 @@ export default function Reports() {
     const lastKey = lastReport && lastReport.userId === user?.id ? lastReport.key : null
     return <ReportChooser tabs={tabs} base={REPORTS_BASE} lastKey={lastKey} oversellOpen={oversellOpen} />
   }
+  // Pencapaian Mingguan has its own month filters and no shared date card, so it is a page of its own.
+  if (tab === 'weekly') return <WeeklyReportPage hasChooser={tabs.length > 1} />
   return <ReportPage />
+}
+
+// "Pilih laporan" from Pencapaian Mingguan: Dari/Sampai ride along for the reports that share them, as from the others.
+function openChooserFromWeekly() {
+  markFocusTitle()
+  void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, 'weekly', 'export')))
+}
+
+function WeeklyReportPage({ hasChooser }: { hasChooser: boolean }) {
+  const { user } = useAuth()
+  const { outletId, activeOutletId, activeOutletName: outletName } = useOutlet()
+  useEffect(() => { if (user) lastReport = { userId: user.id, key: 'weekly' } }, [user])
+  const root = useRef<HTMLDivElement>(null)
+  useFocusTitle(root)
+  const chooser = hasChooser ? <Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooserFromWeekly}>Pilih laporan</Button> : undefined
+  return (
+    <div ref={root} className="p-6 space-y-5" data-report="weekly">
+      <WeeklyAchievementPage
+        outletId={outletId ?? null}
+        activeOutletId={activeOutletId}
+        outletName={outletName}
+        coverageCount={coverageCountOf(user?.role, outletCoverageOf(user))}
+        canEdit={canEditCatalogue(user)}
+        chooserButton={chooser}
+      />
+    </div>
+  )
 }
 
 function ReportPage() {

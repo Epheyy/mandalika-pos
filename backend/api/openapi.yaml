@@ -3351,6 +3351,101 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/PeriodCompareReport' }
+    BottleTarget:
+      type: object
+      required: [monThu, friday, saturday, sunday, overrides]
+      description: Daily bottle target of one outlet and month, by day group, plus exact-date exceptions that replace that date only.
+      properties:
+        monThu: { type: integer, minimum: 0, maximum: 100000 }
+        friday: { type: integer, minimum: 0, maximum: 100000 }
+        saturday: { type: integer, minimum: 0, maximum: 100000 }
+        sunday: { type: integer, minimum: 0, maximum: 100000 }
+        overrides:
+          type: object
+          description: Date (YYYY-MM-DD, inside the month) to that day's target.
+          additionalProperties: { type: integer, minimum: 0, maximum: 100000 }
+    WeeklyAchievementOutlet:
+      type: object
+      required: [outletId, outletName, today, todayClosed, bottles]
+      properties:
+        outletId: { type: string }
+        outletName: { type: string }
+        startDate: { type: string, description: "YYYY-MM-DD, the outlet's first non-cancelled business day ever; absent when it never sold." }
+        today: { type: string, description: "YYYY-MM-DD, today in the outlet's own timezone." }
+        todayClosed: { type: boolean, description: "A closed shift dated today exists and no shift dated today is open." }
+        target: { $ref: '#/components/schemas/BottleTarget' }
+        bottles:
+          type: object
+          description: Date (YYYY-MM-DD) to net bottles that day (sold minus refunded); only days with a movement.
+          additionalProperties: { type: integer }
+    WeeklyAchievementReport:
+      type: object
+      required: [month, outlets, unclassifiedSizes]
+      description: Bottles follow bottle_sizes. A sale counts on its business day, a refund on its refund day, charged to the selling outlet.
+      properties:
+        month: { type: string, description: "YYYY-MM, echoed." }
+        outlets: { type: array, items: { $ref: '#/components/schemas/WeeklyAchievementOutlet' } }
+        unclassifiedSizes: { type: array, items: { type: string }, description: "Size labels with no bottle_sizes row that are on an active variant of an active, sellable product, or on a sale line of the month in scope." }
+    WeeklyAchievementResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/WeeklyAchievementReport' }
+    BottleTargetRow:
+      type: object
+      required: [outletId, outletName, onPos, version]
+      properties:
+        outletId: { type: string }
+        outletName: { type: string }
+        onPos: { type: boolean, description: "The outlet's first non-cancelled sale is on or before the last day of the month." }
+        inactive: { type: boolean, description: "True for an inactive outlet; absent = active." }
+        target: { $ref: '#/components/schemas/BottleTarget' }
+        version: { type: integer, description: "0 = no row stored." }
+        updatedAt: { type: string, format: date-time }
+        updatedByName: { type: string }
+    BottleTargetMonth:
+      type: object
+      required: [month, outlets]
+      properties:
+        month: { type: string, description: "YYYY-MM, echoed." }
+        outlets: { type: array, items: { $ref: '#/components/schemas/BottleTargetRow' }, description: "Every active outlet by name, whatever the header says, plus inactive outlets with a sale, a refund or a stored target that month." }
+    BottleTargetMonthResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/BottleTargetMonth' }
+    BottleTargetSaveItem:
+      type: object
+      required: [outletId, version]
+      properties:
+        outletId: { type: string, format: uuid }
+        version: { type: integer, minimum: 0, description: "The version read (0 = no row seen)." }
+        target: { $ref: '#/components/schemas/BottleTarget' }
+    BottleTargetSave:
+      type: object
+      required: [month, items]
+      description: A save without a target on an item clears that outlet's row. All four day numbers are required on a target; exception dates must be real dates inside the month (at most 31).
+      properties:
+        month: { type: string, description: "YYYY-MM." }
+        items: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/BottleTargetSaveItem' } }
+    BottleSize:
+      type: object
+      required: [size, variantCount]
+      properties:
+        size: { type: string }
+        variantCount: { type: integer }
+        countsAsBottle: { type: boolean, description: "Absent = belum diatur." }
+    BottleSizeListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/BottleSize' } }
+    BottleSizeSet:
+      type: object
+      required: [size, countsAsBottle]
+      properties:
+        size: { type: string }
+        countsAsBottle: { type: boolean }
     SalesRatingList:
       type: object
       required: [data, meta, tagLabels]
@@ -8257,6 +8352,92 @@ paths:
         '400': { description: "a missing or unparseable date, a from after its to, or a period over 366 days" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "no view_reports, or outletId outside the caller's outlet coverage" }
+  /api/v1/reports/weekly-achievement:
+    get:
+      operationId: getWeeklyAchievement
+      tags: [reports]
+      summary: Pencapaian Mingguan, bottle targets and bottles sold per outlet and day for one month (view_reports; admin or manager only)
+      parameters:
+        - { name: month, in: query, required: true, description: "The month, YYYY-MM (years 2020-2100).", schema: { type: string } }
+        - { name: outletId, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyAchievementResponse' }
+        '400': { description: "month missing or not YYYY-MM, or outletId malformed" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, a cashier, or outletId outside the caller's outlet coverage" }
+  /api/v1/bottle-targets:
+    get:
+      operationId: getBottleTargets
+      tags: [reports]
+      summary: Bottle targets of one month for every active outlet, plus inactive outlets with sales, a refund or a target that month (view_reports; admin or Semua Outlet manager)
+      parameters:
+        - { name: month, in: query, required: true, description: "The month, YYYY-MM (years 2020-2100).", schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleTargetMonthResponse' }
+        '400': { description: "month missing or not YYYY-MM" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or not an admin or Semua Outlet manager" }
+    put:
+      operationId: saveBottleTargets
+      tags: [reports]
+      summary: Save bottle targets of one month in one transaction (view_reports; admin or Semua Outlet manager)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BottleTargetSave' }
+      responses:
+        '200':
+          description: The whole month again, read after commit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleTargetMonthResponse' }
+        '400': { description: "bad month or body, no items, over 200 items, a malformed or duplicated outlet" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or not an admin or Semua Outlet manager" }
+        '404': { description: "an outlet does not exist" }
+        '409': { description: "an item's version is not the stored one; nothing was stored" }
+        '422': { description: "a day target is missing, fractional or outside 0..100000, or an exception date is not a date inside the month" }
+  /api/v1/bottle-sizes:
+    get:
+      operationId: listBottleSizes
+      tags: [reports]
+      summary: Size labels with their variant count and bottle setting (view_reports; admin or Semua Outlet manager)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleSizeListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or not an admin or Semua Outlet manager" }
+    put:
+      operationId: setBottleSize
+      tags: [reports]
+      summary: Set whether a size label counts as a bottle (view_reports; admin or Semua Outlet manager)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BottleSizeSet' }
+      responses:
+        '200':
+          description: The size list again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleSizeListResponse' }
+        '400': { description: "empty size or countsAsBottle missing" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "no view_reports, or not an admin or Semua Outlet manager" }
+        '404': { description: "the size is on no variant, no setting and no sale line" }
   /api/v1/reports/sales-ratings:
     get:
       operationId: listSalesRatings

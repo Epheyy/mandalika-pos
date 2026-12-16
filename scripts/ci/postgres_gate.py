@@ -86,6 +86,7 @@ GATES = (
     ("IR", "TestInventoryReportsPostgres", 26492, "ir"),
     ("SR", "TestStoreReturnsPostgres", 26493, "sr"),
     ("PLY", "TestPosLayoutsPostgres", 26494, "ply"),
+    ("WA", "TestWeeklyAchievementPostgres", 26495, "wa"),
 )
 # Fixture ports must stay below Linux's default ephemeral range (32768-60999): an earlier test's client socket can
 # be assigned a fixed port in that range and stay busy (open or TIME-WAIT) and fail the next fixture start with
@@ -405,7 +406,7 @@ def save(path: Path, report):
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-GO_IMAGE_DEFAULT = "golang:1.26.11"
+GO_IMAGE_DEFAULT = "golang:1.26.12"
 
 
 def docker_go_cmd(args, go_cmd: list, prefix: str, container: str | None = None) -> list:
