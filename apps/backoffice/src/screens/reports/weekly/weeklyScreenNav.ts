@@ -8,10 +8,10 @@ const REPORTS_BASE = routeById('reports')?.path ?? 'laporan'
 const WEEKLY_SLUG = 'pencapaian-mingguan'
 
 /** Whether a path is the report page itself (the screens live in its query, not its path). */
-export const isWeeklyReportPath = (path: readonly string[]): boolean => path[0] === REPORTS_BASE && path[1] === WEEKLY_SLUG
+const isWeeklyReportPath = (path: readonly string[]): boolean => path[0] === REPORTS_BASE && path[1] === WEEKLY_SLUG
 
 /** The report's hash with the screen key taken out and every other filter kept. */
-export function reportHashWithoutScreen(loc: { path: readonly string[]; query: Readonly<Record<string, string>> }): string {
+function reportHashWithoutScreen(loc: { path: readonly string[]; query: Readonly<Record<string, string>> }): string {
   const query: Record<string, string> = { ...loc.query }
   delete query.layar
   return buildHash(loc.path, query)

@@ -40,7 +40,7 @@ export interface Cell {
   unset: number
 }
 
-export interface MatrixColumn {
+interface MatrixColumn {
   key: string
   kind: ColumnMode
   index: number
@@ -48,7 +48,7 @@ export interface MatrixColumn {
   isCurrent: boolean
 }
 
-export interface MatrixRow {
+interface MatrixRow {
   outletId: string
   outletName: string
   startedOn?: string

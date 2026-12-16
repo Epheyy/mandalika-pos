@@ -4,12 +4,14 @@ import type { BottleTarget, BottleTargetMonth, BottleTargetRow, BottleTargetSave
 import { DAY_GROUPS, fullWeekTarget, monthDates, monthTarget, plannedTarget, type BottlePlan, type DayGroup } from './weeklyAchievement'
 import { GROUP_SHORT } from './weeklyView'
 
-export const MAX_TARGET = 100_000
+const MAX_TARGET = 100_000
 
 export interface DraftRow {
   outletId: string
   outletName: string
   onPos: boolean
+  /** Set only for an inactive outlet the server still lists (a sale or a target that month). */
+  inactive?: boolean
   /** The version read; the server refuses the whole save when someone else saved since. */
   version: number
   /** What is typed in the four daily fields ('' = empty). */
@@ -35,6 +37,7 @@ export function toDraft(rows: readonly BottleTargetRow[]): DraftRow[] {
     outletId: r.outletId,
     outletName: r.outletName,
     onPos: r.onPos,
+    inactive: r.inactive,
     version: r.version,
     values: r.target
       ? { monThu: String(r.target.monThu), friday: String(r.target.friday), saturday: String(r.target.saturday), sunday: String(r.target.sunday) }
@@ -168,7 +171,7 @@ export function invalidGroups(row: DraftRow): DayGroup[] {
 /** "Batalkan perubahan": after a conflict the saved data is out of date, so it reloads the month instead of only resetting the draft. */
 export const discardAction = (conflict: string | null): 'reload' | 'reset' => (conflict === null ? 'reset' : 'reload')
 
-export type AddOverride = { ok: true; overrides: Record<string, number> } | { ok: false; reason: 'number' | 'plan' }
+type AddOverride = { ok: true; overrides: Record<string, number> } | { ok: false; reason: 'number' | 'plan' }
 
 /** Add (or replace) one date. Refused while the number is not valid, or the four daily targets are not complete. */
 export function addOverride(row: DraftRow, date: string, text: string): AddOverride {
@@ -182,11 +185,11 @@ export function addOverride(row: DraftRow, date: string, text: string): AddOverr
 // A save or a copy is a request for one month at one moment. Its answer may only be applied while the editor is still
 // on that month and nothing has reset it since (a month switch, a reload): the token counts those resets.
 
-export interface RequestTag {
+interface RequestTag {
   month: string
   token: number
 }
-export interface EditorNow extends RequestTag {
+interface EditorNow extends RequestTag {
   draft: readonly DraftRow[]
 }
 const isStale = (now: RequestTag, req: RequestTag): boolean => now.month !== req.month || now.token !== req.token
@@ -207,8 +210,8 @@ export function applySaveResult(now: EditorNow, req: RequestTag, result: SaveRes
   return result.kind === 'conflict' ? { kind: 'conflict', message: result.message } : { kind: 'failed', message: result.message }
 }
 
-export type CopyResult = { kind: 'ok'; previous: readonly BottleTargetRow[] } | { kind: 'error'; message: string }
-export type CopyOutcome = { kind: 'ignored' } | { kind: 'none' } | { kind: 'filled'; draft: DraftRow[]; filled: number } | { kind: 'failed'; message: string }
+type CopyResult = { kind: 'ok'; previous: readonly BottleTargetRow[] } | { kind: 'error'; message: string }
+type CopyOutcome = { kind: 'ignored' } | { kind: 'none' } | { kind: 'filled'; draft: DraftRow[]; filled: number } | { kind: 'failed'; message: string }
 
 /** What a finished copy does to the draft as it is NOW (not as it was when the button was pressed). */
 export function applyCopyResult(now: EditorNow, req: RequestTag, result: CopyResult): CopyOutcome {

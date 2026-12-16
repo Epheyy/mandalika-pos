@@ -79,7 +79,7 @@ describe('BottleSizesView', () => {
     expect(out).toContain('aria-checked="true"')
     expect(out).toContain('>Ya<')
     expect(out).toContain('>Tidak<')
-    expect(out).toContain('hanya di penjualan')
+    expect(out).toContain('tidak ada varian')
   })
   it('says what happens on a change and warns about the unset ones', () => {
     const out = view()

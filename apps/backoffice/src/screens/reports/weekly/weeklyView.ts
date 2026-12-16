@@ -51,6 +51,9 @@ export const WEEKLY_SCHEMA: ListSchema<WeeklyState> = {
 const DASH = '—'
 const UNSET = 'belum diatur'
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/
+// The server refuses months outside these years.
+const MIN_YEAR = 2020
+const MAX_YEAR = 2100
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
@@ -63,14 +66,17 @@ const integer = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 export const formatBottles = (n: number): string => integer.format(n)
 /** The ratio as a percentage with one decimal; a ratio below 1 never rounds up to 100.0 (a target missed by a bottle is not reached). */
-export function pctValue(ratio: number): number {
+function pctValue(ratio: number): number {
   const rounded = Math.round(ratio * 1000) / 10
   return ratio < 1 && rounded >= 100 ? 99.9 : rounded
 }
-export const formatPct = (ratio: number): string => `${oneDecimal.format(pctValue(ratio))}%`
+const formatPct = (ratio: number): string => `${oneDecimal.format(pctValue(ratio))}%`
 
 // URL values: anything invalid falls back to the default.
-export const monthOf = (raw: string, current: string): string => (MONTH_RE.test(raw) ? raw : current)
+export const monthOf = (raw: string, current: string): string => {
+  const m = MONTH_RE.exec(raw)
+  return m && Number(m[1]) >= MIN_YEAR && Number(m[1]) <= MAX_YEAR ? raw : current
+}
 export const weekOf = (raw: string, month: string): string => (calendarWeeks(month).some((w) => w.start === raw) ? raw : 'all')
 export const groupOf = (raw: string): DayGroup | 'all' => (DAY_GROUPS.includes(raw as DayGroup) ? (raw as DayGroup) : 'all')
 export const basisOf = (raw: string): Basis => (raw === 'full' ? 'full' : 'toDate')
@@ -197,7 +203,7 @@ export function tiles(matrix: Matrix, basis: Basis, sel: Selection): StatTile[] 
   return basis === 'full' ? [pct, actual, full] : [pct, actual, toDate, full]
 }
 
-export interface CellView {
+interface CellView {
   target: string
   actual: string
   pct: string

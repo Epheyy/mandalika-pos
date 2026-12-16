@@ -57,6 +57,7 @@ export function TargetGrid({ rows, month, errors, onValue, onOpenOverrides, disa
                 <th scope="row" className="sticky left-0 z-[1] w-56 min-w-56 max-w-56 bg-white py-2 pl-4 pr-2 text-left align-top font-bold text-ink-900">
                   <span className="inline-block pt-2">{r.outletName}</span>
                   {!r.onPos && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">belum di POS</span>}
+                  {r.inactive && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">nonaktif</span>}
                   {error && (
                     <p id={errId} className="mt-1 flex items-start gap-1 whitespace-normal break-words text-xs font-normal text-danger">
                       <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />

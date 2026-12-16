@@ -46,6 +46,12 @@ describe('URL values', () => {
     expect(monthOf('2026-13', '2026-12')).toBe('2026-12')
     expect(monthOf('', '2026-12')).toBe('2026-12')
     expect(monthOf('2026-10', '2026-12')).toBe('2026-10')
+    // The server refuses years outside 2020-2100, so the page falls back instead of asking.
+    expect(monthOf('2019-12', '2026-12')).toBe('2026-12')
+    expect(monthOf('2101-01', '2026-12')).toBe('2026-12')
+    expect(monthOf('0001-01', '2026-12')).toBe('2026-12')
+    expect(monthOf('2020-01', '2026-12')).toBe('2020-01')
+    expect(monthOf('2100-12', '2026-12')).toBe('2100-12')
     expect(weekOf('2026-10-05', M)).toBe('2026-10-05')
     expect(weekOf('2026-10-06', M)).toBe('all')
     expect(groupOf('friday')).toBe('friday')

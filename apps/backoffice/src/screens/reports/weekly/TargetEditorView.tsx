@@ -100,7 +100,7 @@ export function TargetEditorView(p: TargetEditorViewProps) {
         onDiscard={p.onDiscard}
         saveDisabled={blocked || p.busy}
         savingLabel={p.waitingToLeave ? 'Menunggu simpan selesai sebelum keluar…' : undefined}
-        saveDescribedBy={hintId}
+        saveDescribedBy={p.conflict || (blocked && p.changed.length > 0) ? hintId : undefined}
         discardDisabled={p.busy}
         notice={
           // One line says why Simpan is off: the server's refusal with "Muat ulang", or what to fix.

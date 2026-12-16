@@ -249,7 +249,7 @@ export const weeklyReportFlow = async (page: ScenarioPage) => {
   check(stub.weeklyCalls.length === before, `filters sent ${stub.weeklyCalls.length - before} report request(s)`)
   results.push({ step: 'filters-without-request' })
 
-  for (const [i, name] of ['pencapaian-mingguan-matrix'].entries()) await captureShot(page, name + (i ? `-${i}` : ''), SHOTS)
+  await captureShot(page, 'pencapaian-mingguan-matrix', SHOTS)
 
   // Atur target: only Tiga is edited, so only Tiga is sent, with the version that was read.
   await page.getByRole('button', { name: 'Atur target', exact: true }).first().click()
@@ -423,6 +423,7 @@ export const weeklyTargetFlow = async (page: ScenarioPage) => {
   await page.getByRole('button', { name: 'Kembali ke Pencapaian Mingguan' }).click()
   await expect(field('MV Outlet Dua', 'monThu')).toBeVisible()
   check((await page.getByRole('alertdialog').count()) === 0, 'a discard question was asked while the save was running')
+  await expect(page.getByText('Menunggu simpan selesai sebelum keluar…')).toBeVisible()
   check(page.url().includes('layar=target'), 'left the editor before the save finished')
   const reads = reportRequests(stub.weeklyCalls)
   hold.release()

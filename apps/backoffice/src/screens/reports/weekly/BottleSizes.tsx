@@ -83,7 +83,7 @@ export function BottleSizesView(p: BottleSizesViewProps) {
                 <tr key={r.size} data-size-row={r.size}>
                   <th scope="row" className="px-4 py-3 text-left font-bold text-ink-900">
                     {r.size}
-                    {r.onlyInSales && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">hanya di penjualan</span>}
+                    {r.onlyInSales && <span className="ml-2 rounded-md border border-paper-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-700">tidak ada varian</span>}
                   </th>
                   <td className="px-4 py-3 text-right tabular-nums">{formatCount(r.variantCount)}</td>
                   <td className="px-4 py-2"><SizeControl row={r} busy={p.pending.includes(r.size)} onSet={(v) => p.onSet(r.size, v)} /></td>

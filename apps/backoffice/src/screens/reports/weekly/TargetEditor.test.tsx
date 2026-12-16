@@ -67,6 +67,12 @@ describe('TargetEditorView', () => {
     expect(out).toContain('>Tambah<')
   })
 
+  it('tags an inactive outlet only when the API says so', () => {
+    expect(view()).not.toContain('nonaktif')
+    const rows = toDraft([...saved, { outletId: 'c', outletName: 'Outlet C', onPos: true, inactive: true, version: 1 }])
+    expect(view({ rows })).toContain('nonaktif')
+  })
+
   it('is not a form, so Enter cannot submit by accident, and scrolls inside its own box', () => {
     const out = view()
     expect(out).not.toContain('<form')
