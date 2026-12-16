@@ -185,6 +185,19 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 		})
 	})
 
+	t.Run("legacy_full_refund_counts_on_its_day", func(t *testing.T) {
+		reset()
+		// Flipping a completed order to refunded with no refund row: the 0077 trigger writes a legacy_full
+		// row with every line, dated by the order's refund_business_date.
+		oid, _ := sale(outA, "2026-10-05", "completed", line{size: ext120, qty: 2}, line{size: atom, qty: 1})
+		exec(`UPDATE orders SET status='refunded', refunded_at='2026-10-09T05:00:00Z', refund_business_date='2026-10-09' WHERE id=$1`, oid)
+		var scope string
+		if err := pool.QueryRow(ctx, `SELECT scope FROM order_refunds WHERE order_id=$1`, oid).Scan(&scope); err != nil || scope != "legacy_full" {
+			t.Fatalf("trigger refund scope=%q err=%v", scope, err)
+		}
+		wantBottles("legacy_full", bottlesOf(outA, oct), map[string]int{"2026-10-05": 2, "2026-10-09": -2})
+	})
+
 	t.Run("cross_outlet_return_charges_selling_outlet", func(t *testing.T) {
 		reset()
 		oid, items := sale(outA, "2026-10-10", "partially_refunded", line{size: ext120, qty: 2})
@@ -211,6 +224,10 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 		sale(outA, "2026-10-10", "completed", line{size: ext120, qty: 1})
 		sale(outB, "2026-10-20", "completed", line{size: ext120, qty: 1})
 		sale(outB, "2026-08-01", "cancelled", line{size: ext120, qty: 1}) // earlier but void
+		// An outlet that never sold whose uuid sorts before the ones that did: it must not inherit a start date.
+		const outZ = "00000000-0000-4000-8f30-000000000000"
+		exec(`INSERT INTO outlets(id,name) VALUES($1,'WA Z Nol')`, outZ)
+		t.Cleanup(func() { exec(`DELETE FROM outlets WHERE id=$1`, outZ) })
 		v := report(true, nil, oct)
 		str := func(p *string) string {
 			if p == nil {
@@ -226,6 +243,9 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 		}
 		if g := str(outletOf(v, outC).StartDate); g != "<nil>" {
 			t.Fatalf("C startDate=%s", g)
+		}
+		if g := str(outletOf(v, outZ).StartDate); g != "<nil>" {
+			t.Fatalf("Z (never sold, uuid sorts first) startDate=%s", g)
 		}
 	})
 
@@ -264,10 +284,25 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 		check("closed shift", true)
 		shift(outA, "open")
 		check("closed plus a second open", false)
-		// Each outlet answers with its own today.
-		v := report(true, nil, oct)
-		if outletOf(v, outB).Today != todayOf(outB) {
-			t.Fatalf("B today=%s want %s", outletOf(v, outB).Today, todayOf(outB))
+		// Each outlet answers with its own zone: Jakarta and Jayapura are two hours apart. The zone rule is
+		// pinned at a fixed instant; the report's today (read at its own instant) must equal the SQL value
+		// taken just before or just after the call, so midnight cannot make this flaky.
+		const outJ = "00000000-0000-4000-8f30-000000000006"
+		exec(`INSERT INTO outlets(id,name,timezone) VALUES($1,'WA J Jayapura','Asia/Jayapura')`, outJ)
+		t.Cleanup(func() { exec(`DELETE FROM outlets WHERE id=$1`, outJ) })
+		var jkt, jyp string
+		if err := pool.QueryRow(ctx, `SELECT business_date_at($1,'2026-10-01T16:00:00Z')::text, business_date_at($2,'2026-10-01T16:00:00Z')::text`, outA, outJ).Scan(&jkt, &jyp); err != nil {
+			t.Fatal(err)
+		}
+		if jkt != "2026-10-01" || jyp != "2026-10-02" {
+			t.Fatalf("zone rule at a fixed instant: jakarta=%s jayapura=%s", jkt, jyp)
+		}
+		for _, id := range []string{outA, outJ} {
+			before := todayOf(id)
+			got := outletOf(report(true, nil, oct), id).Today
+			if after := todayOf(id); got != before && got != after {
+				t.Fatalf("outlet %s today=%s, want %s or %s", id, got, before, after)
+			}
 		}
 	})
 
@@ -275,16 +310,18 @@ func TestWeeklyAchievementPostgres(t *testing.T) {
 		reset()
 		sale(outA, "2026-10-09", "completed", line{size: unknown, qty: 2}, line{size: ext120, qty: 1})
 		// Catalogue sizes: an active variant of a sellable product is listed, an inactive variant and a
-		// variant of a non-sellable product are not.
+		// variant of a non-sellable or an inactive product are not.
 		exec(`INSERT INTO products(id,name,sellable) VALUES
 		  ('00000000-0000-4000-8f36-000000000001','WA Sellable',true),('00000000-0000-4000-8f36-000000000002','WA Not for sale',false)`)
+		exec(`INSERT INTO products(id,name,sellable,is_active) VALUES('00000000-0000-4000-8f36-000000000003','WA Inactive product',true,false)`)
 		exec(`INSERT INTO product_variants(product_id,size,price,is_active,sku) VALUES
 		  ('00000000-0000-4000-8f36-000000000001','90ml CATALOGUE ONLY',1,true,'WA-S1'),
 		  ('00000000-0000-4000-8f36-000000000001','50ml INACTIVE',1,false,'WA-S2'),
 		  ('00000000-0000-4000-8f36-000000000002','60ml NOT SELLABLE',1,true,'WA-S3'),
+		  ('00000000-0000-4000-8f36-000000000003','70ml INACTIVE PRODUCT',1,true,'WA-S5'),
 		  ('00000000-0000-4000-8f36-000000000001','120ml EXTRAIT DE PARFUM',1,true,'WA-S4')`)
 		t.Cleanup(func() {
-			exec(`DELETE FROM products WHERE id IN ('00000000-0000-4000-8f36-000000000001','00000000-0000-4000-8f36-000000000002')`)
+			exec(`DELETE FROM products WHERE id IN ('00000000-0000-4000-8f36-000000000001','00000000-0000-4000-8f36-000000000002','00000000-0000-4000-8f36-000000000003')`)
 		})
 		v := report(true, nil, oct)
 		if want := []string{"75ml NEW", "90ml CATALOGUE ONLY"}; !reflect.DeepEqual(v.UnclassifiedSizes, want) {

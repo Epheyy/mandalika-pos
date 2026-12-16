@@ -33,21 +33,28 @@ func (r *Repo) WeeklyAchievement(ctx context.Context, all bool, outletIDs []stri
 		ids[i] = strings.ToLower(id)
 	}
 	const counted = `o.status IN ('completed','partially_refunded','refunded')`
-	const notFree = `NOT (it.reward_promotion_id IS NOT NULL AND it.subtotal = 0)`
+	const notFree = `NOT (it.reward_promotion_id IS NOT NULL AND it.subtotal = 0)` // refunds only: sold applies it on lines
 	sql := fmt.Sprintf(`
 WITH sc AS (
   SELECT ou.id, ou.name, ou.is_active, business_date_at(ou.id, now()) AS today
   FROM outlets ou
   WHERE $1::boolean OR ou.id::text = ANY($2::text[])
 ),
-sold AS (
-  SELECT o.outlet_id, o.business_date AS day, SUM(it.quantity) AS n
+lines AS (
+  -- The month's sale lines, scanned once: sold and the unclassified-size list both come from here.
+  SELECT o.outlet_id, o.business_date AS day, it.variant_size AS size,
+         (it.reward_promotion_id IS NOT NULL AND it.subtotal = 0) AS is_free, SUM(it.quantity) AS n
   FROM orders o
   JOIN order_items it ON it.order_id = o.id
-  JOIN bottle_sizes bs ON bs.size = it.variant_size AND bs.counts_as_bottle
   WHERE o.outlet_id IN (SELECT id FROM sc)
     AND o.business_date >= $3::date AND o.business_date < $4::date
-    AND %[1]s AND %[2]s
+    AND %[1]s
+  GROUP BY 1, 2, 3, 4
+),
+sold AS (
+  SELECT l.outlet_id, l.day, SUM(l.n) AS n
+  FROM lines l JOIN bottle_sizes bs ON bs.size = l.size AND bs.counts_as_bottle
+  WHERE NOT l.is_free
   GROUP BY 1, 2
 ),
 ret AS (
@@ -74,9 +81,13 @@ SELECT json_build_object(
   'month', to_char($3::date, 'YYYY-MM'),
   'outlets', (SELECT COALESCE(json_agg(json_build_object(
       'outletId', sh.id, 'outletName', sh.name,
-      'startDate', (SELECT to_char(f.business_date, 'YYYY-MM-DD')
-                    FROM orders f WHERE f.outlet_id = sh.id AND f.status <> 'cancelled'
-                    ORDER BY f.business_date LIMIT 1),
+      -- Row-comparison form on purpose: only idx_orders_outlet_business_date can serve it. The plain
+      -- "WHERE outlet_id = x ORDER BY business_date LIMIT 1" makes Postgres walk idx_orders_business_date
+      -- and filter by outlet, which for an outlet that never sold scans every order.
+      'startDate', (SELECT CASE WHEN x.outlet_id = sh.id THEN to_char(x.business_date, 'YYYY-MM-DD') END
+                    FROM (SELECT f.outlet_id, f.business_date FROM orders f
+                          WHERE (f.outlet_id, f.business_date) >= (sh.id, date '-infinity') AND f.status <> 'cancelled'
+                          ORDER BY f.outlet_id, f.business_date LIMIT 1) x),
       'today', to_char(sh.today, 'YYYY-MM-DD'),
       'todayClosed', EXISTS (SELECT 1 FROM shifts s WHERE s.outlet_id = sh.id AND s.business_date = sh.today AND s.status = 'closed')
                  AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.outlet_id = sh.id AND s.business_date = sh.today AND s.status = 'open'),
@@ -87,11 +98,9 @@ SELECT json_build_object(
     ) ORDER BY sh.name, sh.id), '[]'::json) FROM shown sh),
   'unclassifiedSizes', (SELECT COALESCE(json_agg(x.size), '[]'::json) FROM (
       SELECT v.size FROM product_variants v JOIN products p ON p.id = v.product_id
-       WHERE p.sellable AND v.is_active
+       WHERE p.sellable AND p.is_active AND v.is_active
       UNION
-      SELECT it.variant_size FROM order_items it JOIN orders o ON o.id = it.order_id
-       WHERE o.outlet_id IN (SELECT id FROM sc)
-         AND o.business_date >= $3::date AND o.business_date < $4::date AND %[1]s
+      SELECT l.size FROM lines l
     ) x(size) WHERE NOT EXISTS (SELECT 1 FROM bottle_sizes bs WHERE bs.size = x.size)))`, counted, notFree)
 	v, err := oneJSON[api.WeeklyAchievementReport](ctx, r.Pool, sql,
 		all, ids, from.Format("2006-01-02"), from.AddDate(0, 1, 0).Format("2006-01-02"))
