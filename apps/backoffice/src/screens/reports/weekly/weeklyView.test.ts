@@ -219,9 +219,10 @@ describe('export', () => {
     expect(exportFileName(f, null, null)).toBe('pencapaian-mingguan_2026-10_s-d-hari-ini')
     expect(exportFileName({ ...f, week: '2026-10-12', group: 'friday', basis: 'full' }, 'Outlet A', null)).toBe('pencapaian-mingguan_outlet-a_2026-10_minggu-3_jumat_penuh')
     expect(exportFileName(f, 'Outlet A', 3)).toBe('pencapaian-mingguan_2026-10_s-d-hari-ini')
-    expect(exportScope('Outlet A', 3)).toBe('Semua outlet Anda (3)')
-    expect(exportScope('Outlet A', null)).toBe('Outlet A')
-    expect(exportScope(null, null)).toBe('Semua outlet')
+    expect(exportScope('a', 'Outlet A', 3)).toBe('Semua outlet Anda (3)')
+    expect(exportScope('a', 'Outlet A', null)).toBe('Outlet A')
+    expect(exportScope('a', null, null)).toBe('Outlet terpilih')
+    expect(exportScope(null, null, null)).toBe('Semua outlet')
   })
   it('summarises the filters', () => {
     expect(exportFilterSummary({ month: M, week: '2026-10-12', group: 'friday', basis: 'full', columns: 'group', scope: 'Outlet A' })).toEqual([

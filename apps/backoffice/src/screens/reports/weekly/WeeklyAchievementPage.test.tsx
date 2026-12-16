@@ -23,6 +23,7 @@ const props = (over: Partial<WeeklyViewProps> = {}): WeeklyViewProps => ({
   state: { month: '2026-10', week: 'all', group: 'all', basis: 'toDate', columns: 'week' },
   thisMonth: '2026-10',
   scope: 'Cakupan: Semua outlet · mengikuti pilihan di header',
+  activeOutletId: null,
   outletName: null,
   coverageCount: null,
   canEdit: true,

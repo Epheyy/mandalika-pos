@@ -40,7 +40,9 @@ export interface WeeklyViewProps {
   thisMonth: string
   /** The "Cakupan" line. */
   scope: string
-  /** The active outlet's name for file names; null = all outlets. */
+  /** The outlet the data is scoped to; null = all outlets. */
+  activeOutletId: string | null
+  /** Its name for file names and the summary; null when not known or for all outlets. */
   outletName: string | null
   /** A manager covering several (not all) outlets sees them all: how many, else null. */
   coverageCount: number | null
@@ -90,7 +92,7 @@ function Results({ p, report, matrix }: { p: WeeklyViewProps; report: WeeklyAchi
   const heads = columnHeads(matrix, state.month)
   const rows = exportRows(matrix, heads, state.basis)
   const name = exportFileName(state, p.outletName, p.coverageCount)
-  const summary = exportFilterSummary({ ...state, scope: exportScope(p.outletName, p.coverageCount) })
+  const summary = exportFilterSummary({ ...state, scope: exportScope(p.activeOutletId, p.outletName, p.coverageCount) })
   const shown = tiles(matrix, state.basis, state)
   return (
     <>

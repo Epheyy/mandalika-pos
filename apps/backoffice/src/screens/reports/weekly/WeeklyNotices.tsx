@@ -34,7 +34,7 @@ export function WeeklyFootnotes({ matrix }: { matrix: Matrix }) {
   const notOnPos = matrix.notOnPos
   return (
     <div className="space-y-1 border-t border-paper-2 px-4 py-3 text-xs text-ink-700">
-      <p>Tanda centang = target tercapai · — = belum ada hari yang dihitung. Persentase total = jumlah aktual ÷ jumlah target.</p>
+      <p>Tanda centang = target tercapai · — = belum ada hari yang dihitung atau target belum diatur. Persentase total = jumlah aktual ÷ jumlah target.</p>
       <p>Hari ini dihitung setelah outlet menutup shift. Refund mengurangi botol pada hari refund.</p>
       {notOnPos.length > 0 && (
         <details>

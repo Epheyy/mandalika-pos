@@ -3,11 +3,11 @@ import { api } from '../../../api'
 import { usePolledQuery } from '../../../hooks/usePolledQuery'
 import { localDay } from '../../../lib/businessDay'
 import { useListState } from '../../../lib/router/useListState'
-import { Button } from '../../../ui/Button'
-import { PageHeader } from '../../../ui/PageHeader'
+import { BottleSizes } from './BottleSizes'
+import { TargetEditor } from './TargetEditor'
 import { WeeklyAchievementView } from './WeeklyAchievementView'
 import { closeWeeklyScreen, focusReportTitle } from './weeklyScreenNav'
-import { WEEKLY_SCHEMA, basisOf, columnsOf, groupOf, monthOf, scopeLine, screenFor, urlPatch, weekOf, type WeeklyScreen, type WeeklyViewState } from './weeklyView'
+import { WEEKLY_SCHEMA, basisOf, columnsOf, groupOf, monthOf, scopeLine, screenFor, urlPatch, weekOf, type WeeklyViewState } from './weeklyView'
 
 // The report follows the data of each outlet's own today; a minute is plenty for bottle counts.
 const POLL_MS = 60_000
@@ -25,18 +25,6 @@ export interface WeeklyAchievementPageProps {
   canEdit: boolean
   /** The "Pilih laporan" button, or nothing when the user has a single report. */
   chooserButton?: ReactNode
-}
-
-const SCREEN_TITLE: Record<WeeklyScreen, string> = { target: 'Atur target', ukuran: 'Ukuran botol' }
-
-/** Stand-in until the target and size screens land: the title and the way back. */
-function ScreenPlaceholder({ screen, onBack }: { screen: WeeklyScreen; onBack: () => void }) {
-  return (
-    <div className="space-y-5">
-      <PageHeader title={SCREEN_TITLE[screen]} actions={<Button variant="secondary" onClick={onBack}>Kembali ke laporan</Button>} />
-      <p className="text-sm text-ink-700">Layar ini belum tersedia.</p>
-    </div>
-  )
 }
 
 /**
@@ -63,11 +51,18 @@ export function WeeklyAchievementPage({ outletId, activeOutletId, outletName, co
   const screen = screenFor(canEdit, url.layar)
   // Closing a screen puts focus back on the title it was opened from.
   const wasOpen = useRef(screen !== null)
+  const { refetch } = rq
   useEffect(() => {
-    if (wasOpen.current && screen === null) focusReportTitle()
+    if (wasOpen.current && screen === null) {
+      focusReportTitle()
+      // Targets or sizes may have changed while away: the report reads them again at once.
+      void refetch()
+    }
     wasOpen.current = screen !== null
-  }, [screen])
-  if (screen) return <ScreenPlaceholder screen={screen} onBack={() => void closeWeeklyScreen()} />
+  }, [screen, refetch])
+  const back = () => void closeWeeklyScreen()
+  if (screen === 'target') return <TargetEditor initialMonth={month} thisMonth={thisMonth} onBack={back} />
+  if (screen === 'ukuran') return <BottleSizes month={month} onBack={back} />
   return (
     <WeeklyAchievementView
       report={rq.data}
@@ -76,6 +71,7 @@ export function WeeklyAchievementPage({ outletId, activeOutletId, outletName, co
       state={state}
       thisMonth={thisMonth}
       scope={scopeLine({ activeOutletId, activeName: outletName, coverageCount })}
+      activeOutletId={activeOutletId}
       outletName={outletName}
       coverageCount={coverageCount}
       canEdit={canEdit}

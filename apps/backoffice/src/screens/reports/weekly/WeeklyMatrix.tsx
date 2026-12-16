@@ -43,7 +43,7 @@ export function WeeklyMatrix({ matrix, heads, totalSub, basis }: Props) {
         <caption className="sr-only">Pencapaian Mingguan per outlet</caption>
         <thead>
           <tr>
-            <th id={`${uid}-outlet`} rowSpan={2} scope="col" className={cn(TH, 'sticky left-0 z-[2] min-w-40 bg-white py-2 text-left align-bottom')}>Outlet</th>
+            <th id={`${uid}-outlet`} rowSpan={2} scope="col" className={cn(TH, 'sticky left-0 z-[2] min-w-40 bg-white py-2 pl-3 text-left align-bottom')}>Outlet</th>
             {cols.map((c) => (
               <th key={c.id} id={c.id} colSpan={3} scope="colgroup" className={cn(TH, SPLIT, 'pt-2 text-center text-[13px] text-ink-900', c.tint || 'bg-white')}>
                 {c.head ? c.head.title : 'Total'}

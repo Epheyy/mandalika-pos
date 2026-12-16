@@ -255,9 +255,11 @@ export function exportFilterSummary(f: { month: string; week: string; group: Day
   ]
 }
 
-/** "Semua outlet Anda (3)" for a covered manager, else the active outlet's name, else "Semua outlet". */
-export const exportScope = (outletName: string | null, coverageCount: number | null): string =>
-  coverageCount !== null ? `Semua outlet Anda (${coverageCount})` : (outletName ?? 'Semua outlet')
+/** "Semua outlet Anda (3)" for a covered manager, else the active outlet's name ("Outlet terpilih" while it is not loaded), else "Semua outlet". */
+export function exportScope(activeOutletId: string | null, outletName: string | null, coverageCount: number | null): string {
+  if (coverageCount !== null) return `Semua outlet Anda (${coverageCount})`
+  return activeOutletId ? (outletName ?? 'Outlet terpilih') : 'Semua outlet'
+}
 
 const GROUP_FILE: Record<DayGroup, string> = { monThu: 'senin-kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'hari-minggu' }
 
