@@ -1066,7 +1066,7 @@ func TestStockIOPostgres(t *testing.T) {
 		return out
 	}
 	mkCount := func(outlet, typ string) (string, error) {
-		return wr.CreateStockCount(ctx, outlet, mgrA, write.StockCountCreate{
+		return wr.CreateStockCount(ctx, outlet, mgrA, true, write.StockCountCreate{
 			Name: "SIO count", Type: typ,
 			Items: []write.StockCountItem{
 				{ProductID: p1, ProductName: "SIO product 1", VariantSize: "M", SKU: "SIO-1M"},
@@ -1076,7 +1076,7 @@ func TestStockIOPostgres(t *testing.T) {
 	}
 	startCount := func(id, outlet string) {
 		t.Helper()
-		if err := wr.UpdateStockCountBy(ctx, id, outlet, mgrA, write.StockCountUpdate{Status: "in_progress"}); err != nil {
+		if err := wr.UpdateStockCountBy(ctx, id, outlet, mgrA, true, write.StockCountUpdate{Status: "in_progress"}); err != nil {
 			t.Fatalf("start count: %v", err)
 		}
 	}
@@ -1110,14 +1110,14 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Errorf("second go-live while planned: %v want ErrCountPlanned", err)
 		}
 		// Cancelled: the unique index lets a new go-live through.
-		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, write.StockCountUpdate{Status: "cancelled"}); err != nil {
+		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, true, write.StockCountUpdate{Status: "cancelled"}); err != nil {
 			t.Fatalf("cancel: %v", err)
 		}
 		if _, err := mkCount(o, "go_live"); err != nil {
 			t.Errorf("go-live after cancel: %v", err)
 		}
 		// A warehouse go-live and an unknown type are plain 400s (no conflict code).
-		_, err = wr.CreateStockCount(ctx, "", mgrA, write.StockCountCreate{Name: "w", Type: "go_live", WarehouseID: "00000000-0000-4000-8d05-000000000001"})
+		_, err = wr.CreateStockCount(ctx, "", mgrA, true, write.StockCountCreate{Name: "w", Type: "go_live", WarehouseID: "00000000-0000-4000-8d05-000000000001"})
 		if err == nil || err.Error() != "Opname go-live hanya untuk outlet" {
 			t.Errorf("warehouse go-live: %v", err)
 		} else if _, coded := apperr.CodeOf(err); coded {
@@ -1146,7 +1146,7 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		startCount(id, o)
-		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(10, 0, 7)); err != nil {
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, true, glItems(10, 0, 7)); err != nil {
 			t.Fatalf("complete: %v", err)
 		}
 		if n := glStock(o, p1); n != 10 {
@@ -1183,7 +1183,7 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		startCount(reg, o)
-		if err := wr.CompleteStockCountBy(ctx, reg, o, mgrA, glItems(12, 0, 7)); err != nil {
+		if err := wr.CompleteStockCountBy(ctx, reg, o, mgrA, true, glItems(12, 0, 7)); err != nil {
 			t.Fatalf("regular complete: %v", err)
 		}
 		if k := str(`SELECT kind FROM stock_movements WHERE ref_id::text=$1`, reg); k != "count" {
@@ -1206,19 +1206,20 @@ func TestStockIOPostgres(t *testing.T) {
 		if _, err := mkCount(o, "go_live"); !errors.Is(err, write.ErrGoLiveExists) {
 			t.Errorf("go-live while the first runs: %v want ErrGoLiveExists", err)
 		}
-		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(3, 2, 2)); err != nil {
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, true, glItems(3, 2, 2)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := mkCount(o, "go_live"); !errors.Is(err, write.ErrGoLiveExists) {
 			t.Fatalf("go-live after completion: %v want ErrGoLiveExists", err)
 		}
-		tok := issue(mgrA, "manager", o, "manage_stock_count")
-		code, _, body := call(http.MethodPost, "/api/v1/stock-counts", tok, "", map[string]any{
+		countTok := issue(mgrA, "manager", o, "manage_stock_count")
+		code, _, body := call(http.MethodPost, "/api/v1/stock-counts", countTok, "", map[string]any{
 			"name": "again", "type": "go_live", "items": []any{}})
 		if code != http.StatusConflict || !strings.Contains(body, "Outlet ini sudah punya opname go-live.") {
 			t.Errorf("http second go-live: %d %s", code, body)
 		}
-		code, _, body = call(http.MethodPost, "/api/v1/stock-counts", tok, "", map[string]any{
+		bothTok := issue(mgrA, "manager", o, "manage_stock_count", "manage_inventory") // a warehouse count needs both
+		code, _, body = call(http.MethodPost, "/api/v1/stock-counts", bothTok, "", map[string]any{
 			"name": "w", "type": "go_live", "warehouseId": "00000000-0000-4000-8d05-000000000001", "items": []any{}})
 		if code != http.StatusBadRequest || !strings.Contains(body, "Opname go-live hanya untuk outlet") {
 			t.Errorf("http warehouse go-live: %d %s", code, body)
@@ -1237,11 +1238,11 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		startCount(id, o)
-		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, write.StockCountUpdate{Items: glItems(10, 0, 7)}); err != nil {
+		if err := wr.UpdateStockCountBy(ctx, id, o, mgrA, true, write.StockCountUpdate{Items: glItems(10, 0, 7)}); err != nil {
 			t.Fatalf("save lines: %v", err)
 		}
 		if err := tx(func(x pgx.Tx) error {
-			return wr.SubmitStockCountTx(ctx, x, id, o, mgrA, write.CountSubmit{ReasonCode: "count_variance"})
+			return wr.SubmitStockCountTx(ctx, x, id, o, mgrA, true, write.CountSubmit{ReasonCode: "count_variance"})
 		}); err != nil {
 			t.Fatalf("submit: %v", err)
 		}
@@ -1249,7 +1250,7 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatalf("movements before approval %d", n)
 		}
 		// No PIN: an approver who never set one approves.
-		if err := tx(func(x pgx.Tx) error { return wr.ApproveStockCountTx(ctx, x, id, admin2, "") }); err != nil {
+		if err := tx(func(x pgx.Tx) error { return wr.ApproveStockCountTx(ctx, x, id, admin2, true, "") }); err != nil {
 			t.Fatalf("approve: %v", err)
 		}
 		if k, n := str(`SELECT kind FROM stock_movements WHERE ref_id::text=$1`, id), countMov(id); k != "opening" || n != 1 {
@@ -1323,7 +1324,7 @@ func TestStockIOPostgres(t *testing.T) {
 		if _, c := check(tok); c.GoLiveCountStatus == nil || *c.GoLiveCountStatus != "in_progress" {
 			t.Errorf("running go-live: %+v", c)
 		}
-		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, glItems(9)); err != nil {
+		if err := wr.CompleteStockCountBy(ctx, id, o, mgrA, true, glItems(9)); err != nil {
 			t.Fatal(err)
 		}
 		if _, c := check(tok); c.GoLiveCountId == nil || c.GoLiveCountStatus == nil || *c.GoLiveCountStatus != "completed" {
@@ -1431,7 +1432,7 @@ func TestStockIOPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		startCount(gid, o)
-		if err := wr.CompleteStockCountBy(ctx, gid, o, mgrA, glItems(9)); err != nil {
+		if err := wr.CompleteStockCountBy(ctx, gid, o, mgrA, true, glItems(9)); err != nil {
 			t.Fatalf("complete: %v", err)
 		}
 		open := build(`ref_id::text=$1 AND kind='opening'`, gid)

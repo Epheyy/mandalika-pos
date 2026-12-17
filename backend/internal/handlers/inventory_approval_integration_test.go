@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mandalika/pos-backend/internal/auth"
 	"github.com/mandalika/pos-backend/internal/config"
+	"github.com/mandalika/pos-backend/internal/coverage"
 	mw "github.com/mandalika/pos-backend/internal/middleware"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/rules"
@@ -118,6 +119,8 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 	router.Post("/inventory/adjustment-requests/{id}/reject", h.RejectAdjustmentRequest)
 	router.Post("/inventory/adjustment-requests/{id}/cancel", h.CancelAdjustmentRequest)
 	router.Get("/inventory/approvals", h.ListInventoryApprovals)
+	router.Get("/stock-counts", h.StockCounts)
+	router.Get("/stock-counts/{id}", h.StockCount)
 	router.Post("/stock-counts", h.CreateStockCount)
 	router.Put("/stock-counts/{id}", h.UpdateStockCount)
 	router.Post("/stock-counts/{id}/complete", h.CompleteStockCount)
@@ -660,8 +663,8 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 				t.Fatalf("%s: err=%v want ErrApprovalSelf", label, err)
 			}
 		}
-		direct("count: counter and creator", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA, "") })
-		direct("count: submitter", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA2, "") })
+		direct("count: counter and creator", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA, true, "") })
+		direct("count: submitter", func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, c1, mgrA2, true, "") })
 		adj := newReq(tokMgrA, "outlet", outA, "S", stockA("S")+1)
 		direct("adjustment: requester", func(tx pgx.Tx) error {
 			_, err := wr.ApproveAdjustmentRequestTx(ctx, tx, adj, mgrA, "")
@@ -804,6 +807,239 @@ func TestInventoryApprovalPostgres(t *testing.T) {
 		code, _, body := call("POST", "/inventory/adjust?kind=outlet&id="+outA, tokAdmin, nextKey(),
 			map[string]any{"productId": product, "variantSize": "S", "newQty": 6, "reason": "again direct"})
 		mustCode("direct adjust after the flag is off", 200, code, body)
+		ledgerOK()
+	})
+
+	t.Run("warehouse counts need manage_inventory as well as manage_stock_count", func(t *testing.T) {
+		exec(`UPDATE app_settings SET receive_approver_roles='{manager}' WHERE id=1`) // the settings subtest above rewrote it
+		setFlag(true)
+		defer setFlag(false)
+		spv := issue(mgrA2, "manager", outA, "manage_stock_count") // the SPV preset: counts, no inventory right
+		wideSpv, err := auth.IssueAccessCov(secret, time.Hour, mgrA2, "manager", "", []string{"manage_stock_count"}, 0, coverage.Coverage{All: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		whCountRows := func() int { return num(`SELECT count(*) FROM stock_counts WHERE warehouse_id=$1`, whW) }
+		whStock := func() string {
+			return str(`SELECT string_agg(variant_size||':'||stock, ',' ORDER BY variant_size) FROM warehouse_variant_stock WHERE warehouse_id=$1`, whW)
+		}
+		actualOf := func(id, sz string) string {
+			return str(`SELECT COALESCE(actual_qty::text,'null') FROM stock_count_items WHERE stock_count_id=$1 AND variant_size=$2`, id, sz)
+		}
+		listIDs := func(tok string) map[string]bool {
+			code, _, body := call("GET", "/stock-counts?limit=200", tok, "", nil)
+			mustCode("list counts", 200, code, body)
+			var o struct{ Data []struct{ ID string } }
+			if err := json.Unmarshal([]byte(body), &o); err != nil {
+				t.Fatal(err)
+			}
+			ids := map[string]bool{}
+			for _, d := range o.Data {
+				ids[d.ID] = true
+			}
+			return ids
+		}
+		pending := func(tok string) (int, map[string]bool) {
+			code, _, body := call("GET", "/inventory/approvals", tok, "", nil)
+			mustCode("queue", 200, code, body)
+			var o struct {
+				Data         []struct{ ID string }
+				PendingCount int
+			}
+			if err := json.Unmarshal([]byte(body), &o); err != nil {
+				t.Fatal(err)
+			}
+			ids := map[string]bool{}
+			for _, d := range o.Data {
+				ids[d.ID] = true
+			}
+			return o.PendingCount, ids
+		}
+		whItems := func() []map[string]any {
+			var items []map[string]any
+			for _, sz := range []string{"M", "L", "S"} {
+				items = append(items, map[string]any{"productId": product, "productName": "AP product", "variantSize": sz, "sku": "AP-" + sz})
+			}
+			return items
+		}
+		whLines := func(delta int) []map[string]any {
+			var lines []map[string]any
+			for _, sz := range []string{"M", "L", "S"} {
+				q := num(`SELECT stock FROM warehouse_variant_stock WHERE warehouse_id=$1 AND product_id=$2 AND variant_size=$3`, whW, product, sz)
+				lines = append(lines, map[string]any{"productId": product, "variantSize": sz, "actualQty": q + delta})
+			}
+			return lines
+		}
+		notFound := func(label, method, path, tok, key string, body any) {
+			t.Helper()
+			code, _, out := call(method, path, tok, key, body)
+			mustCode(label, 404, code, out)
+		}
+
+		// create: the SPV cannot, an inventory manager can
+		rows := whCountRows()
+		for label, tok := range map[string]string{"spv": spv, "wide spv": wideSpv} {
+			code, _, body := call("POST", "/stock-counts", tok, nextKey(), map[string]any{"name": "wh " + label, "warehouseId": whW, "items": whItems()})
+			mustCode(label+" creates a warehouse count", 403, code, body)
+		}
+		if whCountRows() != rows {
+			t.Fatal("a refused create left a warehouse count behind")
+		}
+		code, _, body := call("POST", "/stock-counts", tokMgrA, nextKey(), map[string]any{"name": "wh1", "warehouseId": whW, "items": whItems()})
+		mustCode("inventory manager creates", 201, code, body)
+		w1 := dataID(body)
+
+		// read: planned count is hidden from the SPV, visible to inventory managers and admins; an outlet count of
+		// another outlet is the convention (404), the SPV's own outlet count stays readable
+		for label, tok := range map[string]string{"spv": spv, "wide spv": wideSpv} {
+			notFound(label+" gets a warehouse count", "GET", "/stock-counts/"+w1, tok, "", nil)
+			if listIDs(tok)[w1] {
+				t.Fatalf("%s: list shows the warehouse count", label)
+			}
+		}
+		wideInv, err := auth.IssueAccessCov(secret, time.Hour, mgrA2, "manager", "", both, 0, coverage.Coverage{All: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for label, tok := range map[string]string{"inventory manager": tokMgrA2, "wide inventory manager": wideInv, "admin": tokAdmin} {
+			code, _, body = call("GET", "/stock-counts/"+w1, tok, "", nil)
+			mustCode(label+" gets it", 200, code, body)
+			// the list of a single-outlet scope never carries warehouse counts; the combined view does
+			if tok != tokMgrA2 && !listIDs(tok)[w1] {
+				t.Fatalf("%s: list misses the warehouse count", label)
+			}
+		}
+		outCnt := func() string {
+			code, _, body := call("POST", "/stock-counts", tokMgrA, nextKey(), map[string]any{"name": "outlet probe", "items": whItems()})
+			mustCode("outlet count", 201, code, body)
+			return dataID(body)
+		}()
+		code, _, body = call("GET", "/stock-counts/"+outCnt, spv, "", nil)
+		mustCode("spv reads its own outlet's count", 200, code, body)
+		if !listIDs(spv)[outCnt] || !listIDs(wideSpv)[outCnt] {
+			t.Fatal("outlet counts must stay listed for a count-only manager")
+		}
+		code, _, body = call("GET", "/stock-counts/"+outCnt, wideSpv, "", nil)
+		mustCode("wide spv reads an outlet's count", 200, code, body)
+		notFound("another outlet's count", "GET", "/stock-counts/"+outCnt, tokMgrB, "", nil)
+		code, _, body = call("PUT", "/stock-counts/"+outCnt, spv, "", map[string]any{"status": "cancelled"})
+		mustCode("spv cancels its own outlet's count", 200, code, body)
+
+		// changes on a planned count
+		for label, tok := range map[string]string{"spv": spv, "wide spv": wideSpv} {
+			notFound(label+" starts", "PUT", "/stock-counts/"+w1, tok, "", map[string]any{"status": "in_progress"})
+			notFound(label+" cancels", "PUT", "/stock-counts/"+w1, tok, "", map[string]any{"status": "cancelled"})
+			notFound(label+" replaces lines", "PUT", "/stock-counts/"+w1, tok, "", map[string]any{"items": whItems()[:1]})
+		}
+		if status("stock_counts", w1) != "planned" || num(`SELECT count(*) FROM stock_count_items WHERE stock_count_id=$1`, w1) != 3 {
+			t.Fatal("a refused change touched the planned count")
+		}
+		code, _, body = call("PUT", "/stock-counts/"+w1, tokMgrA, "", map[string]any{"status": "in_progress"})
+		mustCode("inventory manager starts", 200, code, body)
+		code, _, body = call("PUT", "/stock-counts/"+w1, tokMgrA, "", map[string]any{"items": whLines(3)})
+		mustCode("inventory manager counts", 200, code, body)
+
+		// changes on a running count: lines, complete (keyed and not), submit
+		stock0, m0 := whStock(), actualOf(w1, "M")
+		for label, tok := range map[string]string{"spv": spv, "wide spv": wideSpv} {
+			notFound(label+" saves lines", "PUT", "/stock-counts/"+w1, tok, "", map[string]any{"items": whLines(9)})
+			notFound(label+" completes", "POST", "/stock-counts/"+w1+"/complete", tok, "", nil)
+			notFound(label+" completes (keyed)", "POST", "/stock-counts/"+w1+"/complete", tok, nextKey(), nil)
+			notFound(label+" submits", "POST", "/stock-counts/"+w1+"/submit", tok, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		}
+		if status("stock_counts", w1) != "in_progress" || whStock() != stock0 || actualOf(w1, "M") != m0 {
+			t.Fatal("a refused change moved the count or its stock")
+		}
+
+		// submit, then the queue and the badge
+		spv0, _ := pending(spv)
+		wide0, _ := pending(wideSpv)
+		both0, _ := pending(tokMgrA2)
+		admin0, _ := pending(tokAdmin)
+		code, _, body = call("POST", "/stock-counts/"+w1+"/submit", tokMgrA, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		mustCode("inventory manager submits", 200, code, body)
+		if n, ids := pending(spv); n != spv0 || ids[w1] {
+			t.Fatalf("spv queue shows the warehouse count (%d -> %d)", spv0, n)
+		}
+		if n, ids := pending(wideSpv); n != wide0 || ids[w1] {
+			t.Fatalf("wide spv queue shows the warehouse count (%d -> %d)", wide0, n)
+		}
+		if n, ids := pending(tokMgrA2); n != both0+1 || !ids[w1] {
+			t.Fatalf("inventory manager queue misses it (%d -> %d)", both0, n)
+		}
+		if n, ids := pending(tokAdmin); n != admin0+1 || !ids[w1] {
+			t.Fatalf("admin queue misses it (%d -> %d)", admin0, n)
+		}
+
+		// decide
+		for label, tok := range map[string]string{"spv": spv, "wide spv": wideSpv} {
+			notFound(label+" approves", "POST", "/stock-counts/"+w1+"/approve", tok, nextKey(), map[string]any{"note": "ok"})
+			notFound(label+" rejects", "POST", "/stock-counts/"+w1+"/reject", tok, nextKey(), map[string]any{"note": "no"})
+		}
+		if status("stock_counts", w1) != "pending_approval" || whStock() != stock0 {
+			t.Fatal("a refused decision changed the count or its stock")
+		}
+		// the approval write itself refuses, whatever the handler did first
+		for label, decide := range map[string]func(tx pgx.Tx) error{
+			"approve": func(tx pgx.Tx) error { return wr.ApproveStockCountTx(ctx, tx, w1, mgrA2, false, "") },
+			"reject":  func(tx pgx.Tx) error { return wr.RejectStockCountTx(ctx, tx, w1, mgrA2, false, "no") },
+		} {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := decide(tx); !errors.Is(err, write.ErrNotFound) {
+				t.Fatalf("direct %s: err=%v want ErrNotFound", label, err)
+			}
+			tx.Rollback(ctx)
+		}
+		// both rights keep four-eyes: the creator cannot approve, a third manager can
+		code, _, body = call("POST", "/stock-counts/"+w1+"/approve", tokMgrA, nextKey(), map[string]any{"note": "ok"})
+		mustCode("creator approves own warehouse count", 409, code, body)
+		akey := nextKey()
+		code, _, first := call("POST", "/stock-counts/"+w1+"/approve", tokMgrA2, akey, map[string]any{"note": "ok"})
+		mustCode("third manager approves", 200, code, first)
+		if status("stock_counts", w1) != "completed" || whStock() == stock0 {
+			t.Fatal("the approved warehouse count did not apply")
+		}
+		// replay of that stored success by the same user after the inventory right is gone: the handler's
+		// visibility pre-read answers 404, as for a count outside the caller's outlet scope
+		stock1 := whStock()
+		notFound("approve replay without the right", "POST", "/stock-counts/"+w1+"/approve", spv, akey, map[string]any{"note": "ok"})
+		code, _, again := call("POST", "/stock-counts/"+w1+"/approve", tokMgrA2, akey, map[string]any{"note": "ok"})
+		if code != 200 || again != first || whStock() != stock1 {
+			t.Fatalf("replay with the right: %d %s", code, again)
+		}
+
+		// admin: create, count, submit; an inventory manager approves
+		code, _, body = call("POST", "/stock-counts", tokAdmin, nextKey(), map[string]any{"name": "wh admin", "warehouseId": whW, "items": whItems()})
+		mustCode("admin creates", 201, code, body)
+		w2 := dataID(body)
+		code, _, body = call("PUT", "/stock-counts/"+w2, tokAdmin, "", map[string]any{"status": "in_progress"})
+		mustCode("admin starts", 200, code, body)
+		code, _, body = call("PUT", "/stock-counts/"+w2, tokAdmin, "", map[string]any{"items": whLines(1)})
+		mustCode("admin counts", 200, code, body)
+		code, _, body = call("POST", "/stock-counts/"+w2+"/submit", tokAdmin, nextKey(), map[string]any{"reasonCode": "count_variance"})
+		mustCode("admin submits", 200, code, body)
+		code, _, body = call("POST", "/stock-counts/"+w2+"/approve", tokMgrA2, nextKey(), map[string]any{"note": "ok"})
+		mustCode("inventory manager approves the admin's count", 200, code, body)
+
+		// replay of a stored keyed completion by a user who no longer has the right: no re-check, no second effect
+		code, _, body = call("POST", "/stock-counts", tokMgrA2, nextKey(), map[string]any{"name": "wh zero", "warehouseId": whW, "items": whItems()})
+		mustCode("create zero-difference count", 201, code, body)
+		w3 := dataID(body)
+		code, _, body = call("PUT", "/stock-counts/"+w3, tokMgrA2, "", map[string]any{"status": "in_progress"})
+		mustCode("start", 200, code, body)
+		code, _, body = call("PUT", "/stock-counts/"+w3, tokMgrA2, "", map[string]any{"items": whLines(0)})
+		mustCode("count", 200, code, body)
+		ckey := nextKey()
+		code, _, first = call("POST", "/stock-counts/"+w3+"/complete", tokMgrA2, ckey, nil)
+		mustCode("complete", 200, code, first)
+		stock2 := whStock()
+		code, _, again = call("POST", "/stock-counts/"+w3+"/complete", spv, ckey, nil)
+		if code != 200 || again != first || whStock() != stock2 {
+			t.Fatalf("keyed completion replay: %d %s", code, again)
+		}
 		ledgerOK()
 	})
 }

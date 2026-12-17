@@ -19,7 +19,7 @@ func planStockCountImport(ctx context.Context, q pgx.Tx, req ImportRequest, t *c
 	if commit {
 		lock = "FOR UPDATE"
 	}
-	c, err := readCountRow(ctx, q, req.TargetID, req.OutletID, lock)
+	c, err := readCountRow(ctx, q, req.TargetID, req.OutletID, req.WarehouseCounts, lock)
 	if err != nil {
 		return nil, err
 	}

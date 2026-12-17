@@ -97,7 +97,7 @@ func TestStockCountPostgres(t *testing.T) {
 	rd, wr, svc := read.New(pool), write.New(pool), service.NewOrderService(pool)
 	h := New(rd, nil, auth.NewStore(pool), wr, svc, syncpkg.New(pool, rd, svc, wr), nil)
 	secret := []byte("SC-INTEGRATION-SYNTHETIC-KEY")
-	token, err := auth.IssueAccess(secret, time.Hour, user, "cashier", outlet, []string{"create_order", "manage_stock_count"})
+	token, err := auth.IssueAccess(secret, time.Hour, user, "cashier", outlet, []string{"create_order", "manage_stock_count", "manage_inventory"})
 	if err != nil {
 		t.Fatal(err)
 	}

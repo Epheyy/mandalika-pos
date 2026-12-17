@@ -435,14 +435,15 @@ func (h *Handlers) Orders(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Order is not cached: the Backoffice loads it right before a refund or void is sent, and a copy from before the last
+// refund would offer units that are already paid out.
 func (h *Handlers) Order(w http.ResponseWriter, r *http.Request) {
-	h.cached(w, r, ckey(r), func() (any, int, error) {
-		v, err := h.Repo.Order(r.Context(), scope(r), chi.URLParam(r, "id"))
-		if err != nil {
-			return nil, 500, err
-		}
-		return api.OrderResponse{Data: v}, 200, nil
-	})
+	v, err := h.Repo.Order(r.Context(), scope(r), chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, r, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.OrderResponse{Data: v})
 }
 
 func (h *Handlers) Shifts(w http.ResponseWriter, r *http.Request) {
@@ -499,9 +500,9 @@ func (h *Handlers) Shift(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) StockCounts(w http.ResponseWriter, r *http.Request) {
-	h.cached(w, r, ckey(r), func() (any, int, error) {
+	h.cached(w, r, countCacheKey(r), func() (any, int, error) {
 		p, l := pageLimit(r)
-		rows, total, err := h.Repo.StockCounts(r.Context(), scope(r), p, l)
+		rows, total, err := h.Repo.StockCounts(r.Context(), countScope(r), p, l)
 		if err != nil {
 			return nil, 500, err
 		}
@@ -510,8 +511,8 @@ func (h *Handlers) StockCounts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) StockCount(w http.ResponseWriter, r *http.Request) {
-	h.cached(w, r, ckey(r), func() (any, int, error) {
-		v, err := h.Repo.StockCount(r.Context(), scope(r), chi.URLParam(r, "id"))
+	h.cached(w, r, countCacheKey(r), func() (any, int, error) {
+		v, err := h.Repo.StockCount(r.Context(), countScope(r), chi.URLParam(r, "id"))
 		if err != nil {
 			return nil, 500, err
 		}

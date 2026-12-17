@@ -320,7 +320,7 @@ func (h *Handlers) ListInventoryApprovals(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p, l := pageLimit(r)
-	items, total, pending, err := h.Repo.ApprovalQueueFiltered(r.Context(), scope(r), seeAdj, seeCnt, f, p, l)
+	items, total, pending, err := h.Repo.ApprovalQueueFiltered(r.Context(), countScope(r), seeAdj, seeCnt, f, p, l)
 	if err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return

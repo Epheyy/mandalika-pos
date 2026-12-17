@@ -138,6 +138,7 @@ func TestCustomerPrivacyPostgres(t *testing.T) {
 		r.Get("/sync/pull", h.SyncPull)
 		r.Get("/discount-codes", h.DiscountCodes)
 		r.Get("/orders", h.Orders)
+		r.Get("/orders/{id}", h.Order)
 		r.Post("/sync/batch", h.SyncBatch)
 		r.Group(func(r chi.Router) {
 			r.Use(RequireCustomerReader())
@@ -478,6 +479,24 @@ func TestCustomerPrivacyPostgres(t *testing.T) {
 			if got[0]["customerId"] != custA {
 				t.Errorf("%s lost customerId: %s", who, body)
 			}
+		}
+	})
+
+	t.Run("one order is read from the database, never from the cache", func(t *testing.T) {
+		const path = "/orders/00000000-0000-4000-8f20-0000000000e1"
+		for _, want := range []string{"completed", "partially_refunded"} {
+			exec(`UPDATE orders SET status=$1 WHERE id='00000000-0000-4000-8f20-0000000000e1'`, want)
+			code, hdr, body := get(tok["admin"], path)
+			if code != http.StatusOK || !strings.Contains(body, `"status":"`+want+`"`) {
+				t.Errorf("order = %d %s, want status %s", code, body, want)
+			}
+			if hdr.Get("X-Cache") != "" {
+				t.Error("a refund form reads this order before it sends: it must not go through the read cache")
+			}
+		}
+		exec(`UPDATE orders SET status='completed' WHERE id='00000000-0000-4000-8f20-0000000000e1'`)
+		if code, _, _ := get(tok["admin"], "/orders/00000000-0000-4000-8f20-0000000000ee"); code != http.StatusNotFound {
+			t.Errorf("unknown order = %d, want 404", code)
 		}
 	})
 

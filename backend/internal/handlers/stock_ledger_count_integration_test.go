@@ -64,7 +64,7 @@ func (e *slCountEnv) outletStock(size string) int {
 // start creates a count over labelled lines and starts it.
 func (e *slCountEnv) start(outlet, wh string, items []write.StockCountItem) string {
 	e.t.Helper()
-	id, err := e.repo.CreateStockCount(e.ctx, outlet, "", write.StockCountCreate{Name: "SL count", WarehouseID: wh, Items: items})
+	id, err := e.repo.CreateStockCount(e.ctx, outlet, "", true, write.StockCountCreate{Name: "SL count", WarehouseID: wh, Items: items})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -87,6 +87,7 @@ func newSLCountEnv(t *testing.T, ctx context.Context, pool *pgxpool.Pool) *slCou
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c := context.WithValue(r.Context(), auth.CtxUserID, slCountUser)
+			c = context.WithValue(c, auth.CtxPerms, []string{"manage_stock_count", "manage_inventory"})
 			next.ServeHTTP(w, r.WithContext(context.WithValue(c, auth.CtxOutletID, slOutletC)))
 		})
 	})

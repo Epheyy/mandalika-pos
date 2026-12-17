@@ -77,7 +77,7 @@ type countApprovalRow struct {
 	submittedBy string
 }
 
-func lockCountForDecision(ctx context.Context, t pgx.Tx, id string) (countApprovalRow, error) {
+func lockCountForDecision(ctx context.Context, t pgx.Tx, id string, warehouse bool) (countApprovalRow, error) {
 	var c countApprovalRow
 	if !isUUID(id) {
 		return c, ErrNotFound
@@ -97,6 +97,9 @@ func lockCountForDecision(ctx context.Context, t pgx.Tx, id string) (countApprov
 		c.loc.warehouseID = *wid
 	} else if oid != nil {
 		c.loc.outletID = *oid
+	}
+	if e := requireCountAccess(c.loc, warehouse); e != nil {
+		return c, e
 	}
 	if submitter != nil {
 		c.submittedBy = *submitter
@@ -130,11 +133,11 @@ func saveSubmitReasons(ctx context.Context, t pgx.Tx, id string, lines []CountSu
 // SubmitStockCountTx sends an in-progress count to an approver (status pending_approval), inside
 // the caller's transaction (an idempotency receipt claim). A count with no difference has nothing
 // to approve: it completes directly instead, exactly as a direct completion would.
-func (r *Repo) SubmitStockCountTx(ctx context.Context, t pgx.Tx, id, outletID, actor string, s CountSubmit) error {
+func (r *Repo) SubmitStockCountTx(ctx context.Context, t pgx.Tx, id, outletID, actor string, warehouse bool, s CountSubmit) error {
 	if err := validateReason(s.ReasonCode, s.ReasonText); err != nil {
 		return err
 	}
-	c, err := lockCount(ctx, t, id, outletID)
+	c, err := lockCount(ctx, t, id, outletID, warehouse)
 	if err != nil {
 		return err
 	}
@@ -172,8 +175,8 @@ func (r *Repo) SubmitStockCountTx(ctx context.Context, t pgx.Tx, id, outletID, a
 // ApproveStockCountTx applies a submitted count's deltas (ledger kind count) and completes it,
 // inside the caller's transaction. Order: row lock, approver eligibility (role, coverage,
 // revocation), pending status, four-eyes (touchedBy), apply.
-func (r *Repo) ApproveStockCountTx(ctx context.Context, t pgx.Tx, id, approverID, note string) error {
-	c, err := lockCountForDecision(ctx, t, id)
+func (r *Repo) ApproveStockCountTx(ctx context.Context, t pgx.Tx, id, approverID string, warehouse bool, note string) error {
+	c, err := lockCountForDecision(ctx, t, id, warehouse)
 	if err != nil {
 		return err
 	}
@@ -206,8 +209,8 @@ func (r *Repo) ApproveStockCountTx(ctx context.Context, t pgx.Tx, id, approverID
 // RejectStockCountTx sends a submitted count back to in_progress for a recount. The decider must
 // be an approver for the count's location (no PIN: nothing is applied). A submitter who is
 // themselves an approver may also reject, which withdraws their own submission.
-func (r *Repo) RejectStockCountTx(ctx context.Context, t pgx.Tx, id, userID, note string) error {
-	c, err := lockCountForDecision(ctx, t, id)
+func (r *Repo) RejectStockCountTx(ctx context.Context, t pgx.Tx, id, userID string, warehouse bool, note string) error {
+	c, err := lockCountForDecision(ctx, t, id, warehouse)
 	if err != nil {
 		return err
 	}

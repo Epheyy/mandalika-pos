@@ -29,8 +29,8 @@ func (h *Handlers) CreateStockCount(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusForbidden, "no active outlet")
 		return
 	}
-	id, err := h.Write.CreateStockCount(r.Context(), outletID, c.userID, body)
-	if countConflict(w, r, err) {
+	id, err := h.Write.CreateStockCount(r.Context(), outletID, c.userID, warehouseCountAccess(r), body)
+	if countConflict(w, r, err) || inventoryErr(r)(w, err) {
 		return
 	}
 	h.created(w, r, id, err)
@@ -58,8 +58,8 @@ func (h *Handlers) UpdateStockCount(w http.ResponseWriter, r *http.Request) {
 	}
 	c, _ := h.caller(r)
 	// No outlet guard — the repo (lockCount) authorizes: outlet counts must match
-	// the caller's outlet; warehouse counts are permission-gated by the route.
-	err := h.Write.UpdateStockCountBy(r.Context(), chi.URLParam(r, "id"), c.outletID, callerUserID(r), body)
+	// the caller's outlet; warehouse counts need manage_inventory too.
+	err := h.Write.UpdateStockCountBy(r.Context(), chi.URLParam(r, "id"), c.outletID, callerUserID(r), warehouseCountAccess(r), body)
 	if countConflict(w, r, err) {
 		return
 	}
@@ -93,18 +93,18 @@ func (h *Handlers) CompleteStockCount(w http.ResponseWriter, r *http.Request) {
 	c, _ := h.caller(r)
 	// No outlet guard — repo authorizes (see UpdateStockCount). The outlet is the
 	// authenticated caller's, never the body's.
-	id := chi.URLParam(r, "id")
+	id, wh := chi.URLParam(r, "id"), warehouseCountAccess(r)
 	h.keyedMutated(w, r, keyedWrite{
 		OpType:  "bo.stock_count.complete",
 		Payload: map[string]any{"countId": id, "outletId": c.outletID, "items": body.Items},
 		Unkeyed: func() error {
-			return h.Write.CompleteStockCountBy(r.Context(), id, c.outletID, callerUserID(r), body.Items)
+			return h.Write.CompleteStockCountBy(r.Context(), id, c.outletID, callerUserID(r), wh, body.Items)
 		},
 		Effect: func(ctx context.Context, tx pgx.Tx) error {
-			return h.Write.CompleteStockCountTx(ctx, tx, id, c.outletID, callerUserID(r), body.Items)
+			return h.Write.CompleteStockCountTx(ctx, tx, id, c.outletID, callerUserID(r), wh, body.Items)
 		},
 		Outcome: func(ctx context.Context, q read.RowQuerier) (json.RawMessage, error) {
-			v, err := read.StockCountOn(ctx, q, scope(r), id)
+			v, err := read.StockCountOn(ctx, q, countScope(r), id)
 			if err != nil {
 				return nil, err
 			}
@@ -140,13 +140,13 @@ func (h *Handlers) SubmitStockCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := h.caller(r)
-	id, uid := chi.URLParam(r, "id"), callerUserID(r)
+	id, uid, wh := chi.URLParam(r, "id"), callerUserID(r), warehouseCountAccess(r)
 	h.keyedMutated(w, r, keyedWrite{
 		OpType:  "bo.stock_count.submit",
 		Payload: map[string]any{"countId": id, "outletId": c.outletID, "body": body},
 		Unkeyed: func() error { return errKeyRequired },
 		Effect: func(ctx context.Context, tx pgx.Tx) error {
-			return h.Write.SubmitStockCountTx(ctx, tx, id, c.outletID, uid, body)
+			return h.Write.SubmitStockCountTx(ctx, tx, id, c.outletID, uid, wh, body)
 		},
 		Outcome: countOutcome(id),
 		OnErr: func(w http.ResponseWriter, err error) bool {
@@ -164,8 +164,8 @@ func (h *Handlers) ApproveStockCount(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, uid := chi.URLParam(r, "id"), callerUserID(r)
-	if _, err := h.Repo.StockCount(r.Context(), scope(r), id); err != nil {
+	id, uid, wh := chi.URLParam(r, "id"), callerUserID(r), warehouseCountAccess(r)
+	if _, err := h.Repo.StockCount(r.Context(), countScope(r), id); err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
@@ -174,7 +174,7 @@ func (h *Handlers) ApproveStockCount(w http.ResponseWriter, r *http.Request) {
 		Payload: map[string]any{"countId": id, "note": body.Note},
 		Unkeyed: func() error { return errKeyRequired },
 		Effect: func(ctx context.Context, tx pgx.Tx) error {
-			return h.Write.ApproveStockCountTx(ctx, tx, id, uid, body.Note)
+			return h.Write.ApproveStockCountTx(ctx, tx, id, uid, wh, body.Note)
 		},
 		Outcome: countOutcome(id),
 		OnErr:   inventoryErr(r),
@@ -190,8 +190,8 @@ func (h *Handlers) RejectStockCount(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, uid := chi.URLParam(r, "id"), callerUserID(r)
-	if _, err := h.Repo.StockCount(r.Context(), scope(r), id); err != nil {
+	id, uid, wh := chi.URLParam(r, "id"), callerUserID(r), warehouseCountAccess(r)
+	if _, err := h.Repo.StockCount(r.Context(), countScope(r), id); err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
 	}
@@ -200,7 +200,7 @@ func (h *Handlers) RejectStockCount(w http.ResponseWriter, r *http.Request) {
 		Payload: map[string]any{"countId": id, "note": note},
 		Unkeyed: func() error { return errKeyRequired },
 		Effect: func(ctx context.Context, tx pgx.Tx) error {
-			return h.Write.RejectStockCountTx(ctx, tx, id, uid, note)
+			return h.Write.RejectStockCountTx(ctx, tx, id, uid, wh, note)
 		},
 		Outcome: countOutcome(id),
 		OnErr:   inventoryErr(r),
