@@ -28,6 +28,9 @@ type Scope struct {
 	OutletID string
 	// SellableOnly excludes products flagged not-for-customers (POS pull only).
 	SellableOnly bool
+	// NoWarehouseCounts hides central-warehouse stock counts (and their queue entries) from a caller
+	// without manage_inventory. The zero value keeps every count visible.
+	NoWarehouseCounts bool
 }
 
 // listJSON runs a query whose first column is a per-row JSON object and whose

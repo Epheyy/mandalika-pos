@@ -370,7 +370,7 @@ func (f *stFixture) runWriterCases(t *testing.T) {
 		pid := f.product(t, 10)
 		f.setStock(t, stOutletB, pid, 10)
 		items := []write.StockCountItem{{ProductID: pid, ProductName: "ST product", VariantSize: stSize}}
-		id, err := f.repo.CreateStockCount(f.ctx, stOutletA, "", write.StockCountCreate{Name: "ST count", Items: items})
+		id, err := f.repo.CreateStockCount(f.ctx, stOutletA, "", true, write.StockCountCreate{Name: "ST count", Items: items})
 		f.must(t, err)
 		f.must(t, f.repo.UpdateStockCount(f.ctx, id, stOutletA, write.StockCountUpdate{Status: "in_progress"}))
 		actual := 7
@@ -381,7 +381,7 @@ func (f *stFixture) runWriterCases(t *testing.T) {
 			t.Fatalf("A=%d B=%d", got, f.stock(t, stOutletB, pid))
 		}
 		f.setWhStock(t, stWhA, pid, 10)
-		wid, err := f.repo.CreateStockCount(f.ctx, "", "", write.StockCountCreate{Name: "ST wh count", WarehouseID: stWhA, Items: items})
+		wid, err := f.repo.CreateStockCount(f.ctx, "", "", true, write.StockCountCreate{Name: "ST wh count", WarehouseID: stWhA, Items: items})
 		f.must(t, err)
 		f.must(t, f.repo.UpdateStockCount(f.ctx, wid, "", write.StockCountUpdate{Status: "in_progress"}))
 		f.wantDelta(t, "warehouse stock count", 0, 0, func() { f.must(t, f.repo.CompleteStockCount(f.ctx, wid, "", counted)) })

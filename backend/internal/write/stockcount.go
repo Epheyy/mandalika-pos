@@ -234,14 +234,14 @@ type countRow struct {
 // lockCount reads the count under a row lock (every state-changing path starts
 // here, so concurrent edits and completions are serialized per count) and
 // authorizes it: outlet counts must belong to the caller's outlet; warehouse
-// counts are permission-gated (existence check only — no outlet binding).
-func lockCount(ctx context.Context, t pgx.Tx, id, outletID string) (countRow, error) {
-	return readCountRow(ctx, t, id, outletID, "FOR UPDATE")
+// counts have no outlet binding and need the inventory right (requireCountAccess).
+func lockCount(ctx context.Context, t pgx.Tx, id, outletID string, warehouse bool) (countRow, error) {
+	return readCountRow(ctx, t, id, outletID, warehouse, "FOR UPDATE")
 }
 
 // readCountRow is lockCount with a caller-chosen lock clause: "" for a read-only snapshot (the
 // stock count CSV preview), "FOR UPDATE" to serialize.
-func readCountRow(ctx context.Context, t pgx.Tx, id, outletID, lock string) (countRow, error) {
+func readCountRow(ctx context.Context, t pgx.Tx, id, outletID string, warehouse bool, lock string) (countRow, error) {
 	var c countRow
 	var oid, wid *string
 	e := t.QueryRow(ctx,
@@ -255,6 +255,9 @@ func readCountRow(ctx context.Context, t pgx.Tx, id, outletID, lock string) (cou
 	switch {
 	case wid != nil:
 		c.loc.warehouseID = *wid
+		if e := requireCountAccess(c.loc, warehouse); e != nil {
+			return c, e
+		}
 	case oid != nil && *oid == outletID:
 		c.loc.outletID = *oid
 	default:
@@ -304,7 +307,10 @@ func runningCountConflict(e error) error {
 // CreateStockCount records the line list. Frozen quantities are read from live
 // stock here; the client's frozen/actual/difference are ignored. Outlet + creator
 // come from the caller (server-resolved), never the body (plan §2a).
-func (r *Repo) CreateStockCount(ctx context.Context, outletID, createdBy string, s StockCountCreate) (string, error) {
+func (r *Repo) CreateStockCount(ctx context.Context, outletID, createdBy string, warehouse bool, s StockCountCreate) (string, error) {
+	if s.WarehouseID != "" && !warehouse {
+		return "", errWarehouseCreate
+	}
 	// A count belongs to exactly one location. A warehouseId in the body makes it
 	// a warehouse count (ignore any outlet scope); otherwise it's an outlet count
 	// and the outlet comes from the caller's scope.
@@ -438,15 +444,15 @@ func saveCountLinesAs(ctx context.Context, t pgx.Tx, id string, loc countLoc, it
 // UpdateStockCount handles start, cancel, notes and line edits, all against the
 // lifecycle table above and under the count's row lock.
 func (r *Repo) UpdateStockCount(ctx context.Context, id, outletID string, u StockCountUpdate) error {
-	return r.UpdateStockCountBy(ctx, id, outletID, "", u)
+	return r.UpdateStockCountBy(ctx, id, outletID, "", true, u)
 }
 
 // UpdateStockCountBy is UpdateStockCount recording actor ("" allowed) as the saver of counted lines.
-func (r *Repo) UpdateStockCountBy(ctx context.Context, id, outletID, actor string, u StockCountUpdate) error {
-	return retryBusy(ctx, func() error { return r.updateStockCount(ctx, id, outletID, actor, u) })
+func (r *Repo) UpdateStockCountBy(ctx context.Context, id, outletID, actor string, warehouse bool, u StockCountUpdate) error {
+	return retryBusy(ctx, func() error { return r.updateStockCount(ctx, id, outletID, actor, warehouse, u) })
 }
 
-func (r *Repo) updateStockCount(ctx context.Context, id, outletID, actor string, u StockCountUpdate) error {
+func (r *Repo) updateStockCount(ctx context.Context, id, outletID, actor string, warehouse bool, u StockCountUpdate) error {
 	if e := validateCountItems(u.Items); e != nil {
 		return e
 	}
@@ -455,7 +461,7 @@ func (r *Repo) updateStockCount(ctx context.Context, id, outletID, actor string,
 		return err
 	}
 	defer t.Rollback(ctx)
-	c, e := lockCount(ctx, t, id, outletID)
+	c, e := lockCount(ctx, t, id, outletID, warehouse)
 	if e != nil {
 		return e
 	}
@@ -518,27 +524,27 @@ func (r *Repo) updateStockCount(ctx context.Context, id, outletID, actor string,
 // line first set here has no baseline and falls back to frozen_qty); it can never
 // add products. Completing an already completed count writes nothing.
 func (r *Repo) CompleteStockCount(ctx context.Context, id, outletID string, items []StockCountItem) error {
-	return r.CompleteStockCountBy(ctx, id, outletID, "", items)
+	return r.CompleteStockCountBy(ctx, id, outletID, "", true, items)
 }
 
 // CompleteStockCountBy is CompleteStockCount recording actor ("" allowed) on the ledger rows.
-func (r *Repo) CompleteStockCountBy(ctx context.Context, id, outletID, actor string, items []StockCountItem) error {
+func (r *Repo) CompleteStockCountBy(ctx context.Context, id, outletID, actor string, warehouse bool, items []StockCountItem) error {
 	return retryBusy(ctx, func() error {
-		return r.inTx(ctx, func(t pgx.Tx) error { return r.completeStockCount(ctx, t, id, outletID, actor, items) })
+		return r.inTx(ctx, func(t pgx.Tx) error { return r.completeStockCount(ctx, t, id, outletID, actor, warehouse, items) })
 	})
 }
 
 // CompleteStockCountTx is CompleteStockCountBy inside the caller's transaction (an
 // idempotency receipt claim). It neither begins, commits nor retries.
-func (r *Repo) CompleteStockCountTx(ctx context.Context, tx pgx.Tx, id, outletID, actor string, items []StockCountItem) error {
-	return r.completeStockCount(ctx, tx, id, outletID, actor, items)
+func (r *Repo) CompleteStockCountTx(ctx context.Context, tx pgx.Tx, id, outletID, actor string, warehouse bool, items []StockCountItem) error {
+	return r.completeStockCount(ctx, tx, id, outletID, actor, warehouse, items)
 }
 
-func (r *Repo) completeStockCount(ctx context.Context, t pgx.Tx, id, outletID, actor string, items []StockCountItem) error {
+func (r *Repo) completeStockCount(ctx context.Context, t pgx.Tx, id, outletID, actor string, warehouse bool, items []StockCountItem) error {
 	if e := validateCountItems(items); e != nil {
 		return e
 	}
-	c, e := lockCount(ctx, t, id, outletID)
+	c, e := lockCount(ctx, t, id, outletID, warehouse)
 	if e != nil {
 		return e
 	}

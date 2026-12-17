@@ -32,6 +32,8 @@ func (r *Repo) StockCounts(ctx context.Context, s Scope, page, limit int) ([]api
 	if !s.CrossAll {
 		args = append(args, s.OutletID)
 		where = "WHERE sc.outlet_id=$1"
+	} else if s.NoWarehouseCounts {
+		where = "WHERE sc.warehouse_id IS NULL"
 	}
 	args = append(args, limit, off(page, limit))
 	sql := fmt.Sprintf(`SELECT %s, count(*) OVER() AS total FROM stock_counts sc %s
@@ -47,16 +49,26 @@ func (r *Repo) StockCount(ctx context.Context, s Scope, id string) (api.StockCou
 // StockCountOn reads one stock count through q: the pool, or a transaction that has
 // just written it (a keyed completion answers from inside its receipt claim).
 func StockCountOn(ctx context.Context, q RowQuerier, s Scope, id string) (api.StockCount, error) {
-	args := []any{id}
-	cond := ""
-	if !s.CrossAll {
-		args = append(args, s.OutletID)
-		// Outlet-scoped readers see their outlet's counts plus any warehouse count
-		// (warehouse counts have no outlet binding; they're permission-gated).
-		cond = " AND (sc.outlet_id=$2 OR sc.warehouse_id IS NOT NULL)"
-	}
+	cond, args := countVisibleCond(s, []any{id})
 	return oneJSON[api.StockCount](ctx, q,
 		`SELECT `+stockCountObj+` FROM stock_counts sc WHERE sc.id=$1`+cond, args...)
+}
+
+// countVisibleCond is the visibility condition of a single-count read (alias sc, args start with the id).
+// Outlet-scoped readers see their outlet's counts plus any warehouse count (no outlet binding; gated by
+// permission) unless s.NoWarehouseCounts hides those.
+func countVisibleCond(s Scope, args []any) (string, []any) {
+	if s.CrossAll {
+		if s.NoWarehouseCounts {
+			return " AND sc.warehouse_id IS NULL", args
+		}
+		return "", args
+	}
+	args = append(args, s.OutletID)
+	if s.NoWarehouseCounts {
+		return fmt.Sprintf(" AND sc.outlet_id=$%d", len(args)), args
+	}
+	return fmt.Sprintf(" AND (sc.outlet_id=$%d OR sc.warehouse_id IS NOT NULL)", len(args)), args
 }
 
 // CountSheetRow is one line of a count's scanner sheet.
@@ -69,12 +81,7 @@ type CountSheetRow struct {
 // quantity as expected). The SKU and barcode are the variant's current ones, the keys the
 // import resolves scanned codes by. The scope check is the one StockCountOn applies.
 func (r *Repo) StockCountSheet(ctx context.Context, s Scope, id string) (string, []CountSheetRow, error) {
-	args := []any{id}
-	cond := ""
-	if !s.CrossAll {
-		args = append(args, s.OutletID)
-		cond = " AND (sc.outlet_id=$2 OR sc.warehouse_id IS NOT NULL)"
-	}
+	cond, args := countVisibleCond(s, []any{id})
 	var status string
 	if err := r.Pool.QueryRow(ctx, `SELECT sc.status FROM stock_counts sc WHERE sc.id=$1`+cond, args...).Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

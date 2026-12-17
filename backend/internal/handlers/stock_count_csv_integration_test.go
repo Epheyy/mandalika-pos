@@ -481,4 +481,66 @@ func TestStockCountCsvPostgres(t *testing.T) {
 		code, out = imp(tokImp, "00000000-0000-4000-8d09-0000000000ff", "barcode,counted_qty\n9001,1\n", true, "", &rep, nil)
 		mustCode("preview of an unknown count", 404, code, out)
 	})
+
+	t.Run("a warehouse count's sheet and import need manage_inventory as well", func(t *testing.T) {
+		const wh = "00000000-0000-4000-8d00-000000000021"
+		exec(`INSERT INTO warehouses(id,name) VALUES($1,'CV W')`, wh)
+		for _, sz := range []string{"M", "L", "S"} {
+			exec(`INSERT INTO warehouse_variant_stock(warehouse_id,product_id,variant_size,stock) VALUES($1,$2,$3,10)`, wh, prodA, sz)
+		}
+		issueBoth := func(user string) string {
+			tok, err := auth.IssueAccess(secret, time.Hour, user, "manager", outC, []string{"manage_stock_count", "manage_inventory"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return tok
+		}
+		invCre, invImp := issueBoth(mgrCre), issueBoth(mgrImp)
+		items := []map[string]any{
+			{"productId": prodA, "productName": "CV A", "variantSize": "M", "sku": "CV-A-M"},
+			{"productId": prodA, "productName": "CV A", "variantSize": "L", "sku": "DUP"},
+			{"productId": prodA, "productName": "CV A", "variantSize": "S", "sku": "CV-A-S"},
+		}
+		code, _, body := call("POST", "/stock-counts", invCre, nextKey(), map[string]any{"name": "cv wh", "warehouseId": wh, "items": items})
+		mustCode("create warehouse count", 201, code, body)
+		var o struct{ Data struct{ ID string } }
+		_ = json.Unmarshal([]byte(body), &o)
+		id := o.Data.ID
+		code, _, body = call("PUT", "/stock-counts/"+id, invCre, "", map[string]any{"status": "in_progress"})
+		mustCode("start", 200, code, body)
+
+		code, _, body = call("GET", "/stock-counts/"+id+"/export", tokImp, "", nil)
+		mustCode("export without the inventory right", 404, code, body)
+		code, _, body = call("GET", "/stock-counts/"+id+"/export", invImp, "", nil)
+		mustCode("export with it", 200, code, body)
+
+		const csvText = "barcode,counted_qty\n9001,4\n9003,5\n"
+		var rep report
+		code, out := imp(tokImp, id, csvText, true, "", &rep, nil)
+		mustCode("preview without the inventory right", 404, code, out)
+		code, out = imp(invImp, id, csvText, true, "", &rep, nil)
+		mustCode("preview with it", 200, code, out)
+		if err := json.Unmarshal([]byte(out), &rep); err != nil {
+			t.Fatal(err)
+		}
+		s := rep.Data.Summary
+		runs := num(`SELECT count(*) FROM import_runs WHERE kind='stock_count'`)
+		code, out = imp(tokImp, id, csvText, false, nextKey(), &rep, &s)
+		mustCode("commit without the inventory right", 404, code, out)
+		if actual(id, "M") != "null" || num(`SELECT count(*) FROM import_runs WHERE kind='stock_count'`) != runs {
+			t.Fatal("a refused import wrote something")
+		}
+		key := nextKey()
+		code, out = imp(invImp, id, csvText, false, key, &rep, &s)
+		mustCode("commit with it", 200, code, out)
+		if actual(id, "M") != "4" || actual(id, "S") != "5" {
+			t.Fatalf("stored M=%s S=%s", actual(id, "M"), actual(id, "S"))
+		}
+		// a stored success replays for the same key without re-checking (as for any later permission loss) and writes nothing
+		code, out = imp(tokImp, id, csvText, false, key, &rep, &s)
+		mustCode("replay of the stored commit", 200, code, out)
+		if num(`SELECT count(*) FROM import_runs WHERE kind='stock_count'`) != runs+1 {
+			t.Fatal("the replay wrote a second run")
+		}
+	})
 }

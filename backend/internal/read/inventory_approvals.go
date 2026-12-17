@@ -72,7 +72,7 @@ func (r *Repo) AdjustmentRequest(ctx context.Context, s Scope, id string) (api.A
 
 // approvalQueueSQL unions the pending adjustment requests, the submitted counts and the pending
 // Stok Masuk/Keluar documents. $1/$2 are the scope, $3 says whether the caller may see adjustments
-// and stock in/out (manage_inventory), $4 whether it may see counts.
+// and stock in/out (manage_inventory), $4 whether it may see counts, $5 whether it may see central-warehouse counts (manage_inventory).
 const approvalQueueSQL = `WITH q AS (
   SELECT 'adjustment'::text AS type, r.id, r.number AS number,
          CASE WHEN r.warehouse_id IS NOT NULL THEN 'warehouse' ELSE 'outlet' END AS loc_type,
@@ -96,7 +96,7 @@ const approvalQueueSQL = `WITH q AS (
     FROM stock_counts sc
     LEFT JOIN outlets o ON o.id=sc.outlet_id LEFT JOIN warehouses w ON w.id=sc.warehouse_id
     LEFT JOIN users u ON u.id=sc.submitted_by
-   WHERE sc.status='pending_approval' AND $4::boolean
+   WHERE sc.status='pending_approval' AND $4::boolean AND ($5::boolean OR sc.warehouse_id IS NULL)
      AND ($1::boolean OR sc.warehouse_id IS NOT NULL OR sc.outlet_id = NULLIF($2,'')::uuid)
   UNION ALL
   SELECT 'stock_io'::text, d.id, d.number, 'outlet', d.outlet_id, o.name,
@@ -137,20 +137,20 @@ func (r *Repo) ApprovalQueue(ctx context.Context, s Scope, seeAdjustments, seeCo
 // caller may see whatever the filter, so the nav badge does not shrink with a filter; the first
 // count is the number of items matching the filter, for paging.
 func (r *Repo) ApprovalQueueFiltered(ctx context.Context, s Scope, seeAdjustments, seeCounts bool, f ApprovalFilter, page, limit int) ([]api.ApprovalQueueItem, int, int, error) {
-	const filterSQL = ` WHERE ($7='' OR (loc_type='outlet' AND loc_id::text=$7)) AND ($8='' OR type=$8)`
+	const filterSQL = ` WHERE ($8='' OR (loc_type='outlet' AND loc_id::text=$8)) AND ($9='' OR type=$9)`
 	sql := approvalQueueSQL + `
 SELECT json_build_object('type',type,'id',id,'number',number,'locationType',loc_type,'locationId',loc_id,
   'locationName',loc_name,'requestedBy',by_id,'requestedByName',by_name,'at',at,'lines',lines,'netDelta',net)
-  FROM q` + filterSQL + ` ORDER BY at, id LIMIT $5 OFFSET $6`
+  FROM q` + filterSQL + ` ORDER BY at, id LIMIT $6 OFFSET $7`
 	items, _, err := listJSON[api.ApprovalQueueItem](ctx, r.Pool, sql,
-		s.CrossAll, s.OutletID, seeAdjustments, seeCounts, limit, off(page, limit), f.OutletID, f.Kind)
+		s.CrossAll, s.OutletID, seeAdjustments, seeCounts, !s.NoWarehouseCounts, limit, off(page, limit), f.OutletID, f.Kind)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	var total, pending int
 	err = r.Pool.QueryRow(ctx, approvalQueueSQL+` SELECT count(*) FILTER (WHERE true),
-	  count(*) FILTER (WHERE ($5='' OR (loc_type='outlet' AND loc_id::text=$5)) AND ($6='' OR type=$6)) FROM q`,
-		s.CrossAll, s.OutletID, seeAdjustments, seeCounts, f.OutletID, f.Kind).Scan(&pending, &total)
+	  count(*) FILTER (WHERE ($6='' OR (loc_type='outlet' AND loc_id::text=$6)) AND ($7='' OR type=$7)) FROM q`,
+		s.CrossAll, s.OutletID, seeAdjustments, seeCounts, !s.NoWarehouseCounts, f.OutletID, f.Kind).Scan(&pending, &total)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("query: %w", err)
 	}

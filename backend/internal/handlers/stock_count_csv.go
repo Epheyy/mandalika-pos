@@ -26,7 +26,7 @@ func (h *Handlers) ExportStockCount(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "stock count tidak ditemukan")
 		return
 	}
-	status, rows, err := h.Repo.StockCountSheet(r.Context(), scope(r), id)
+	status, rows, err := h.Repo.StockCountSheet(r.Context(), countScope(r), id)
 	if err != nil {
 		writeErr(w, r, http.StatusInternalServerError, err)
 		return
@@ -70,7 +70,7 @@ func (h *Handlers) ImportStockCount(w http.ResponseWriter, r *http.Request) {
 	}
 	c, _ := h.caller(r)
 	req := write.ImportRequest{Kind: csvimport.KindStockCount, CSV: body.Csv, DryRun: body.DryRun,
-		TargetID: id, OutletID: c.outletID}
+		TargetID: id, OutletID: c.outletID, WarehouseCounts: warehouseCountAccess(r)}
 	if body.FileName != nil {
 		req.FileName = *body.FileName
 	}
