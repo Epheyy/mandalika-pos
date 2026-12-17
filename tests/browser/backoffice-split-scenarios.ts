@@ -98,8 +98,34 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
   const text = await lines.innerText()
   check(/QRIS/.test(text) && /ref 8812345/.test(text) && /751\.000/.test(text), `qris line ${text}`)
   check(/Tunai/.test(text) && /kembalian/.test(text) && /500\.000/.test(text), `cash line ${text}`)
+  await page.getByRole('button', { name: 'Tutup rincian' }).click()
   await page.getByRole('button', { name: /INV-S-2001/ }).click()
   check((await page.getByTestId('payment-lines').count()) === 0, 'a single-method order shows no payment block')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('order-detail').waitFor({ state: 'detached' })
+  check(await page.getByRole('button', { name: /INV-S-2001/ }).evaluate(el => el === document.activeElement), 'closing the receipt restores row focus')
+  // Phone filters stay in the dialog until Apply. Dismissing must keep the current list and URL.
+  const viewport = page.viewportSize()
+  if (viewport) {
+    const initialUrl = page.url()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const filter = page.getByRole('button', { name: /^Filter \(/ })
+    await filter.click()
+    await page.getByLabel('Filter pembayaran').selectOption('split')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    check(page.url() === initialUrl, 'closing phone filters discards the draft')
+    await filter.click()
+    await page.getByLabel('Filter pembayaran').selectOption('split')
+    await page.getByRole('button', { name: 'Terapkan' }).click()
+    await page.getByRole('button', { name: /INV-S-2001/ }).waitFor({ state: 'hidden' })
+    check(page.url().includes('bayar=split'), 'phone filter reaches URL')
+    await filter.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Atur ulang' }).click()
+    await page.getByRole('button', { name: 'Terapkan' }).click()
+    await page.getByRole('button', { name: /INV-S-2001/ }).waitFor()
+    await page.setViewportSize(viewport)
+  }
   results.push({ step: 'detail-lines' })
 
   // filter: Split-Payment is an option, the raw split id is not; selecting it reaches the API and explains itself
@@ -149,17 +175,26 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
   await page.locator('select').filter({ hasText: 'Pilih alasan' }).selectOption('rusak_cacat')
   await page.getByRole('button', { name: 'Lanjut', exact: true }).click()
   await page.getByRole('heading', { name: 'Konfirmasi refund' }).waitFor()
+  // Clicking outside the confirmation cancels only that layer and keeps the refund draft intact.
+  await page.mouse.click(80, 100)
+  await page.getByRole('heading', { name: 'Konfirmasi refund' }).waitFor({ state: 'hidden' })
+  check(!posts.length && await group.isVisible(), 'backdrop dismisses confirmation without posting')
+  await page.getByRole('button', { name: 'Lanjut', exact: true }).click()
   await page.getByText('Dikembalikan lewat QRIS').waitFor()
   await page.getByRole('button', { name: 'Refund', exact: true }).last().click()
   await page.getByText('Refund ke-1').waitFor()
   check(posts.length === 1 && posts[0].payoutMethod === 'qris', `refund body carries payoutMethod ${JSON.stringify(posts[0])}`)
+  await page.getByText('Refund untuk struk INV-S-1001 berhasil dicatat.').waitFor()
   await page.getByText(/Dikembalikan lewat QRIS \(dipilih saat refund\)/).waitFor()
   results.push({ step: 'refund-payout', body: posts[0] })
 
   // the single-method order shows no chips and posts no payoutMethod
+  await page.getByRole('button', { name: 'Tutup rincian' }).click()
   await page.getByRole('button', { name: /INV-S-2001/ }).click()
   await page.getByRole('button', { name: 'Proses Refund' }).last().click()
   check((await page.getByRole('radiogroup', { name: 'Dikembalikan lewat' }).count()) === 0, 'single-method order has no payout chips')
+  await page.getByRole('button', { name: 'Batal', exact: true }).click()
+  await page.getByRole('button', { name: 'Tutup rincian' }).click()
   results.push({ step: 'single-no-chips' })
 
   // Unduh CSV: Metode Bayar lists the lines, Metode Refund the payout
@@ -169,7 +204,7 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
     URL.createObjectURL = (b: any) => { (window as any).__csv.push(b.text()); return 'blob:synthetic' }
     HTMLAnchorElement.prototype.click = function () {}
   })
-  await page.getByRole('button', { name: 'Unduh CSV', exact: true }).click()
+  await page.getByRole('button', { name: 'Unduh CSV transaksi', exact: true }).click()
   await page.waitForFunction(() => (window as any).__csv.length > 0)
   const csv = String(await page.evaluate(() => (window as any).__csv[0]))
   const rows = csv.replace(/^﻿/, '').split(/\r?\n/)
@@ -184,7 +219,7 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
 export const splitToggleFlow = async (page: ScenarioPage) => {
   const results: object[] = []
   const puts: Array<Record<string, unknown>> = []
-  const server: Record<string, unknown> = { taxEnabled: false, taxRate: 0, roundingEnabled: false, paymentMethods: METHODS, receipt: { headerText: '', footerText: '' }, allowNegativeStock: true }
+  const server: Record<string, unknown> = { taxEnabled: false, taxRate: 0, roundingEnabled: false, roundingType: 'nearest_500', roundingAmount: 1000, roundingDirection: 'floor', paymentMethods: METHODS, receipt: { headerText: '', footerText: '' }, allowNegativeStock: true }
   const expectPuts = async (n: number) => { for (let i = 0; i < 50 && puts.length < n; i++) await new Promise((r) => setTimeout(r, 100)); check(puts.length === n, `expected ${n} saves, got ${puts.length}`) }
 
   await page.unrouteAll({ behavior: 'wait' })
@@ -251,5 +286,39 @@ export const splitToggleFlow = async (page: ScenarioPage) => {
   await toggle.click()
   check((await toggle.getAttribute('aria-checked')) === 'false', 'off needs no confirm')
   results.push({ step: 'untouched-omits' })
+
+  // The rounding type drives POS, even if the old amount/direction fields differ.
+  await page.getByRole('switch', { name: 'Aktifkan pembulatan' }).click()
+  const rounding = page.getByLabel('Pembulatan ke', { exact: true })
+  check(await rounding.inputValue() === 'nearest_500', 'rounding reflects the POS setting')
+  await rounding.selectOption('nearest_1000')
+  const method = page.getByLabel('Nama metode pembayaran baru')
+  await method.fill('  qRis ')
+  await method.press('Enter')
+  await page.getByRole('alert').filter({ hasText: 'sudah ada' }).waitFor()
+  await method.fill(' Debit BRI ')
+  await method.press('Enter')
+  await page.getByText('Baru ditambahkan').waitFor()
+  await page.getByRole('switch', { name: 'Aktifkan pajak' }).click()
+  const rate = page.getByLabel('Tarif pajak (%)')
+  await rate.fill('')
+  const save = page.getByRole('button', { name: 'Simpan perubahan', exact: true })
+  await save.click()
+  await page.getByTestId('save-bar').getByRole('alert').filter({ hasText: 'Isi tarif pajak' }).waitFor()
+  check(puts.length === 2, 'empty rate does not write zero')
+  await rate.fill('11.5')
+  await save.click()
+  await expectPuts(3)
+  await page.getByText('Pengaturan disimpan · tablet mengambilnya saat sinkron berikutnya').waitFor()
+  check(puts[2].roundingType === 'nearest_1000' && puts[2].taxRate === 11.5, 'effective rounding and tax saved')
+  const methods = puts[2].paymentMethods as Array<{ id: string, label: string }>
+  check(methods.length === METHODS.length + 1 && methods.some(m => m.id === 'debit_bri' && m.label === 'Debit BRI'), 'only the new method is added')
+  const remove = page.getByRole('button', { name: 'Hapus metode Debit BRI' })
+  await remove.click()
+  await page.getByRole('button', { name: 'Batal', exact: true }).click()
+  await remove.click()
+  await page.getByRole('button', { name: 'Hapus metode', exact: true }).click()
+  await remove.waitFor({ state: 'detached' })
+  check(puts.length === 3, 'removal stays in the draft until saved')
   return results
 }

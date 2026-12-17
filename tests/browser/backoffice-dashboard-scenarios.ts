@@ -24,10 +24,10 @@ const order = (i: number) => ({
 })
 
 /** What the server answers for those three orders. */
-const aggregate = () => ({
+const aggregate = (day: string) => ({
   current: { gross: 300000, grossCount: 3, refunds: 0, refundedCount: 0, net: 300000, orders: 3, itemsSold: 3, customers: 0, stillSoldRevenue: 300000 },
   previous: { gross: 0, grossCount: 0, refunds: 0, refundedCount: 0, net: 0, orders: 0, itemsSold: 0, customers: 0, stillSoldRevenue: 0 },
-  trend: [], grossByPaymentMethod: { qris: 300000 }, refundsByPaymentMethod: {},
+  trend: [{ bucket: day, sales: 300000, orders: 3, refunds: 0 }], grossByPaymentMethod: { qris: 300000 }, refundsByPaymentMethod: {},
   topProducts: [{ productId: 'p-1', productName: 'Parfum A', variantSize: '30ml', qty: 3 }],
   bottomProducts: [{ productId: 'p-1', productName: 'Parfum A', variantSize: '30ml', qty: 3 }],
   distinctProducts: 1, cashiers: [{ id: user.id, name: user.displayName, transactions: 3, revenue: 300000 }], promoTally: [],
@@ -50,7 +50,7 @@ async function mockApi(page: ScenarioPage, aggregateRoute: 'serve' | 'missing'):
     if (path === '/reports/dashboard') {
       counts.aggregate++
       counts.lastParams = Object.fromEntries(url.searchParams.entries())
-      return aggregateRoute === 'serve' ? json({ data: aggregate() }) : json({ error: 'not found' }, 404)
+      return aggregateRoute === 'serve' ? json({ data: aggregate(counts.lastParams.dateTo) }) : json({ error: 'not found' }, 404)
     }
     if (path === '/orders') {
       if (pageNo === 1) {
@@ -97,6 +97,13 @@ export const dashboardAggregateFlow = async (page: ScenarioPage) => {
   const before = served.aggregate
   check((await kpi(page, 'Penjualan bersih')) === 'Rp300.000' && (await kpi(page, 'Transaksi')) === '3', 'Penjualan Rp 300.000 and Transaksi 3 from the aggregate')
   await page.getByText('Parfum A', { exact: false }).first().waitFor()
+  // Small turnover and low transaction counts expose wrapping and fractional ticks.
+  await page.locator('main svg text').filter({ hasText: 'MV Admin' }).first().waitFor()
+  const labels = await page.locator('main svg text').evaluateAll(nodes =>
+    nodes.map(node => ({ text: node.textContent ?? '', lines: node.childElementCount })))
+  const rupiah = labels.filter(label => label.text.startsWith('Rp') && label.text.endsWith('rb'))
+  check(rupiah.length > 0 && rupiah.every(label => label.lines === 1), 'thousands stay on one line on the sales axis')
+  check(!labels.some(label => /^\d+[.,]\d+$/.test(label.text)), 'the cashier axis counts whole transactions')
   await idle(page, 30_000)
   check(served.aggregate >= before + 2, `the aggregate keeps its 12 s refresh: ${before} -> ${served.aggregate}`)
   check(served.saleOrders === 0 && served.refundOrders === 0, 'still no order list after 30 s')

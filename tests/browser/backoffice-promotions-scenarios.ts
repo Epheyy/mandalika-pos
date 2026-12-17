@@ -13,8 +13,12 @@ const check = (ok: boolean, msg: string) => { if (!ok) throw new Error(msg) }
 const day = (offset: number) => new Date(Date.now() + 7 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10)
 const FILLERS = 25
 
-type Row = Record<string, any>
-interface Call { method: string; path: string; query: Record<string, string>; body?: any; key?: string }
+type Row = Record<string, unknown> & {
+  startDate?: string | null
+  endDate?: string | null
+  spinWheelConfig?: { bundlesPerSpin: number; prizes: { productId: string; variantSize: string }[] }
+}
+interface Call { method: string; path: string; query: Record<string, string>; body: Row; key?: string }
 interface State {
   /** Catalogue the product pickers read (empty for the older flows). */
   products: Row[]
@@ -84,6 +88,8 @@ function pageOf(all: Row[], query: Record<string, string>, textOf: (r: Row) => s
 }
 
 async function mockApi(page: ScenarioPage, state: State) {
+  // Deleting a row must not allow a later create to reuse a live record's ID.
+  let nextId = 500
   await page.unrouteAll({ behavior: 'wait' })
   await page.route('http://127.0.0.1:59999/api/v1/**', async (route) => {
     const req = route.request()
@@ -92,7 +98,7 @@ async function mockApi(page: ScenarioPage, state: State) {
     const query = Object.fromEntries(url.searchParams)
     const method = req.method()
     const body = method === 'GET' || method === 'DELETE' ? undefined : JSON.parse(req.postData() ?? '{}')
-    state.calls.push({ method, path, query, body, key: req.headers()['idempotency-key'] })
+    state.calls.push({ method, path, query, body: body ?? {}, key: req.headers()['idempotency-key'] })
     const json = (data: unknown, status = 200) => route.fulfill({ status, json: data })
     if (path.startsWith('/auth/')) return json({ data: { access: 'SYNTHETIC-NON-TOKEN', refresh: 'SYNTHETIC-NON-TOKEN', user } })
     if (path === '/outlets') return json({ data: [{ id: OUTLET, name: 'MV Outlet', isActive: true, timezone: 'Asia/Jakarta' }] })
@@ -104,7 +110,7 @@ async function mockApi(page: ScenarioPage, state: State) {
     ] as const) {
       if (path === base && method === 'GET') return json('page' in query ? pageOf(list, query, textOf) : { data: list })
       if (path === base && method === 'POST') {
-        const row = { ...body, id: idOf(500 + list.length, 'c'), createdAt: new Date().toISOString() }
+        const row = { ...body, id: idOf(nextId++, base === '/promotions' ? 'c' : 'd'), createdAt: new Date().toISOString() }
         list.unshift(row)
         return json({ data: row })
       }
@@ -272,10 +278,11 @@ async function roundTrip(page: ScenarioPage, state: State, results: object[]) {
   check((await page.getByRole('alertdialog').count()) === 0, 'no question after a save')
   const sent = puts(state, `/promotions/${stored.id}`)
   check(sent.length === 1, 'one PUT')
-  const { id: _id, createdAt: _created, ...expected } = stored
   const body = sent[0].body
-  for (const [key, value] of Object.entries(expected)) {
-    check(JSON.stringify(body[key] ?? null) === JSON.stringify(value ?? null) || (Array.isArray(value) && value.length === 0 && (body[key] ?? []).length === 0) || (value === '' && !body[key]), `field ${key} came back unchanged: sent ${JSON.stringify(body[key])} stored ${JSON.stringify(value)}`)
+  for (const [key, value] of Object.entries(stored)) {
+    if (key === 'id' || key === 'createdAt') continue
+    const sentValue = body[key] ?? []
+    check(JSON.stringify(body[key] ?? null) === JSON.stringify(value ?? null) || (Array.isArray(value) && value.length === 0 && Array.isArray(sentValue) && sentValue.length === 0) || (value === '' && !body[key]), `field ${key} came back unchanged: sent ${JSON.stringify(body[key])} stored ${JSON.stringify(value)}`)
   }
   check(JSON.stringify(body.outletIds) === JSON.stringify([OUTLET, GONE_OUTLET]), 'an outlet missing from the outlet list is kept')
   check(body.minPurchase === null, 'a null minimum stays null')
@@ -388,6 +395,13 @@ async function activationFromEditor(page: ScenarioPage, state: State, results: o
   await until(page, () => writes().length === 1, 'the activation PUT never arrived')
   check(writes()[0].body.isActive === true, 'inactive to active sends it once, on')
   results.push({ step: 'editor-edit-asks-only-when-activating' })
+
+  // Another user deleted the source after this page loaded. A fresh read must not lock all duplicate actions.
+  state.calls.length = 0
+  state.promotions = state.promotions.filter(p => p.name !== 'Raya Berakhir')
+  await page.getByRole('button', { name: 'Duplikat Raya Berakhir', exact: true }).click()
+  await page.getByText('Promosi tidak ditemukan. Mungkin sudah dihapus.', { exact: true }).waitFor()
+  check(writes().length === 0, 'a missing source sends no duplicate POST')
 
   // Duplikat saves the copy inactive, with no question
   state.calls.length = 0
@@ -602,7 +616,7 @@ export async function spinWheelPromoForm(page: ScenarioPage) {
   const body = posts[0].body
   check(body.type === 'spin_wheel' && body.combinable === true, `type/combinable on the wire: ${body.type}/${body.combinable}`)
   check(body.spinWheelConfig?.bundlesPerSpin === 2 && body.spinWheelConfig.prizes.length === 1, `spinWheelConfig: ${JSON.stringify(body.spinWheelConfig)}`)
-  check(body.spinWheelConfig.prizes[0].productId === prizeProduct && body.spinWheelConfig.prizes[0].variantSize === 'M', 'the prize is the picked variant')
+  check(body.spinWheelConfig?.prizes[0].productId === prizeProduct && body.spinWheelConfig.prizes[0].variantSize === 'M', 'the prize is the picked variant')
   results.push({ step: 'saved-once', body })
 
   state.calls.length = 0

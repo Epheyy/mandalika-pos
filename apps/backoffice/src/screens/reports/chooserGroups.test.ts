@@ -12,6 +12,13 @@ describe('chooserGroups', () => {
       ['Analisis penjualan', ['Pencapaian Mingguan', 'Performa Sales', 'Jam Ramai', 'Bandingkan Periode']],
     ])
   })
+  it('searches allowed names and descriptions and recalculates groups', () => {
+    expect(chooserGroups(all, '  kOdE  ').map(g => g.tabs.map(t => t.key))).toEqual([['codeReport']])
+    expect(chooserGroups(all, 'target mingguan').map(g => g.tabs.map(t => t.key))).toEqual([['weekly']])
+    expect(chooserGroups(all, 'struk')[0].tabs.map(t => t.key)).toEqual(['orders'])
+    expect(chooserGroups(all.filter(t => t.key !== 'orders'), 'struk')).toEqual([])
+    expect(chooserGroups(all, '  ')).toEqual(chooserGroups(all))
+  })
   it('covers every report exactly once', () => {
     expect(chooserGroups(all).flatMap((g) => g.tabs.map((t) => t.key)).sort()).toEqual(all.map((t) => t.key).sort())
   })

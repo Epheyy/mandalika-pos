@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReceiptPageSettings, ReceiptPageText } from '@mandalika/api'
 import { api } from '../../../api'
 import { STRUK_SCOPE } from '../struk/StrukSection'
@@ -52,7 +52,7 @@ function FieldRow({ spec, draft, p }: { spec: FieldSpec; draft: ReceiptPageText;
   const c = counter(value, spec.max)
   return (
     <>
-      <div className="grid grid-cols-[9.5rem_1fr_auto] items-center gap-2.5">
+      <div className="digital-field grid grid-cols-[9.5rem_1fr_auto] items-center gap-2.5">
         <span className="text-[13px] font-bold text-ink-700">{spec.label}</span>
         <Input
           aria-label={spec.label}
@@ -64,18 +64,18 @@ function FieldRow({ spec, draft, p }: { spec: FieldSpec; draft: ReceiptPageText;
         {spec.switchKey ? (
           <span className="flex items-center gap-2">
             <span className={c.over ? 'min-w-11 text-right text-[11px] font-bold text-danger' : 'min-w-11 text-right text-[11px] text-ink-500'}>{c.text}</span>
-            <Switch size="sm" label={`Tampilkan ${spec.label}`} checked={!off} onChange={(v) => p.onSwitch(spec.switchKey as SwitchKey, v)} disabled={p.loading || p.saving} />
+            <Switch label={`Tampilkan ${spec.label}`} checked={!off} onChange={(v) => p.onSwitch(spec.switchKey as SwitchKey, v)} disabled={p.loading || p.saving} />
           </span>
         ) : (
           <span className={c.over ? 'min-w-11 text-right text-[11px] font-bold text-danger' : 'min-w-11 text-right text-[11px] text-ink-500'}>{c.text}</span>
         )}
       </div>
       {chips.length > 0 && (
-        <div className="ml-[10.25rem] flex flex-wrap gap-1.5" aria-label="Placeholder yang bisa dipakai">
+        <div className="digital-note ml-[10.25rem] flex flex-wrap gap-1.5" aria-label="Placeholder yang bisa dipakai">
           {chips.map((t) => <span key={t} className="rounded-lg bg-paper-1 px-2 py-0.5 font-mono text-xs text-ink-700">{t}</span>)}
         </div>
       )}
-      {spec.note && off && <p className="ml-[10.25rem] text-xs text-ink-500">{spec.note}</p>}
+      {spec.note && off && <p className="digital-note ml-[10.25rem] text-xs text-ink-500">{spec.note}</p>}
     </>
   )
 }
@@ -88,10 +88,10 @@ function Group({ group, draft, p }: { group: GroupSpec; draft: ReceiptPageText; 
         'field' in r ? (
           <FieldRow key={r.field.key} spec={r.field} draft={draft} p={p} />
         ) : (
-          <div key={r.toggle.key} className="grid grid-cols-[9.5rem_1fr_auto] items-center gap-2.5">
+          <div key={r.toggle.key} className="digital-field grid grid-cols-[9.5rem_1fr_auto] items-center gap-2.5">
             <span className="text-[13px] font-bold text-ink-700">{r.toggle.label}</span>
             <span />
-            <Switch size="sm" label={r.toggle.label} checked={draft[r.toggle.key]} onChange={(v) => p.onSwitch(r.toggle.key, v)} disabled={p.loading || p.saving} />
+            <Switch label={r.toggle.label} checked={draft[r.toggle.key]} onChange={(v) => p.onSwitch(r.toggle.key, v)} disabled={p.loading || p.saving} />
           </div>
         ),
       )}
@@ -120,7 +120,7 @@ function TagLabels({ draft, p }: { draft: ReceiptPageText; p: ViewProps }) {
     <section className="space-y-2 border-t border-paper-2 pt-3" aria-label="Label tag">
       <h4 className="text-xs font-black uppercase tracking-wider text-ink-500">Label tag</h4>
       <p className="text-xs text-ink-500">{TAG_LABEL_NOTE}</p>
-      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5">
+      <div className="digital-tags grid grid-cols-2 gap-x-2.5 gap-y-1.5">
         <b className="text-xs text-ink-500">4-5 bintang</b>
         <b className="text-xs text-ink-500">1-3 bintang</b>
         {PROBLEM_TAG_CODES.map((bad, i) => {
@@ -139,17 +139,33 @@ function TagLabels({ draft, p }: { draft: ReceiptPageText; p: ViewProps }) {
 
 /** The sandboxed page preview: srcDoc only, empty sandbox (no script, no form submit, no navigation). */
 function PreviewFrame({ p }: { p: ViewProps }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  // When focus enters the sandbox, the outer document reports activeElement but not :focus.
+  useEffect(() => {
+    const markFocus = () => {
+      if (frame.current) frame.current.dataset.focused = String(document.activeElement === frame.current)
+    }
+    window.addEventListener('blur', markFocus)
+    window.addEventListener('focus', markFocus)
+    document.addEventListener('focusin', markFocus)
+    return () => {
+      window.removeEventListener('blur', markFocus)
+      window.removeEventListener('focus', markFocus)
+      document.removeEventListener('focusin', markFocus)
+    }
+  }, [])
   return (
-    <div className="lg:sticky lg:top-3">
+    <div className="digital-preview">
       <div className="mb-2 flex items-center justify-between gap-2 text-[13px] font-bold text-ink-700">
         <span>Pratinjau (halaman asli, data contoh)</span>
         <span className="flex items-center gap-2 text-xs font-semibold text-ink-500">
           Sudah dinilai
-          <Switch size="sm" label="Sudah dinilai" checked={p.rated} onChange={p.onRated} />
+          <Switch label="Sudah dinilai" checked={p.rated} onChange={p.onRated} />
         </span>
       </div>
       <div className="mx-auto w-[384px] max-w-full rounded-[28px] bg-ink-900 p-3">
         <iframe
+          ref={frame}
           sandbox=""
           srcDoc={p.preview.html ?? ''}
           title={PREVIEW_TITLE}
@@ -193,16 +209,16 @@ export function ReceiptPageCardView(p: ViewProps) {
       {p.notice && (
         <div role="alert" className="flex items-center gap-3 rounded-xl bg-danger-bg px-3 py-2 text-sm font-bold text-danger">
           <p className="flex-1">{p.notice.text}</p>
-          {p.notice.reload && <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>}
+          {p.notice.reload && <Button size="sm" variant="secondary" disabled={p.saving} onClick={p.onReload}>Muat ulang</Button>}
         </div>
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
+      <div className="digital-grid">
         <div className="space-y-3">
           <Group group={STRUK_GROUP} draft={p.draft} p={p} />
           <Group group={PENILAIAN_GROUP} draft={p.draft} p={p} />
           <TagLabels draft={p.draft} p={p} />
           <Group group={FOOTER_GROUP} draft={p.draft} p={p} />
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="digital-actions flex flex-wrap gap-2 pt-2">
             <Button onClick={p.onSave} disabled={!enabled}>{p.saving ? 'Menyimpan…' : 'Simpan'}</Button>
             <Button variant="secondary" onClick={p.onReset} disabled={p.loading || p.saving}>Kembalikan default</Button>
           </div>
@@ -214,12 +230,13 @@ export function ReceiptPageCardView(p: ViewProps) {
 }
 
 interface CardProps {
+  onDirtyChange?: (dirty: boolean) => void
   /** Jump to Pengaturan > Operasional (where Dokumen lives). */
   onOpenDocuments?: () => void
 }
 
 /** Pengaturan > Struk: the customer-facing receipt page texts. Own load/save (not the settings draft). */
-export function ReceiptPageCard({ onOpenDocuments }: CardProps) {
+export function ReceiptPageCard({ onOpenDocuments, onDirtyChange }: CardProps) {
   const toast = useToast()
   const [info, setInfo] = useState<ReceiptPageSettings | null>(null)
   const [draft, setDraft] = useState<ReceiptPageText | null>(null)
@@ -245,9 +262,10 @@ export function ReceiptPageCard({ onOpenDocuments }: CardProps) {
     return () => { live = false }
   }, [attempt])
 
-  const reload = () => { setLoadError(null); setInfo(null); setDraft(null); setAttempt((n) => n + 1) }
+  const retry = () => { setLoadError(null); setAttempt(n => n + 1) }
 
   const dirty = info !== null && draft !== null && isDirty(draft, info.text)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   // One in-app question, shared in kind with the receipt designer on this tab (same scope).
   const confirm = useConfirm()
   const askLeave = useCallback(
@@ -262,6 +280,22 @@ export function ReceiptPageCard({ onOpenDocuments }: CardProps) {
     [confirm],
   )
   useUnsavedChanges(dirty, askLeave, STRUK_SCOPE)
+
+  const reload = async () => {
+    if (dirty && !(await askLeave())) return
+    setSaving(true)
+    try {
+      const latest = parseSettings(await api.getReceiptPageSettings())
+      if (!latest) throw new Error('Format respons tidak valid.')
+      setInfo(latest)
+      setDraft(latest.text)
+      setNotice(null)
+    } catch {
+      setNotice({ text: 'Gagal memuat ulang. Draf Anda masih tersedia.', reload: true })
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const preview = usePagePreview(draft, rated)
 
@@ -302,7 +336,7 @@ export function ReceiptPageCard({ onOpenDocuments }: CardProps) {
       onSave={() => void save()}
       onReload={reload}
       onOpenDocuments={onOpenDocuments}
-      onRetry={reload}
+      onRetry={retry}
     />
   )
 }

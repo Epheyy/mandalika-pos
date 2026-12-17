@@ -7,6 +7,7 @@ import {
   COMPARE_B_LABEL,
   COMPARE_B_ORDER,
   compareFilterSummary,
+  comparisonDates,
   comparePresetOf,
   compareRangeA,
   compareRangeB,
@@ -293,5 +294,19 @@ describe('productFooterText', () => {
   })
   it('has no footer without rows', () => {
     expect(productFooterText(0, 0, 'zzz')).toBeNull()
+  })
+})
+
+describe('compact date labels', () => {
+  it('identifies the year on both sides of a year boundary', () => {
+    const label = comparisonDates('2025-12-29', '2026-01-04')
+    expect(label).toContain('2025')
+    expect(label).toContain('2026')
+    expect(comparisonDates('2026-12-01', '2026-12-01')).toBe('1 Des 2026')
+  })
+  it('keeps the summary readable during edits and for invalid links', () => {
+    expect(comparisonDates('2026-12-01', '')).toBe('Lengkapi tanggal')
+    expect(comparisonDates('2026-02-29', '2026-03-01')).toBe('Lengkapi tanggal')
+    expect(comparisonDates('2026-12-02', '2026-12-01')).toBe('Periksa tanggal')
   })
 })

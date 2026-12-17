@@ -1,7 +1,7 @@
 import type { ConfirmOptions } from '../../ui/ConfirmDialog'
 
 /** The requisition actions that ask first. None of them moves stock: stock moves when the resulting transfer is sent. */
-export type RequisitionAction = 'submit' | 'cancel' | 'fulfil' | 'approve'
+export type RequisitionAction = 'submit' | 'cancel' | 'fulfil' | 'approve' | 'reject'
 
 interface RequisitionConfirmInput {
   number: string
@@ -34,8 +34,16 @@ export function requisitionConfirm(action: RequisitionAction, i: RequisitionConf
     case 'fulfil':
       return {
         title: `${i.refulfil ? 'Buat transfer ulang' : 'Buat transfer'} untuk ${i.number}?`,
-        consequence: 'Draf transfer dibuat dari qty yang disetujui. Stok baru berpindah saat transfer dikirim.',
+        consequence: 'Draf transfer dibuat dari jumlah yang disetujui. Stok baru berpindah saat transfer dikirim.',
         confirmLabel: i.refulfil ? 'Buat transfer ulang' : 'Buat transfer',
+      }
+    case 'reject':
+      return {
+        title: `Tolak permintaan ${i.number}?`,
+        consequence: 'Pemohon akan melihat alasan penolakan. Stok tidak berubah.',
+        confirmLabel: 'Tolak permintaan',
+        cancelLabel: 'Kembali',
+        tone: 'danger',
       }
     case 'approve':
       return {

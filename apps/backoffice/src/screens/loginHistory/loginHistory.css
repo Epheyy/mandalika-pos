@@ -1,0 +1,158 @@
+.login-history {
+  --login-control: 2.5rem;
+  font-size: .875rem;
+  color: var(--foreground);
+}
+.login-history h1 { color: var(--primary); }
+.login-history :is(button, select, input:not([type=checkbox]), summary) { min-height: var(--login-control); }
+.login-history .login-toggle { display: none; }
+.login-downloads, .login-active, .login-identity {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.login-downloads { align-items: flex-start; }
+.login-downloads > div { min-width: 0; }
+.login-downloads button { white-space: nowrap; }
+.login-downloads [role=alert] { text-align: left; overflow-wrap: anywhere; }
+.login-controls, .login-filters, .login-dates { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+.login-search { flex: 1.6 1 14rem; min-width: 0; position: relative; }
+.login-search svg {
+  position: absolute;
+  bottom: calc(var(--login-control) / 2);
+  transform: translateY(50%);
+  left: .75rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.login-search input { padding-left: 2.25rem; }
+.login-filters { display: contents; }
+.login-filters > div { flex: 1 1 9rem; min-width: 0; }
+.login-filters > div:first-child { flex-basis: 10.5rem; }
+.login-filters > div:has(select[name=outlet]) { flex-basis: 11rem; }
+.login-filters > .login-dates { flex-basis: 100%; }
+.login-dates > div { width: 13rem; min-width: 0; }
+.login-controls label { font-size: .875rem; font-weight: 500; }
+.login-history :is(select, input:not([type=checkbox])) {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+}
+.login-history input[aria-invalid=true] { border-color: var(--color-danger); }
+.login-history .login-active { justify-content: space-between; margin-top: -.625rem; color: var(--muted-foreground); }
+.login-active > span { overflow-wrap: anywhere; }
+.login-history fieldset {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  border: 0;
+  box-shadow: none;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.login-history fieldset label { min-height: var(--login-control); font-size: .875rem; font-weight: 400; }
+.login-history fieldset input { width: 1.125rem; height: 1.125rem; accent-color: var(--primary); }
+.login-history table th { font-size: .75rem; font-weight: 600; }
+.login-history td[data-col-label] { overflow-wrap: anywhere; white-space: normal; }
+.login-history td[data-col-label="Akun"] { width: 23%; }
+.login-history td[data-col-label="Aplikasi"] { white-space: nowrap; }
+.login-history td[data-col-label="Hasil"] { width: 15%; }
+.login-history td[data-col-label="Hasil"] > span { text-align: left; }
+.login-history time { white-space: pre-line; }
+.login-history td[data-col-label="Waktu"] { width: 7.75rem; font-variant-numeric: tabular-nums; }
+.login-history td[data-col-label="IP"] { font-size: .8125rem; }
+.login-history td button { max-width: 100%; }
+.login-history td button:hover .login-account { text-decoration: underline; }
+.login-account { font-weight: 600; color: var(--primary); }
+.login-email { display: block; font-size: .8125rem; color: var(--muted-foreground); }
+.login-pages nav { flex-wrap: wrap; }
+.login-notes { color: var(--muted-foreground); font-size: .8125rem; line-height: 1.65; }
+.login-notes p:first-child { font-weight: 600; }
+.login-detail { display: grid; gap: 1.25rem; overflow-wrap: anywhere; }
+.login-identity { justify-content: space-between; }
+.login-identity h3 { margin-bottom: .25rem; font-size: 1.125rem; font-weight: 600; }
+.login-detail :is(p, dt) { color: var(--muted-foreground); }
+.login-detail dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.login-detail > dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+.login-detail dd { margin-top: .25rem; font-weight: 500; }
+.login-detail details { padding-top: .625rem; border-top: 1px solid var(--border); }
+.login-detail summary { padding-block: .625rem; font-weight: 600; cursor: pointer; }
+.login-detail details dl { margin-top: .75rem; }
+
+@media (max-width: 94rem) {
+  .login-history table :is(th, td) { padding-inline: .625rem; }
+  .login-email { font-size: .75rem; }
+  .login-history td[data-col-label="Hasil"] > span { padding-inline: .5rem; }
+}
+@media (max-width: 78rem) {
+  .login-search { flex: 1 0 100%; }
+  .login-filters { display: flex; flex: 1 0 100%; }
+  .login-history time { white-space: normal; }
+  .login-history table, .login-history tbody { display: block; }
+  .login-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .login-history tbody tr:has([data-col-label]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .375rem .75rem;
+    padding: .875rem 1rem 1rem;
+  }
+  .login-history table td[data-col-label] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    padding: 0;
+    width: auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-size: .875rem;
+  }
+  .login-history table td[data-col-label="Akun"] { display: block; grid-column: 1; }
+  .login-history table td[data-col-label="Hasil"] { display: block; grid-column: 2; }
+  .login-history td[data-col-label]:not([data-col-label="Akun"], [data-col-label="Hasil"])::before {
+    content: attr(data-col-label);
+    color: var(--muted-foreground);
+  }
+}
+@media (max-width: 48rem) {
+  .login-history { --login-control: 2.75rem; padding: 1rem; }
+  .login-history button[aria-label="Tutup"], .login-pages button { min-width: var(--login-control); }
+  .login-controls, .login-filters, .login-dates { gap: .75rem; }
+  .login-filters, .login-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .login-filters > .login-dates { grid-column: 1 / -1; }
+  .login-dates > div { width: auto; }
+  .login-dates input::-webkit-calendar-picker-indicator {
+    width: 1rem;
+    height: 1rem;
+    padding: .875rem;
+    margin-inline: -.75rem -.875rem;
+    cursor: pointer;
+  }
+}
+@media (max-width: 38rem) {
+  .login-history .login-toggle { display: inline-flex; padding-inline: .75rem; }
+  .login-search { flex: 1 1 10rem; }
+  .login-filters[data-expanded=false] { display: none; }
+  .login-filters :is(input, select) { padding-inline: .5rem; }
+  .login-downloads { gap: .5rem; }
+  .login-downloads button { padding-inline: .625rem; }
+  .login-history .bo-docked [role=dialog] > div { padding-inline: 1rem; }
+  .login-history table td[data-col-label="Akun"], .login-history table td[data-col-label="Hasil"] { grid-column: 1 / -1; }
+  .login-history table td[data-col-label="Hasil"] { padding-bottom: .375rem; }
+  .login-pages nav > :is(span, button[aria-label^="Halaman "]:not([aria-current])) { display: none; }
+}
+@media (max-width: 24rem) {
+  .login-filters, .login-dates { grid-template-columns: minmax(0, 1fr); }
+  .login-history table td[data-col-label] { grid-template-columns: 7rem minmax(0, 1fr); }
+  .login-history .bo-docked .sticky button { padding-inline: .625rem; }
+  .login-downloads button > span[aria-hidden=true] { display: none; }
+}

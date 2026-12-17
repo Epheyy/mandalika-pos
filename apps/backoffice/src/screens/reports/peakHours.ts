@@ -255,3 +255,8 @@ export function peakRangeError(from: string, to: string): string | null {
   if (from === '' || to === '') return 'Pilih tanggal Dari dan Sampai.'
   return dayNumber(to) - dayNumber(from) + 1 > MAX_PEAK_DAYS ? 'Rentang maksimal 366 hari.' : null
 }
+
+/** Use the local clock in details while retaining the 24–47 business-day slot in the grid and export. */
+export function peakClockRange(slot: number): string {
+  return slotLabel(slot % 24) + '.00–' + slotLabel((slot + 1) % 24) + '.00'
+}

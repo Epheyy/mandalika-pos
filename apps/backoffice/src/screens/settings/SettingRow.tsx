@@ -22,7 +22,7 @@ export function SettingRow({ title, hint, change, rule = true, children }: Setti
   return (
     <div
       data-changed={change ? 'true' : undefined}
-      className={cn('flex items-center justify-between gap-4 px-3 py-3', change ? 'rounded-xl bg-warn-bg' : rule ? 'border-b border-paper-2' : 'rounded-xl')}
+      className={cn('setting-row flex items-center justify-between gap-4 px-3 py-3', change ? 'rounded-xl bg-warn-bg' : rule ? 'border-b border-paper-2' : 'rounded-xl')}
     >
       <div>
         <p className="font-bold text-ink-900">{title}</p>

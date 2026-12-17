@@ -10,6 +10,8 @@ import { canEditCatalogue } from '../lib/navAccess'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { paymentFilterOptions } from '../lib/paymentOptions'
 import { OrdersPanel } from './Orders'
+import { ReportDateFilters } from './reports/ReportDateFilters'
+import { orderStatusLabel } from '../lib/orderStatus'
 import { ExportTab } from './reports/ExportTab'
 import { ShiftsTab } from './reports/ShiftsTab'
 import { PromoGrantsTab } from './reports/PromoGrantsTab'
@@ -19,17 +21,17 @@ import { BundleReportTab } from './reports/BundleReportTab'
 import { VoidReportTab } from './reports/VoidReportTab'
 import { SalesPerformanceTab } from './reports/SalesPerformanceTab'
 import { PeakHoursTab } from './reports/PeakHoursTab'
-import { PEAK_PRESET_LABEL, PEAK_PRESET_ORDER, hubDayFallbacks, peakDateEdit, peakPresetOf, peakPresetRange, peakRangeError, type PeakPreset } from './reports/peakHours'
-import { PeriodBControls, PeriodCompareTab } from './reports/PeriodCompareTab'
-import { COMPARE_A_LABEL, COMPARE_A_ORDER, COMPARE_B_ORDER, comparePresetOf, compareRangeA, resolveRangeB, type CompareModeB, type ComparePresetA } from './reports/periodCompare'
+import { PEAK_PRESET_LABEL, PEAK_PRESET_ORDER, hubDayFallbacks, peakPresetOf, peakPresetRange, peakRangeError, type PeakPreset } from './reports/peakHours'
+import { PeriodCompareTab } from './reports/PeriodCompareTab'
+import { CompareFilters } from './reports/CompareFilters'
+import { resolveRangeB } from './reports/periodCompare'
 import { OversellTab } from './reports/OversellTab'
 import { WeeklyAchievementPage } from './reports/weekly/WeeklyAchievementPage'
 import { coverageCountOf } from './reports/weekly/weeklyView'
 import { useOversellOpenCount } from './reports/useOversellOpenCount'
 import { useHistoricalPaymentIds } from './reports/useHistoricalPaymentIds'
 import { PAGE_ONLY_SCHEMA, carriedDays, dateRangeError, dayOf, dayToQuery, enumOf, pageOf, paymentOf, withCurrent } from './reports/reportFilters'
-import { Input, Select } from '../ui/Field'
-import { Card } from '../ui/Card'
+import { Select } from '../ui/Field'
 import { PageHeader } from '../ui/PageHeader'
 import { Button } from '../ui/Button'
 import { buildHash } from '../lib/router/hash'
@@ -38,7 +40,6 @@ import { routeById } from '../lib/router/routes'
 import { useRoute } from '../lib/router/useRoute'
 import { ReportChooser } from './reports/ReportChooser'
 import { markFocusTitle, useFocusTitle } from './reports/focusTitle'
-import { reportRangeLabel } from './reports/chooserGroups'
 import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { useResetPageOnChange } from '../lib/useResetPageOnChange'
@@ -51,6 +52,9 @@ interface HubState {
   status: string
   bayar: string
   hal: number
+  pb: string
+  pbDari: string
+  pbSampai: string
   [key: string]: string | number
 }
 
@@ -63,17 +67,7 @@ const HUB_SCHEMA: ListSchema<HubState> = {
   status: { key: 'status', default: '' },
   bayar: { key: 'bayar', default: '' },
   hal: PAGE_ONLY_SCHEMA.hal,
-}
-
-interface PeriodBState {
-  pb: string
-  pbDari: string
-  pbSampai: string
-  [key: string]: string
-}
-
-// Bandingkan Periode's Periode B (Periode A is the hub's dari/sampai). pb = a CompareModeB; '' dates = not set.
-const PB_SCHEMA: ListSchema<PeriodBState> = {
+  // Both periods are applied together from the mobile filter dialog.
   pb: { key: 'pb', default: 'bulan-lalu' },
   pbDari: { key: 'pbDari', default: '' },
   pbSampai: { key: 'pbSampai', default: '' },
@@ -154,39 +148,19 @@ function ReportPage() {
   const [state, setState] = useListState(HUB_SCHEMA)
   // Once per mount: the default must not roll over at midnight under an open screen (it would remount the tabs).
   const [today] = useState(() => localDay())
-  // Stok Minus can ignore the range (its "Ikuti rentang tanggal" switch); the date fields are then inert.
-  const [oversellFollowsRange, setOversellFollowsRange] = useState(true)
-  const datesInert = tab === 'oversell' && !oversellFollowsRange
-  // Jam Ramai opens on the last 4 weeks when neither date is in the URL; every other tab on today.
+  // Jam Ramai opens on the last 4 weeks when neither date is in the URL; Bandingkan Periode on the current month to date.
   const fallback = hubDayFallbacks(tab, state.dari, state.sampai, today)
   const dateFrom = dayOf(state.dari, fallback.from)
   const dateTo = dayOf(state.sampai, fallback.to)
   const fStatus = enumOf<string>(state.status, EXPORT_STATUSES, '')
   const fPay = paymentOf(state.bayar)
-  const [pbState, setPb] = useListState(PB_SCHEMA)
-  const isRanged = tab === 'peak' || tab === 'compare'
-  const aError = datesInert ? null : dateRangeError(dateFrom, dateTo) ?? (isRanged ? peakRangeError(dateFrom, dateTo) : null)
+  const validatePeriod = (from: string, to: string) => dateRangeError(from, to) ?? peakRangeError(from, to)
+  const aError = tab === 'peak' || tab === 'compare' ? validatePeriod(dateFrom, dateTo) : dateRangeError(dateFrom, dateTo)
   // Periode B hangs off A, so it is only derived once A is valid; A's error is shown first, B's after.
   const rb = tab === 'compare' && !aError
-    ? resolveRangeB(pbState.pb, pbState.pbDari, pbState.pbSampai, { from: dateFrom, to: dateTo })
-    : { range: { from: pbState.pbDari, to: pbState.pbSampai }, error: null }
+    ? resolveRangeB(state.pb, state.pbDari, state.pbSampai, { from: dateFrom, to: dateTo })
+    : { range: { from: state.pbDari, to: state.pbSampai }, error: null }
   const rangeError = aError ?? rb.error
-  const pbMode: CompareModeB = COMPARE_B_ORDER.includes(pbState.pb as CompareModeB) ? (pbState.pb as CompareModeB) : 'bulan-lalu'
-
-  // On the peak tab an edit writes both dates (the other one as currently shown), or the 4-week default, which only
-  // exists while both are absent, would collapse the untouched side to today.
-  const editDate = (side: 'dari' | 'sampai', value: string) => {
-    if (!isRanged) return void setState({ [side]: dayToQuery(value), hal: 1 }, { replace: true })
-    const r = peakDateEdit(side, value, dateFrom, dateTo)
-    setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
-  }
-
-  // B writes touch only B's keys and never share a handler with an A write (each setState rebuilds from the URL).
-  const pickB = (next: CompareModeB) =>
-    setPb(next === 'pilih' ? { pb: next, pbDari: rb.range.from, pbSampai: rb.range.to } : { pb: next, pbDari: '', pbSampai: '' }, { replace: true })
-  const editB = (side: 'dari' | 'sampai', value: string) =>
-    setPb({ pb: 'pilih', pbDari: side === 'dari' ? value : rb.range.from, pbSampai: side === 'sampai' ? value : rb.range.to }, { replace: true })
-
   // An outlet switch can leave a page number that does not exist in the new scope; the tabs that remount on the
   // outlet keep their race protection, this puts hal back to 1 (replace: Back must not return to the old page).
   useResetPageOnChange(outletId ?? null, pageOf(state.hal), () => setState({ hal: 1 }, { replace: true }))
@@ -197,12 +171,7 @@ function ReportPage() {
     void navigate(buildHash([REPORTS_BASE], carriedDays(getRouteLocation().query, tab, 'export')))
   }
   const title = routeTabs.find((t) => t.key === tab)?.label ?? 'Laporan'
-  const bRange = reportRangeLabel(rb.range.from, rb.range.to)
-  const aRange = reportRangeLabel(dateFrom, dateTo)
-  let meta: string | undefined
-  if (tab === 'oversell' && !oversellFollowsRange) meta = 'Semua tanggal'
-  else if (tab !== 'orders' && !rangeError) meta = tab === 'compare' && bRange ? `${aRange} dibandingkan dengan ${bRange}` : aRange || undefined
-
+  const peakDefault = peakPresetRange('4-minggu', today)
   // Only the lightweight lookups live here; each tab fetches its own data while active.
   const ouq = usePolledQuery<Outlet[]>(() => api.listOutlets(), [])
   const aq = usePolledQuery<AppSettings>(() => api.getAppSettings(), [], 60000)
@@ -211,123 +180,115 @@ function ReportPage() {
     { dateFrom, dateTo, status: fStatus, payment: '', q: '' }, outletId, tab === 'export' && canViewReports && !rangeError,
   )
   const payOptions = withCurrent(paymentFilterOptions(aq.data?.paymentMethods, [], historicalPay), fPay)
+  const payLabel = payOptions.find(o => o.id === fPay)?.label ?? fPay
   const outlets = ouq.data ?? []
   // The outlet a scoped tab's data comes from, by name: a Manajer with no choice is scoped to their home outlet.
   const activeName = activeOutletName(activeOutletId, outlets)
 
   return (
-    <div ref={root} className="p-6 space-y-5" data-report={tab}>
+    <div ref={root} className="bo-worklist p-4 space-y-5" data-report={tab}>
       <PageHeader
         title={title}
-        meta={meta}
         actions={routeTabs.length > 1 ? <Button variant="secondary" icon={<ListChecks className="h-4 w-4" aria-hidden="true" />} onClick={openChooser}>Pilih laporan</Button> : undefined}
       />
 
-      {tab === 'orders' && <OrdersPanel key={outletId ?? 'all'} />}
+      {tab === 'orders' && <OrdersPanel key={outletId ?? 'all'} outlets={outlets} payMethods={aq.data?.paymentMethods} />}
 
-      {tab !== 'orders' && (
-      <Card className="p-4 flex flex-wrap gap-3 items-end">
-        {tab === 'peak' && (
-          <Select
-            label="Periode"
-            value={peakPresetOf(dateFrom, dateTo, today)}
-            onChange={(e) => {
-              const next = e.target.value as PeakPreset
-              if (next === 'pilih') return
-              const r = peakPresetRange(next, today)
-              setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
-            }}
-            className="w-auto"
-          >
-            {PEAK_PRESET_ORDER.map((p) => <option key={p} value={p}>{PEAK_PRESET_LABEL[p]}</option>)}
-          </Select>
-        )}
-        {tab === 'compare' && (
-          <Select
-            label="Periode A"
-            value={comparePresetOf(dateFrom, dateTo, today)}
-            onChange={(e) => {
-              const next = e.target.value as ComparePresetA
-              if (next === 'pilih') return
-              const r = compareRangeA(next, today)
-              setState({ dari: dayToQuery(r.from), sampai: dayToQuery(r.to), hal: 1 }, { replace: true })
-            }}
-            className="w-auto"
-          >
-            {COMPARE_A_ORDER.map((p) => <option key={p} value={p}>{COMPARE_A_LABEL[p]}</option>)}
-          </Select>
-        )}
-        <Input
-          type="date"
-          label="Dari"
-          disabled={datesInert}
-          value={dateFrom}
-          max={dateTo || undefined}
-          onChange={(e) => editDate('dari', e.target.value)}
-          className="w-auto"
-        />
-        <Input
-          type="date"
-          label="Sampai"
-          disabled={datesInert}
-          value={dateTo}
-          min={dateFrom || undefined}
-          onChange={(e) => editDate('sampai', e.target.value)}
-          className="w-auto"
-        />
-        {tab === 'compare' && <PeriodBControls range={rb.range} mode={pbMode} onMode={pickB} onEdit={editB} disabled={aError !== null} />}
-        {tab === 'export' && (
-          <>
-            <Select
-              label="Status"
-              value={fStatus}
-              onChange={(e) => setState({ status: e.target.value, hal: 1 })}
-              className="w-auto"
-            >
-              <option value="">Semua Status</option>
-              <option value="completed">Selesai</option>
-              <option value="partially_refunded">Sebagian refund</option>
-              <option value="refunded">Refund</option>
+      {tab === 'peak' && (
+        <ReportDateFilters title="Filter jam ramai" value={{ dateFrom, dateTo }}
+          reset={{ dateFrom: peakDefault.from, dateTo: peakDefault.to }} summary={[]}
+          fieldsFirst validateRange={validatePeriod}
+          onChange={v => {
+            const reset = v.dateFrom === peakDefault.from && v.dateTo === peakDefault.to
+            setState({ dari: reset ? '' : dayToQuery(v.dateFrom), sampai: reset ? '' : dayToQuery(v.dateTo), hal: 1 }, { replace: true })
+          }}
+          fields={(v, set) => (
+            <Select label="Periode" value={peakPresetOf(v.dateFrom, v.dateTo, today)}
+              onChange={e => {
+                const next = e.target.value as PeakPreset
+                if (next === 'pilih') {
+                  e.currentTarget.closest('.report-fields')?.querySelector<HTMLInputElement>('input[type=date]')?.focus()
+                  return
+                }
+                const r = peakPresetRange(next, today)
+                set({ dateFrom: r.from, dateTo: r.to })
+              }}>
+              {PEAK_PRESET_ORDER.map(p => <option key={p} value={p}>{PEAK_PRESET_LABEL[p]}</option>)}
             </Select>
-            <Select
-              label="Pembayaran"
-              value={fPay}
-              onChange={(e) => setState({ bayar: e.target.value, hal: 1 })}
-              className="w-auto"
-            >
-              <option value="">Semua</option>
-              {payOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </Select>
-          </>
-        )}
-      </Card>
+          )}
+        />
       )}
 
-      {tab !== 'orders' && rangeError && <p role="alert" data-testid="range-error" className="text-sm text-danger">{rangeError}</p>}
+      {tab === 'compare' && (
+        <CompareFilters today={today} value={{ dateFrom, dateTo, pb: state.pb, pbDari: state.pbDari, pbSampai: state.pbSampai }}
+          onChange={({ dateFrom, dateTo, ...b }) => {
+            const reset = dateFrom === today.slice(0, 7) + '-01' && dateTo === today
+            setState({ dari: reset ? '' : dayToQuery(dateFrom), sampai: reset ? '' : dayToQuery(dateTo), ...b, hal: 1 }, { replace: true })
+          }} />
+      )}
 
-      {tab === 'grants' && !rangeError && <PromoGrantsTab dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} />}
-
-      {tab === 'codeReport' && !rangeError && <DiscountCodeReportTab dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} />}
-
-      {tab === 'refund' && !rangeError && <RefundReportTab key={`${outletId}|${dateFrom}|${dateTo}`} dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} />}
-
-      {tab === 'bundles' && !rangeError && <BundleReportTab key={`${outletId}|${dateFrom}|${dateTo}`} dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} />}
-
-      {tab === 'voids' && !rangeError && <VoidReportTab key={`${outletId}|${dateFrom}|${dateTo}`} dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} />}
-
-      {tab === 'sales' && !rangeError && (
-        <SalesPerformanceTab
-          key={`${outletId}|${dateFrom}|${dateTo}`}
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          outletId={outletId ?? ''}
-          onPickMonth={(from, to) => setState({ dari: dayToQuery(from), sampai: dayToQuery(to), hal: 1 }, { replace: true })}
+      {tab === 'export' && (
+        <ReportDateFilters title="Filter unduhan"
+          value={{ dateFrom, dateTo, status: fStatus, payment: fPay }}
+          reset={{ dateFrom: today, dateTo: today, status: '', payment: '' }}
+          summary={[fStatus && orderStatusLabel(fStatus), payLabel]}
+          onChange={v => setState({
+            dari: v.dateFrom === today ? '' : dayToQuery(v.dateFrom),
+            sampai: v.dateTo === today ? '' : dayToQuery(v.dateTo),
+            status: v.status, bayar: v.payment, hal: 1,
+          }, { replace: v.status === fStatus && v.payment === fPay })}
+          fields={(v, set) => <>
+            <Select label="Status" value={v.status} onChange={e => set({ ...v, status: e.target.value })}>
+              <option value="">Semua status</option>
+              {EXPORT_STATUSES.map(st => <option key={st} value={st}>{orderStatusLabel(st)}</option>)}
+            </Select>
+            <Select label="Pembayaran" value={v.payment} onChange={e => set({ ...v, payment: e.target.value })}>
+              <option value="">Semua metode</option>
+              {payOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </Select>
+          </>}
+          extra={() => <p data-filter-scope="" className="text-[13px] text-ink-700 max-lg:mt-4">
+            {activeName ?? 'Semua outlet'} · Hari bisnis tiap outlet
+          </p>}
         />
+      )}
+
+      {tab === 'export' && rangeError && <p role="alert" data-testid="range-error" className="text-sm text-danger">{rangeError}</p>}
+
+      {tab === 'grants' && (
+        <PromoGrantsTab dateFrom={dateFrom} dateTo={dateTo} today={today} outletId={outletId ?? ''}
+          scope={activeName ?? 'Semua outlet'} canViewOrders={routeTabs.some(t => t.key === 'orders')} />
+      )}
+
+      {tab === 'codeReport' && (
+        <DiscountCodeReportTab dateFrom={dateFrom} dateTo={dateTo} today={today} outletId={outletId ?? ''}
+          scope={activeName ?? 'Semua outlet'} canManageCodes={isAdmin || perms.includes('manage_promotions')} />
+      )}
+
+      {tab === 'refund' && (
+        <RefundReportTab dateFrom={dateFrom} dateTo={dateTo} today={today}
+          outletId={outletId ?? ''} methods={aq.data?.paymentMethods} />
+      )}
+
+      {tab === 'bundles' && (
+        <BundleReportTab key={outletId} dateFrom={dateFrom} dateTo={dateTo} today={today}
+          outletId={outletId ?? ''} scope={activeName ?? 'Semua outlet'} />
+      )}
+
+      {tab === 'voids' && (
+        <VoidReportTab dateFrom={dateFrom} dateTo={dateTo} today={today}
+          outletId={outletId ?? ''} methods={aq.data?.paymentMethods} />
+      )}
+
+      {tab === 'sales' && (
+        <SalesPerformanceTab dateFrom={dateFrom} dateTo={dateTo} today={today} outletId={outletId ?? ''}
+          scope={activeName ?? 'Semua outlet'} canViewOrders={routeTabs.some(t => t.key === 'orders')} />
       )}
 
       {/* No remount key: Ukuran/Tampilan live in the tab and must survive a range or outlet change; its polled query refetches on those deps and clears the old data. */}
-      {tab === 'peak' && !rangeError && (
+      {tab === 'peak' && (
         <PeakHoursTab
+          rangeError={rangeError}
           dateFrom={dateFrom}
           dateTo={dateTo}
           outletId={outletId ?? ''}
@@ -335,8 +296,9 @@ function ReportPage() {
         />
       )}
 
-      {tab === 'compare' && !rangeError && (
+      {tab === 'compare' && (
         <PeriodCompareTab
+          rangeError={rangeError}
           a={{ from: dateFrom, to: dateTo }}
           b={rb.range}
           outletId={outletId ?? ''}
@@ -345,15 +307,16 @@ function ReportPage() {
         />
       )}
 
-      {tab === 'oversell' && !rangeError && (
-        <OversellTab onRangeActiveChange={setOversellFollowsRange} dateFrom={dateFrom} dateTo={dateTo} outletId={outletId ?? ''} canAcknowledge={canAcknowledgeOversell} />
+      {tab === 'oversell' && (
+        <OversellTab key={outletId} dateFrom={dateFrom} dateTo={dateTo} today={today}
+          scope={activeName ?? 'Semua outlet'} canAcknowledge={canAcknowledgeOversell} />
       )}
 
       {tab === 'export' && !rangeError && (
         // Remount on a filter change (it also carries the outlet-switch race protection); hal goes back to 1 in the
         // same patch that changed the filter, so paging restarts at page 1.
         <ExportTab
-          key={`${outletId}|${dateFrom}|${dateTo}|${fStatus}|${fPay}`}
+          key={JSON.stringify([user?.id, outletId, activeOutletId, dateFrom, dateTo, fStatus, fPay])}
           filters={{ dateFrom, dateTo, status: fStatus, payment: fPay, q: '' }}
           outletId={outletId}
           activeOutletId={activeOutletId}
@@ -362,7 +325,11 @@ function ReportPage() {
         />
       )}
 
-      {tab === 'shifts' && !rangeError && <ShiftsTab dateFrom={dateFrom} dateTo={dateTo} outletId={outletId} activeOutletId={activeOutletId} outlets={outlets} />}
+      {tab === 'shifts' && (
+        <ShiftsTab dateFrom={dateFrom} dateTo={dateTo} today={today} outletId={outletId}
+          activeOutletId={activeOutletId} outlets={outlets} methods={aq.data?.paymentMethods}
+          canViewOrders={routeTabs.some(t => t.key === 'orders')} />
+      )}
     </div>
   )
 }

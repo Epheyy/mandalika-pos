@@ -77,11 +77,11 @@ const WIB_PARTS = new Intl.DateTimeFormat('id-ID', {
 })
 
 /** "02 Des 14:05:11 WIB", whatever the browser's own zone is. */
-export function fmtLoginTime(iso: string): string {
+export function fmtLoginTime(iso: string, separator = ' '): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   const p = Object.fromEntries(WIB_PARTS.formatToParts(d).map((x) => [x.type, x.value]))
-  return `${p.day} ${p.month} ${p.hour}:${p.minute}:${p.second} WIB`
+  return `${p.day} ${p.month}${separator}${p.hour}:${p.minute}:${p.second} WIB`
 }
 
 export const DEFAULT_RETENTION_DAYS = 180
@@ -148,4 +148,14 @@ export function activeFilterLine(p: ActiveFilterParts): string {
     p.period !== DEFAULT_PERIOD && (p.period === 'sendiri' ? rangeLabel(p.from, p.to) : PERIOD_OPTIONS.find((o) => o.value === p.period)?.label),
   ].filter(Boolean) as string[]
   return parts.length ? `Filter aktif: ${parts.join(' · ')}` : ''
+}
+
+export const MAX_LOGIN_SEARCH = 100
+
+/** Validate before requesting either the list or an export. The server counts Unicode code points. */
+export function loginFilterError(from: string, to: string, search: string, outsideScope: boolean): string | null {
+  if (outsideScope) return 'Outlet di luar cakupan Anda. Atur ulang filter untuk melihat riwayat yang tersedia.'
+  if (from > to) return 'Tanggal akhir harus sama dengan atau setelah tanggal awal.'
+  if (Array.from(search).length > MAX_LOGIN_SEARCH) return `Gunakan maksimal ${MAX_LOGIN_SEARCH} karakter untuk pencarian.`
+  return null
 }

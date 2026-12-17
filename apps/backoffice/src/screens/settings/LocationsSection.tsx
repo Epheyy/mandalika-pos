@@ -1,298 +1,178 @@
-import { useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { Outlet, Warehouse } from '@mandalika/api'
-import {
-  Store,
-  Warehouse as WarehouseIcon,
-  Plus,
-  Edit2,
-  Trash2,
-} from 'lucide-react'
+import { Edit2, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../api'
-import { useOutlet } from '../../outlet'
 import { useAuth } from '../../auth'
+import { useOutlet } from '../../outlet'
 import { canEditOutlet } from '../../lib/navAccess'
-import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { OUTLET_TIMEZONES } from '../../lib/businessDay'
+import { usePolledQuery, type PolledQuery } from '../../hooks/usePolledQuery'
+import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
-import { Modal } from '../../ui/Modal'
-import { Switch } from '../../ui/Switch'
-import { Badge } from '../../ui/Badge'
-import { Card } from '../../ui/Card'
+import { DataTable, type Column } from '../../ui/DataTable'
 import { IconButton } from '../../ui/IconButton'
-import { EmptyState } from '../../ui/EmptyState'
+import { ListSearch } from '../../ui/Field'
+import { Pagination } from '../../ui/Pagination'
+import { Switch } from '../../ui/Switch'
+import { useToast } from '../../ui/Toast'
 import { OutletFormModal } from '../inventory/OutletFormModal'
-import { outletToggleBody } from '../inventory/outletBody'
 import { WarehouseFormModal } from '../inventory/WarehouseFormModal'
+import { outletToggleBody } from '../inventory/outletBody'
+import './locations.css'
 
-/** Outlet and warehouse changes are written as soon as they are confirmed (no Simpan), so the card says so beside its controls. */
-function SavedNow() {
+interface ListProps<T extends Warehouse> {
+  title: 'Outlet' | 'Gudang'
+  query: PolledQuery<T[]>
+  manage: boolean
+  edit: (row: T | null) => void
+  actions: (row: T) => ReactNode
+  toggle?: (row: T) => ReactNode
+  selected?: string
+}
+
+function LocationsTable<T extends Warehouse>({ title, query, manage, edit, actions, toggle, selected }: ListProps<T>) {
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [size, setSize] = useState(25)
+  const term = search.trim().toLowerCase()
+  const noun = title.toLowerCase()
+  const rows = (query.data ?? []).filter(row =>
+    [row.name, row.code, row.address].some(value => value?.toLowerCase().includes(term)))
+  const pages = Math.ceil(rows.length / size)
+  const current = Math.min(page, Math.max(1, pages))
+  const columns: Column<T>[] = [
+    { id: 'name', header: 'Nama ' + noun, width: '34%', cell: row => {
+      const zone = 'timezone' in row && OUTLET_TIMEZONES.find(z => z.value === row.timezone)?.label
+      return <>
+        <div className="flex flex-wrap items-center gap-2">
+          <strong>{row.name}</strong>
+          {'setupPending' in row && row.setupPending === true && <Badge tone="warning">Dari ERP · belum diatur</Badge>}
+        </div>
+        <span className="text-ink-700 text-[13px]">{[row.code, zone].filter(Boolean).join(' · ')}</span>
+      </>
+    } },
+    { id: 'address', header: 'Alamat', cell: row => row.address || '—' },
+    { id: 'status', header: 'Status', width: 164, cell: row =>
+      <div className="flex items-center justify-between gap-2">
+        <Badge tone={row.isActive ? 'success' : 'neutral'}>{row.isActive ? 'Aktif' : 'Nonaktif'}</Badge>
+        {toggle?.(row)}
+      </div> },
+  ]
+  if (manage) columns.push({ id: 'action', header: 'Tindakan', width: 132, align: 'right', cell: row =>
+    <div className="flex justify-end gap-1">{actions(row)}</div> })
+
   return (
-    <p className="mt-3 border-t border-paper-2 pt-3 text-xs text-ink-700">Disimpan langsung</p>
+    <div className="locations-table">
+      <DataTable
+        caption={'Daftar ' + noun} title={title} titleCount={query.data && rows.length}
+        titleDescription={manage ? 'Disimpan langsung' : 'Hanya lihat'}
+        titleActions={<>
+          <ListSearch label={'Cari ' + noun} placeholder="Nama, kode, alamat" value={search}
+            onChange={value => { setSearch(value); setPage(1) }} />
+          {manage && <Button variant="secondary" icon={<Plus size={16} />} onClick={() => edit(null)}>Tambah {noun}</Button>}
+        </>}
+        columns={columns} rowKey={row => row.id} selectedKey={selected}
+        rows={rows.slice((current - 1) * size, current * size)}
+        loading={query.loading} error={query.error && ('Gagal memuat ' + noun + '. ' + query.error)}
+        onRetry={() => void query.refetch()}
+        empty={<div className="p-5 text-center text-ink-700">
+          {term ? <>{title} tidak ditemukan. <Button variant="ghost" onClick={() => setSearch('')}>Hapus pencarian</Button></> : 'Belum ada ' + noun}
+        </div>}
+        footer={rows.length > 25 && <Pagination page={current} total={rows.length} totalPages={pages} pageSize={size}
+          onChange={setPage} onPageSizeChange={n => { setPage(1); setSize(n) }} />}
+      />
+    </div>
   )
 }
+
+// Polling must not silently replace the snapshot used for a full PUT.
+function outdated<T extends Warehouse>(query: PolledQuery<T[]>, original: T | null) {
+  if (!original) return false
+  const current = query.data?.find(row => row.id === original.id)
+  return !!query.error || !current || Object.keys({ ...original, ...current }).some(key =>
+    current[key as keyof T] !== original[key as keyof T])
+}
+
+type Decision = { outlet: Outlet } | { warehouse: Warehouse }
 
 export function LocationsSection() {
   const { refreshOutlets } = useOutlet()
   const { user } = useAuth()
-  const ouq = usePolledQuery<Outlet[]>(() => api.listOutlets(), [])
-  const wq = usePolledQuery<Warehouse[]>(() => api.listWarehouses(), [])
-  const outlets = ouq.data ?? []
-  const warehouses = wq.data ?? []
-
-  // Warehouse CRUD state
-  const [warehouseFormOpen, setWarehouseFormOpen] = useState(false)
-  const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null)
-  const [delId, setDelId] = useState<string | null>(null)
-  const [delErr, setDelErr] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState(false)
-
-  // Outlet CRUD state
-  const [outletFormOpen, setOutletFormOpen] = useState(false)
-  const [editingOutlet, setEditingOutlet] = useState<Outlet | null>(null)
-  const [toggleErr, setToggleErr] = useState<string | null>(null)
-  const [deactivating, setDeactivating] = useState<Outlet | null>(null)
-
-  const openAddWarehouse = () => {
-    setEditingWarehouse(null)
-    setWarehouseFormOpen(true)
-  }
-
-  const openEditWarehouse = (w: Warehouse) => {
-    setEditingWarehouse(w)
-    setWarehouseFormOpen(true)
-  }
-
-  const confirmDelete = (w: Warehouse) => {
-    setDelErr(null)
-    setDelId(w.id)
-  }
-
-  const del = async () => {
-    if (!delId || deleting) return
-    setDeleting(true)
-    setDelErr(null)
+  const toast = useToast()
+  const outlets = usePolledQuery(() => api.listOutlets(), [])
+  const warehouses = usePolledQuery(() => api.listWarehouses(), [])
+  const manageOutlets = user?.role === 'admin' || !!user?.permissions?.includes('manage_outlets')
+  const manageWarehouses = user?.role === 'admin' || !!user?.permissions?.includes('manage_inventory')
+  const editable = (row: Outlet) => manageOutlets && canEditOutlet(user, row.id)
+  // undefined closes the editor, null opens an empty form.
+  const [outlet, setOutlet] = useState<Outlet | null>()
+  const [warehouse, setWarehouse] = useState<Warehouse | null>()
+  const [decision, setDecision] = useState<Decision | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const target = decision && 'outlet' in decision ? decision.outlet : null
+  const removal = decision && 'warehouse' in decision ? decision.warehouse : null
+  const changed = target
+    ? !editable(target) || outdated(outlets, target)
+    : removal && (!manageWarehouses || outdated(warehouses, removal))
+  const refresh = () => { void outlets.refetch(); refreshOutlets() }
+  const close = () => { setDecision(null); setError(null) }
+  const apply = async () => {
+    if (pending.current || changed || !decision) return
+    pending.current = true
+    setBusy(true)
+    setError(null)
     try {
-      await api.deleteWarehouse(delId)
-      setDelId(null)
-      await wq.refetch()
-    } catch (e: unknown) {
-      setDelErr(e instanceof Error ? e.message : 'Gagal menghapus gudang.')
+      if (target) {
+        await api.updateOutlet(target.id, outletToggleBody(target))
+        refresh()
+        toast({ message: target.name + (target.isActive ? ' dinonaktifkan.' : ' diaktifkan.') })
+      } else if (removal) {
+        await api.deleteWarehouse(removal.id)
+        void warehouses.refetch()
+        toast({ message: removal.name + ' dihapus.' })
+      }
+      close()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Perubahan gagal disimpan.')
     } finally {
-      setDeleting(false)
+      setBusy(false)
+      pending.current = false
     }
   }
-
-  const openAddOutlet = () => {
-    setEditingOutlet(null)
-    setOutletFormOpen(true)
-  }
-
-  const openEditOutlet = (o: Outlet) => {
-    setEditingOutlet(o)
-    setOutletFormOpen(true)
-  }
-
-  const toggleOutlet = async (o: Outlet) => {
-    try {
-      setToggleErr(null)
-      await api.updateOutlet(o.id, outletToggleBody(o))
-      await ouq.refetch()
-      refreshOutlets()
-    } catch (e: unknown) {
-      setToggleErr(e instanceof Error ? e.message : 'Gagal mengubah status outlet.')
-    }
-  }
-
-  const onOutletDone = async () => {
-    await ouq.refetch()
-    refreshOutlets()
-  }
-
   return (
-    <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* ── OUTLET SECTION ── */}
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h3 className="font-black text-ink-900">Outlet{ouq.data ? ` (${outlets.length})` : ''}</h3>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus className="w-3.5 h-3.5" />}
-              onClick={openAddOutlet}
-            >
-              Tambah outlet
-            </Button>
-          </div>
-
-          {toggleErr && <p className="mb-2 text-sm text-danger">{toggleErr}</p>}
-
-          {!ouq.loading && outlets.length === 0 && (
-            <EmptyState icon={<Store />} title="Belum ada outlet" />
-          )}
-
-          <div className="space-y-2">
-            {outlets.map((o) => (
-              <div
-                key={o.id}
-                className={`flex items-center gap-3 rounded-xl border border-paper-2 px-4 py-3.5 transition-colors ${
-                  o.isActive ? '' : 'opacity-60'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-xl bg-paper-1 grid place-items-center flex-shrink-0">
-                  <Store className="w-5 h-5 text-brand-strong" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-ink-900 text-[15px]">{o.name}</span>
-                    {o.setupPending && <Badge tone="neutral">Dari ERP · belum diatur</Badge>}
-                  </div>
-                  {o.code && (
-                    <span className="text-xs text-ink-700 font-mono">{o.code}</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-ink-700">{o.isActive ? 'Aktif' : 'Nonaktif'}</span>
-                  {canEditOutlet(user, o.id) && (
-                    <>
-                      <IconButton onClick={() => openEditOutlet(o)} label={`Edit outlet ${o.name}`}>
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </IconButton>
-                      <Switch
-                        label={`Status outlet ${o.name}`}
-                        checked={o.isActive}
-                        size="sm"
-                        onChange={() => (o.isActive ? setDeactivating(o) : void toggleOutlet(o))}
-                      />
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-          <SavedNow />
-        </Card>
-
-        {/* ── GUDANG SECTION ── */}
-        <Card className="p-5">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h3 className="font-black text-ink-900">Gudang{wq.data ? ` (${warehouses.length})` : ''}</h3>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus className="w-3.5 h-3.5" />}
-              onClick={openAddWarehouse}
-            >
-              Tambah gudang
-            </Button>
-          </div>
-
-          {!wq.loading && warehouses.length === 0 && (
-            <EmptyState icon={<WarehouseIcon />} title="Belum ada gudang" />
-          )}
-
-          <div className="space-y-2">
-            {warehouses.map((w) => (
-              <div
-                key={w.id}
-                className={`flex items-center gap-3 rounded-xl border border-paper-2 px-4 py-3.5 transition-colors ${
-                  w.isActive ? '' : 'opacity-60'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-xl bg-paper-1 grid place-items-center flex-shrink-0">
-                  <WarehouseIcon className="w-5 h-5 text-brand-strong" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-ink-900 text-[15px]">{w.name}</span>
-                    {!w.isActive && <Badge tone="neutral">Nonaktif</Badge>}
-                  </div>
-                  {w.code && (
-                    <span className="text-xs text-ink-700 font-mono">{w.code}</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <IconButton
-                    onClick={() => openEditWarehouse(w)}
-                    label={`Edit gudang ${w.name}`}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </IconButton>
-                  <IconButton
-                    tone="danger"
-                    onClick={() => confirmDelete(w)}
-                    label={`Hapus gudang ${w.name}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
-          <SavedNow />
-        </Card>
-      </div>
-
-      {outletFormOpen && (
-        <OutletFormModal
-          key={editingOutlet?.id ?? 'new'}
-          editing={editingOutlet}
-          onClose={() => setOutletFormOpen(false)}
-          onDone={onOutletDone}
-        />
-      )}
-
-      {warehouseFormOpen && (
-        <WarehouseFormModal
-          key={editingWarehouse?.id ?? 'new'}
-          editing={editingWarehouse}
-          onClose={() => setWarehouseFormOpen(false)}
-          onDone={() => wq.refetch()}
-        />
-      )}
-
-      {/* Delete warehouse confirmation: a refusal (409) stays inside the dialog */}
-      <ConfirmDialog
-        open={!!delId}
-        title={`Hapus gudang ${warehouses.find((w) => w.id === delId)?.name ?? ''}?`}
-        consequence="Data tidak dapat dikembalikan."
-        confirmLabel="Hapus gudang"
-        tone="danger"
-        busy={deleting}
-        error={delErr}
-        onConfirm={() => void del()}
-        onCancel={() => {
-          setDelId(null)
-          setDelErr(null)
-        }}
+    <div className="locations-section space-y-5">
+      <LocationsTable title="Outlet" query={outlets} manage={manageOutlets} edit={setOutlet} selected={outlet?.id ?? target?.id}
+        toggle={row => editable(row) && <Switch label={'Status outlet ' + row.name} checked={row.isActive}
+          disabled={!!outlets.error} onChange={() => setDecision({ outlet: row })} />}
+        actions={row => editable(row) && <IconButton label={'Edit outlet ' + row.name} onClick={() => setOutlet(row)}><Edit2 size={16} /></IconButton>}
       />
-
-      <Modal
-        open={deactivating !== null}
-        onClose={() => setDeactivating(null)}
-        title={`Nonaktifkan outlet ${deactivating?.name ?? ''}?`}
-        size="sm"
-        footer={
-          <div className="flex gap-2 w-full">
-            <Button variant="secondary" className="flex-1" onClick={() => setDeactivating(null)}>Batal</Button>
-            <Button
-              variant="danger"
-              className="flex-1"
-              onClick={() => {
-                const o = deactivating
-                setDeactivating(null)
-                if (o) void toggleOutlet(o)
-              }}
-            >
-              Ya, nonaktifkan
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-sm">Outlet tidak lagi muncul di pilihan outlet kasir dan daftar lokasi stok. Data lama tetap tersimpan dan outlet bisa diaktifkan lagi. Berlaku langsung, tanpa tombol Simpan.</p>
-      </Modal>
-    </>
+      <LocationsTable title="Gudang" query={warehouses} manage={manageWarehouses} edit={setWarehouse} selected={warehouse?.id ?? removal?.id}
+        actions={row => <>
+          <IconButton label={'Edit gudang ' + row.name} onClick={() => setWarehouse(row)}><Edit2 size={16} /></IconButton>
+          <IconButton tone="danger" label={'Hapus gudang ' + row.name} disabled={!!warehouses.error}
+            onClick={() => setDecision({ warehouse: row })}><Trash2 size={16} /></IconButton>
+        </>}
+      />
+      {outlet !== undefined && manageOutlets && (!outlet || editable(outlet)) && (
+        <OutletFormModal editing={outlet} stale={outdated(outlets, outlet)} onClose={() => setOutlet(undefined)} onDone={refresh} />
+      )}
+      {warehouse !== undefined && manageWarehouses && (
+        <WarehouseFormModal editing={warehouse} stale={outdated(warehouses, warehouse)} onClose={() => setWarehouse(undefined)} onDone={() => void warehouses.refetch()} />
+      )}
+      <ConfirmDialog open={!!decision} busy={busy} initialFocus="cancel"
+        title={target ? (target.isActive ? 'Nonaktifkan outlet ' : 'Aktifkan outlet ') + target.name + '?' : 'Hapus “' + removal?.name + '”?'}
+        consequence={target ? target.isActive
+          ? 'Outlet langsung hilang dari pilihan kasir dan lokasi stok. Riwayat tetap tersimpan dan outlet bisa diaktifkan lagi.'
+          : (target.setupPending ? 'Periksa zona waktu, staf dan struk sebelum mengaktifkan outlet dari ERP. ' : '') + 'Outlet akan muncul di pilihan kasir dan lokasi stok.'
+          : 'Data gudang tidak dapat dikembalikan.'}
+        confirmLabel={changed ? 'Kembali ke daftar' : target ? target.isActive ? 'Ya, nonaktifkan' : 'Aktifkan outlet' : 'Hapus gudang'}
+        tone={target && !target.isActive ? 'default' : 'danger'}
+        error={changed ? 'Data lokasi berubah atau tidak tersedia. Periksa daftar terbaru.' : error}
+        onConfirm={changed ? close : apply} onCancel={close}
+      />
+    </div>
   )
 }

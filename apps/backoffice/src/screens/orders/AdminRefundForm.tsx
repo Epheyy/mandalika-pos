@@ -2,13 +2,13 @@ import { useRef, useState } from 'react'
 import type { Order } from '@mandalika/api'
 import { ApiError } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
-import { RotateCcw } from 'lucide-react'
 import { api } from '../../api'
 import { BRAND } from '../../lib/brand'
 import { isSplitOrder, payoutChoices } from '../../lib/splitPayment'
 import { Button } from '../../ui/Button'
 import { Select, Textarea } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
+import { useToast } from '../../ui/Toast'
 import {
   EMPTY_SELECTION, REASON_PRESETS, buildReason, canPartialRefundStatus, estimateRefund, isUncertainRefundStatus, lineLockReason,
   refundErrorMessage, remainingQty, remainingRefundable, selectionToItems, setLineQty, type Selection,
@@ -18,6 +18,7 @@ const money = (n: number) => BRAND.currency.format(n)
 
 interface Props {
   order: Order
+  onBack: () => void
   /** Configured payment methods, to label the payout chips. */
   methods?: ReadonlyArray<{ id: string; label: string; isCash?: boolean | null; isEnabled?: boolean }>
   /** Called after a successful refund, or after a 409 so the caller reloads the order and list. */
@@ -26,8 +27,8 @@ interface Props {
 
 /** Admin per-line refund (D-47). Legacy orders (lines without lineNo) only get the whole-order refund,
  *  and only while there is no earlier refund. */
-export function AdminRefundForm({ order, methods, onDone }: Props) {
-  const [open, setOpen] = useState(false)
+export function AdminRefundForm({ order, methods, onDone, onBack }: Props) {
+  const toast = useToast()
   const [sel, setSel] = useState<Selection>(EMPTY_SELECTION)
   const [code, setCode] = useState('')
   const [text, setText] = useState('')
@@ -45,7 +46,6 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
   const hadRefund = (order.refunds ?? []).length > 0 || order.status === 'partially_refunded'
   if (legacy && hadRefund) return null
 
-  const reset = () => { attempt.current = null; setOpen(false); setSel(EMPTY_SELECTION); setCode(''); setText(''); setConfirming(false); setErr(null); setPayoutPick(null) }
   // Single-method orders pay out in the sale's method: no choice, nothing extra is sent.
   // The chips wait for the configured methods (the default depends on which are cash). Only an explicit pick is
   // sent; an untouched form sends nothing, so the server applies its own default and records it as such.
@@ -80,7 +80,8 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
         clientRefundUuid: attempt.current.uuid,
         ...(payout ? { payoutMethod: payout } : {}),
       })
-      reset()
+      toast({ tone: 'ok', message: `Refund untuk struk ${order.orderNumber} berhasil dicatat.` })
+      onBack()
       await onDone()
     } catch (e: unknown) {
       const status = e instanceof ApiError ? e.status : 0
@@ -93,26 +94,13 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
     }
   }
 
-  if (!open) {
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={(e) => { e.stopPropagation(); setOpen(true) }}
-        icon={<RotateCcw className="w-3.5 h-3.5" />}
-      >
-        Proses Refund
-      </Button>
-    )
-  }
-
   return (
-    <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
+    <div className="space-y-4">
       {legacy ? (
         <p className="text-xs text-warn-strong">Transaksi lama tanpa nomor baris: hanya bisa refund seluruh transaksi ({money(order.total)}).</p>
       ) : (
         <div className="space-y-1.5">
-          <p className="text-xs font-black text-ink-500 uppercase tracking-widest">Pilih item yang di-refund</p>
+          <p className="text-base font-semibold text-ink-900">Pilih item yang di-refund</p>
           {order.items.map((it) => {
             if (it.lineNo == null) return null
             const lineNo = it.lineNo
@@ -121,14 +109,14 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
             const qty = sel[lineNo] ?? 0
             const label = `${it.productName}${variantLabel(it.variantSize) ? ` ${variantLabel(it.variantSize)}` : ''}`
             return (
-              <div key={lineNo} className="flex items-center justify-between gap-2 text-sm">
+              <div key={lineNo} className="flex flex-wrap items-center justify-between gap-2 text-sm py-2 border-b border-paper-2">
                 <div className="min-w-0">
-                  <p className="text-gray-700 truncate">{label}</p>
+                  <p className="text-ink-900 font-medium">{label}</p>
                   <p className="text-xs text-ink-700" data-testid="refund-available">Tersedia {max} dari {it.quantity}</p>
                   {it.refundGroup && !lock && <p className="text-xs text-ink-500">Satu paket: dipilih bersama</p>}
                   {lock && <p className="text-xs text-warn-strong">{lock}</p>}
                 </div>
-                <div className="flex items-center gap-1 flex-shrink-0">
+                <div className="ml-auto flex items-center gap-1 flex-shrink-0">
                   <Button variant="secondary" size="sm" aria-label={`Kurangi ${label}`} disabled={!!lock || qty <= 0}
                     onClick={() => setSel(setLineQty(order.items, sel, lineNo, qty - 1))}>-</Button>
                   <span className="w-8 text-center font-bold" aria-label={`Jumlah ${label}`}>{qty}</span>
@@ -141,13 +129,19 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
           <p className="text-xs text-ink-500">Tas hadiah tidak ikut direfund</p>
         </div>
       )}
+      <div className="rounded-md bg-paper-1 p-4 text-sm space-y-1">
+        <div className="flex flex-wrap justify-between gap-1 font-semibold text-brand-strong" aria-live="polite">
+          <span>Estimasi refund</span><span>{money(estimate)}</span>
+        </div>
+        {remaining !== null && <p className="text-xs text-ink-700">Batas refund {money(remaining)}</p>}
+      </div>
       <Select label="Alasan refund *" aria-required="true" value={code} onChange={(e) => setCode(e.target.value)}>
         <option value="">Pilih alasan...</option>
         {REASON_PRESETS.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
       </Select>
       {choices && choices.options.length > 0 && (
         <div className="space-y-1.5" role="radiogroup" aria-label="Dikembalikan lewat">
-          <p className="text-xs font-black text-ink-500 uppercase tracking-widest">Dikembalikan lewat</p>
+          <p className="font-medium text-ink-700">Dikembalikan lewat</p>
           <div className="flex flex-wrap gap-2">
             {choices.options.map((c) => (
               <Button key={c.id} variant={c.id === shown ? 'primary' : 'secondary'} size="sm" role="radio" aria-checked={c.id === shown}
@@ -164,22 +158,23 @@ export function AdminRefundForm({ order, methods, onDone }: Props) {
       )}
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <div className="flex gap-2">
-        <Button variant="secondary" className="flex-1" onClick={reset}>Batal</Button>
-        <Button variant="danger" className="flex-1" onClick={askConfirm}>Lanjut</Button>
+        <Button variant="secondary" className="flex-1" onClick={onBack}>Batal</Button>
+        <Button variant="primary" className="flex-1" onClick={askConfirm}>Lanjut</Button>
       </div>
       <Modal
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={() => { if (!busy) setConfirming(false) }}
         title="Konfirmasi refund"
         size="sm"
         footer={
           <div className="flex gap-2 w-full">
-            <Button variant="secondary" className="flex-1" onClick={() => setConfirming(false)}>Batal</Button>
+            <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => setConfirming(false)}>Batal</Button>
             <Button variant="danger" className="flex-1" loading={busy} onClick={() => void submit()}>Refund</Button>
           </div>
         }
       >
         <div className="space-y-2 text-sm">
+          {!legacy && <p className="font-semibold">Struk {order.orderNumber}</p>}
           {legacy ? (
             <p>Seluruh transaksi {order.orderNumber} akan di-refund.</p>
           ) : (

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 // reduced-transparency preference turns the blur into the solid bar, and the text on the bar stays readable.
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const materials = read('../../../../packages/ui-tokens/materials.css')
-const tokens = read('../../../../packages/ui-tokens/tokens.css')
+const tokens = read('../erp.css')
 
 /** Body of an `@utility name { ... }` block (brace-balanced). */
 function utility(name: string): string {
@@ -20,7 +20,7 @@ function utility(name: string): string {
 }
 
 const hex = (name: string) => {
-  const m = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(tokens)
+  const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(tokens)
   if (!m) throw new Error(`token ${name} not found`)
   return m[1]!
 }
@@ -61,7 +61,7 @@ describe('Kaca K2b glass shell', () => {
     expect(app).toContain('scroll-pt-(--bo-topbar-h)')
     // Sticky offsets are measured inside main's padding box, so top-0 already lands just below the bar.
     expect(read('../ui/DataTable.tsx')).toContain('sticky top-0 z-[2]')
-    expect(read('../index.css')).toContain('--bo-topbar-h: 4rem')
+    expect(read('../erp.css')).toContain('--bo-topbar-h: 4rem')
   })
 
   it('every popover inside <main> sits below the bar, and the bar below the scrim', () => {
@@ -76,21 +76,17 @@ describe('Kaca K2b glass shell', () => {
   })
 
   it('bar text stays >= 4.5:1 over the glass, even with dark content directly under it', () => {
-    const bg = /--surface-glass-bg:\s*rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(materials)
+    const bg = /--surface-glass-bg: color-mix\(in srgb, var\(--card\) (\d+)%, transparent\)/.exec(tokens)
     expect(bg).not.toBeNull()
-    const glass = [Number(bg![1]), Number(bg![2]), Number(bg![3])]
-    const alpha = Number(bg![4])
-    const unders = {
-      paper1: rgb(hex('paper-1')),
-      goldAmbient: rgb('#d6a23a'),
-      // Worst case a blur could leave: a dark row heading right under the bar.
-      dark: rgb(hex('ink-700')),
-    }
+    const glass = rgb(hex('card'))
+    const alpha = Number(bg![1]) / 100
+    const unders = { white: rgb('#ffffff'), black: rgb('#000000') }
     for (const [label, under] of Object.entries(unders)) {
       const bar = over(glass, alpha, under)
-      for (const ink of ['ink-700', 'ink-900']) {  // ink-500 is not allowed on the bar: UserMenu uses ink-700
+      for (const ink of ['muted-foreground', 'accent-foreground', 'foreground']) {
         expect(contrast(rgb(hex(ink)), bar), `${ink} over glass over ${label}`).toBeGreaterThanOrEqual(4.5)
       }
+      expect(contrast(rgb(hex('primary')), bar)).toBeGreaterThanOrEqual(3)
     }
   })
 })

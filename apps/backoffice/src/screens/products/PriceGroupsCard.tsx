@@ -23,10 +23,10 @@ const LINK =
 export function PriceGroupsCard({ groups, outletCounts, readOnly, busy = false, onAdd, onRename, onDelete }: PriceGroupsCardProps) {
   return (
     <Card className="p-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-bold text-ink-900">Kelompok harga</h3>
-          <p className="text-xs text-ink-500 mt-0.5">Setiap outlet ikut satu kelompok. Outlet baru otomatis masuk kelompok default. Hanya harga bundle yang berbeda; harga satuan tetap per outlet.</p>
+          <h2 className="text-sm font-bold text-ink-900">Kelompok harga</h2>
+          <p className="text-xs text-ink-500 mt-0.5">Outlet baru otomatis masuk kelompok default. Harga satuan tetap mengikuti pengaturan outlet.</p>
         </div>
         {!readOnly && <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={onAdd}>+ Tambah kelompok</Button>}
       </div>
@@ -47,7 +47,7 @@ export function PriceGroupsCard({ groups, outletCounts, readOnly, busy = false, 
                   </>
                 )}
               </div>
-              {!readOnly && reason && <p className="mt-1 text-[11px] text-ink-500">{reason}</p>}
+              {!readOnly && reason && <p className="mt-1 text-xs text-ink-500">{reason}</p>}
             </div>
           )
         })}

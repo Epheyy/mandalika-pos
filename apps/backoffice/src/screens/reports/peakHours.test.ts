@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PeakHoursReport } from '@mandalika/api'
-import { buildPeakGrid, busiest, grandTotal, hubDayFallbacks, peakCellMoney, peakDateEdit, peakFilterSummary, peakPresetOf, peakRangeError, peakPresetRange, shadeStep, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
+import { buildPeakGrid, busiest, grandTotal, hubDayFallbacks, peakClockRange, peakCellMoney, peakDateEdit, peakFilterSummary, peakPresetOf, peakRangeError, peakPresetRange, shadeStep, perDayRows, perHourRows, slotLabel, toPeakExportRows, WEEKDAYS } from './peakHours'
 
 const cell = (weekday: number, hourSlot: number, transactions: number, netSales: number) => ({ weekday, hourSlot, transactions, netSales })
 
@@ -238,5 +238,15 @@ describe('server totals and zero cells', () => {
     const r: PeakHoursReport = { ...fixture, cells: [cell(1, 9, 0, 500), cell(2, 10, 2, 100)] }
     expect(busiest(r, 'total')).toMatchObject({ weekday: 2, slot: 10 })
     expect(busiest({ ...fixture, cells: [cell(1, 9, 0, 500)] }, 'total')).toBeNull()
+  })
+})
+
+describe('peakClockRange', () => {
+  it('uses the outlet clock across midnight without changing export slots', () => {
+    expect(peakClockRange(9)).toBe('09.00–10.00')
+    expect(peakClockRange(23)).toBe('23.00–00.00')
+    expect(peakClockRange(24)).toBe('00.00–01.00')
+    expect(peakClockRange(47)).toBe('23.00–00.00')
+    expect(toPeakExportRows(fixture).find(r => r.Hari === 'Jumat')?.Jam).toBe('24')
   })
 })

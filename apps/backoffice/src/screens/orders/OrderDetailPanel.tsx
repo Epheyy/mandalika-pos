@@ -2,9 +2,15 @@ import type { AppSettings, Order } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
 import { format, parseISO } from 'date-fns'
 import { id } from 'date-fns/locale'
-import { ChevronUp } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Ban, RotateCcw } from 'lucide-react'
+import { SlideOver } from '../../ui/SlideOver'
+import { Badge } from '../../ui/Badge'
+import { orderStatusLabel, orderStatusTone } from '../../lib/orderStatus'
+import { orderTimeLabels } from '../orderTimes'
+import { canPartialRefundStatus } from './refundSelection'
 import { BRAND } from '../../lib/brand'
-import { isSplitOrder, paymentLineRows } from '../../lib/splitPayment'
+import { isSplitOrder, orderMethodText, paymentLineRows } from '../../lib/splitPayment'
 import { Button } from '../../ui/Button'
 import { refundedByLine } from '../refundDisplay'
 import { receiptTotalLine } from '../quoteDisplay'
@@ -22,15 +28,15 @@ function PaymentLines({ order, methods }: { order: Order; methods: Methods }) {
   if (rows.length === 0 || (rows.length === 1 && !isSplitOrder(order))) return null
   return (
     <div className="pt-1" data-testid="payment-lines">
-      <p className="text-xs font-black text-ink-500 uppercase tracking-widest mb-1">Pembayaran</p>
+      <p className="text-sm font-semibold text-ink-900 mb-2">Pembayaran</p>
       {rows.map((r) => (
-        <div key={r.key} className="flex justify-between text-sm text-gray-600">
+        <div key={r.key} className="flex justify-between text-sm text-ink-700">
           <span>
             {r.label}
             {r.reference && <span className="text-ink-500"> · ref {r.reference}</span>}
             {r.change > 0 && <span className="text-ok"> · kembalian {BRAND.currency.format(r.change)}</span>}
           </span>
-          <span className="font-bold text-gray-900">{BRAND.currency.format(r.amount)}</span>
+          <span className="font-semibold text-ink-900">{BRAND.currency.format(r.amount)}</span>
         </div>
       ))}
     </div>
@@ -40,96 +46,140 @@ function PaymentLines({ order, methods }: { order: Order; methods: Methods }) {
 interface Props {
   order: Order
   methods: Methods
+  outletName?: string | null
   canRefund: boolean
   canVoid: boolean
   /** Reload the order and the list after a refund / void. */
   onDone: () => Promise<void>
-  /** Collapse the receipt (the caller returns focus to its row). */
+  /** Return to the filtered list. */
   onClose: () => void
 }
 
-/** The receipt detail under an expanded Transaksi row: items, totals, notes, refund/void history and the refund / void forms. */
-export function OrderDetailPanel({ order: o, methods, canRefund, canVoid, onDone, onClose }: Props) {
+/** The selected order is the current server row, including changes from polling and refund/void refreshes. */
+export function OrderDetailPanel({ order: o, outletName, methods, canRefund, canVoid, onDone, onClose }: Props) {
+  const [action, setAction] = useState<'receipt' | 'refund' | 'void'>('receipt')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const time = orderTimeLabels(o)
+  const legacy = o.items.some(item => item.lineNo == null)
+  const previousRefund = !!o.refunds?.length || o.status === 'partially_refunded'
+  const refundable = canRefund && canPartialRefundStatus(o.status) && !(legacy && previousRefund)
+  const voidable = canVoid && o.status === 'completed'
+  const refunding = action === 'refund' && refundable
+  const voiding = action === 'void' && voidable
+  const back = () => setAction('receipt')
+  const title = refunding ? 'Refund transaksi' : voiding ? 'Batalkan transaksi' : 'Detail transaksi'
+  const previousTitle = useRef(title)
+  // Footer actions disappear when a form opens. Keep focus inside the panel and show its new heading.
+  useLayoutEffect(() => {
+    if (previousTitle.current === title) return
+    previousTitle.current = title
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'nearest' })
+  }, [title])
   return (
-    <div className="px-5 pb-5 bg-gray-50 border-t border-gray-100" data-testid="order-detail">
-      <div className="pt-4 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h4 className="text-sm font-black text-ink-900">Rincian {o.orderNumber}</h4>
-          <Button variant="ghost" size="sm" onClick={onClose} icon={<ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />}>
-            Tutup rincian
-          </Button>
+    <SlideOver open docked title={title} onClose={onClose} dirty={refunding || voiding}
+      footer={!refunding && !voiding && (
+        <div className="trx-actions flex flex-wrap items-center justify-end gap-2">
+          {voidable && <Button variant="ghost" className="mr-auto text-danger max-sm:w-full" icon={<Ban size={16} />}
+            onClick={() => setAction('void')}>Batalkan Transaksi</Button>}
+          <Button variant="secondary" className="max-sm:flex-1" onClick={onClose}>Tutup rincian</Button>
+          {refundable && <Button variant="primary" className="max-sm:flex-1" icon={<RotateCcw size={16} />}
+            onClick={() => setAction('refund')}>Proses Refund</Button>}
         </div>
-        <div>
-          <p className="text-xs font-black text-ink-500 uppercase tracking-widest mb-2">Item</p>
-          <div className="space-y-1.5">
-            {o.items.map((it, i) => (
-              <div key={`${i}|${it.productId}|${it.variantSize}`} className="flex justify-between text-sm">
-                <span className="text-gray-600">{it.productName}{variantLabel(it.variantSize) ? ` ${variantLabel(it.variantSize)}` : ''} ×{it.quantity}</span>
-                <span className="font-bold text-gray-900">{BRAND.currency.format(it.subtotal)}</span>
-              </div>
-            ))}
+      )}>
+      <div className="trx-receipt space-y-5 text-sm wrap-anywhere" data-testid="order-detail">
+        <div className="border-b border-paper-2 pb-5">
+          <div className="flex items-start justify-between gap-2">
+            <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold text-ink-900 focus:outline-none">{o.orderNumber}</h3>
+            <Badge tone={orderStatusTone(o.status)}>{orderStatusLabel(o.status)}</Badge>
           </div>
+          <p className="mt-1 text-ink-500">{time.main}{outletName && ' · ' + outletName}</p>
+          {time.received && <p className="text-xs text-ink-500">{time.received}</p>}
+          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+            <div><dt>Kasir</dt><dd>{o.cashierName}</dd></div>
+            <div><dt>Pelanggan</dt><dd>{o.customerName || '—'}</dd></div>
+            <div><dt>Pembayaran</dt><dd>{orderMethodText(o, methods)}</dd></div>
+            <div><dt>Total struk</dt><dd>{BRAND.currency.format(o.total)}</dd></div>
+          </dl>
         </div>
-        <div className="border-t border-gray-200 pt-3 space-y-1">
-          <div className="flex justify-between text-sm text-ink-700"><span>Subtotal</span><span>{BRAND.currency.format(o.subtotal)}</span></div>
-          {o.discountAmount > 0 && (
-            o.discountBreakdown && o.discountBreakdown.length > 0 ? (
-              o.discountBreakdown.map((d) => (
-                <div key={`${d.label}|${d.kind ?? ''}`} className="flex justify-between text-sm text-ok">
-                  <span>Diskon · {d.label}{d.kind === 'percentage' && d.value ? ` (${d.value}%)` : ''}</span>
-                  <span>-{BRAND.currency.format(d.amount)}</span>
+        {refunding ? (
+          <AdminRefundForm order={o} methods={methods} onDone={onDone} onBack={back} />
+        ) : voiding ? (
+          <VoidOrderForm order={o} methods={methods} onDone={onDone} onBack={back} />
+        ) : <>
+          <section>
+            <h3 className="mb-2 text-base font-semibold">Item transaksi ({o.items.reduce((n, item) => n + item.quantity, 0)})</h3>
+            <div className="divide-y divide-paper-2">
+              {o.items.map((it, i) => (
+                <div key={`${i}|${it.productId}|${it.variantSize}`} className="flex justify-between gap-4 py-3">
+                  <span className="text-ink-900">{it.productName}{variantLabel(it.variantSize) ? ` ${variantLabel(it.variantSize)}` : ''}
+                    <span className="block mt-0.5 text-xs text-ink-500">{it.quantity}{Number.isFinite(it.price) && ` × ${BRAND.currency.format(it.price)}`}</span>
+                  </span>
+                  <span className="font-semibold text-ink-900">{BRAND.currency.format(it.subtotal)}</span>
                 </div>
-              ))
-            ) : (
-              <div className="flex justify-between text-sm text-ok">
-                <span>Diskon{o.discountLabel ? ` · ${o.discountLabel}` : o.discountCode ? ` · ${o.discountCode}` : ''}</span>
-                <span>-{BRAND.currency.format(o.discountAmount)}</span>
+              ))}
+            </div>
+          </section>
+          <div className="border-t border-paper-2 pt-4 space-y-2 tabular-nums">
+            <div className="flex justify-between text-sm text-ink-700"><span>Subtotal</span><span>{BRAND.currency.format(o.subtotal)}</span></div>
+            {o.discountAmount > 0 && (
+              o.discountBreakdown && o.discountBreakdown.length > 0 ? (
+                o.discountBreakdown.map((d) => (
+                  <div key={`${d.label}|${d.kind ?? ''}`} className="flex justify-between text-sm text-ok">
+                    <span>Diskon · {d.label}{d.kind === 'percentage' && d.value ? ` (${d.value}%)` : ''}</span>
+                    <span>-{BRAND.currency.format(d.amount)}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex justify-between text-sm text-ok">
+                  <span>Diskon{o.discountLabel ? ` · ${o.discountLabel}` : o.discountCode ? ` · ${o.discountCode}` : ''}</span>
+                  <span>-{BRAND.currency.format(o.discountAmount)}</span>
+                </div>
+              )
+            )}
+            {(o.pointsRedemptionAmount ?? 0) > 0 && (
+              <div className="flex justify-between text-sm text-ok" data-testid="order-points-redemption">
+                <span>Tukar poin{(o.pointsRedeemed ?? 0) > 0 ? ` (${o.pointsRedeemed})` : ''}</span>
+                <span>-{BRAND.currency.format(o.pointsRedemptionAmount ?? 0)}</span>
               </div>
-            )
-          )}
-          {(o.pointsRedemptionAmount ?? 0) > 0 && (
-            <div className="flex justify-between text-sm text-ok" data-testid="order-points-redemption">
-              <span>Tukar poin{(o.pointsRedeemed ?? 0) > 0 ? ` (${o.pointsRedeemed})` : ''}</span>
-              <span>-{BRAND.currency.format(o.pointsRedemptionAmount ?? 0)}</span>
+            )}
+            <div className="flex justify-between text-sm text-ink-700"><span>Pajak</span><span>{BRAND.currency.format(o.taxAmount)}</span></div>
+            {!!o.surchargeAmount && <div className="flex justify-between text-ink-700"><span>Biaya tambahan</span><span>{BRAND.currency.format(o.surchargeAmount)}</span></div>}
+            <div className="flex justify-between font-semibold text-base border-t border-paper-2 pt-3 text-ink-900"><span>Total</span><span>{BRAND.currency.format(o.total)}</span></div>
+            {receiptTotalLine(o, BRAND.currency.format) && (
+              <div className="flex justify-between text-sm text-warn-strong"><span>Total di struk</span><span>{receiptTotalLine(o, BRAND.currency.format)}</span></div>
+            )}
+            <PaymentLines order={o} methods={methods} />
+            {o.change > 0 && (
+              <div className="flex justify-between text-sm text-ok font-bold"><span>Kembalian</span><span>{BRAND.currency.format(o.change)}</span></div>
+            )}
+          </div>
+          {o.notes && (
+            <div className="bg-warn-bg rounded-md p-3">
+              <p className="text-xs font-black text-warn-strong mb-1">Catatan</p>
+              <p className="text-sm text-warn-strong">{o.notes}</p>
             </div>
           )}
-          <div className="flex justify-between text-sm text-ink-700"><span>Pajak</span><span>{BRAND.currency.format(o.taxAmount)}</span></div>
-          <div className="flex justify-between font-black text-gray-900"><span>Total</span><span>{BRAND.currency.format(o.total)}</span></div>
-          {receiptTotalLine(o, BRAND.currency.format) && (
-            <div className="flex justify-between text-sm text-warn-strong"><span>Total di struk</span><span>{receiptTotalLine(o, BRAND.currency.format)}</span></div>
+          {(o.refunds ?? []).length === 0 && o.status === 'refunded' && o.refundReason && (
+            <div className="bg-danger-bg rounded-md p-3">
+              <p className="text-xs font-black text-danger mb-1">Alasan Refund</p>
+              <p className="text-sm text-danger">{o.refundReason}</p>
+              {o.refundedAt && (
+                <p className="text-xs text-danger mt-1">
+                  {format(parseISO(o.refundedAt), 'dd MMM yyyy HH:mm', { locale: id })}
+                  {refundedByLine(o) ? ` · ${refundedByLine(o)}` : ''}
+                </p>
+              )}
+              {!o.refundedAt && refundedByLine(o) && (
+                <p className="text-xs text-danger mt-1">{refundedByLine(o)}</p>
+              )}
+            </div>
           )}
-          <PaymentLines order={o} methods={methods} />
-          {o.change > 0 && (
-            <div className="flex justify-between text-sm text-ok font-bold"><span>Kembalian</span><span>{BRAND.currency.format(o.change)}</span></div>
-          )}
-        </div>
-        {o.notes && (
-          <div className="bg-warn-bg rounded-xl p-3">
-            <p className="text-xs font-black text-warn-strong mb-1">Catatan</p>
-            <p className="text-sm text-warn-strong">{o.notes}</p>
-          </div>
-        )}
-        {(o.refunds ?? []).length === 0 && o.status === 'refunded' && o.refundReason && (
-          <div className="bg-danger-bg rounded-xl p-3">
-            <p className="text-xs font-black text-danger mb-1">Alasan Refund</p>
-            <p className="text-sm text-danger">{o.refundReason}</p>
-            {o.refundedAt && (
-              <p className="text-xs text-danger mt-1">
-                {format(parseISO(o.refundedAt), 'dd MMM yyyy HH:mm', { locale: id })}
-                {refundedByLine(o) ? ` · ${refundedByLine(o)}` : ''}
-              </p>
-            )}
-            {!o.refundedAt && refundedByLine(o) && (
-              <p className="text-xs text-danger mt-1">{refundedByLine(o)}</p>
-            )}
-          </div>
-        )}
-        <OrderRefundSection order={o} methods={methods} />
-        {canRefund && <AdminRefundForm order={o} methods={methods} onDone={onDone} />}
-        <OrderReplacementInfo order={o} />
-        <OrderVoidInfo order={o} canVoid={canVoid} onDone={onDone} />
-        {canVoid && o.status === 'completed' && <VoidOrderForm order={o} methods={methods} onDone={onDone} />}
+          <OrderRefundSection order={o} methods={methods} />
+          <OrderReplacementInfo order={o} />
+          <OrderVoidInfo order={o} canVoid={canVoid} onDone={onDone} />
+        </>}
       </div>
-    </div>
+    </SlideOver>
   )
 }

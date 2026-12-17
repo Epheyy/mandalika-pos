@@ -1,0 +1,91 @@
+.ops-settings {
+  --ops-pad: 1.25rem;
+  --ops-gap: 1.125rem;
+  display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--ops-gap);
+  font-size: .875rem; overflow-wrap: anywhere;
+}
+.ops-column { display: flex; flex-direction: column; min-width: 0; gap: var(--ops-gap) }
+.ops-card { min-width: 0; container-type: inline-size }
+.ops-card > div:first-child {
+  padding: .9375rem var(--ops-pad); border-bottom: 1px solid var(--border);
+}
+.ops-card h2 { font-weight: 600; font-size: 1rem }
+.ops-card h2 + span { font-size: .75rem }
+.ops-card h3, .ops-card .setting-row p:first-child { font-weight: 600; font-size: .875rem }
+.ops-card :is(.ops-description,.ops-roles p,.ops-brand p), .ops-card .setting-row p:not(:first-child), .ops-fields p {
+  font-size: .8125rem; line-height: 1.5;
+}
+.ops-card :is(.ops-description,.ops-roles p,.ops-brand p), .ops-card .setting-row > div:first-child > p:nth-child(2):not(.text-warn-strong) {
+  color: var(--muted-foreground);
+}
+.ops-description { padding: 1rem var(--ops-pad) .125rem }
+.ops-card .setting-row {
+  margin-inline: var(--ops-pad); padding: 1.0625rem 0; gap: 1rem; border: 0; border-radius: 0;
+}
+.ops-card .setting-row + .setting-row { border-top: 1px solid var(--border) }
+.ops-card .setting-row[data-changed=true] { background: var(--color-warn-bg); padding-inline: var(--ops-pad); margin-inline: 0 }
+.ops-card .setting-row p + p, .ops-roles p { margin-top: .25rem }
+.ops-roles { padding: .875rem var(--ops-pad); background: var(--muted); border-block: 1px solid var(--border) }
+.ops-roles ~ .setting-row { padding-block: .8125rem }
+.ops-period { flex: none; display: flex; align-items: start; gap: .625rem }
+.ops-period > div { width: 6rem }
+.ops-period > span { line-height: 2.5rem }
+.ops-period input { text-align: right; font-variant-numeric: tabular-nums }
+.ops-period p { font-size: .8125rem; line-height: 1.45 }
+.ops-period input[aria-invalid=true] + p { color: var(--destructive) }
+.ops-period input:not([aria-invalid=true]) + p { color: var(--muted-foreground); text-align: right }
+.ops-period:has([aria-invalid=true]) > div { width: 8rem }
+.ops-period:has([aria-invalid=true]) input { width: 6rem }
+.ops-period:has([aria-invalid=true]) > span { display: none }
+.ops-card :is(input,textarea):not([aria-invalid=true]) { border-color: var(--primary) }
+.ops-card input[type=number]:disabled { background: var(--muted); color: var(--muted-foreground); border-color: var(--border) }
+.ops-card :is(input,textarea,button) { min-width: 0; scroll-margin-block: 5rem 10rem }
+.ops-card label { font-size: .875rem; font-weight: 500 }
+.ops-card :is(input,textarea,button):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.ops-docs { grid-column: 1/-1 }
+.ops-document-grid, .ops-contact { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem }
+.ops-document-grid { padding: 1rem var(--ops-pad) var(--ops-pad); gap: 2.5rem }
+.ops-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem }
+.ops-logo { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; margin-block: .375rem }
+.ops-logo button + button { color: var(--destructive) }
+.ops-brand p + h3 { margin-top: 1.5rem }
+.ops-letterhead {
+  display: flex; align-items: start; gap: .875rem; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--ops-pad); margin-top: .5rem;
+}
+.ops-letterhead img { border-radius: var(--radius); flex: none; object-fit: cover; height: 3.5rem }
+.ops-letterhead strong { font-size: 1.0625rem; font-weight: 600 }
+.ops-letterhead p { margin-top: .25rem }
+:is(.ops-settings,.recipe-settings) + [data-testid=save-bar] {
+  overflow-wrap: anywhere; bottom: 0; max-height: 46dvh; overflow-y: auto; background: var(--card);
+}
+:is(.ops-settings,.recipe-settings) + [data-testid=save-bar] [role=alert] { flex-wrap: wrap }
+:is(.ops-settings,.recipe-settings) + [data-testid=save-bar] [role=alert] p { flex-basis: 16rem }
+:is(.ops-settings,.recipe-settings) + [data-testid=save-bar] svg { flex-shrink: 0 }
+@container (max-width: 25rem) {
+  .ops-card .setting-row:has(.ops-period) { flex-direction: column; align-items: start; gap: .625rem }
+  .ops-period > div { width: 8rem }
+  .ops-contact { grid-template-columns: minmax(0,1fr) }
+  .ops-letterhead { flex-wrap: wrap }
+}
+@media (max-width: 74rem) {
+  .ops-settings { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 64rem) {
+  .ops-card :is(input,button), :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] button { min-height: 2.75rem }
+  .ops-period > span { line-height: 2.75rem }
+  .ops-card :is(input,textarea,button) { scroll-margin-bottom: 13rem }
+  .ops-document-grid { grid-template-columns: minmax(0,1fr); gap: 1.25rem }
+}
+@media (max-width: 48rem) {
+  .ops-settings { --ops-pad: 1rem; --ops-gap: 1rem }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] { padding: .75rem }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] > div.flex { flex-wrap: wrap; gap: .5rem }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] > div.flex > div { flex-basis: 100% }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] button { flex: 1; font-size: .8125rem; min-width: 0; height: auto; padding: .375rem }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] .truncate { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] > p[role=alert] { flex-wrap: nowrap }
+}
+@media (max-height: 32rem) {
+  :is(.ops-settings,.recipe-settings) + [data-testid=save-bar] { position: static; max-height: none }
+}

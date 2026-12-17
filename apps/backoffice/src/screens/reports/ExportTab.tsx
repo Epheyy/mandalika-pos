@@ -1,31 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchAllPages } from '@mandalika/api'
 import type { Order, Outlet } from '@mandalika/api'
 import { exportCutoffLabel, orderExportPager } from '../ordersExportPaging'
-import { Download, ShoppingBag, ChevronDown, ChevronUp } from 'lucide-react'
+import { Download, ShoppingBag } from 'lucide-react'
 import { api } from '../../api'
 import { exportToCSV, buildExportName } from '../../lib/csvUtils'
 import { exportScopeOf } from '../../lib/outletCoverage'
 import { BRAND } from '../../lib/brand'
 import { Button } from '../../ui/Button'
-import { Card } from '../../ui/Card'
-import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { StatTiles } from '../../ui/StatTiles'
-import { orderIconClasses, orderStatusLabel, orderStatusTone } from '../../lib/orderStatus'
 import { EmptyState } from '../../ui/EmptyState'
 import { Pagination } from '../../ui/Pagination'
 import { orderFilterParams, type OrderFilters } from './orderQuery'
 import { breakdownRows, exportDisabledReasons, hasRefundBasis, isNegative, moneyOrDash, refundCsvFields, sharePercent, type BreakdownRow } from './exportSummary'
 import { refundCsvRows } from './refundReport'
-import { methodLabel, orderPaymentCsv, refundPayoutCsv } from '../../lib/splitPayment'
+import { isSplitMethodId, methodLabel, orderPaymentCsv, refundPayoutCsv } from '../../lib/splitPayment'
 import { useOrderReport } from './useOrderReport'
 import { useListState } from '../../lib/router/useListState'
 import { PAGING_SCHEMA, isAnswerFor, pageOf, pageSizeOf, pageToClamp } from './reportFilters'
-import { csvDateTime, orderTimeCsv, orderTimeLabels, pointsRedemptionCell } from '../orderTimes'
+import { csvDateTime, orderTimeCsv, pointsRedemptionCell } from '../orderTimes'
+import { wrapMoney } from '../../ui/wrapMoney'
+import { previewColumns, renderPreview } from './exportPreview'
 
-const statusBadge = (st: string) => <Badge tone={orderStatusTone(st)}>{orderStatusLabel(st)}</Badge>
+type Basis = 'sale' | 'refund'
+const money = (amount: number) => wrapMoney(BRAND.currency.format(amount))
 
 interface ExportTabProps {
   filters: OrderFilters
@@ -45,13 +45,17 @@ export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentM
   const page = pageOf(paging.hal)
   const pageSize = pageSizeOf(paging.per)
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [exporting, setExporting] = useState(false)
+  const [exporting, setExporting] = useState<Basis | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
-  const [exportCutoff, setExportCutoff] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const { summary: sq, list: lq } = useOrderReport(filters, page, pageSize, outletId)
-  // The cut-off belongs to the filters it was exported with: drop it as soon as they change.
-  const filterKey = JSON.stringify([filters, outletId])
-  useEffect(() => { setExportCutoff(null) }, [filterKey])
+  // The hub remounts this component when the user, filters or outlet change.
+  // An older request must never start a download in the new scope.
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
 
   const summary = sq.data
   const orders = lq.data?.data ?? []
@@ -95,184 +99,136 @@ export function ExportTab({ filters, outletId, activeOutletId, outlets, paymentM
       }
     })
 
-  const exportName = (prefix: string) =>
-    buildExportName(prefix, [
+  const exportName = (basis: Basis) =>
+    buildExportName(basis === 'sale' ? 'laporan-transaksi' : 'laporan-refund', [
       exportScopeOf(activeOutletId, outlets.find((o) => o.id === activeOutletId)?.name ?? null),
-      filters.status || undefined,
-      filters.payment || undefined,
+      ...(basis === 'sale' ? [filters.status, filters.payment] : []),
       filters.dateFrom ? `dari-${filters.dateFrom}` : 'semua-tanggal',
       filters.dateTo ? `sd-${filters.dateTo}` : undefined,
     ])
 
   /** Pages the whole filtered set and downloads it: orders by sale day, or one row per refund
    * (same builder as Laporan > Refund) by refund day. */
-  const runExport = async (basis: 'sale' | 'refund') => {
-    setExporting(true)
+  const runExport = async (basis: Basis) => {
+    setExporting(basis)
+    setNotice(null)
     setExportError(null)
     try {
       if (basis === 'refund') {
         const all = await fetchAllPages((p, limit) =>
           api.listRefundReport({ dateFrom: filters.dateFrom, dateTo: filters.dateTo, outletId: outletId || undefined, page: p, limit }))
-        exportToCSV(refundCsvRows(all), exportName('laporan-refund'))
+        if (!active.current) return
+        if (!all.length) return setNotice('Tidak ada refund untuk outlet dan tanggal yang dipilih.')
+        exportToCSV(refundCsvRows(all), exportName(basis))
+        setNotice(`CSV refund disiapkan · ${all.length.toLocaleString('id-ID')} baris`)
       } else {
         const { rows, asOf } = await orderExportPager(api, orderFilterParams(filters))
-        const all: Order[] = rows
-        setExportCutoff(exportCutoffLabel(asOf))
-        exportToCSV(csvRows(all), exportName('laporan-transaksi'))
+        if (!active.current) return
+        if (!rows.length) return setNotice('Tidak ada transaksi yang sesuai dengan filter.')
+        exportToCSV(csvRows(rows), exportName(basis))
+        setNotice([`CSV transaksi disiapkan · ${rows.length.toLocaleString('id-ID')} baris`, exportCutoffLabel(asOf)].filter(Boolean).join(' · '))
       }
     } catch (e: unknown) {
       setExportError(e instanceof Error ? e.message : 'Gagal mengekspor data lengkap.')
     } finally {
-      setExporting(false)
+      setExporting(null)
     }
   }
 
-  const error = sq.error || lq.error
   const rows = summary ? breakdownRows(summary) : []
-  const reasons = exportDisabledReasons({ exporting, summaryLoading: sq.loading, listLoading: lq.loading, listError: !!lq.error, total })
+  const reasons = exportDisabledReasons({ exporting: !!exporting, summaryLoading: sq.loading, listLoading: lq.loading, listError: !!lq.error, total })
   const sharedReason = reasons.refund && reasons.refund === reasons.sale ? reasons.refund : null
   const grossTotal = summary?.grossSales ?? 0
+  const filteredMethod = filters.payment && !isSplitMethodId(filters.payment) ? methodLabel(filters.payment, paymentMethods) : null
   const paymentColumns: Column<BreakdownRow>[] = [
-    { id: 'method', header: 'Metode', cell: (r) => <span className="font-bold capitalize">{methodLabel(r.method, paymentMethods)}</span> },
-    { id: 'gross', header: 'Kotor', align: 'right', cell: (r) => BRAND.currency.format(r.gross) },
-    { id: 'refund', header: 'Refund', align: 'right', cell: (r) => <span className="text-danger">{BRAND.currency.format(r.refunds)}</span> },
-    { id: 'net', header: 'Bersih', align: 'right', cell: (r) => <span className={r.net < 0 ? 'font-bold text-danger' : 'font-bold'}>{BRAND.currency.format(r.net)}</span> },
-    { id: 'share', header: 'Porsi', align: 'right', cell: (r) => `${sharePercent(r.gross, grossTotal)}%` },
+    {
+      id: 'method', header: 'Metode', cell: r => (
+        <>
+          <span className="font-medium">{methodLabel(r.method, paymentMethods)}</span>
+          <span className="payment-detail text-xs text-ink-500 mt-1 leading-relaxed">
+            Kotor {money(r.gross)} ({sharePercent(r.gross, grossTotal)}%)<br />Refund {money(r.refunds)}
+          </span>
+        </>
+      ),
+    },
+    { id: 'gross', header: 'Kotor', align: 'right', cell: r => money(r.gross) },
+    { id: 'refund', header: 'Refund', align: 'right', cell: r => money(r.refunds) },
+    { id: 'net', header: 'Bersih', align: 'right', cell: r => <span className={r.net < 0 ? 'font-semibold text-danger' : 'font-semibold'}>{money(r.net)}</span> },
+    { id: 'share', header: 'Porsi', align: 'right', cell: r => `${sharePercent(r.gross, grossTotal)}%` },
   ]
 
   return (
     <>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          Gagal memuat data. Data sebelumnya mungkin ditampilkan. {error}
+      <section aria-label="Unduh CSV" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-[13px] leading-relaxed text-ink-700">
+          <p id="sale-scope">CSV transaksi mengikuti semua filter dan mencakup seluruh halaman.</p>
+          <p id="refund-scope">CSV refund hanya mengikuti outlet dan tanggal refund.</p>
+        </div>
+        <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+          <Button onClick={() => void runExport('sale')} loading={exporting === 'sale'} disabled={!!reasons.sale}
+            aria-describedby={sharedReason ? 'export-hint' : reasons.sale ? 'export-sale-hint' : 'sale-scope'}
+            icon={<Download size={16} aria-hidden />}>Unduh CSV transaksi</Button>
+          <Button variant="secondary" onClick={() => void runExport('refund')} loading={exporting === 'refund'} disabled={!!reasons.refund}
+            aria-describedby={sharedReason ? 'export-hint' : reasons.refund ? 'export-refund-hint' : 'refund-scope'}
+            icon={<Download size={16} aria-hidden />}>Unduh CSV refund</Button>
+        </div>
+        {(reasons.sale || reasons.refund) && (
+          <p role="status" className="basis-full text-[13px] text-ink-700">
+            {sharedReason ? <span id="export-hint">{sharedReason}</span> : <>
+              {reasons.sale && <span id="export-sale-hint">CSV transaksi · {reasons.sale}</span>}
+              {reasons.refund && <span id="export-refund-hint">CSV refund · {reasons.refund}</span>}
+            </>}
+          </p>
+        )}
+      </section>
+      {exportError && <MessageStrip tone="error">Unduhan gagal. {exportError}</MessageStrip>}
+      {notice && <MessageStrip tone="info" role="status" onClose={() => setNotice(null)}>{notice}</MessageStrip>}
+      {filteredMethod && (
+        <p className="text-[13px] text-ink-700 wrap-anywhere">
+          Untuk pembayaran gabungan, ringkasan hanya menghitung bagian {filteredMethod}. Pratinjau dan CSV transaksi menampilkan total struk lengkap.
         </p>
       )}
-      {exportError && <p role="alert" className="text-sm text-danger">{exportError}</p>}
-      {exportCutoff && !exportError && <p role="status" className="text-sm text-muted">{exportCutoff}</p>}
-      {(sq.loading || lq.loading) && <p role="status">Memuat data…</p>}
       {summary && (
-        <StatTiles
+        <StatTiles label="Ringkasan transaksi" className="report-summary" columns="grid-cols-2 md:grid-cols-4"
           tiles={[
-            { label: 'Penjualan kotor', value: moneyOrDash(summary.grossSales, BRAND.currency.format), note: summary.grossOrders === undefined ? undefined : `${summary.grossOrders} penjualan` },
-            { label: 'Refund pada hari refund', value: hasRefundBasis(summary) ? BRAND.currency.format(summary.totalRefunds) : '–', note: hasRefundBasis(summary) ? `${summary.refundedOrders} refund` : undefined },
-            { label: 'Penjualan bersih', value: moneyOrDash(summary.netSales, BRAND.currency.format), negative: isNegative(summary.netSales) },
-            { label: 'Jumlah transaksi', value: String(summary.totalOrders) },
+            { label: 'Penjualan kotor', value: moneyOrDash(summary.grossSales, money), note: summary.grossOrders === undefined ? undefined : `${summary.grossOrders} penjualan` },
+            { label: 'Refund pada hari refund', value: hasRefundBasis(summary) ? money(summary.totalRefunds) : '–', note: hasRefundBasis(summary) && summary.refundedOrders != null ? `${summary.refundedOrders} struk dengan refund` : undefined },
+            { label: 'Penjualan bersih', value: moneyOrDash(summary.netSales, money), negative: isNegative(summary.netSales), note: 'Kotor dikurangi refund' },
+            { label: 'Jumlah transaksi', value: summary.totalOrders?.toLocaleString('id-ID') ?? '–', note: 'Tanpa refund penuh' },
           ]}
         />
       )}
-      {/* The refund CSV pages api.listRefundReport by date range and outlet only (see runExport): status and payment filters do not reach it. */}
-      <MessageStrip tone="info">
-        Refund dihitung pada hari refund, bukan hari penjualan. Daftar di bawah memakai hari penjualan. CSV refund memakai rentang tanggal dan outlet saja.
-      </MessageStrip>
-      {/* Outside the summary guard: each CSV button needs its own data, not the summary. */}
-      <DataTable
-        title="Rincian pembayaran"
-        caption="Rincian pembayaran"
-        columns={paymentColumns}
-        rows={rows}
-        rowKey={(r) => r.method}
-        loading={sq.loading && !summary}
-        error={!summary && sq.error ? 'Rincian pembayaran gagal dimuat.' : null}
-        empty={summary ? <p className="px-4 py-6 text-sm text-ink-500">Belum ada pembayaran pada rentang ini</p> : undefined}
-        titleDescription={
-          (reasons.refund || reasons.sale) && (
-            <span className="text-ink-700">
-              {sharedReason ? (
-                <span id="export-hint">{sharedReason}</span>
-              ) : (
-                <>
-                  {reasons.refund && <span id="export-refund-hint">Unduh CSV refund: {reasons.refund} </span>}
-                  {reasons.sale && <span id="export-sale-hint">Unduh CSV: {reasons.sale}</span>}
-                </>
-              )}
-            </span>
-          )
-        }
-        titleActions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void runExport('refund')}
-              disabled={!!reasons.refund}
-              aria-describedby={reasons.refund ? (sharedReason ? 'export-hint' : 'export-refund-hint') : undefined}
-              icon={<Download className="w-4 h-4" />}
-            >
-              {exporting ? 'Menyiapkan…' : 'Unduh CSV refund'}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void runExport('sale')}
-              disabled={!!reasons.sale}
-              aria-describedby={reasons.sale ? (sharedReason ? 'export-hint' : 'export-sale-hint') : undefined}
-              icon={<Download className="w-4 h-4" />}
-            >
-              {exporting ? 'Menyiapkan…' : 'Unduh CSV'}
-            </Button>
-          </>
-        }
-      />
-
-      <Card className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-gray-100">
-          <p className="text-sm font-bold text-ink-700">{total} transaksi</p>
-        </div>
-        {orders.length === 0 ? (
-          <EmptyState icon={<ShoppingBag />} title="Tidak ada transaksi" />
-        ) : (
-          <div className="divide-y divide-gray-50">
-            {orders.map((o) => (
-              <div key={o.id}>
-                <div className="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 cursor-pointer" role="button" tabIndex={0} onClick={() => setExpanded(expanded === o.id ? null : o.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(expanded === o.id ? null : o.id) } }}>
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${orderIconClasses(o.status).tile}`}>
-                    <ShoppingBag className={`w-4 h-4 ${orderIconClasses(o.status).glyph}`} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-gray-900 text-sm">{o.orderNumber}</p>
-                    <p className="text-xs text-ink-500">
-                      {orderTimeLabels(o).main}{orderTimeLabels(o).received ? ` · ${orderTimeLabels(o).received}` : ''} · {o.cashierName}
-                      {o.customerName && ` · ${o.customerName}`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {statusBadge(o.status)}
-                    <p className="font-black text-gray-900 text-sm">{BRAND.currency.format(o.total)}</p>
-                    {expanded === o.id ? <ChevronUp className="w-4 h-4 text-ink-500" /> : <ChevronDown className="w-4 h-4 text-ink-500" />}
-                  </div>
-                </div>
-                {expanded === o.id && (
-                  <div className="px-5 pb-3 bg-gray-50 border-t border-gray-100">
-                    <div className="pt-3 space-y-1">
-                      {o.items.map((it, i) => (
-                        <div key={`${i}|${it.productId}|${it.variantSize}`} className="flex justify-between text-sm">
-                          <span className="text-gray-600">{it.productName} {it.variantSize} ×{it.quantity}</span>
-                          <span className="font-bold text-gray-900">{BRAND.currency.format(it.subtotal)}</span>
-                        </div>
-                      ))}
-                      <div className="border-t border-gray-200 pt-2 flex justify-between font-black text-gray-900">
-                        <span>Total</span><span>{BRAND.currency.format(o.total)}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        {total > 0 && (
-          <div className="px-5 py-3 border-t border-gray-100">
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              total={total}
-              onChange={(p) => setPaging({ hal: p })}
-              pageSize={pageSize}
-              onPageSizeChange={(n) => setPaging({ per: n, hal: 1 })}
-            />
-          </div>
-        )}
-      </Card>
+      <div className="export-payments">
+        <DataTable
+          title="Rincian pembayaran" caption="Rincian pembayaran"
+          titleDescription="Porsi dari penjualan kotor"
+          columns={paymentColumns} rows={rows} rowKey={r => r.method}
+          loading={sq.loading && !summary}
+          error={sq.error ? `Rincian pembayaran gagal dimuat. ${summary ? 'Ringkasan sebelumnya masih ditampilkan. ' : ''}${sq.error}` : null}
+          onRetry={() => void sq.refetch()}
+          empty={summary ? <p className="px-4 py-6 text-sm text-ink-500">Belum ada pembayaran pada rentang ini</p> : undefined}
+        />
+      </div>
+      <div className="trx-table">
+        <DataTable
+          title="Pratinjau transaksi" caption="Pratinjau transaksi"
+          titleDescription={lq.data && <><span>{total} transaksi</span> · Berdasarkan tanggal penjualan</>}
+          columns={previewColumns(outletName, paymentMethods, expanded)}
+          rows={orders} rowKey={o => o.id} rowHeight={64}
+          loading={lq.loading && !lq.data}
+          error={lq.error ? `Gagal memuat data transaksi. ${lq.data ? 'Data sebelumnya masih ditampilkan. ' : ''}${lq.error}` : null}
+          onRetry={() => void lq.refetch()}
+          empty={<EmptyState icon={<ShoppingBag />} title="Tidak ada transaksi yang sesuai dengan filter" />}
+          expandedKey={expanded} selectedKey={expanded}
+          onRowClick={o => setExpanded(expanded === o.id ? null : o.id)}
+          renderExpanded={order => renderPreview(order, paymentMethods)}
+          footer={total > 0 ? (
+            <Pagination page={page} totalPages={totalPages} total={total}
+              onChange={hal => setPaging({ hal })} pageSize={pageSize}
+              onPageSizeChange={per => setPaging({ per, hal: 1 })} />
+          ) : undefined}
+        />
+      </div>
     </>
   )
 }

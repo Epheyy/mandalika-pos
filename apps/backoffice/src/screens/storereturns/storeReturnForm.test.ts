@@ -3,6 +3,7 @@ import {
   buildCheckInBody,
   buildStoreReturnBody,
   checkInLineError,
+  checkInRowError,
   checkInNeedsNote,
   lineError,
   type CheckInRow,
@@ -88,6 +89,12 @@ describe('check-in note and body', () => {
     { lineId: 'l1', sent: 5, good: '5', damaged: '0', missing: '0' },
     { lineId: 'l2', sent: 2, good: '1', damaged: '1', missing: '0' },
   ]
+  it('requires explicit whole counts before confirmation, including zeros', () => {
+    for (const missing of ['', ' ', '0.0', '0e1', '-1', '99999999999999999999']) {
+      expect(checkInRowError({ ...rows[0], missing })).not.toBeNull()
+    }
+    expect(checkInRowError(rows[0])).toBeNull()
+  })
   it('needs a note when any Rusak or Hilang is above zero', () => {
     expect(checkInNeedsNote([rows[0]])).toBe(false)
     expect(checkInNeedsNote(rows)).toBe(true)

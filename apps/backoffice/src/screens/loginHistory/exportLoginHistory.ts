@@ -58,10 +58,22 @@ export async function loadForExport(
   cap: number = EXPORT_CAP,
 ): Promise<{ rows: LoginEvent[]; capped: boolean }> {
   const rows: LoginEvent[] = []
+  const ids = new Set<string>()
+  let total: number | undefined
   for (let page = 1; ; page++) {
     const res = await list(page, PAGE_LIMIT)
-    rows.push(...res.data)
-    const total = res.meta?.total
+    if (page === 1) total = res.meta?.total
+    if (res.meta?.total !== total || (res.meta && (
+      res.meta.page !== page || res.meta.limit !== PAGE_LIMIT ||
+      res.data.length !== Math.min(PAGE_LIMIT, res.meta.total - rows.length)
+    ))) {
+      throw new Error('Riwayat berubah atau tidak lengkap. Muat ulang sebelum mengunduh.')
+    }
+    for (const event of res.data) {
+      if (!event.id || ids.has(event.id)) throw new Error('Data login tidak konsisten. Muat ulang sebelum mengunduh.')
+      ids.add(event.id)
+      rows.push(event)
+    }
     const hasMore = total !== undefined ? rows.length < total : res.data.length === PAGE_LIMIT
     if (!hasMore) return { rows: rows.slice(0, cap), capped: rows.length > cap }
     if (rows.length >= cap) return { rows: rows.slice(0, cap), capped: true }

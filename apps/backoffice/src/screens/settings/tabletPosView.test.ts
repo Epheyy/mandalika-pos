@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { PosDevice, PosDeviceSummary } from '@mandalika/api'
-import { agoText, appVersionText, statusLabel, summaryLines } from './tabletPosView'
+import { agoText, appVersionText, deviceExplanation, groupDevices, statusLabel, summaryLines } from './tabletPosView'
 
 const device = (over: Partial<PosDevice> = {}): PosDevice => ({
   deviceId: 'd1', outletId: 'o1', outletName: 'Outlet Satu', code: 'T1', appVersion: '2.29.0', nativeVersionCode: 14,
@@ -63,5 +63,29 @@ describe('agoText', () => {
     expect(agoText(ago(20_000), now)).toBe('baru saja')
     expect(agoText(null, now)).toBe('—')
     expect(agoText(undefined, now)).toBe('—')
+  })
+})
+
+describe('tablet status filters', () => {
+  it('keeps server order and never includes an inactive tablet in an active status', () => {
+    const devices = [
+      device({ code: 'C', status: 'behind' }), device({ code: 'A', status: 'behind' }),
+      device({ code: 'B', status: 'unreported' }), device({ code: 'D', status: 'behind', active: false }),
+      device({ code: 'E', active: false }),
+    ]
+    const groups = groupDevices(devices)
+    expect(groups.all).toEqual(devices)
+    expect(groups.behind.map(d => d.code)).toEqual(['C', 'A'])
+    expect(groups.inactive.map(d => d.code)).toEqual(['D', 'E'])
+    expect(groups.unreported).toHaveLength(1)
+    expect(groups.up_to_date).toHaveLength(0)
+    expect(groups.needs_apk).toHaveLength(0)
+  })
+
+  it('distinguishes stored reports, missing versions and inactive devices', () => {
+    const unreported = device({ status: 'unreported', appVersion: null, nativeVersionCode: null })
+    expect(deviceExplanation(unreported)).toContain('belum melaporkan')
+    expect(deviceExplanation({ ...unreported, nativeVersionCode: 14 })).toContain('laporan sebelumnya')
+    expect(deviceExplanation({ ...unreported, active: false })).toContain('7 hari')
   })
 })

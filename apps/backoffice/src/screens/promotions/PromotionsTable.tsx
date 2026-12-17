@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import type { Promotion } from '@mandalika/api'
 import { Copy, Edit2, Plus, Tag, Trash2 } from 'lucide-react'
-import { PROMOTION_STATUS, labelOf } from '../../lib/labels'
-import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { IconButton } from '../../ui/IconButton'
 import { Switch } from '../../ui/Switch'
-import { promoMetaLine, promoValueLabel } from './promoDisplay'
-import { promoStatus } from './promoStatus'
+import { BRAND } from '../../lib/brand'
+import { PROMOTION_TYPE, labelOf } from '../../lib/labels'
+import { promoScope, promoValueLabel } from './promoDisplay'
+import { PromoPeriod } from './PromoPeriod'
 
 interface PromotionsTableProps {
   rows: readonly Promotion[]
@@ -28,35 +28,48 @@ interface PromotionsTableProps {
   busyIds?: ReadonlySet<string>
   onToggle: (p: Promotion, next: boolean) => void
   onEdit: (p: Promotion) => void
+  duplicating?: boolean
   onDuplicate: (p: Promotion) => void
   onDelete: (p: Promotion) => void
   footer?: ReactNode
 }
 
-export function PromotionsTable({ rows, today, loading, total, onCreate, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, onDuplicate, onDelete, footer }: PromotionsTableProps) {
+export function PromotionsTable({ rows, today, loading, total, onCreate, error, onRetry, selectedId, filtered, busyIds, onToggle, onEdit, duplicating, onDuplicate, onDelete, footer }: PromotionsTableProps) {
   const columns: Column<Promotion>[] = [
     {
-      id: 'name',
-      header: 'Promosi',
-      cell: (p) => (
-        <div>
-          <p className="text-sm font-bold text-ink-900">{p.name}</p>
-          <p className="text-xs text-ink-500">{promoMetaLine(p)}</p>
-          {p.description && <p className="text-xs text-ink-500">{p.description}</p>}
-          <div className="mt-0.5 flex flex-wrap gap-1">
-            {p.combinable && <Badge tone="neutral">Bisa Kombinasi</Badge>}
-          </div>
-        </div>
-      ),
+      id: 'name', header: 'Promosi',
+      cell: p => <>
+        <strong className="font-semibold">{p.name}</strong>
+        <p className="promo-meta">{promoScope(p)}</p>
+        {p.description && <p className="promo-meta">{p.description}</p>}
+        {p.combinable && <p className="promo-meta">Bisa dikombinasikan</p>}
+      </>,
     },
-    { id: 'value', header: 'Nilai', cell: (p) => <span className="text-sm font-bold text-ink-900">{promoValueLabel(p)}</span> },
     {
-      id: 'status',
-      header: 'Status',
-      cell: (p) => (
-        <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <Switch size="sm" checked={p.isActive} disabled={busyIds?.has(p.id)} label={`Status ${p.name}`} onChange={(next) => onToggle(p, next)} />
-          <span className="text-xs font-semibold text-ink-700">{labelOf(PROMOTION_STATUS, promoStatus(p, today)).label}</span>
+      id: 'value', header: 'Nilai', align: 'right',
+      cell: p => <>
+        <span className="promo-label">Nilai</span>
+        <strong className="font-semibold">{promoValueLabel(p)}</strong>
+        <p className="promo-meta">{labelOf(PROMOTION_TYPE, p.type).label}</p>
+      </>,
+    },
+    {
+      id: 'min', header: 'Min. belanja', align: 'right',
+      cell: p => <>
+        <span className="promo-label">Min. belanja</span>
+        {p.minPurchase ? BRAND.currency.format(p.minPurchase) : 'Tanpa minimum'}
+      </>,
+    },
+    {
+      id: 'status', header: 'Status dan periode (WIB)',
+      cell: row => <PromoPeriod row={row} today={today} />,
+    },
+    {
+      id: 'enabled', header: 'Diaktifkan',
+      cell: row => (
+        <div className="flex items-center justify-center gap-2">
+          <span className="promo-label">Diaktifkan</span>
+          <Switch size="sm" checked={row.isActive} disabled={busyIds?.has(row.id)} label={`Status ${row.name}`} onChange={next => onToggle(row, next)} />
         </div>
       ),
     },
@@ -65,35 +78,37 @@ export function PromotionsTable({ rows, today, loading, total, onCreate, error, 
       header: 'Aksi',
       align: 'right',
       cell: (p) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1">
           <IconButton label={`Ubah ${p.name}`} onClick={() => onEdit(p)}><Edit2 className="h-4 w-4" /></IconButton>
-          <IconButton label={`Duplikat ${p.name}`} title="Duplikat" onClick={() => onDuplicate(p)}><Copy className="h-4 w-4" /></IconButton>
+          <IconButton label={`Duplikat ${p.name}`} title="Duplikat" disabled={duplicating} onClick={() => onDuplicate(p)}><Copy className="h-4 w-4" /></IconButton>
           <IconButton tone="danger" label={`Hapus ${p.name}`} onClick={() => onDelete(p)}><Trash2 className="h-4 w-4" /></IconButton>
         </div>
       ),
     },
   ]
   return (
-    <DataTable
-      caption="Daftar promosi"
-      title="Daftar promosi"
-      titleCount={total}
-      columns={columns}
-      rows={rows}
-      rowKey={(p) => p.id}
-      loading={loading}
-      error={error}
-      onRetry={onRetry}
-      selectedKey={selectedId}
-      empty={
-        <EmptyState
-          icon={<Tag />}
-          title={filtered ? 'Tidak ada promosi yang cocok' : 'Belum ada promosi'}
-          subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat promosi pertama supaya bisa dipakai kasir di tablet.'}
-          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah promosi</Button> : undefined}
-        />
-      }
-      footer={footer}
-    />
+    <div className="promo-table">
+      <DataTable
+        caption="Daftar promosi"
+        title="Daftar promosi"
+        titleCount={total}
+        columns={columns}
+        rows={rows}
+        rowKey={(p) => p.id}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        selectedKey={selectedId}
+        empty={
+          <EmptyState
+            icon={<Tag />}
+            title={filtered ? 'Tidak ada promosi yang cocok' : 'Belum ada promosi'}
+            subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat promosi pertama supaya bisa dipakai kasir di tablet.'}
+            action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah promosi</Button> : undefined}
+          />
+        }
+        footer={footer}
+      />
+    </div>
   )
 }

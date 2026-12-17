@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { OversellRecord } from '@mandalika/api'
-import { OversellDetail } from './OversellTab'
+import { OversellDetail } from './OversellDetail'
 
 const row = {
   id: 'r1',
@@ -28,10 +28,10 @@ const row = {
 } as unknown as OversellRecord
 
 const html = (r: OversellRecord, canAcknowledge: boolean) =>
-  renderToStaticMarkup(<OversellDetail row={r} sameOrder={[]} onClose={() => {}} canAcknowledge={canAcknowledge} onAcknowledge={async () => true} />)
+  renderToStaticMarkup(<OversellDetail rows={[r]} sameOrder={[]} onClose={() => {}} canAcknowledge={canAcknowledge} onAcknowledge={async () => {}} />)
 
 describe('OversellDetail', () => {
-  it('groups the facts into two sections and offers the optional note and the check button', () => {
+  it('groups the stock and sync facts and offers the optional note and the check button', () => {
     const out = html(row, true)
     expect(out).toContain('Saldo dan sinkronisasi')
     expect(out).toContain('Pemeriksaan')
@@ -40,16 +40,42 @@ describe('OversellDetail', () => {
     expect(out).not.toContain('Baris ini sudah dicek.')
   })
 
-  it('disables the note and the button and says why when the incident is already checked', () => {
-    const out = html({ ...row, acknowledgedAt: '2026-12-05T04:00:00Z', acknowledgedByName: 'Dewi' } as OversellRecord, true)
-    expect(out).toContain('Baris ini sudah dicek.')
+  it('shows the existing review instead of a second form', () => {
+    const out = html({ ...row, acknowledgedAt: '2026-12-05T04:00:00Z', acknowledgedByName: 'Dewi', acknowledgeNote: 'Rak kedua' } as OversellRecord, true)
+    expect(out).toContain('Rak kedua')
     expect(out).toContain('Dicek oleh')
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*Tandai sudah dicek/)
+    expect(out).not.toContain('Tandai sudah dicek')
+    expect(out).not.toContain('Catatan (opsional)')
   })
 
   it('hides the check controls without the acknowledge permission', () => {
     const out = html(row, false)
     expect(out).not.toContain('Tandai sudah dicek')
     expect(out).not.toContain('Catatan (opsional)')
+  })
+
+  it('keeps unknown stock separate from a confirmed zero for an unresolved variant', () => {
+    const out = html({ ...row, kind: 'unresolved_variant', stockBefore: null, stockAfter: null, currentStock: 0, shortfall: 5 }, false)
+    expect(out).toContain('tidak masuk dalam total kekurangan')
+    expect(out).toContain('— → —')
+    expect(out).toContain('Stok saat ini</dt><dd>0</dd>')
+    expect(out).not.toContain('5 unit')
+  })
+
+  it('shows other incidents from the same receipt without including them in the review', () => {
+    const out = renderToStaticMarkup(<OversellDetail rows={[row]} sameOrder={[{ ...row, id: 'r2', productName: 'Jasmine' }]}
+      onClose={() => {}} canAcknowledge onAcknowledge={async () => {}} />)
+    expect(out).toContain('Jasmine')
+    expect(out).toContain('Detail stok minus')
+    expect(out).not.toContain('Periksa 2 baris')
+  })
+
+  it('identifies all selected receipts and explains the shared note', () => {
+    const out = renderToStaticMarkup(<OversellDetail rows={[row, { ...row, id: 'r2', orderNumber: 'MND-000058' }]}
+      onClose={() => {}} canAcknowledge onAcknowledge={async () => {}} />)
+    expect(out).toContain('MND-000058')
+    expect(out).toContain('MND-000057')
+    expect(out).toContain('Periksa 2 baris')
+    expect(out).toContain('Catatan berlaku untuk semua baris yang dipilih')
   })
 })

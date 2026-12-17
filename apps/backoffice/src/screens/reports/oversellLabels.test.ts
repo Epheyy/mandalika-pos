@@ -50,6 +50,7 @@ describe('oversell CSV rows', () => {
     expect(typeof short['Stok Sesudah']).toBe('number')
     expect(short.Kekurangan).toBe(2)
     expect(unresolved['Stok Sebelum']).toBe('')
+    expect(unresolved.Kekurangan).toBe('')
     expect(Object.keys(short)).toContain('No. Transaksi')
   })
 

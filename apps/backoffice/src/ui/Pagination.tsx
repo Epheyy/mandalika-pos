@@ -1,10 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from './cn'
+import { pageList } from './pageList'
 
 const DEFAULT_PAGE_SIZES = [25, 50, 100]
-/** Pages shown around the current one before the list collapses to "…". */
-const SIBLINGS = 1
-
 interface PaginationProps {
   page: number
   totalPages: number
@@ -15,24 +13,6 @@ interface PaginationProps {
   pageSize: number
   onPageSizeChange: (size: number) => void
   pageSizes?: number[]
-}
-
-/** The page numbers to show: first, last and the current page with its neighbours; gaps become 'gap'.
- *  Exported for tests. pageList(1, 13) = 1 2 … 13; pageList(7, 13) = 1 … 6 7 8 … 13. */
-export function pageList(page: number, totalPages: number): Array<number | 'gap'> {
-  const last = Math.max(1, totalPages)
-  const current = Math.min(Math.max(page, 1), last)
-  const wanted = new Set<number>([1, last])
-  for (let p = current - SIBLINGS; p <= current + SIBLINGS; p++) if (p >= 1 && p <= last) wanted.add(p)
-  const sorted = [...wanted].sort((a, b) => a - b)
-  const out: Array<number | 'gap'> = []
-  sorted.forEach((p, i) => {
-    const prev = sorted[i - 1]
-    if (prev !== undefined && p - prev === 2) out.push(prev + 1) // a one-page hole reads better as the page itself
-    else if (prev !== undefined && p - prev > 2) out.push('gap')
-    out.push(p)
-  })
-  return out
 }
 
 const NAV =
@@ -72,7 +52,7 @@ export function Pagination({
         {total > 0 ? `Menampilkan ${from}–${to} dari ${total}` : ''}
       </span>
       <nav aria-label="Halaman" className="flex items-center gap-1">
-        <button type="button" aria-label="Sebelumnya" className={NAV} onClick={() => shown > 1 && onChange(shown - 1)} aria-disabled={shown <= 1}>
+        <button type="button" aria-label="Sebelumnya" title="Halaman sebelumnya" className={NAV} onClick={() => shown > 1 && onChange(shown - 1)} aria-disabled={shown <= 1}>
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
         {pageList(shown, last).map((p, i) =>
@@ -97,7 +77,7 @@ export function Pagination({
             </button>
           ),
         )}
-        <button type="button" aria-label="Berikutnya" className={NAV} onClick={() => shown < last && onChange(shown + 1)} aria-disabled={shown >= last}>
+        <button type="button" aria-label="Berikutnya" title="Halaman berikutnya" className={NAV} onClick={() => shown < last && onChange(shown + 1)} aria-disabled={shown >= last}>
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </nav>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ErpOutboxItem, ErpRelayReport } from '@mandalika/api'
-import { Cable } from 'lucide-react'
+import { Cable, CircleHelp, RefreshCw, Send } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { useLastKnown } from '../../lib/useLastKnown'
@@ -12,7 +12,7 @@ import { Card } from '../../ui/Card'
 import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { FilterBar } from '../../ui/FilterBar'
+import { Select } from '../../ui/Field'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
@@ -25,6 +25,7 @@ import {
 import { ErpOutboxDetail } from './ErpOutboxDetail'
 import { fmtTime } from './fmtTime'
 import { ERP_OUTBOX_CHANGED } from './useErpDeadCount'
+import './erpOutbox.css'
 
 const notifyBadge = () => window.dispatchEvent(new Event(ERP_OUTBOX_CHANGED))
 
@@ -44,6 +45,7 @@ const LIST_SCHEMA: ListSchema<ErpListState> = {
 }
 
 const PAGE_SIZES = [25, 50, 100]
+const MAX_PAGE = 100000 // Matches maxErpPage on the server.
 const DASH = '—'
 
 const KIND_OPTIONS = [{ value: '', label: 'Semua jenis' }, ...KIND_ORDER.map((k) => ({ value: k, label: KIND_LABEL[k] }))]
@@ -86,60 +88,53 @@ function useRelayRun(onDone: () => void) {
 function RelayResult({ summary }: { summary: RelaySummary }) {
   const [showTech, setShowTech] = useState(false)
   return (
-    <Card className="space-y-3 p-4">
-      <div role="status" aria-label="Hasil pengiriman" className="space-y-2">
-        {summary.headline && <p className="text-sm font-bold text-ink-900">{summary.headline}</p>}
+    <Card className="erp-result">
+      <div className="erp-result-header">
+        <h2>Hasil pengiriman terakhir</h2>
+        <Button variant="ghost" aria-expanded={showTech} onClick={() => setShowTech(v => !v)}>Detail teknis</Button>
+      </div>
+      <div role="status" aria-label="Hasil pengiriman">
+        {summary.headline && <MessageStrip tone="warning" role="note">{summary.headline}</MessageStrip>}
         {summary.counts.length > 0 && (
-          <dl className="flex flex-wrap gap-6">
-            {summary.counts.map((c) => (
-              <div key={c.label}>
-                <dt className="text-xs font-bold text-ink-700">{c.label}</dt>
-                <dd className="text-xl font-black tabular-nums text-ink-900">{c.value}</dd>
-              </div>
+          <dl>
+            {summary.counts.map(c => (
+              <div key={c.label}><dt>{c.label}</dt><dd>{c.value}</dd></div>
             ))}
           </dl>
         )}
       </div>
-      <div>
-        <button
-          type="button"
-          aria-expanded={showTech}
-          onClick={() => setShowTech((v) => !v)}
-          className="text-xs font-bold text-ink-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
-        >
-          Detail teknis
-        </button>
-        {showTech && (
-          <ul className="mt-2 list-disc pl-5 text-xs text-ink-700">
-            {summary.technical.map((t) => <li key={t}>{t}</li>)}
-          </ul>
-        )}
-      </div>
+      {showTech && (
+        <ul className="erp-technical">
+          {summary.technical.map(t => <li key={t}>{t}</li>)}
+        </ul>
+      )}
     </Card>
   )
 }
 
 function StatusLegend() {
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-xs font-bold text-ink-700">Arti status</summary>
-      <ul className="mt-2 space-y-1.5">
-        {STATUS_ORDER.map((s) => (
-          <li key={s} className="flex items-start gap-2">
+    <Card className="erp-legend" id="erp-legend">
+      <h2>Arti status</h2>
+      <ul>
+        {STATUS_ORDER.map(s => (
+          <li key={s}>
             <StatusBadge map={ERP_STATUS} value={s} />
-            <span className="text-xs text-ink-700">{ERP_STATUS[s].hint}</span>
+            <span>{ERP_STATUS[s].hint}</span>
           </li>
         ))}
       </ul>
-    </details>
+    </Card>
   )
 }
 
 export default function ErpOutboxScreen() {
   const [state, setState] = useListState(LIST_SCHEMA)
   const [selected, setSelected] = useState<ErpOutboxItem | null>(null)
+  const [showLegend, setShowLegend] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const pageSize = PAGE_SIZES.includes(state.per) ? state.per : LIST_SCHEMA.per.default
-  const page = Math.max(1, Math.floor(state.hal))
+  const page = Math.min(MAX_PAGE, Math.max(1, Math.floor(state.hal)))
   const status = statusFilterOf(state.status)
   const kind = kindFilterOf(state.jenis)
 
@@ -155,21 +150,31 @@ export default function ErpOutboxScreen() {
   const shownTotal = useLastKnown(q.data ? total : undefined, `${status ?? ''}|${kind}`, q.data)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
-  // A pasted or stale page number past the end (or the last row of a later page retried away): step back.
+  // Ignore the previous page still visible on the render before the new request starts.
   useEffect(() => {
-    if (!q.loading && !q.error && q.data?.meta?.page === page && rows.length === 0 && page > 1) setState({ hal: page - 1 }, { replace: true })
-  }, [q.loading, q.error, q.data, rows.length, page, setState])
+    if (q.loading || q.error || q.data?.meta?.page !== page) return
+    if (page > totalPages) setState({ hal: totalPages }, { replace: true })
+  }, [q.loading, q.error, q.data, page, totalPages, setState])
 
   const activeStatus = status ?? ALL_STATUSES
-  // Status lives in the tabs, so the reset counts and clears only Jenis.
-  const activeCount = kind ? 1 : 0
+  const tabs = statusTabs(counts)
+  const changeStatus = (value: string) => setState({ status: value, hal: 1 })
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      await q.refetch()
+      notifyBadge()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const columns: Column<ErpOutboxItem>[] = [
-    { id: 'ref', header: 'Dokumen', cell: (r) => <span className="whitespace-nowrap font-bold">{refText(r)}</span> },
+    { id: 'ref', header: 'Dokumen', hideable: false, cell: (r) => <span className="erp-reference">{refText(r)}</span> },
     { id: 'time', header: 'Waktu', cell: (r) => fmtTime(r.createdAt) },
     { id: 'kind', header: 'Jenis', cell: (r) => kindLabel(r.kind) },
     { id: 'location', header: 'Lokasi', cell: (r) => locationText(r) },
-    { id: 'status', header: 'Status', cell: (r) => <StatusBadge map={ERP_STATUS} value={r.status} /> },
+    { id: 'status', header: 'Status', hideable: false, cell: (r) => <StatusBadge map={ERP_STATUS} value={r.status} /> },
     { id: 'attempts', header: 'Percobaan', align: 'right', cell: (r) => r.attempts },
     { id: 'http', header: 'HTTP', cell: (r) => r.lastHttpStatus ?? DASH, defaultHidden: true },
     {
@@ -177,36 +182,42 @@ export default function ErpOutboxScreen() {
       header: 'Alasan',
       cell: (r) => {
         const reason = humanReason(r)
-        return <span className="line-clamp-2 text-ink-700">{reason ?? DASH}</span>
+        return reason ?? <span className="erp-no-reason">{DASH}</span>
       },
     },
   ]
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="erp-outbox p-6 space-y-5">
       <PageHeader
         title="Integrasi ERP"
-        subtitle="Dokumen stok yang dikirim ke ERP"
-        actions={<Button onClick={relay.open}>Kirim sekarang</Button>}
+        subtitle="Pantau pengiriman dokumen stok dari semua outlet dan gudang."
+        actions={<Button onClick={relay.open} icon={<Send size={16} />}>Kirim sekarang</Button>}
         tabs={
-          <Tabs variant="underline" scope="erp-status" label="Status dokumen" value={activeStatus} onChange={(v) => setState({ status: v, hal: 1 })}
-            tabs={statusTabs(counts)} />
+          <Tabs variant="underline" scope="erp-status" label="Status dokumen" value={activeStatus}
+            onChange={changeStatus} tabs={tabs} />
         }
       />
       {relay.result && <RelayResult summary={relay.result} />}
-      {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
-
-      <FilterBar
-        onReset={() => setState({ jenis: '', hal: 1 })}
-        activeCount={activeCount}
-      >
-        <FilterBar.Select labelPosition="above" label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
-      </FilterBar>
-      {kind && (
-        <MessageStrip tone="info">Angka di tab status mencakup semua jenis dokumen, bukan hanya jenis yang dipilih.</MessageStrip>
-      )}
-      <StatusLegend />
-
+      <div role="search" aria-label="Filter dokumen" className="erp-filters">
+        <div className="erp-status-picker">
+          <Select label="Status dokumen" value={activeStatus} onChange={e => changeStatus(e.target.value)}>
+            {tabs.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </Select>
+        </div>
+        <Select label="Jenis dokumen" value={kind} onChange={e => setState({ jenis: e.target.value, hal: 1 })}>
+          {KIND_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </Select>
+        {kind && <Button variant="ghost" onClick={() => setState({ jenis: '', hal: 1 })}>Atur ulang jenis</Button>}
+        <div className="erp-tools">
+          <Button variant="ghost" aria-expanded={showLegend} aria-controls={showLegend ? 'erp-legend' : undefined}
+            icon={<CircleHelp size={16} />} onClick={() => setShowLegend(v => !v)}>Arti status</Button>
+          <Button variant="secondary" icon={<RefreshCw size={16} />} loading={refreshing}
+            disabled={q.loading} onClick={refresh}>Perbarui</Button>
+        </div>
+      </div>
+      {kind && <MessageStrip tone="info">Jumlah per status mencakup semua jenis dokumen. Tabel menampilkan jenis yang Anda pilih.</MessageStrip>}
+      {showLegend && <StatusLegend />}
       <DataTable
         caption="Dokumen ke ERP"
         title={status ? `Dokumen ${STATUS_LABEL[status].toLowerCase()}` : 'Semua dokumen'}
@@ -215,14 +226,16 @@ export default function ErpOutboxScreen() {
         rows={rows}
         rowKey={(r) => r.id}
         loading={q.loading && rows.length === 0}
+        error={q.error ? (q.data ? 'Pembaruan gagal. Daftar masih menampilkan data terakhir.' : 'Daftar dokumen ERP gagal dimuat.') : null}
+        onRetry={refresh}
         empty={<EmptyState icon={<Cable />} title={emptyTitle(status ?? '')} subtitle={status === undefined && !kind
           ? 'Dokumen stok (penjualan, transfer, penyesuaian, dan lainnya) yang akan dikirim ke ERP tercatat di sini.'
-          : 'Pilih tab status lain atau ubah filter Jenis untuk melihat dokumen lainnya.'} />}
+          : 'Pilih status atau jenis dokumen lain untuk melihat dokumen lainnya.'} />}
         onRowClick={setSelected}
         selectedKey={selected?.id ?? null}
         columnPrefsKey="mandalika.bo.erpOutbox.columns"
-        footer={
-          <Pagination
+        footer={total > 0 && (
+          <Pagination className="erp-pagination"
             page={page}
             totalPages={totalPages}
             total={total}
@@ -230,13 +243,13 @@ export default function ErpOutboxScreen() {
             pageSize={pageSize}
             onPageSizeChange={(s) => setState({ per: s, hal: 1 })}
           />
-        }
+        )}
       />
 
       <ConfirmDialog
         open={relay.asking}
         title="Kirim dokumen ke ERP sekarang?"
-        consequence="Dokumen yang menunggu dikirim ke ERP sekarang, tanpa menunggu jadwal otomatis. Hasilnya tampil di halaman ini."
+        consequence="Sistem akan memproses antrean yang siap dikirim dari semua outlet dan gudang. Filter di halaman ini tidak membatasi pengiriman."
         confirmLabel="Kirim sekarang"
         busy={relay.busy}
         error={relay.error}

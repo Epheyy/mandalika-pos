@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RECEIPT_LIMITS } from '@mandalika/printer/render'
 import { Button } from '../../../ui/Button'
-import { Input } from '../../../ui/Field'
+import { Input, ListSearch } from '../../../ui/Field'
 import { Modal } from '../../../ui/Modal'
 
 interface NameDialogProps {
@@ -62,6 +62,7 @@ interface AssignOutletsDialogProps {
   outlets: readonly OutletRef[]
   /** Outlets that print this template now. */
   assigned: readonly string[]
+  subject?: string
   /** Standar is where an unassigned outlet lands, so its current outlets can only be moved by picking another template. */
   isStandar: boolean
   /** What is assigned: shown in the subtitle (default `template`). */
@@ -77,8 +78,11 @@ export function AssignOutletsDialog(props: AssignOutletsDialogProps) {
   return <AssignBody {...props} />
 }
 
-function AssignBody({ outlets, assigned, isStandar, noun = 'template', saving, error, onSave, onClose }: AssignOutletsDialogProps) {
+function AssignBody({ outlets, assigned, subject, isStandar, noun = 'template', saving, error, onSave, onClose }: AssignOutletsDialogProps) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(assigned))
+  const [search, setSearch] = useState('')
+  const matches = outlets.filter(o => o.name.toLocaleLowerCase('id').includes(search.trim().toLocaleLowerCase('id')))
+  const changed = checked.size !== assigned.length || assigned.some(id => !checked.has(id))
   const locked = (id: string): boolean => isStandar && assigned.includes(id)
   const toggle = (id: string): void => {
     if (locked(id)) return
@@ -92,30 +96,35 @@ function AssignBody({ outlets, assigned, isStandar, noun = 'template', saving, e
   return (
     <Modal
       open
-      onClose={onClose}
-      title="Pakai di outlet"
+      onClose={() => { if (!saving) onClose() }}
+      title={subject ? `Pakai “${subject}” di outlet` : 'Pakai di outlet'}
       subtitle={isStandar ? `Outlet tanpa ${noun} memakai Standar. Pilih outlet untuk memindahkannya ke Standar.` : 'Outlet yang tidak dicentang kembali memakai Standar.'}
       size="md"
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Batal</Button>
-          <Button loading={saving} onClick={() => onSave([...checked])}>Simpan</Button>
+          <Button loading={saving} disabled={!changed} onClick={() => onSave([...checked])}>Simpan</Button>
         </>
       }
     >
+      {subject && outlets.length > 0 && <div className="mb-3">
+        <ListSearch label="Cari outlet" value={search} onChange={setSearch} />
+      </div>}
+      <p className="mb-3 text-sm font-semibold" role="status">{checked.size} dari {outlets.length} outlet dipilih</p>
       {error && <p role="alert" className="mb-3 text-sm font-bold text-danger">{error}</p>}
       {outlets.length === 0 ? (
         <p className="text-sm text-ink-700">Belum ada outlet.</p>
       ) : (
         <ul className="divide-y divide-paper-2 rounded-xl border border-paper-2">
-          {outlets.map((o) => (
+          {!matches.length && <li className="p-4 text-sm">Outlet tidak ditemukan.</li>}
+          {matches.map((o) => (
             <li key={o.id}>
               <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm font-bold text-ink-900">
                 <input
                   type="checkbox"
                   className="accent-brand-strong"
                   checked={checked.has(o.id)}
-                  disabled={locked(o.id)}
+                  disabled={saving || locked(o.id)}
                   onChange={() => toggle(o.id)}
                 />
                 {o.name}

@@ -3,6 +3,7 @@ import type { PosLayout } from '@mandalika/api'
 import { api } from '../../../api'
 import { routeById } from '../../../lib/router/routes'
 import { useUnsavedChanges } from '../../../lib/useUnsavedChanges'
+import { Button } from '../../../ui/Button'
 import { ConfirmDialog } from '../../../ui/ConfirmDialog'
 import { AssignOutletsDialog, NameDialog } from '../struk/Dialogs'
 import type { Notice } from '../struk/StrukView'
@@ -36,6 +37,7 @@ export function TataLetakSection() {
   const [saving, setSaving] = useState(false)
   const [assignSaving, setAssignSaving] = useState(false)
   const [assignError, setAssignError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [productSearch, setProductSearch] = useState('')
   const [pickedProductId, setPickedProductId] = useState('')
@@ -57,14 +59,16 @@ export function TataLetakSection() {
   }, [loaded, layouts, openDefault])
 
   const askLeave = useCallback(() => new Promise<boolean>((resolve) => setLeaveAsk(() => resolve)), [])
-  useUnsavedChanges(state.dirty, askLeave, TATA_LETAK_SCOPE)
+  // A freshly named layout has no config edits yet, but leaving would still lose its name.
+  const unsaved = state.dirty || (state.layoutId === null && !state.isDefault)
+  useUnsavedChanges(unsaved, askLeave, TATA_LETAK_SCOPE)
   const answerLeave = (leave: boolean) => {
     leaveAsk?.(leave)
     setLeaveAsk(null)
   }
 
   /** Runs `go` now, or after the admin agrees to drop the unsaved edits. */
-  const guarded = (go: () => void) => (state.dirty ? setPending({ run: go }) : go())
+  const guarded = (go: () => void) => (unsaved ? setPending({ run: go }) : go())
 
   const stored = layouts.find((l) => l.id === state.layoutId)
   const isStandar = state.layoutId === null || state.isDefault
@@ -74,7 +78,20 @@ export function TataLetakSection() {
   const usedBy = state.layoutId === null ? (state.isDefault ? virtualOutlets.length : null) : (stored?.outletIds.length ?? 0)
   const assignedNow = state.layoutId === null ? virtualOutlets : (stored?.outletIds ?? NO_OUTLETS)
 
+  const resetPicker = () => {
+    setProductSearch('')
+    setPickedProductId('')
+    setPickedVariantId('')
+  }
+  const discard = () => guarded(() => {
+    if (stored) dispatch({ type: 'load', layout: stored })
+    else openDefault(layouts)
+    resetPicker()
+    setNotice(null)
+  })
+
   const onSelect = (key: string) => guarded(() => {
+    resetPicker()
     setNotice(null)
     if (key === VIRTUAL_STANDAR_KEY) dispatch({ type: 'loadVirtualStandar' })
     else {
@@ -88,15 +105,16 @@ export function TataLetakSection() {
     setPickedVariantId('')
   }
   const onEdit = (a: EditorAction) => {
+    if (!notice?.reload) setNotice(null)
     dispatch(a)
     if (a.type === 'addQuickButton') setPickedVariantId('')
   }
 
   const onSave = async () => {
+    if (saving) return
     setSaving(true)
     setNotice(null)
     const result = await saveLayout(api, state, catalog)
-    setSaving(false)
     if (result.kind === 'ok') {
       await reload()
       dispatch({ type: 'load', layout: result.layout })
@@ -108,15 +126,19 @@ export function TataLetakSection() {
     } else {
       setNotice({ tone: 'error', text: result.message })
     }
+    setSaving(false)
   }
 
   const onReloadServerCopy = async () => {
+    setSaving(true)
     const list = await reload()
+    setSaving(false)
     if (list === null) {
       setNotice({ tone: 'error', text: 'Gagal memuat ulang tata letak. Coba lagi.', reload: true })
       return
     }
     setNotice(null)
+    resetPicker()
     const mine = list.find((l) => l.id === state.layoutId)
     if (mine) dispatch({ type: 'load', layout: mine })
     else openDefault(list)
@@ -124,25 +146,32 @@ export function TataLetakSection() {
 
   const onDelete = async () => {
     const l = stored
-    if (!l) return
+    if (!l || deleting || l.isDefault || l.outletIds.length) return
+    setDeleting(true)
     setDeleteError(null)
     try {
       await api.deletePosLayout(l.id)
     } catch (e: unknown) {
+      setDeleting(false)
       setDeleteError(e instanceof Error ? e.message : 'Gagal menghapus tata letak.')
       return
     }
     const list = await reload()
     setDialog(null)
+    resetPicker()
+    setDeleting(false)
+    setNotice({ tone: 'ok', text: 'Tata letak dihapus.' })
     openDefault(list ?? layouts.filter((x) => x.id !== l.id))
   }
 
   const onAssign = async (ids: string[]) => {
+    if (assignSaving || usedBy === null) return
     setAssignSaving(true)
     setAssignError(null)
     try {
       await api.assignPosLayout(isStandar ? { outletIds: ids } : { layoutId: state.layoutId as string, outletIds: ids })
       await reload()
+      setNotice({ tone: 'ok', text: 'Penugasan outlet disimpan.' })
       setDialog(null)
     } catch (e: unknown) {
       setAssignError(e instanceof Error ? e.message : 'Gagal menyimpan outlet.')
@@ -151,17 +180,18 @@ export function TataLetakSection() {
     }
   }
 
-  if (!loaded) {
-    return loadError
-      ? <p role="alert" className="text-sm font-bold text-danger">Gagal memuat tata letak kasir: {loadError}</p>
-      : <p className="text-sm text-ink-700">Memuat tata letak kasir…</p>
-  }
-
-  const deleteBlockedBy = stored && stored.outletIds.length > 0 ? stored.outletIds.length : 0
+  const retry = (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+      {loaded ? 'Daftar tata letak dan outlet belum diperbarui.' : 'Gagal memuat tata letak kasir.'}
+      <Button variant="secondary" onClick={() => void reload()}>Coba lagi</Button>
+    </div>
+  )
+  if (!loaded) return loadError ? retry : <p role="status">Memuat tata letak kasir…</p>
+  const deleteBlockedBy = stored?.outletIds.length ?? 0
 
   return (
-    <>
-      {loadError && <p role="alert" className="mb-3 text-sm font-bold text-danger">Gagal menyegarkan data: {loadError}</p>}
+    <div className="layout-page">
+      {loadError && retry}
       <TataLetakView
         state={state}
         dispatch={onEdit}
@@ -186,38 +216,46 @@ export function TataLetakSection() {
         onDelete={() => { setDeleteError(null); setDialog('delete') }}
         onAssign={() => { setAssignError(null); setDialog('assign') }}
         onSave={() => void onSave()}
-        onReload={() => void onReloadServerCopy()}
+        onReload={() => guarded(() => void onReloadServerCopy())}
+        unavailable={!!loadError || (!!state.layoutId && !stored)}
+        onDiscard={discard}
       />
 
       <NameDialog
         open={dialog === 'new'} title="Tata letak baru" confirmLabel="Buat" initial="" noun="tata letak"
         onClose={() => setDialog(null)}
-        onConfirm={(name) => { setDialog(null); guarded(() => { dispatch({ type: 'newLayout', name }); setNotice(null) }) }}
+        onConfirm={(name) => { setDialog(null); guarded(() => { resetPicker(); dispatch({ type: 'newLayout', name }); setNotice(null) }) }}
       />
       <NameDialog
         open={dialog === 'duplicate'} title="Duplikat tata letak" confirmLabel="Duplikat" initial={`${state.name} (salinan)`.slice(0, 60)} noun="tata letak"
         onClose={() => setDialog(null)}
-        onConfirm={(name) => { dispatch({ type: 'duplicate', name }); setNotice(null); setDialog(null) }}
+        onConfirm={(name) => { resetPicker(); dispatch({ type: 'duplicate', name }); setNotice(null); setDialog(null) }}
       />
       <NameDialog
         open={dialog === 'rename'} title="Ganti nama tata letak" confirmLabel="Simpan nama" initial={state.name} noun="tata letak"
         onClose={() => setDialog(null)}
-        onConfirm={(name) => { dispatch({ type: 'rename', name }); setDialog(null) }}
+        onConfirm={(name) => { setNotice(null); dispatch({ type: 'rename', name }); setDialog(null) }}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
-        title={`Hapus tata letak "${state.name}"?`}
+        title={deleteBlockedBy ? `Tata letak “${stored?.name}” masih dipakai` : `Hapus tata letak “${stored?.name}”?`}
         consequence={deleteBlockedBy > 0 ? inUseLayoutCopy(deleteBlockedBy) : 'Tata letak ini dihapus permanen.'}
-        confirmLabel="Hapus tata letak"
-        tone="danger"
+        busy={deleting}
+        confirmLabel={deleteBlockedBy ? 'Atur outlet' : 'Hapus tata letak'}
+        tone={deleteBlockedBy ? 'default' : 'danger'}
         error={deleteError}
-        onConfirm={() => (deleteBlockedBy > 0 ? setDialog(null) : onDelete())}
+        onConfirm={() => {
+          if (!deleteBlockedBy) return onDelete()
+          setAssignError(null)
+          setDialog('assign')
+        }}
         onCancel={() => setDialog(null)}
       />
       <AssignOutletsDialog
         open={dialog === 'assign'}
         outlets={outlets}
         assigned={assignedNow}
+        subject={stored?.name ?? 'Standar'}
         isStandar={isStandar}
         noun="tata letak"
         saving={assignSaving}
@@ -246,6 +284,6 @@ export function TataLetakSection() {
         onConfirm={() => answerLeave(true)}
         onCancel={() => answerLeave(false)}
       />
-    </>
+    </div>
   )
 }

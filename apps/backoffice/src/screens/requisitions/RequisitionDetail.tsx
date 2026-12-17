@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { StockRequisition } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
-import { ArrowLeft, Ban, Check, ExternalLink, Pencil, Send, Truck, X } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Pencil, Send, Truck } from 'lucide-react'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -11,7 +11,11 @@ import { TableSkeleton } from '../../components/Skeleton'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
-import { Select, Textarea, fieldClass } from '../../ui/Field'
+import { Input, Select, Textarea } from '../../ui/Field'
+import { quantityError } from './requisitionInput'
+import { useStockDocumentGuard } from '../../hooks/useStockDocumentGuard'
+import { MessageStrip } from '../../ui/MessageStrip'
+import { useToast } from '../../ui/Toast'
 import { useConfirm } from '../../ui/ConfirmDialog'
 import { PageHeader } from '../../ui/PageHeader'
 import { StatusBadge } from '../../ui/StatusBadge'
@@ -36,21 +40,14 @@ function openTransfer(transferId: string): void {
 
 function StatusChain({ status }: { status: StockRequisition['status'] }) {
   const at = chainIndex(status)
-  const dead = at < 0
+  if (at < 0) return <Badge tone={REQUISITION_STATUS[status].tone}>{REQUISITION_STATUS[status].label}</Badge>
   return (
-    <ol className="flex flex-wrap items-center gap-2" aria-label="Status permintaan">
-      {REQUISITION_CHAIN.map((s, i) => {
-        const reached = !dead && i <= at
-        return (
-          <li key={s} className="flex items-center gap-2">
-            <span className={`px-3 py-1 rounded-full text-xs font-bold ${reached ? 'bg-brand-strong text-on-brand' : 'bg-paper-1 text-ink-700'}`}>
-              {REQUISITION_STATUS[s].label}
-            </span>
-            {i < REQUISITION_CHAIN.length - 1 && <span className="text-ink-500">›</span>}
-          </li>
-        )
-      })}
-      {dead && <Badge tone={REQUISITION_STATUS[status].tone}>{REQUISITION_STATUS[status].label}</Badge>}
+    <ol className="stock-doc-steps" aria-label="Status permintaan">
+      {REQUISITION_CHAIN.map((s, i) => (
+        <li key={s} aria-current={at === i ? 'step' : undefined} data-reached={i <= at}>
+          <span aria-hidden>{i + 1}</span>{REQUISITION_STATUS[s].label}
+        </li>
+      ))}
     </ol>
   )
 }
@@ -64,24 +61,32 @@ export function RequisitionDetail({ id, onBack, onEdit }: RequisitionDetailProps
   const canWarehouse = isAdmin || perms.includes('manage_inventory')
   const canRequest = isAdmin || perms.includes('request_stock')
 
-  const q = usePolledQuery<StockRequisition>(() => api.getRequisition(id), [id])
+  const q = usePolledQuery<StockRequisition>(() => api.getRequisition(id), [id, activeOutlet])
   const warehouses = usePolledQuery(() => (canWarehouse ? api.listWarehouses() : Promise.resolve([])), [canWarehouse], 600000)
   const [approved, setApproved] = useState<Record<string, string>>({})
   const [warehouseId, setWarehouseId] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  // One Idempotency-Key per action until it succeeds: a retry of a failed or double-clicked action replays, not repeats.
+  // Keep keys through the refresh so a stale screen cannot repeat a successful action.
   // A key is tied to the payload it was minted for: an action whose content changed (other quantities) gets a new key.
   const keys = useRef<Record<string, { key: string; signature: string }>>({})
   const ask = useConfirm()
 
+  const toast = useToast()
+  const lock = useRef(false)
+  const [checkWarehouse, setCheckWarehouse] = useState(false)
+  const [checkNote, setCheckNote] = useState(false)
   const pb = q.data
+  const participant = !!pb && !!user && (pb.requestedBy === user.id || pb.submittedBy === user.id)
+  const deciding = canWarehouse && !participant && pb?.status === 'submitted'
+  const dirty = !!(warehouseId || note || Object.keys(approved).length)
+  useStockDocumentGuard('permintaan', dirty && deciding, busy)
   if (!pb) {
     return (
       <div className="space-y-5">
         <PageHeader title="Permintaan Barang" actions={<Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>} />
-        <Card className="p-8">{q.error ? <p className="text-sm text-danger">{q.error}</p> : <TableSkeleton />}</Card>
+        <Card className="p-8">{q.error ? <MessageStrip tone="error">Permintaan gagal dimuat. <Button variant="secondary" onClick={() => void q.refetch()}>Coba lagi</Button></MessageStrip> : <TableSkeleton />}</Card>
       </div>
     )
   }
@@ -91,182 +96,203 @@ export function RequisitionDetail({ id, onBack, onEdit }: RequisitionDetailProps
   const ownOutlet = canRequest && activeOutlet === pb.outletId
   const approvedFor = (itemId: string, requested: number) => approved[itemId] ?? String(requested)
 
-  const act = async (name: string, fn: (key: string) => Promise<unknown>, signature = '') => {
-    const kept = keys.current[name]
-    const entry = kept && kept.signature === signature ? kept : { key: crypto.randomUUID(), signature }
-    keys.current[name] = entry
-    setBusy(true)
-    setErr(null)
+  const lines = items.map(it => ({ itemId: it.id, approvedQty: Number(approvedFor(it.id, it.requestedQty)) }))
+  const requested = items.reduce((sum, it) => sum + it.requestedQty, 0)
+  const total = lines.reduce((sum, l) => sum + l.approvedQty, 0)
+  const invalid = items.find(it => quantityError(approvedFor(it.id, it.requestedQty), it.requestedQty))
+  const sources = (warehouses.data ?? []).filter(w => w.isActive !== false)
+  const source = sources.find(w => w.id === warehouseId)
+  const fulfil = canWarehouse && !participant && (pb.status === 'approved' || canRefulfil(pb))
+  const success: Record<RequisitionAction, string> = {
+    submit: 'Permintaan diajukan.', cancel: 'Permintaan dibatalkan.', approve: 'Permintaan disetujui.',
+    reject: 'Permintaan ditolak.', fulfil: 'Draf transfer dibuat.',
+  }
+
+  const confirmThen = async (
+    action: RequisitionAction,
+    send: (key: string) => Promise<unknown>,
+    signature = '',
+  ) => {
+    if (lock.current || q.error) return
+    lock.current = true
     try {
-      await fn(entry.key)
-      delete keys.current[name]
+      const answer = await ask(requisitionConfirm(action, {
+        number: pb.number, refulfil: canRefulfil(pb), approvedUnits: total, warehouseName: source?.name,
+      }))
+      if (!answer.confirmed) return
+      const kept = keys.current[action]
+      const entry = kept?.signature === signature ? kept : { key: crypto.randomUUID(), signature }
+      keys.current[action] = entry
+      setBusy(true)
+      setErr(null)
+      await send(entry.key)
+      setWarehouseId('')
+      setNote('')
+      setApproved({})
+      toast({ message: success[action], tone: 'ok' })
       await q.refetch()
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : 'Aksi gagal.')
+      setErr(e instanceof Error ? e.message : 'Permintaan gagal diproses.')
+      await q.refetch()
     } finally {
+      lock.current = false
       setBusy(false)
     }
   }
 
-  /** Asks first; the action runs only on a yes. The key logic of `act` still applies, so a retry replays. */
-  const confirmThen = async (
-    action: RequisitionAction,
-    name: string,
-    fn: (key: string) => Promise<unknown>,
-    detail: { approvedUnits?: number; warehouseName?: string; signature?: string } = {},
-  ) => {
-    const { confirmed } = await ask(requisitionConfirm(action, { number: pb.number, refulfil: canRefulfil(pb), ...detail }))
-    if (confirmed) await act(name, fn, detail.signature)
-  }
-
   const approve = () => {
-    const lines = items.map((it) => ({ itemId: it.id, approvedQty: Number(approvedFor(it.id, it.requestedQty)) }))
-    if (!warehouseId) return setErr('Pilih gudang sumber.')
-    if (lines.some((l, i) => !Number.isInteger(l.approvedQty) || l.approvedQty < 0 || l.approvedQty > items[i].requestedQty)) {
-      return setErr('Qty disetujui harus bilangan bulat antara 0 dan qty diminta.')
+    setCheckNote(false)
+    setCheckWarehouse(true)
+    if (!source || warehouses.error) {
+      document.getElementById('pb-source')?.focus()
+      return
     }
+    if (invalid) {
+      document.getElementById('pb-approve-' + invalid.id)?.focus()
+      return
+    }
+    if (!total) return setErr('Semua jumlah 0. Gunakan Tolak jika tidak ada barang yang disetujui.')
     const body = { warehouseId, items: lines, note: note.trim() || undefined }
-    void confirmThen('approve', 'approve', (key) => api.approveRequisition(pb.id, body, key), {
-      approvedUnits: lines.reduce((sum, l) => sum + l.approvedQty, 0),
-      warehouseName: (warehouses.data ?? []).find((w) => w.id === warehouseId)?.name,
-      signature: JSON.stringify(body),
-    })
+    void confirmThen('approve', key => api.approveRequisition(pb.id, body, key), JSON.stringify(body))
   }
   const reject = () => {
-    if (!note.trim()) return setErr('Catatan penolakan wajib diisi.')
-    void act('reject', (key) => api.rejectRequisition(pb.id, { note: note.trim() }, key))
+    setCheckWarehouse(false)
+    setCheckNote(true)
+    setErr(null)
+    if (!note.trim()) {
+      document.getElementById('pb-note')?.focus()
+      return
+    }
+    const body = { note: note.trim() }
+    void confirmThen('reject', key => api.rejectRequisition(pb.id, body, key), JSON.stringify(body))
   }
-
-  // Four-eyes: the creator and the submitter may not decide or fulfil (the server enforces it too).
-  const participant = pb.requestedBy === user?.id || pb.submittedBy === user?.id
-  const deciding = canWarehouse && !participant && pb.status === 'submitted'
-  const s = REQUISITION_STATUS[pb.status]
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title={pb.number}
-        subtitle={`${pb.outletName ?? 'Outlet'}${pb.neededBy ? ` · dibutuhkan ${fmtDate(pb.neededBy)}` : ''}`}
+      <PageHeader title={pb.number} subtitle={pb.outletName ?? 'Permintaan Barang'}
         actions={
           <>
-            <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onBack}>Kembali</Button>
+            <Button variant="secondary" disabled={busy} icon={<ArrowLeft size={16} />} onClick={onBack}>Kembali</Button>
+            {ownOutlet && (pb.status === 'draft' || pb.status === 'submitted') && (
+              <Button variant="secondary" disabled={busy || !!q.error} onClick={() => void confirmThen('cancel', k => api.cancelRequisition(pb.id, k))}>Batalkan</Button>
+            )}
             {ownOutlet && pb.status === 'draft' && (
               <>
-                <Button variant="secondary" icon={<Pencil className="w-4 h-4" />} onClick={() => onEdit(pb)}>Ubah</Button>
-                <Button icon={<Send className="w-4 h-4" />} loading={busy} onClick={() => void confirmThen('submit', 'submit', (k) => api.submitRequisition(pb.id, k))}>Ajukan</Button>
+                <Button variant="secondary" icon={<Pencil size={16} />} disabled={busy || !!q.error} onClick={() => onEdit(pb)}>Ubah</Button>
+                <Button icon={<Send size={16} />} disabled={busy || !!q.error} onClick={() => void confirmThen('submit', k => api.submitRequisition(pb.id, k))}>Ajukan</Button>
               </>
             )}
-            {ownOutlet && (pb.status === 'draft' || pb.status === 'submitted') && (
-              <Button variant="danger" icon={<Ban className="w-4 h-4" />} loading={busy} onClick={() => void confirmThen('cancel', 'cancel', (k) => api.cancelRequisition(pb.id, k))}>Batalkan</Button>
-            )}
-            {canWarehouse && !participant && (pb.status === 'approved' || canRefulfil(pb)) && (
-              <Button icon={<Truck className="w-4 h-4" />} loading={busy} onClick={() => void confirmThen('fulfil', 'fulfil', (k) => api.fulfilRequisition(pb.id, k))}>
-                {canRefulfil(pb) ? 'Buat Transfer Ulang' : 'Buat Transfer'}
+            {fulfil && (
+              <Button icon={<Truck size={16} />} disabled={busy || !!q.error}
+                onClick={() => void confirmThen('fulfil', k => api.fulfilRequisition(pb.id, k), linkedTransferId)}>
+                {canRefulfil(pb) ? 'Buat transfer ulang' : 'Buat transfer'}
               </Button>
             )}
           </>
-        }
-      />
-
-      <Card className="p-5 space-y-4">
+        } />
+      {q.error && <MessageStrip tone="error">Status belum dapat diperbarui. <Button variant="secondary" onClick={() => void q.refetch()}>Coba lagi</Button></MessageStrip>}
+      {!deciding && err && <MessageStrip tone="error">{err}</MessageStrip>}
+      {participant && canWarehouse && (pb.status === 'submitted' || pb.status === 'approved' || canRefulfil(pb)) && (
+        <MessageStrip tone="info">Anda membuat atau mengajukan permintaan ini. Pengguna gudang lain perlu memprosesnya.</MessageStrip>
+      )}
+      <Card className="stock-doc-section space-y-5">
         <StatusChain status={pb.status} />
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-ink-700">
-          <Badge tone={s.tone}>{s.label}</Badge>
-          <span>Pemohon: {pb.requestedByName ?? '—'}</span>
-          <span>Diajukan: {fmtDateTime(pb.submittedAt)}</span>
-          {pb.warehouseName && <span>Gudang: {pb.warehouseName}</span>}
-          {pb.decidedAt && <span>Keputusan: {pb.decidedByName ?? '—'} · {fmtDateTime(pb.decidedAt)}</span>}
-        </div>
-        {pb.note && <p className="text-sm text-ink-700">Catatan: {pb.note}</p>}
-        {pb.decisionNote && <p className="text-sm text-warn-strong">Catatan gudang: {pb.decisionNote}</p>}
+        <dl className="stock-doc-facts">
+          <div><dt>Pemohon</dt><dd>{pb.requestedByName ?? '—'}</dd></div>
+          <div><dt>Dibutuhkan pada</dt><dd>{fmtDate(pb.neededBy)}</dd></div>
+          <div><dt>Diajukan</dt><dd>{fmtDateTime(pb.submittedAt)}</dd></div>
+          {pb.warehouseName && <div><dt>Gudang sumber</dt><dd>{pb.warehouseName}</dd></div>}
+          {pb.decidedAt && <div><dt>Keputusan</dt><dd>{pb.decidedByName ?? '—'} · {fmtDateTime(pb.decidedAt)}</dd></div>}
+        </dl>
+        {pb.note && <p className="text-sm"><span className="text-ink-700">Catatan pemohon · </span>{pb.note}</p>}
+        {pb.decisionNote && <p className="text-sm"><span className="text-ink-700">Catatan gudang · </span>{pb.decisionNote}</p>}
         {pb.transfer && (
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="text-ink-700">Transfer:</span>
-            <span className="font-mono font-bold text-ink-900">{pb.transfer.transferNo}</span>
+          <div className="flex flex-wrap items-center gap-3 border-t border-paper-2 pt-4 text-sm">
+            <strong>{pb.transfer.transferNo}</strong>
             <StatusBadge map={TRANSFER_STATUS} value={pb.transfer.status} />
-            {canWarehouse && (
-              <Button size="sm" variant="secondary" icon={<ExternalLink className="w-3.5 h-3.5" />} onClick={() => linkedTransferId && openTransfer(linkedTransferId)}>
-                Buka Transfer
-              </Button>
-            )}
+            {canWarehouse && <Button variant="secondary" icon={<ExternalLink size={16} />} onClick={() => linkedTransferId && openTransfer(linkedTransferId)}>Buka transfer</Button>}
           </div>
         )}
       </Card>
-
-      <Card className="p-5 space-y-4">
-        {deciding && (
-          <Select label="Gudang sumber" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-            <option value="">Pilih gudang…</option>
-            {(warehouses.data ?? []).filter((w) => w.isActive !== false).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </Select>
-        )}
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-paper-2 bg-paper-1">
-              {['Produk', 'Ukuran', 'Diminta', 'Disetujui', ...(pb.transfer ? ['Di transfer'] : [])].map((h) => (
-                <th key={h} className="text-left px-4 py-2 text-xs font-black text-ink-700 uppercase tracking-wider">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-paper-2">
-            {items.map((it) => (
-              <tr key={it.id}>
-                <td className="px-4 py-2 text-sm font-bold text-ink-900">{it.productName}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{variantLabel(it.variantSize)}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{it.requestedQty}</td>
-                <td className="px-4 py-2 text-sm text-ink-700 w-40">
-                  {deciding ? (
-                    <input
-                      type="number" min={0} max={it.requestedQty} className={`${fieldClass} py-1.5`}
-                      value={approvedFor(it.id, it.requestedQty)}
-                      aria-label={`Qty disetujui ${it.productName} ${it.variantSize}`}
-                      onChange={(e) => setApproved((m) => ({ ...m, [it.id]: e.target.value }))}
-                    />
-                  ) : (it.approvedQty ?? '—')}
-                </td>
-                {pb.transfer && (
-                  <td className="px-4 py-2 text-sm">
-                    {it.transferQty == null ? (
-                      (it.approvedQty ?? 0) > 0
-                        ? <span className="font-bold text-warn-strong">tidak ada di transfer</span>
-                        : <span className="text-ink-500">—</span>
-                    ) : (
-                      <span className={it.transferQty !== it.approvedQty ? 'font-bold text-warn-strong' : 'text-ink-700'}
-                        title={it.transferQty !== it.approvedQty ? 'Berbeda dari qty disetujui: draf transfer diubah' : undefined}>
-                        {it.transferQty}
-                      </span>
-                    )}
+      <Card className="stock-doc-lines">
+        <div className="stock-doc-section space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2>Barang diminta ({items.length})</h2>
+            <span className="text-sm text-ink-700">{requested.toLocaleString('id-ID')} unit</span>
+          </div>
+          {deciding && <>
+            {warehouses.error && <MessageStrip tone="error">Daftar gudang gagal dimuat. <Button variant="secondary" onClick={() => void warehouses.refetch()}>Coba lagi</Button></MessageStrip>}
+            {!warehouses.loading && !warehouses.error && !sources.length && <MessageStrip tone="warning">Belum ada gudang aktif untuk memenuhi permintaan.</MessageStrip>}
+            <div className="max-w-sm">
+              <Select id="pb-source" label="Gudang sumber" value={warehouseId} disabled={busy || warehouses.loading}
+                error={checkWarehouse && !source ? 'Pilih gudang aktif untuk menyetujui permintaan.' : undefined}
+                onChange={e => { setWarehouseId(e.target.value); setErr(null) }}>
+                <option value="">{warehouses.loading ? 'Memuat gudang…' : 'Pilih gudang'}</option>
+                {sources.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </Select>
+            </div>
+          </>}
+        </div>
+        <table aria-label="Rincian barang">
+          <thead><tr>
+            <th>Produk / SKU</th><th className="stock-doc-num">Ukuran</th><th className="stock-doc-num">Diminta</th>
+            <th className="stock-doc-num">Disetujui</th>{pb.transfer && <th className="stock-doc-num">Di transfer</th>}
+          </tr></thead>
+          <tbody>
+            {items.map(it => {
+              const value = approvedFor(it.id, it.requestedQty)
+              const differs = it.transferQty != null && it.transferQty !== it.approvedQty
+              return (
+                <tr key={it.id}>
+                  <td><strong>{it.productName ?? it.productId}</strong><span className="block text-xs text-ink-700">{it.sku}</span>{it.note && <p>{it.note}</p>}</td>
+                  <td className="stock-doc-num" data-col-label="Ukuran">{variantLabel(it.variantSize)}</td>
+                  <td className="stock-doc-num" data-col-label="Diminta">{it.requestedQty}</td>
+                  <td className="stock-doc-num" data-col-label="Disetujui">
+                    {deciding ? (
+                      <Input id={'pb-approve-' + it.id} inputMode="numeric" value={value} readOnly={busy}
+                        aria-label={`Jumlah disetujui ${it.productName} ${it.variantSize}`} error={quantityError(value, it.requestedQty)}
+                        onChange={e => { const qty = e.target.value; setApproved(m => ({ ...m, [it.id]: qty })); setErr(null) }} />
+                    ) : (it.approvedQty ?? '—')}
                   </td>
-                )}
-              </tr>
-            ))}
+                  {pb.transfer && (
+                    <td className="stock-doc-num" data-col-label="Di transfer">
+                      {it.transferQty ?? ((it.approvedQty ?? 0) > 0 ? <span className="text-warn-strong">Tidak ada di transfer</span> : '—')}
+                      {differs && <span className="block text-xs text-warn-strong">Berbeda dari persetujuan</span>}
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
         {deciding && (
-          <>
-            <Textarea label="Catatan" rows={2} placeholder="Wajib untuk menolak" value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="flex gap-3">
-              <Button icon={<Check className="w-4 h-4" />} loading={busy} onClick={approve}>Setujui</Button>
-              <Button variant="danger" icon={<X className="w-4 h-4" />} loading={busy} onClick={reject}>Tolak</Button>
-            </div>
-          </>
+          <div className="stock-doc-section border-t border-paper-2">
+            <Textarea id="pb-note" label="Catatan gudang" onFocus={e => e.currentTarget.scrollIntoView({ block: 'nearest' })} rows={2} hint="Wajib diisi untuk menolak permintaan." value={note}
+              readOnly={busy} error={checkNote && !note.trim() ? 'Isi alasan penolakan.' : undefined}
+              onChange={e => { setNote(e.target.value); setErr(null) }} />
+          </div>
         )}
-        {err && <p className="text-sm text-danger">{err}</p>}
       </Card>
-
-      <Card className="p-5">
-        <h3 className="text-sm font-black text-ink-900 mb-3">Riwayat</h3>
-        <ul className="space-y-2">
-          {(pb.events ?? []).map((e) => (
-            <li key={e.id} className="text-sm text-ink-700 flex flex-wrap gap-x-3">
-              <span className="text-ink-500 w-40">{fmtDateTime(e.at)}</span>
-              <span className="font-bold text-ink-900">{EVENT_LABEL[e.action] ?? e.action}</span>
-              <span>{e.actorName ?? ''}</span>
-              {e.note && <span className="text-ink-700">— {e.note}</span>}
+      <Card className="stock-doc-section">
+        <h2 className="mb-3">Riwayat</h2>
+        <ul className="space-y-3">
+          {(pb.events ?? []).map(e => (
+            <li key={e.id} className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-700">
+              <time className="w-40 tabular-nums" dateTime={e.at}>{fmtDateTime(e.at)}</time>
+              <strong className="text-ink-900">{EVENT_LABEL[e.action] ?? e.action}</strong>
+              <span>{e.actorName ?? '—'}</span>{e.note && <span>{e.note}</span>}
             </li>
           ))}
         </ul>
       </Card>
+      {deciding && <div className="stock-doc-footer" aria-busy={busy}>
+        {err && <p role="alert" className="basis-full text-sm text-danger">{err}</p>}
+        <span className="mr-auto text-sm" aria-live="polite">
+          {invalid ? 'Periksa jumlah yang disetujui' : `Akan disetujui · ${total.toLocaleString('id-ID')} dari ${requested.toLocaleString('id-ID')} unit`}
+        </span>
+        <Button variant="secondary" aria-disabled={busy} disabled={!!q.error} onClick={reject}>Tolak</Button>
+        <Button aria-disabled={busy} disabled={!!q.error} onClick={approve}>{busy ? 'Memproses…' : 'Setujui'}</Button>
+      </div>}
     </div>
   )
 }

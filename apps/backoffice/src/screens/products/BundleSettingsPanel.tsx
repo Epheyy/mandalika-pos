@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { BundleCatalog, BundleSettings } from '@mandalika/api'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
@@ -38,24 +38,24 @@ function BundleAromaList({ catalog }: { catalog: BundleCatalog }) {
       type="button"
       aria-pressed={filter === id}
       onClick={() => setFilter(id)}
-      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${filter === id ? 'bg-ink-900 text-white' : 'bg-paper-1 text-ink-700'}`}
+      className={`rounded-md px-2 py-0.5 text-xs font-bold ${filter === id ? 'bg-ink-900 text-white' : 'bg-paper-1 text-ink-700'}`}
     >
       {text}
     </button>
   )
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-bold text-ink-900">Aroma yang punya bundle</h3>
-        <div className="flex items-center gap-1.5 text-[11px] text-ink-500">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-bold text-ink-900">Daftar bundle per aroma</h2>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-500">
           Filter: {filterBtn('all', 'Semua')}{filterBtn('missing', 'Ada yang kurang')}
         </div>
       </div>
-      <p className="text-xs text-ink-500 mt-0.5">Otomatis dari katalog: satu bundle per lini dan ukuran besar, bila atomizer 10ml dan 2ml lini itu ada. Harga yang tertulis = harga Standar.</p>
+      <p className="text-xs text-ink-500 mt-0.5">Bundle terbentuk otomatis saat semua ukuran tersedia di lini yang sama. Daftar ini memakai harga Standar.</p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wide text-ink-500">
+            <tr className="text-left text-xs uppercase tracking-wide text-ink-500">
               <th scope="col" className="py-2 pr-3 font-bold">Aroma</th>
               <th scope="col" className="py-2 pr-3 font-bold">Bundle</th>
               <th scope="col" className="py-2 font-bold">Catatan</th>
@@ -115,19 +115,22 @@ export function BundleSettingsPanel() {
   const current = fetched && fetched.base === sq.data ? fetched.settings : loaded
 
   // The form starts from the first load only: later polls must not overwrite what is being typed.
-  useEffect(() => {
-    if (loaded && form === null) {
-      const f = settingsToGroupsForm(loaded)
-      setSaved(f)
-      setForm(f)
-    }
-  }, [loaded, form])
+  if (loaded && form === null) {
+    const initial = settingsToGroupsForm(loaded)
+    setSaved(initial)
+    setForm(initial)
+  }
 
   const lineLabels = useMemo(() => Object.fromEntries((current?.lines ?? []).map((l) => [l.line, l.label])), [current])
   // Counts follow the form, so they move with the outlet selects and after "Muat ulang".
   const outletCounts = useMemo(() => groupOutletCounts(form?.outletGroups ?? {}), [form])
 
-  if (sq.error && !loaded) return <p role="alert" className="text-sm text-danger">Harga bundle gagal dimuat.</p>
+  if (sq.error && !loaded) return (
+    <div role="alert" className="flex items-center gap-3 text-sm text-danger">
+      Harga bundle gagal dimuat.
+      <Button variant="secondary" size="sm" onClick={() => void sq.refetch()}>Coba lagi</Button>
+    </div>
+  )
   if (!loaded || !form || !saved) return <p className="text-sm text-ink-500">Memuat harga bundle…</p>
 
   const items = changeItems(form, saved)
@@ -235,7 +238,7 @@ export function BundleSettingsPanel() {
 
   const problems = groupsFormProblems(form)
   return (
-    <div className="space-y-3">
+    <div className="product-bundles space-y-4">
       {readOnly && <p className="text-xs text-ink-500">{BUNDLE_ADMIN_NOTE}</p>}
       <PriceGroupsCard
         groups={form.groups}

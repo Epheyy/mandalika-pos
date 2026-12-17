@@ -87,3 +87,22 @@ describe('export buttons sit in the table titles', () => {
     expect(out.slice(at)).toContain('Unduh CSV')
   })
 })
+
+describe('comparison scope and recovery', () => {
+  it('omits the outlet table and its export for a single outlet', () => {
+    const html = render(3, {}, false)
+    expect(html).not.toContain('Per outlet')
+    expect(html).toContain('Per produk')
+    expect(html.match(/aria-label="Unduh CSV"/g)).toHaveLength(1)
+  })
+  it('keeps the last figures visible but disables stale downloads until retry', () => {
+    const html = renderToStaticMarkup(
+      <PeriodCompareView report={reportOf(2)} a={A} b={B} loading={false} error="Koneksi terputus"
+        showOutlets outletName={null} onRetry={noop}
+        productView={{ search: '', sort: 'naik', showAll: false, setSearch: noop, setSort: noop, setShowAll: noop }} />,
+    )
+    expect(html).toContain('Coba lagi')
+    expect(html).toContain('Holy Sweet 1')
+    expect(html.match(/<button[^>]*disabled=""[^>]*aria-label="Unduh /g)).toHaveLength(4)
+  })
+})

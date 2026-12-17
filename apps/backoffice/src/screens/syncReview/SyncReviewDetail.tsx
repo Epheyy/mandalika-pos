@@ -1,48 +1,43 @@
-import { useState } from 'react'
-import type { SyncReviewItem } from '@mandalika/api'
+import { useRef, useState } from 'react'
+import type { SyncReviewItem, SyncReviewResolution } from '@mandalika/api'
+import { ChevronDown } from 'lucide-react'
 import { api } from '../../api'
-import { Modal } from '../../ui/Modal'
+import { useUnsavedChanges } from '../../lib/useUnsavedChanges'
 import { Button } from '../../ui/Button'
-import { Badge } from '../../ui/Badge'
+import { ConfirmDialog, useConfirm } from '../../ui/ConfirmDialog'
 import { Textarea } from '../../ui/Field'
-import { fmtWib, payloadSummary, reasonLabel, refundReviewLabel, typeLabel } from './reviewLabels'
+import { MessageStrip } from '../../ui/MessageStrip'
+import { SlideOver } from '../../ui/SlideOver'
+import { fmtWib, isStale, payloadSummary, reasonLabel, refundReviewLabel, typeLabel } from './reviewLabels'
 import { SYNC_REVIEW_CHANGED } from './useSyncReviewCount'
 
 const NOTE_MAX = 500
 
 interface Props {
-  item: SyncReviewItem | null
+  item: SyncReviewItem
+  current?: SyncReviewItem
+  loadError: boolean
+  onRetry: () => void
   onClose: () => void
-  onResolved: () => void
+  onResolved: (result: SyncReviewResolution, note: string) => void
 }
 
-export function SyncReviewDetail({ item, onClose, onResolved }: Props) {
-  return (
-    <Modal open={item !== null} onClose={onClose} size="lg"
-      title={item ? `${typeLabel(item.type)} · ${item.outletName}` : ''}
-      subtitle={item ? reasonLabel(item.reviewCode) : undefined}>
-      {item && <DetailBody item={item} onResolved={onResolved} />}
-    </Modal>
-  )
-}
-
-/** Raw codes and the full payload for whoever has to dig; hidden until asked for. */
 function TechnicalDetails({ item }: { item: SyncReviewItem }) {
   const [open, setOpen] = useState(false)
   return (
-    <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}
-        className="text-xs font-bold text-ink-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong">
-        Detail teknis
+    <div className="border-t border-paper-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
+        className="flex w-full items-center justify-between gap-3 py-3 font-semibold">
+        Detail teknis <ChevronDown aria-hidden size={16} className={open ? 'rotate-180' : ''} />
       </button>
       {open && (
-        <div className="mt-2 space-y-2">
-          <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-            <TechRow label="Kode alasan" value={item.reviewCode ?? '—'} />
-            <TechRow label="Kunci sinkron" value={item.idempotencyKey} />
-            {item.lastError && item.lastError !== item.reviewReason && <TechRow label="Error terakhir" value={item.lastError} />}
+        <div className="space-y-3">
+          <dl className="space-y-3">
+            <div><dt>Kode alasan</dt><dd className="font-mono">{item.reviewCode || '—'}</dd></div>
+            <div><dt>Kunci sinkron</dt><dd className="font-mono">{item.idempotencyKey}</dd></div>
+            {item.lastError && item.lastError !== item.reviewReason && <div><dt>Error terakhir</dt><dd>{item.lastError}</dd></div>}
           </dl>
-          <pre className="text-[11px] bg-ink-900 text-paper-0 rounded-xl p-3 overflow-x-auto max-h-64">
+          <pre tabIndex={0} aria-label="Data dari tablet" className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-ink-900 p-4 text-xs text-paper-0">
             {JSON.stringify(item.payload, null, 2)}
           </pre>
         </div>
@@ -51,75 +46,123 @@ function TechnicalDetails({ item }: { item: SyncReviewItem }) {
   )
 }
 
-function TechRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-[10px] font-black text-ink-500 uppercase tracking-wider">{label}</dt>
-      <dd className="text-ink-900 font-mono break-all">{value}</dd>
-    </div>
-  )
+// A heartbeat can update the times without invalidating a note. A different reason or payload needs a fresh review.
+function sameReview(a: SyncReviewItem, b: SyncReviewItem) {
+  return a.outletId === b.outletId && a.capturedOutletId === b.capturedOutletId && a.type === b.type &&
+    a.reviewCode === b.reviewCode && a.reviewReason === b.reviewReason && a.appliedOnServer === b.appliedOnServer &&
+    a.ownerUserId === b.ownerUserId && a.resolvedAt === b.resolvedAt && JSON.stringify(a.payload) === JSON.stringify(b.payload)
 }
 
-function DetailBody({ item, onResolved }: { item: SyncReviewItem; onResolved: () => void }) {
+export function SyncReviewDetail({ item, current, loadError, onRetry, onClose, onResolved }: Props) {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const payload = (item.payload ?? {}) as Record<string, unknown>
+  const pending = useRef(false)
+  const ask = useConfirm()
   const trimmed = note.trim()
+  const length = [...trimmed].length
+  const dirty = !!note
+  const changed = !current || !sameReview(item, current)
+  const blocked = changed || loadError || !!item.resolvedAt
+  if (confirming && blocked) setConfirming(false)
+  const lastReported = current?.lastReportedAt ?? item.lastReportedAt
+  const moved = item.capturedOutletName && item.capturedOutletId !== item.outletId
+  const summary = payloadSummary(item.type, item.payload ?? {})
+  const reason = refundReviewLabel(item.reviewReason) ?? item.reviewReason
+  const reference = item.payload?.orderNumber ?? item.payload?.transferId
+  const title = `${typeLabel(item.type)} · ${item.outletName}`
+  const mayLeave = async () => !pending.current && (!dirty || (await ask({
+    title: 'Buang catatan?', consequence: 'Catatan penyelesaian belum disimpan dan akan hilang.',
+    confirmLabel: 'Buang catatan', cancelLabel: 'Lanjut edit', tone: 'danger',
+  })).confirmed)
+  useUnsavedChanges(dirty || saving, mayLeave)
 
   const resolve = async () => {
-    if (!trimmed || trimmed.length > NOTE_MAX) return
+    if (pending.current || blocked || !trimmed || length > NOTE_MAX) return
+    pending.current = true
     setSaving(true)
     setError(null)
     try {
-      await api.resolveSyncReviewItem(item.idempotencyKey, trimmed)
+      const result = await api.resolveSyncReviewItem(item.idempotencyKey, trimmed)
       window.dispatchEvent(new Event(SYNC_REVIEW_CHANGED))
-      onResolved()
+      onResolved(result, trimmed)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menyelesaikan item')
+      setError(e instanceof Error ? e.message : 'Gagal menyelesaikan item.')
     } finally {
+      pending.current = false
       setSaving(false)
     }
   }
 
   return (
-    <div className="space-y-4">
-      {item.appliedOnServer && <Badge tone="success">Sudah masuk ke server</Badge>}
-      <dl className="grid grid-cols-2 gap-3 text-xs">
-        {payloadSummary(item.type, payload).map(([k, v]) => (
-          <div key={k}>
-            <dt className="text-[10px] font-black text-ink-500 uppercase tracking-wider">{k}</dt>
-            <dd className="text-ink-900 font-semibold break-words">{v}</dd>
+    <SlideOver open docked title={title} dirty={dirty && !saving} onClose={() => { if (!pending.current) onClose() }}
+      footer={
+        <div className="space-y-3">
+          {loadError && <MessageStrip tone="error">Data terbaru gagal dimuat. <Button variant="secondary" onClick={onRetry}>Coba lagi</Button></MessageStrip>}
+          {!loadError && changed && !item.resolvedAt && <MessageStrip tone="warning">Item berubah atau keluar dari daftar. Periksa kembali dari daftar terbaru.</MessageStrip>}
+          <SlideOver.Footer>
+            <Button variant="secondary" disabled={saving} onClick={async () => { if (await mayLeave()) onClose() }}>{item.resolvedAt ? 'Kembali' : 'Batal'}</Button>
+            {!item.resolvedAt && <Button disabled={blocked || !trimmed || length > NOTE_MAX} loading={saving}
+              onClick={() => { setError(null); setConfirming(true) }}>Tandai selesai</Button>}
+          </SlideOver.Footer>
+        </div>
+      }>
+      <div className="sync-detail space-y-5 text-sm">
+        {item.appliedOnServer && <MessageStrip tone="success">Sudah masuk ke server</MessageStrip>}
+        <MessageStrip tone={item.resolvedAt ? 'info' : 'warning'} title={reasonLabel(item.reviewCode)}>
+          {reason || 'Server tidak memberikan keterangan tambahan.'}
+        </MessageStrip>
+        {item.resolvedAt && (
+          <section className="sync-resolution space-y-2 rounded-md p-4">
+            <h3>Catatan penyelesaian</h3>
+            <p className="whitespace-pre-wrap">{item.resolutionNote}</p>
+            <p className="text-ink-700">{item.resolvedByName || '—'} · {fmtWib(item.resolvedAt)} WIB</p>
+          </section>
+        )}
+        {summary.length > 0 && <section className="space-y-3">
+          <h3>Rincian aktivitas</h3>
+          <dl className="sync-facts">
+            {summary.map(([label, value]) => (
+              <div key={label} className={label === 'Barang' || label === 'Pengganti' ? 'col-span-full' : undefined}>
+                <dt>{label}</dt><dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>}
+        <section className="space-y-3 border-t border-paper-2 pt-4">
+          <h3>Riwayat tablet</h3>
+          <dl className="sync-facts">
+            <div><dt>Kasir</dt><dd>{item.ownerName || '—'}</dd></div>
+            <div><dt>Dilaporkan oleh</dt><dd>{current?.reportedByName || item.reportedByName || '—'}</dd></div>
+            <div><dt>Dibuat di tablet</dt><dd>{fmtWib(item.clientCreatedAt)} WIB</dd></div>
+            <div><dt>Outlet asal</dt><dd>{moved ? item.capturedOutletName : item.outletName}</dd></div>
+            <div><dt>Laporan pertama</dt><dd>{fmtWib(item.firstReportedAt)} WIB</dd></div>
+            <div><dt>Laporan terakhir</dt><dd>{fmtWib(lastReported)} WIB</dd></div>
+          </dl>
+          {!item.resolvedAt && isStale(lastReported) && <p className="text-warn-strong">Tablet belum melaporkan item ini lagi selama lebih dari 3 hari.</p>}
+        </section>
+        {!item.resolvedAt && (
+          <div className="border-t border-paper-2 pt-4">
+            <Textarea label={<>Catatan penyelesaian <span aria-hidden="true" className="text-danger">*</span></>} required
+              aria-label="Catatan penyelesaian" value={note} rows={3} readOnly={saving || changed}
+              placeholder="Jelaskan pemeriksaan dan tindakan yang dilakukan"
+              onFocus={e => e.currentTarget.scrollIntoView({ block: 'nearest' })}
+              onChange={e => setNote(e.target.value)}
+              hint={`${length} dari ${NOTE_MAX} karakter`}
+              error={length > NOTE_MAX ? 'Gunakan maksimal 500 karakter.' : dirty && !length ? 'Isi catatan penyelesaian.' : undefined} />
           </div>
-        ))}
-        <div>
-          <dt className="text-[10px] font-black text-ink-500 uppercase tracking-wider">Dibuat (menurut tablet)</dt>
-          <dd className="text-ink-900 font-semibold">{fmtWib(item.clientCreatedAt)}</dd>
-        </div>
-        <div>
-          <dt className="text-[10px] font-black text-ink-500 uppercase tracking-wider">Kasir</dt>
-          <dd className="text-ink-900 font-semibold">{item.ownerName ?? '—'}</dd>
-        </div>
-      </dl>
-      <p className="text-xs text-ink-700">
-        <span className="font-bold">Alasan server:</span> {refundReviewLabel(item.reviewReason) ?? item.reviewReason ?? '—'}
-      </p>
-      <TechnicalDetails item={item} />
-      {item.resolvedAt ? (
-        <p className="text-sm text-ink-700">
-          Diselesaikan oleh <b>{item.resolvedByName ?? '—'}</b> · {fmtWib(item.resolvedAt)}<br />{item.resolutionNote}
-        </p>
-      ) : (
-        <div className="space-y-2 border-t border-paper-2 pt-4">
-          <Textarea label="Catatan penyelesaian" aria-label="Catatan penyelesaian" value={note} maxLength={NOTE_MAX}
-            onChange={(e) => setNote(e.target.value)}
-            hint="Item akan dihapus dari tablet saat tablet terhubung berikutnya. Perbaikan (mis. refund manual) dilakukan terpisah."
-            error={error ?? undefined} />
-          <div className="flex justify-end">
-            <Button onClick={() => void resolve()} disabled={!trimmed || saving}>Tandai selesai</Button>
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+        <TechnicalDetails item={item} />
+      </div>
+      <ConfirmDialog open={confirming && !blocked} title="Tandai item selesai?"
+        consequence={<span className="block space-y-3">
+          <strong className="block">{title}{typeof reference === 'string' && ` · ${reference}`}</strong>
+          <span className="block max-h-36 overflow-y-auto whitespace-pre-wrap">{trimmed}</span>
+          <span className="block">Item akan dihapus dari antrean tablet saat terhubung kembali. Perbaikan transaksi dilakukan terpisah.</span>
+        </span>}
+        initialFocus="cancel" cancelLabel="Periksa lagi" confirmLabel="Ya, selesaikan" busy={saving} error={error}
+        onCancel={() => { if (!pending.current) setConfirming(false) }} onConfirm={resolve} />
+    </SlideOver>
   )
 }

@@ -41,8 +41,8 @@ export function Button({
     <button type="button"
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center font-bold rounded-xl transition-all',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong/50',
+        'inline-flex max-lg:min-h-11 items-center justify-center font-semibold rounded-md transition-colors',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900',
         'disabled:cursor-not-allowed',
         VARIANT[variant],
         SIZE[size],

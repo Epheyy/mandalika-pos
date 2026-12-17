@@ -1,0 +1,49 @@
+.review-queue { overflow-wrap: anywhere }
+.review-queue > .surface-card { container: queue / inline-size }
+.review-queue > .surface-card > div:first-child > div { padding: 1rem 1.25rem }
+.review-queue > .surface-card h2 { font-size: 1rem; font-weight: 600 }
+.review-queue > .surface-card :is(th,td) { padding-inline: .875rem }
+.review-queue > .surface-card tbody button { min-height: 2.25rem }
+.review-queue > .surface-card tbody button:hover { text-decoration: underline }
+.review-queue :is(button,select,textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.review-queue nav { flex-wrap: wrap }
+.queue-filters [role=search] { padding: 0; background: transparent; border: none; box-shadow: none; gap: 1rem }
+.queue-filters [data-field-above] { flex: 1 1 13rem; max-width: 22rem; min-width: 0; gap: .375rem }
+.review-queue label { font-weight: 500; font-size: .875rem }
+.queue-filters div:has(> select) { padding: 0; background: transparent; height: auto }
+.review-queue :is(select,textarea) {
+  border: 1px solid var(--primary); border-radius: var(--radius); color: var(--foreground);
+  padding-inline: .75rem; background: var(--card); font-size: .875rem; font-weight: 400;
+}
+.queue-filters select { width: 100%; height: 2.5rem }
+.review-queue textarea[aria-invalid=true] { border-color: var(--color-danger) }
+.queue-filters button { min-height: 2.5rem }
+.queue-mobile-filters { display: none }
+.review-queue > .bo-docked { margin: 0 }
+.review-queue .bo-docked > [role=dialog] > .overflow-y-auto { container: review / inline-size }
+.review-queue > .surface-card [data-col-label]::before {
+  color: var(--muted-foreground); font-size: .75rem; font-weight: 400;
+}
+@container queue (width >= 57rem) {
+  .review-queue > .surface-card :is(td,th) + :is(th,td) { border-inline-start: 1px solid var(--border) }
+  .review-queue > .surface-card th { font-weight: 600; letter-spacing: .035em; overflow-wrap: normal }
+}
+@container queue (width < 57rem) {
+  .review-queue > .surface-card :is(table,tbody) { display: block }
+  .review-queue > .surface-card thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .review-queue > .surface-card tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding: 1rem }
+  .review-queue > .surface-card table tr td { display: block; padding: 0; text-align: left }
+  .review-queue > .surface-card tr td:first-child { grid-column: 1 / -1 }
+  .review-queue > .surface-card td[data-col-label]:not(:first-child)::before { display: block; content: attr(data-col-label); margin-bottom: .125rem }
+}
+@media (max-width: 64rem) {
+  .review-queue :is(button,select), .review-queue > .surface-card tbody button { min-height: 2.75rem; min-width: 2.75rem }
+}
+@media (max-width: 639px) {
+  .review-queue { padding: 1rem }
+  .queue-filters { display: none }
+  .queue-mobile-filters { display: flex; gap: .75rem; align-items: center; justify-content: space-between }
+  .queue-filter-toggle { flex-shrink: 0 }
+  .review-queue > .surface-card > div:first-child > div { padding: .875rem 1rem }
+
+}

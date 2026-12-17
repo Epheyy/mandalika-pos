@@ -21,8 +21,8 @@ export function IconButton({ tone = 'default', label, className, children, ...re
       aria-label={label}
       title={label}
       className={cn(
-        // 36 px touch target (plan 2.2).
-        'inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors flex-shrink-0',
+        // Desktop toolbar size, with a larger target on touch layouts.
+        'inline-flex h-9 w-9 max-lg:size-11 items-center justify-center rounded-xl text-ink-500 transition-colors flex-shrink-0',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong/50',
         TONE[tone],
         className,

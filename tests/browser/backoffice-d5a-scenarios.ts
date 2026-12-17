@@ -28,9 +28,9 @@ async function mockApi(page: ScenarioPage) {
       calls.codeReport.push(url.searchParams)
       const pageNo = Number(url.searchParams.get('page') ?? 1)
       const limit = Number(url.searchParams.get('limit') ?? 50)
-      const data = Array.from({ length: limit }, (_, i) => ({
-        code: `KODE-${pageNo}-${i + 1}`, promotionName: 'Promo D5', redemptions: 2, valueGiven: 10000, remaining: 5, status: 'aktif',
-      }))
+      const data = Array.from({ length: 120 }, (_, i) => ({
+        code: `KODE-${Math.floor(i / 50) + 1}-${i % 50 + 1}`, promotionName: 'Promo D5', redemptions: 2, valueGiven: 10000, usageCount: 45, usageLimit: 50, remaining: 5, status: 'aktif',
+      })).slice((pageNo - 1) * limit, pageNo * limit)
       return route.fulfill({ json: { summary: { totalRedemptions: 240, totalValue: 1200000, distinctCodes: 120 }, data, meta: { total: 120, page: pageNo, limit } } })
     }
     if (path.endsWith('/custom-roles') && request.method() === 'GET') {
@@ -59,14 +59,14 @@ export const reportPagerFlow = async (page: ScenarioPage) => {
 
   await page.getByRole('button', { name: /Berikutnya/ }).click()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^2$/ }).waitFor()
-  await page.getByRole('cell', { name: 'KODE-2-1', exact: true }).waitFor()
+  await page.getByRole('button', { name: /^KODE-2-1 / }).waitFor()
   check(/hal=2/.test(await hashOf(page)), `page 2 is in the URL, got ${await hashOf(page)}`)
   check(calls.codeReport.some((q) => q.get('page') === '2' && q.get('limit') === '50'), 'page 2 asks for page=2 limit=50')
   results.push({ step: 'next-page' })
 
   await page.reload()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^2$/ }).waitFor()
-  await page.getByRole('cell', { name: 'KODE-2-1', exact: true }).waitFor()
+  await page.getByRole('button', { name: /^KODE-2-1 / }).waitFor()
   results.push({ step: 'reload-keeps-page' })
 
   // leave the report and come Back: the page is still 2
@@ -78,6 +78,20 @@ export const reportPagerFlow = async (page: ScenarioPage) => {
   await page.goBack()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^2$/ }).waitFor()
   check(/hal=2/.test(await hashOf(page)), `Back keeps page 2, got ${await hashOf(page)}`)
+  const opener = page.getByRole('button', { name: /^KODE-2-1 / })
+  await opener.click()
+  const detail = page.getByRole('dialog', { name: 'Detail kode diskon' })
+  await detail.getByText('45', { exact: true }).waitFor()
+  const href = await detail.getByRole('link', { name: 'Lihat di menu Promosi' }).getAttribute('href')
+  check(href === '#/promosi/kode?q=KODE-2-1', 'opens the matching code in Promosi')
+  await page.keyboard.press('Escape')
+  await detail.waitFor({ state: 'detached' })
+  check(await opener.evaluate(el => el === document.activeElement), 'focus returns to the code')
+  await page.getByRole('searchbox', { name: 'Cari kode atau promosi' }).fill('kode-3-20')
+  await page.getByRole('button', { name: /KODE-3-20/ }).waitFor()
+  check(!/hal=2/.test(await hashOf(page)), 'search resets paging and includes the last code')
+  await page.getByLabel('Status saat ini').selectOption('nonaktif')
+  await page.getByText('Tidak ada kode yang sesuai dengan filter').waitFor()
   results.push({ step: 'back-keeps-page' })
   return results
 }

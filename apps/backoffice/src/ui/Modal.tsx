@@ -86,6 +86,7 @@ function ModalBody({
       <button
         type="button"
         aria-label="Tutup"
+        title="Tutup"
         tabIndex={-1}
         className="absolute inset-0 bg-ink-900/40"
         onClick={requestClose}
@@ -109,6 +110,7 @@ function ModalBody({
               onClick={requestClose}
               className="p-2 hover:bg-paper-1 rounded-xl flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
               aria-label="Tutup"
+              title="Tutup"
             >
               <X className="w-5 h-5 text-ink-700" aria-hidden="true" />
             </button>

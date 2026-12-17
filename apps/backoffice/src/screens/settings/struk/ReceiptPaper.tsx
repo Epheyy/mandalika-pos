@@ -34,7 +34,7 @@ export function ReceiptPaper({ layout, graphics = true }: ReceiptPaperProps) {
       data-cols={cols}
       aria-label={`Pratinjau struk ${layout.paperWidth}mm`}
       className="mx-auto max-w-full overflow-x-auto bg-white px-3 pt-3.5 pb-5 shadow-[0_10px_26px_rgba(20,24,40,0.14)]"
-      style={{ width: `calc(${cols}ch + 1.5rem)`, fontFamily: '"Courier New", ui-monospace, monospace', fontSize: '11px', lineHeight: 1.35, color: '#111' }}
+      style={{ width: `calc(${cols}ch + 1.5rem)`, fontFamily: '"Courier New", ui-monospace, monospace', fontSize: 'var(--slip-font, 12px)', lineHeight: 1.35, color: '#111' }}
     >
       {lines === null ? (
         <p role="alert" className="whitespace-normal text-xs font-bold text-danger">Pratinjau tidak bisa dibuat: ada blok wajib yang hilang.</p>
@@ -68,14 +68,14 @@ function PaperLine({ line: l, dots }: { line: PreviewLine; dots: number }) {
         >
           QR
         </div>
-        <div className="whitespace-normal break-all text-[9px] leading-tight">{l.data}</div>
+        <div className="whitespace-normal break-all text-xs leading-tight">{l.data}</div>
       </div>
     )
   }
   return (
     <div
       className={`${ALIGN[l.align]} ${l.bold ? 'font-bold' : ''} whitespace-pre`}
-      style={l.large ? { fontSize: '22px', lineHeight: 1.2, fontWeight: 700 } : undefined}
+      style={l.large ? { fontSize: '2em', lineHeight: 1.2, fontWeight: 700 } : undefined}
     >
       {l.text === '' ? ' ' : l.text}
     </div>

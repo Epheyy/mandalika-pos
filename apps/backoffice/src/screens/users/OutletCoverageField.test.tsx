@@ -25,6 +25,8 @@ describe('OutletCoverageField', () => {
     const html = render('manager', { mode: 'specific', homeId: 'b', outletIds: ['b'] })
     expect(html).toContain('Outlet tertentu')
     expect(html).toContain('Outlet utama')
+    expect(html).toContain('1 dari 2 dipilih')
+    expect(html).toContain('aria-label="Cari outlet"')
     expect(html.match(/<option/g)).toHaveLength(1)
   })
   it('manager with no choice shows the error; All hides the checklist', () => {

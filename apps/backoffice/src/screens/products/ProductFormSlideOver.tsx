@@ -69,13 +69,14 @@ export function ProductFormSlideOver({
     <SlideOver
       open
       onClose={onClose}
+      docked
       width="lg"
       // Unsaved changes are guarded by the screen (one question for ×, Escape, Back and the sidebar), not by the panel.
       dirty={false}
       title={editing ? 'Ubah produk' : 'Tambah produk'}
       subtitle={erpLinked ? (
         <>
-          {editing && form.name.trim() && <>{form.name.trim()} · </>}Dari ERP{form.erpGroupKey && <span className="ml-1 font-mono text-[10px] text-ink-700">({form.erpGroupKey})</span>}
+          {editing && form.name.trim() && <>{form.name.trim()} · </>}Dari ERP{form.erpGroupKey && <span className="ml-1 font-mono text-xs text-ink-700">({form.erpGroupKey})</span>}
         </>
       ) : (editing && form.name.trim() ? form.name.trim() : undefined)}
       errorSummary={errors.map((e) => ({ fieldId: e.fieldId, label: e.label }))}
@@ -93,19 +94,19 @@ export function ProductFormSlideOver({
       {load === 'loading' && <p className="text-sm text-ink-700">Memuat produk…</p>}
       {(load === 'missing' || load === 'failed') && <p role="alert" className="text-sm text-danger">{loadError}</p>}
       {ready && (
-        <div className="space-y-5">
+        <div className="product-editor space-y-5">
           {catalogueLocked && <CatalogueLockedNote />}
-          <Field label={`Foto Produk (maks ${MAX_IMAGES}, foto pertama = utama)`}>
+          <Field label={`Foto produk (maks. ${MAX_IMAGES}, foto pertama menjadi foto utama)`}>
             <div className="flex flex-wrap gap-2">
               {form.images.map((url, i) => (
                 <div key={url} className="relative w-20 h-20 rounded-2xl overflow-hidden border border-paper-2 group">
                   <img src={url} alt="" className="w-full h-full object-cover" />
                   {i === 0 && (
-                    <span className="absolute top-0 left-0 bg-brand-strong text-on-brand text-[9px] font-bold px-1 rounded-br-lg">Utama</span>
+                    <span className="absolute top-0 left-0 bg-brand-strong text-on-brand text-xs font-bold px-1 rounded-br-lg">Utama</span>
                   )}
                   <div className="absolute inset-0 bg-ink-900/40 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center justify-center gap-1 transition">
                     {!catalogueLocked && i !== 0 && (
-                      <button type="button" onClick={() => makeMainImage(i)} title="Jadikan utama" className="text-on-brand text-[10px] font-bold bg-brand-strong px-1.5 py-0.5 rounded">
+                      <button type="button" onClick={() => makeMainImage(i)} title="Jadikan utama" className="text-on-brand text-xs font-bold bg-brand-strong px-1.5 py-0.5 rounded">
                         Utama
                       </button>
                     )}
@@ -120,11 +121,11 @@ export function ProductFormSlideOver({
               {!catalogueLocked && form.images.length < MAX_IMAGES && (
                 <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="w-20 h-20 rounded-2xl border-2 border-dashed border-paper-2 flex flex-col items-center justify-center text-ink-700 hover:border-brand-strong hover:text-brand-strong disabled:opacity-50">
                   {uploading ? (
-                    <span className="text-[10px]">...</span>
+                    <span className="text-xs">...</span>
                   ) : (
                     <>
                       <Upload className="w-5 h-5" />
-                      <span className="text-[10px] mt-0.5">Tambah</span>
+                      <span className="text-xs mt-0.5">Tambah</span>
                     </>
                   )}
                 </button>
@@ -144,11 +145,11 @@ export function ProductFormSlideOver({
           <div className="flex items-center justify-between gap-4 rounded-xl border border-paper-2 px-4 py-3">
             <div>
               <p aria-hidden="true" className="text-sm font-bold text-ink-900">Aktif</p>
-              <p className="text-xs text-ink-700">Tampil di POS saat tablet sinkron berikutnya</p>
+              <p className="text-xs text-ink-700">{form.isActive ? 'Tampil di POS setelah sinkronisasi berikutnya.' : 'Disembunyikan dari POS setelah sinkronisasi berikutnya.'}</p>
             </div>
             <Switch checked={form.isActive} onChange={(isActive) => setForm((f) => ({ ...f, isActive }))} label="Produk Aktif" disabled={catalogueLocked} />
           </div>
-          <div className="flex gap-6 flex-wrap items-center">
+          <div className="flex gap-x-6 gap-y-1 flex-wrap items-center">
             {(['isFeatured', 'sellable'] as const).map((k) => (
               <label key={k} className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={form[k]} disabled={catalogueLocked} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.checked }))} className="w-4 h-4 accent-brand-strong" />

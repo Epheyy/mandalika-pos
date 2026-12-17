@@ -1,5 +1,3 @@
-import { format, parseISO } from 'date-fns'
-import { id } from 'date-fns/locale'
 import { SYNC_REVIEW_REASON } from '../../lib/labels/review'
 import { methodLabel } from '../../lib/splitPayment'
 import { voidModeLabel, voidReasonLabel } from '../../lib/labels/void'
@@ -91,15 +89,7 @@ export function isStale(lastReportedAt: string, now: number = Date.now()): boole
   return now - Date.parse(lastReportedAt) > STALE_AFTER_MS
 }
 
-/** Browser-local time; the backoffice runs in WIB (same convention as ErrorLogs). */
-export function fmtWib(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    return format(parseISO(iso), 'dd MMM yyyy HH:mm', { locale: id })
-  } catch {
-    return iso
-  }
-}
+export { fmtWib } from '../../lib/fmtWib'
 
 const idr = (n: unknown) =>
   typeof n === 'number' ? n.toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }) : '—'
@@ -159,7 +149,7 @@ export function payloadSummary(type: string, p: Record<string, unknown>): Array<
         ['Struk', str(p.orderNumber)],
         ['Barang', refundItemsLine(p.items)],
         [p.refundAmount != null ? 'Jumlah diklaim tablet' : 'Jumlah', idr(p.refundAmount ?? p.total)],
-        ['Metode', str(p.paymentMethod)],
+        ['Metode', typeof p.paymentMethod === 'string' && p.paymentMethod.trim() ? methodLabel(p.paymentMethod) : '—'],
         ...(typeof p.payoutMethod === 'string' && p.payoutMethod.trim() ? [['Dikembalikan lewat', methodLabel(p.payoutMethod)] as [string, string]] : []),
         ['Alasan', str(p.reason)],
       ]

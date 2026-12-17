@@ -42,3 +42,39 @@ export function agoText(iso: string | null | undefined, now: Date): string {
   if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)} jam lalu`
   return `${Math.floor(diff / DAY_MS)} hari lalu`
 }
+
+export const DEVICE_FILTERS = [
+  { id: 'all', label: 'Semua' },
+  { id: 'needs_apk', label: 'Perlu APK baru' },
+  { id: 'behind', label: 'Tertinggal' },
+  { id: 'unreported', label: 'Belum dilaporkan' },
+  { id: 'up_to_date', label: 'Terbaru' },
+  { id: 'inactive', label: 'Tidak aktif' },
+] as const
+
+export type DeviceFilter = (typeof DEVICE_FILTERS)[number]['id']
+
+/** The same mutually exclusive buckets drive counts and rows. Do not sort the server's priority order. */
+export function groupDevices(devices: PosDevice[]) {
+  const groups: Record<DeviceFilter, PosDevice[]> = {
+    all: devices, needs_apk: [], behind: [], unreported: [], up_to_date: [], inactive: [],
+  }
+  for (const d of devices) groups[d.active ? d.status : 'inactive'].push(d)
+  return groups
+}
+
+export function deviceExplanation(d: PosDevice): string {
+  if (!d.active) return 'Tidak ada kontak dalam 7 hari terakhir. Tablet ini tidak masuk hitungan tablet aktif.'
+  switch (d.status) {
+    case 'needs_apk':
+      return 'Rilis aplikasi yang lebih baru memerlukan APK baru. Periksa pemasangan APK pada tablet ini.'
+    case 'behind':
+      return 'Pembaruan aplikasi tersedia untuk APK yang terpasang. Periksa pembaruan di tablet ini.'
+    case 'unreported':
+      return d.appVersion != null || d.nativeVersionCode != null
+        ? 'Versi yang tersimpan berasal dari laporan sebelumnya. Versi saat ini belum dapat dipastikan.'
+        : 'Tablet belum melaporkan versi aplikasi dan APK secara lengkap.'
+    case 'up_to_date':
+      return 'Tidak ada pembaruan aplikasi yang tersedia untuk tablet ini.'
+  }
+}

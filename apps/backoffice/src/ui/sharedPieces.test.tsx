@@ -110,13 +110,13 @@ describe('FilterBar labelPosition', () => {
 describe('ListTitle', () => {
   it('formats the count with id-ID grouping and shows description and actions', () => {
     const html = renderToStaticMarkup(<ListTitle title="Pelanggan" count={1250} description="Semua outlet" actions={<a href="#k">Kelola segmen</a>} />)
-    expect(html).toContain('<h3')
+    expect(html).toContain('<h2')
     expect(html).toContain('Pelanggan (1.250)')
     expect(html).toContain('Semua outlet')
     expect(html).toContain('Kelola segmen')
   })
   it('omits the count when not given', () => {
-    expect(renderToStaticMarkup(<ListTitle title="Pelanggan" />)).toContain('>Pelanggan</h3>')
+    expect(renderToStaticMarkup(<ListTitle title="Pelanggan" />)).toContain('>Pelanggan</h2>')
   })
 })
 
@@ -171,15 +171,15 @@ describe('DataTable title row', () => {
 
   it('without title keeps the Kolom-only row', () => {
     const html = renderToStaticMarkup(<DataTable {...base} />)
-    expect(html).not.toContain('<h3')
+    expect(html).not.toContain('<h2')
     expect(html).toContain('Kolom')
     expect(html).toContain('<caption class="sr-only">Daftar</caption>')
   })
   it('with title renders the title row and moves Kolom into it', () => {
     const html = renderToStaticMarkup(<DataTable {...base} title="Produk" titleCount={1250} titleActions={<a href="#s">Kelola segmen</a>} />)
-    expect(html).toContain('<h3')
+    expect(html).toContain('<h2')
     expect(html).toContain('Produk (1.250)')
-    expect(html.indexOf('<h3')).toBeLessThan(html.indexOf('Kolom'))
+    expect(html.indexOf('<h2')).toBeLessThan(html.indexOf('Kolom'))
     expect(html.indexOf('Kelola segmen')).toBeLessThan(html.indexOf('Kolom'))
     expect(html.match(/Kolom</g)?.length).toBe(1)
     expect(html).toContain('<caption class="sr-only">Daftar</caption>')

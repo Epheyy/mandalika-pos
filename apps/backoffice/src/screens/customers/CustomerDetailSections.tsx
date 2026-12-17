@@ -3,10 +3,14 @@ import { format, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import { orderTimeLabels } from '../orderTimes'
 import {
-  Edit2, Trash2, Phone, Mail, Star, ShoppingBag,
-  ChevronDown, ChevronUp, Cake, CalendarHeart, Tag,
+  Edit2, Trash2, ShoppingBag,
+  ChevronDown, ChevronUp, X, Plus,
 } from 'lucide-react'
 import { TableSkeleton } from '../../components/Skeleton'
+import { CustomerAvatar } from './CustomerAvatar'
+import { StatTiles } from '../../ui/StatTiles'
+import { formatCount } from '../../lib/countLabel'
+import { wrapMoney } from '../../ui/wrapMoney'
 import { BRAND } from '../../lib/brand'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -30,24 +34,22 @@ interface DetailHeaderProps {
 
 export function DetailHeader({ customer: c, onEdit, onDelete }: DetailHeaderProps) {
   return (
-    <div className="flex items-start justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-paper-1 flex items-center justify-center flex-shrink-0">
-          <span className="text-xl font-black text-brand-strong">{c.name.charAt(0).toUpperCase()}</span>
-        </div>
+        <CustomerAvatar name={c.name} large />
         <div>
-          <h1 className="text-2xl font-black text-ink-900">{c.name}</h1>
+          <h1 className="text-2xl font-bold text-ink-900">{c.name}</h1>
           {c.segment && (
-            <span className={`inline-block mt-1 px-2.5 py-1 text-xs font-bold rounded-full border ${tagChipClasses(c.segment.color)}`}>{c.segment.name}</span>
+            <span className={`inline-block mt-1 mr-1 px-2.5 py-1 text-xs font-bold rounded-full border ${tagChipClasses(c.segment.color)}`}>{c.segment.name}</span>
           )}
           {(() => {
             const db = daysUntilRecurrence(c.birthday)
             const da = daysUntilRecurrence(c.anniversary)
             const soon: string[] = []
-            if (db !== null && db <= 30) soon.push(`🎂 Ulang tahun ${db === 0 ? 'hari ini' : `dalam ${db} hari`}`)
-            if (da !== null && da <= 30) soon.push(`💍 Hari jadi ${da === 0 ? 'hari ini' : `dalam ${da} hari`}`)
+            if (db !== null && db <= 30) soon.push(`Ulang tahun ${db === 0 ? 'hari ini' : `dalam ${db} hari`}`)
+            if (da !== null && da <= 30) soon.push(`Hari jadi ${da === 0 ? 'hari ini' : `dalam ${da} hari`}`)
             return soon.map((s) => (
-              <span key={s} className="inline-block mt-1 ml-1 px-2.5 py-1 text-xs font-bold rounded-full border bg-warn-bg text-warn-strong border-warn/30">{s}</span>
+              <span key={s} className="inline-block mt-1 mr-1 px-2.5 py-1 text-xs font-bold rounded-full border bg-warn-bg text-warn-strong border-warn/30">{s}</span>
             ))
           })()}
         </div>
@@ -71,42 +73,40 @@ interface ProfileCardProps {
 
 export function ProfileCard({ customer: c, allTags, cTags, tagBusy, toggleTag, onManageTags }: ProfileCardProps) {
   return (
-    <Card className="p-5 space-y-3 lg:col-span-1">
-      <h3 className="font-black text-ink-900 text-sm">Profil</h3>
-      <div className="flex items-center gap-2 text-sm text-ink-700"><Phone className="w-4 h-4 text-ink-500" /> {c.phone}</div>
-      <div className="flex items-center gap-2 text-sm text-ink-700"><Mail className="w-4 h-4 text-ink-500" /> {c.email || '—'}</div>
-      <div className="flex items-center gap-2 text-sm text-ink-700"><Cake className="w-4 h-4 text-ink-500" /> Ulang Tahun: {fmtDate(c.birthday)}</div>
-      <div className="flex items-center gap-2 text-sm text-ink-700"><CalendarHeart className="w-4 h-4 text-ink-500" /> Hari Jadi: {fmtDate(c.anniversary)}</div>
-      <div className="pt-2 border-t border-paper-2">
-        <p className="text-xs font-bold text-ink-500 mb-1">Catatan</p>
-        <p className="text-sm text-ink-700 whitespace-pre-wrap">{c.notes || '—'}</p>
-      </div>
-      {/* Tags (SP-CRM-4) */}
-      <div className="pt-2 border-t border-paper-2 space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="flex items-center gap-1.5 text-xs font-bold text-ink-500"><Tag className="w-3.5 h-3.5" /> Tag</p>
-          <button type="button" className="text-xs font-bold text-brand-strong" onClick={onManageTags}>Kelola</button>
+    <Card className="min-w-0 text-sm">
+      <h2 className="border-b border-paper-2 px-5 py-4 text-base font-semibold">Profil</h2>
+      <dl className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-1">
+        {[
+          ['Nomor telepon', c.phone], ['Email', c.email], ['Ulang tahun', fmtDate(c.birthday)],
+          ['Hari jadi', fmtDate(c.anniversary)], ['Catatan', c.notes],
+        ].map(([label, text]) => (
+          <div key={label} className="last:col-span-full">
+            <dt className="text-[13px] text-ink-700">{label}</dt>
+            <dd className="mt-0.5 whitespace-pre-wrap font-medium">{text || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      <section className="border-t border-paper-2 p-5 pt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="font-semibold">Tag pelanggan</h3>
+          <Button size="sm" variant="ghost" onClick={onManageTags}>Kelola tag</Button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {cTags.map((t) => (
-            <span key={t.id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border ${tagChipClasses(t.color)}`}>
-              {t.name}
-              <button type="button" aria-label={`Lepas ${t.name}`} disabled={tagBusy} onClick={() => void toggleTag(t.id)} className="hover:opacity-70 disabled:opacity-40">×</button>
-            </span>
+        <div className="flex flex-wrap gap-2">
+          {cTags.map(t => (
+            <button type="button" key={t.id} aria-label={`Lepas ${t.name}`} disabled={tagBusy} onClick={() => toggleTag(t.id)}
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-paper-2 bg-paper-1 px-2.5 font-medium disabled:opacity-50">
+              {t.name}<X size={14} aria-hidden />
+            </button>
           ))}
-          {allTags.flatMap((t) =>
-            cTags.some((ct) => ct.id === t.id)
-              ? []
-              : [
-                  <button key={t.id} type="button" disabled={tagBusy} onClick={() => void toggleTag(t.id)}
-                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-dashed ${tagChipClasses(t.color)} opacity-50 hover:opacity-100 disabled:opacity-30`}>
-                    + {t.name}
-                  </button>,
-                ],
-          )}
-          {allTags.length === 0 && <span className="text-xs text-ink-500 italic">Belum ada tag — klik Kelola</span>}
+          {allTags.filter(t => !cTags.some(ct => ct.id === t.id)).map(t => (
+            <button key={t.id} type="button" disabled={tagBusy} onClick={() => toggleTag(t.id)} aria-label={`Tambahkan ${t.name}`}
+              className="inline-flex min-h-9 items-center gap-1 rounded-md border border-dashed border-brand-strong px-2.5 text-brand-strong disabled:opacity-50">
+              <Plus size={14} aria-hidden />{t.name}
+            </button>
+          ))}
+          {allTags.length === 0 && !cTags.length && <p className="text-ink-700">Belum ada tag.</p>}
         </div>
-      </div>
+      </section>
     </Card>
   )
 }
@@ -118,44 +118,37 @@ interface CustomerStatsCardsProps {
 
 export function CustomerStatsCards({ customer: c, loyaltyEnabled }: CustomerStatsCardsProps) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <Card className="p-4">
-        <p className="text-xs text-ink-500 font-bold">Total Belanja</p>
-        <p className="text-lg font-black text-ink-900">{BRAND.currency.format(c.totalSpent)}</p>
-      </Card>
-      <Card className="p-4">
-        <p className="text-xs text-ink-500 font-bold">Kunjungan</p>
-        <p className="text-lg font-black text-ink-900">{c.visitCount}</p>
-      </Card>
-      {loyaltyEnabled && (
-        <Card className="p-4">
-          <p className="text-xs text-ink-500 font-bold">Poin</p>
-          <p className="flex items-center gap-1 text-lg font-black text-brand-strong"><Star className="w-4 h-4" />{c.points.toLocaleString('id-ID')}</p>
-        </Card>
-      )}
-      <Card className="p-4">
-        <p className="text-xs text-ink-500 font-bold">Kunjungan Terakhir</p>
-        <p className="text-sm font-bold text-ink-900">{fmtDate(c.lastVisit)}</p>
-      </Card>
-    </div>
+    <StatTiles label="Ringkasan pelanggan" className="report-summary customer-summary" columns={loyaltyEnabled ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}
+      tiles={[
+        { label: 'Total belanja', value: wrapMoney(BRAND.currency.format(c.totalSpent)) },
+        { label: 'Kunjungan', value: formatCount(c.visitCount) },
+        ...(loyaltyEnabled ? [{ label: 'Poin', value: formatCount(c.points) }] : []),
+        { label: 'Kunjungan terakhir', value: fmtDate(c.lastVisit) },
+      ]} />
   )
 }
 
 interface PurchaseHistoryCardProps {
+  error: string | null
+  onRetry: () => void
   orders: Order[]
   loading: boolean
   expanded: string | null
   setExpanded: (id: string | null) => void
 }
 
-export function PurchaseHistoryCard({ orders, loading, expanded, setExpanded }: PurchaseHistoryCardProps) {
+export function PurchaseHistoryCard({ orders, error, onRetry, loading, expanded, setExpanded }: PurchaseHistoryCardProps) {
   return (
     <Card className="overflow-clip">
       <div className="px-5 py-3 border-b border-paper-2 flex items-center gap-2">
-        <ShoppingBag className="w-4 h-4 text-ink-500" />
-        <h3 className="font-black text-ink-900 text-sm">Riwayat Pembelian</h3>
+        <h2 className="text-base font-semibold">Riwayat Pembelian{!loading && !error && ' (' + formatCount(orders.length) + ')'}</h2>
       </div>
-      {loading ? (
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm text-danger">
+          Riwayat pembelian gagal dimuat.
+          <Button variant="secondary" onClick={onRetry}>Coba lagi</Button>
+        </div>
+      ) : loading ? (
         <TableSkeleton />
       ) : orders.length === 0 ? (
         <EmptyState icon={<ShoppingBag />} title="Belum ada transaksi" />
@@ -166,7 +159,8 @@ export function PurchaseHistoryCard({ orders, loading, expanded, setExpanded }: 
               <div
                 role="button"
                 tabIndex={0}
-                className="px-5 py-3 flex items-center gap-3 hover:bg-paper-1 cursor-pointer"
+                aria-expanded={expanded === o.id}
+                className="customer-order flex items-center gap-3 px-4 py-4 hover:bg-paper-1 cursor-pointer"
                 onClick={() => setExpanded(expanded === o.id ? null : o.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -192,7 +186,7 @@ export function PurchaseHistoryCard({ orders, loading, expanded, setExpanded }: 
                 <div className="px-5 pb-3 bg-paper-1 border-t border-paper-2">
                   <div className="pt-3 space-y-1">
                     {o.items.map((it, i) => (
-                      <div key={`${it.productId}-${it.variantSize}-${i}`} className="flex justify-between text-sm">
+                      <div key={`${it.productId}-${it.variantSize}-${i}`} className="flex justify-between gap-3 text-sm">
                         <span className="text-ink-700">{it.productName} {it.variantSize} ×{it.quantity}</span>
                         <span className="font-bold text-ink-900">{BRAND.currency.format(it.subtotal)}</span>
                       </div>

@@ -1,6 +1,6 @@
 // Pengaturan save bar, leave guard and merge-on-save (D1-P). Synthetic API, no real backend.
 import type { ScenarioPage } from './fixture'
-import { openBackoffice, navTo, openTab, navItem } from './fixture'
+import { openBackoffice, navTo, openTab, navItem, clickTab } from './fixture'
 import { BO_SHOT_VIEWPORTS, captureShot } from './shots'
 
 const OUTLET = '00000000-0000-4000-8f6a-0000000000a1'
@@ -17,6 +17,11 @@ export const settingsGuardFlow = async (page: ScenarioPage) => {
   const results: object[] = []
   const puts: Array<Record<string, unknown>> = []
   const gets: string[] = []
+  const outlet = { id: OUTLET, name: 'MV Outlet', code: 'MV', isActive: true, timezone: 'Asia/Makassar', leadTimeDays: 7 }
+  const locationWrites: Record<string, unknown>[] = []
+  let failTabletRefresh = false
+  const tablet = { outletId: OUTLET, outletName: 'MV Outlet', nativeVersionCode: 14, lastUserName: 'Rina',
+    status: 'behind', latestVersion: '2.30.0', appVersion: 'builtin', versionSeenAt: '2026-12-15T18:00:00Z', lastSeenAt: '2026-12-15T18:00:00Z' }
   const server: Record<string, unknown> = {
     taxEnabled: true, taxRate: 11, roundingEnabled: false, roundingType: 'none', paymentMethods: METHODS,
     receipt: { headerText: 'Hai', footerText: 'Terima kasih' }, autoOpenShift: false, allowNegativeStock: true,
@@ -30,7 +35,22 @@ export const settingsGuardFlow = async (page: ScenarioPage) => {
     const req = route.request()
     const url = new URL(req.url())
     if (url.pathname.includes('/auth/')) return route.fulfill({ json: { data: { access: 'SYNTHETIC-NON-TOKEN', refresh: 'SYNTHETIC-NON-TOKEN', user } } })
-    if (url.pathname.endsWith('/outlets')) return route.fulfill({ json: { data: [{ id: OUTLET, name: 'MV Outlet', isActive: true, timezone: 'Asia/Jakarta' }] } })
+    if (url.pathname.endsWith('/outlets')) return route.fulfill({ json: { data: [outlet] } })
+    if (url.pathname.endsWith('/outlets/' + OUTLET) && req.method() === 'PUT') {
+      locationWrites.push(req.postDataJSON())
+      if (locationWrites.length === 1) return route.fulfill({ status: 503, json: { error: 'Koneksi gagal' } })
+      Object.assign(outlet, locationWrites.at(-1))
+      return route.fulfill({ json: { data: outlet } })
+    }
+    if (url.pathname.endsWith('/giveaway')) return route.fulfill({ json: { data: { configured: false } } })
+    if (url.pathname.endsWith('/pos/devices')) {
+      check(req.method() === 'GET', 'tablet monitoring is read-only')
+      if (failTabletRefresh) return route.fulfill({ status: 503, json: { error: 'Koneksi terputus' } })
+      return route.fulfill({ json: { data: {
+        summary: { activeCount: 1, upToDateCount: 0, releases: [{ nativeVersionCode: 14, version: '2.30.0' }] },
+        devices: [{ ...tablet, deviceId: 'd1', code: 'AA', active: true }, { ...tablet, deviceId: 'd2', code: 'BB', active: false }],
+      } } })
+    }
     if (url.pathname.endsWith('/settings/app')) {
       if (req.method() === 'PUT') {
         puts.push(JSON.parse(req.postData() ?? '{}') as Record<string, unknown>)
@@ -44,7 +64,56 @@ export const settingsGuardFlow = async (page: ScenarioPage) => {
     return route.fulfill({ json: { data: [], meta: { total: 0, page: 1, limit: 50 } } })
   })
   await openBackoffice(page)
-  await openTab(page, 'settings', 'transaksi')
+  await navTo(page, 'settings')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const panel = page.getByRole('dialog')
+  const saveOutlet = panel.getByRole('button', { name: 'Simpan outlet' })
+  await page.getByLabel('Cari outlet', { exact: true }).fill('MV')
+  await button('Edit outlet MV Outlet').click()
+  const days = panel.getByLabel('Lead time (hari)')
+  await days.fill('61')
+  await saveOutlet.click()
+  await panel.getByText('Lead time harus 1–60 hari.').waitFor()
+  await days.fill('9')
+  await page.keyboard.press('Escape')
+  await button('Lanjut edit').click()
+  check(await days.inputValue() === '9' && !locationWrites.length, 'cancel discard preserves the unsaved outlet')
+  await saveOutlet.click()
+  await panel.getByRole('alert').waitFor()
+  check(await days.inputValue() === '9', 'failed PUT preserves the outlet draft')
+  await saveOutlet.click()
+  await panel.waitFor({ state: 'detached' })
+  check(locationWrites.length === 2 && outlet.leadTimeDays === 9 && locationWrites[1].timezone === 'Asia/Makassar', 'retry keeps timezone and writes lead time')
+  const status = page.getByRole('switch', { name: 'Status outlet MV Outlet' })
+  await status.click()
+  await button('Batal').click()
+  check(locationWrites.length === 2, 'no write on cancelled deactivation')
+  await status.click()
+  await button('Ya, nonaktifkan').click()
+  await page.getByRole('switch', { name: 'Status outlet MV Outlet', checked: false }).waitFor()
+  check(locationWrites.length === 3 && !('leadTimeDays' in locationWrites[2]) && puts.length === 0, 'status preserves lead time and never saves global settings')
+  await clickTab(page, 'tabletPos')
+  const viewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('Status · Semua (2)').click()
+  await button('Tertinggal (1)').click()
+  const table = page.getByRole('table', { name: 'Tablet POS' })
+  check(await table.locator('tbody tr').count() === 1, 'inactive device excluded from behind')
+  await table.getByRole('button', { name: /Terminal AA/ }).click()
+  await panel.getByText('16 Des 2026 · 01:00 WIB').first().waitFor()
+  await panel.getByText('Bawaan APK').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Status · Tertinggal (1)').waitFor()
+  failTabletRefresh = true
+  await button('Muat ulang').click()
+  await page.getByText(/Daftar masih menampilkan data terakhir/).waitFor()
+  check(await table.getByText('Bawaan APK').isVisible(), 'failed refresh keeps rows')
+  failTabletRefresh = false
+  await button('Coba lagi').click()
+  await page.getByText(/Daftar masih menampilkan data terakhir/).waitFor({ state: 'detached' })
+  check(await page.locator(SAVE_BAR).count() === 0 && puts.length === 0, 'tablet filters and detail never touch settings')
+  await page.setViewportSize(viewport)
+  await clickTab(page, 'transaksi')
 
   // (0) opening the screen is not a change
   const tax = page.locator('input[type="number"]').first()
@@ -117,5 +186,28 @@ export const settingsGuardFlow = async (page: ScenarioPage) => {
   check((await navItem(page, 'dashboard').getAttribute('aria-current')) === 'page', 'allowed Back lands on the previous screen')
   check(puts.length === 1, 'Back guard saved nothing')
   results.push({ step: 'back-guard' })
+
+  // (e) Ingredient links follow the saved flag. A draft can be cancelled without a write.
+  await openTab(page, 'settings', 'recipe')
+  const recipe = page.getByRole('switch', { name: 'Aktifkan modul Resep & Bahan' })
+  const ingredients = page.locator('a[href="#/inventori/bahan/daftar"]')
+  await recipe.waitFor()
+  check(await recipe.getAttribute('aria-checked') === 'false' && !(await ingredients.count()), 'module starts off')
+  await recipe.click()
+  check(!(await ingredients.count()), 'draft activation cannot open gated endpoints')
+  await button('Batalkan perubahan').click()
+  check(puts.length === 1 && await recipe.getAttribute('aria-checked') === 'false', 'discard leaves flag untouched')
+  await recipe.click()
+  await button('Simpan perubahan').click()
+  await ingredients.waitFor()
+  check(puts.length === 2 && puts[1].recipesEnabled === true && !('inventoryApprovalRequired' in puts[1]), 'save only the changed optional flag')
+  await page.reload()
+  await ingredients.waitFor()
+  await recipe.click()
+  await page.getByText(/Data yang sudah ada tetap tersimpan/).waitFor()
+  await button('Simpan perubahan').click()
+  await page.getByText('Pengaturan disimpan.', { exact: true }).waitFor()
+  check(puts.length === 3 && puts[2].recipesEnabled === false && !(await ingredients.count()), 'saved deactivation removes ingredient links')
+  results.push({ step: 'recipe-toggle' })
   return results
 }

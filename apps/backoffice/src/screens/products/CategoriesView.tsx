@@ -45,14 +45,13 @@ export function CategoriesView({ categories, loading, error, refetch, tabs }: Ca
       <PageHeader
         title="Produk"
         meta={loading || failed ? undefined : countLabel(categories.length, 'kategori')}
-        subtitle="Kelompok untuk mengurutkan dan menyaring produk."
         tabs={tabs}
         actions={
           <>
             <ExportButton rowCount={categories.length} filterSummary={[]} onExport={exportCategories} disabled={categories.length === 0} />
             {!catalogueLocked && (
               <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={manager.openNew}>
-                Tambah
+                Tambah kategori
               </Button>
             )}
           </>

@@ -1,0 +1,55 @@
+.sales-team { overflow-wrap: anywhere }
+.sales-team > .bo-docked { margin: 0 }
+.sales-team [role=search] { background: transparent; border: none; box-shadow: none; padding: 0; gap: 1rem }
+.sales-team [data-field-above] { min-width: 0; gap: .375rem; flex: 1 1 12rem; max-width: 20rem }
+.sales-team [data-field-above]:first-child { flex: 1.5 1 14rem; max-width: 29rem }
+.sales-team [data-field-above] > div:has(>select) { padding: 0; background: transparent; height: auto }
+.sales-team label[for] { font-size: .875rem; font-weight: 500 }
+.sales-team :is(input:not([type=checkbox]),select) {
+  background: var(--card); color: var(--foreground); border-radius: var(--radius); width: 100%; min-width: 0;
+  padding-inline: .75rem; height: 2.5rem; border: 1px solid var(--primary); font-size: .875rem; font-weight: 400;
+}
+.sales-team input[type=search] { padding-inline-start: 2.5rem }
+.sales-team input::placeholder { color: var(--muted-foreground); opacity: 1 }
+.sales-team input[aria-invalid=true] { border-color: var(--color-danger) }
+.sales-team :is(input,select):disabled { background: var(--muted); cursor: not-allowed }
+.sales-team .bo-outlet-search input { border-radius: var(--radius) var(--radius) 0 0; height: 2.75rem }
+.sales-team :is(input,select,button,section):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.sales-team [role=search] button { min-height: 2.5rem }
+.sales-team > .surface-card { container: team / inline-size }
+.sales-team > .surface-card > div:first-child > div { padding: .875rem 1.25rem }
+.sales-team .surface-card h2 { font-size: 1rem; font-weight: 600 }
+.sales-team :is(td,th) { padding: .6875rem 1.25rem }
+.sales-team th { background: var(--muted); font-size: .75rem; font-weight: 600; letter-spacing: .04em }
+.sales-team td { font-size: .875rem }
+.sales-team td:last-child button { white-space: nowrap; color: var(--primary) }
+.team-filter-mobile { display: none }
+@container team (width >= 54rem) {
+  .sales-team :is(td,th) + :is(td,th) { border-inline-start: 1px solid var(--border) }
+  .sales-team th:first-child { width: 24% }
+  .sales-team th:nth-child(2) { width: 30% }
+}
+@container team (width < 54rem) {
+  .sales-team :is(table,tbody) { display: block }
+  .sales-team thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .sales-team tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .625rem; padding: 1rem; align-items: center }
+  .sales-team table tr td { display: block; padding: 0; grid-column: 1 / -1; text-align: start }
+  .sales-team tr td:nth-child(4) { grid-column: 1; grid-row: 4 }
+  .sales-team tr td:last-child { grid-column: 2; grid-row: 4; justify-self: end }
+  .sales-team td:is(:nth-child(2),:nth-child(3))::before { content: attr(data-col-label); display: block; font-size: .75rem; color: var(--muted-foreground) }
+}
+@media(max-width: 64rem) {
+  .sales-team :is(input:not([type=checkbox]),select,button) { min-height: 2.75rem }
+  .sales-team [role=switch] { background: transparent; box-shadow: none; isolation: isolate }
+  .sales-team [role=switch]::before {
+    content: ''; position: absolute; inset: .625rem 0; border: 1px solid var(--muted-foreground);
+    border-radius: 1rem; background: var(--muted-foreground); z-index: -1;
+  }
+  .sales-team [role=switch][aria-checked=true]::before { background: var(--primary); border-color: var(--primary) }
+}
+@media(max-width: 639px) {
+  .team-filters { display: none }
+  .team-filter-mobile button { flex-shrink: 0; white-space: nowrap; padding-inline: .75rem }
+  .team-filter-mobile { display: flex; gap: .75rem; align-items: center; justify-content: space-between }
+  .sales-team > .surface-card > div:first-child > div { padding: 1rem }
+}

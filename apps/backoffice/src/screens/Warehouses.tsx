@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import './inventory/inventory.css'
+import { Select } from '../ui/Field'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { useScreenTabs } from '../lib/router/useScreenTabs'
@@ -51,7 +53,7 @@ export default function Inventori() {
   const { tabs: routeTabs, tab: activeTab, setTab } = useScreenTabs<InventoriTab>('warehouses', user, recipesEnabled ? [] : ['bahan'])
   const tabs = routeTabs.map((t) => ({ id: t.key, label: t.label }))
 
-  const body = isDrillIn ? 'px-6 pb-6 pt-6' : 'px-6 pb-6 pt-2'
+  const body = 'inventory-body'
 
   if (tabs.length === 0) {
     return (
@@ -62,13 +64,19 @@ export default function Inventori() {
   }
 
   return (
-    <div>
+    <div className="bo-worklist inventory-page space-y-5 p-4" data-inventory={activeTab}>
       {!isDrillIn && (
         <PageHeader
-          className="px-6 pt-6"
+          className="inventory-header"
           title="Inventori"
-          subtitle="Stok dan pergerakan barang di semua lokasi"
-          tabs={<Tabs variant="underline" label="Bagian Inventori" value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />}
+          tabs={tabs.length > 1 && <>
+            <Tabs className="inventory-primary" variant="underline" label="Bagian Inventori" value={activeTab ?? 'stok'} onChange={setTab} tabs={tabs} />
+            <div className="inventory-picker">
+              <Select label="Bagian Inventori" value={activeTab ?? 'stok'} onChange={e => setTab(e.target.value as InventoriTab)}>
+                {tabs.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </Select>
+            </div>
+          </>}
         />
       )}
       {activeTab === 'stok' && canInventory && <StokProduk />}

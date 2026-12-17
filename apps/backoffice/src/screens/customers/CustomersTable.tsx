@@ -1,12 +1,32 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Customer } from '@mandalika/api'
-import { Edit2, Mail, Phone, Star, Trash2, Users } from 'lucide-react'
+import { Edit2, Trash2, Users } from 'lucide-react'
 import { BRAND } from '../../lib/brand'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
+import { formatCount } from '../../lib/countLabel'
+import { wrapMoney } from '../../ui/wrapMoney'
+import { CustomerAvatar } from './CustomerAvatar'
 import { tagChipClasses } from './tagColors'
+
+// The sidebar can collapse independently of the viewport.
+function useCustomerLayout() {
+  const container = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<'full' | 'medium' | 'compact'>('full')
+  useLayoutEffect(() => {
+    const el = container.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      setLayout(width < 680 ? 'compact' : width < 1000 ? 'medium' : 'full')
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return { container, layout }
+}
 
 interface CustomersTableProps {
   rows: readonly Customer[]
@@ -31,74 +51,57 @@ interface CustomersTableProps {
 }
 
 export function CustomersTable({ rows, loading, error, onRetry, showPoints, filtered, query, selectedId, total, onManageSegments, onOpen, onEdit, onDelete, footer }: CustomersTableProps) {
+  const { container, layout } = useCustomerLayout()
+  const compact = layout === 'compact'
+  const medium = layout === 'medium'
   const columns: Column<Customer>[] = [
     {
-      id: 'customer',
-      width: 260,
-      header: 'Pelanggan',
-      cell: (c) => (
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-paper-1 flex items-center justify-center flex-shrink-0" aria-hidden="true">
-            <span className="text-sm font-black text-brand-strong">{c.name.charAt(0).toUpperCase()}</span>
-          </div>
-          <div>
-            <p className="font-bold text-ink-900 text-sm">{c.name}</p>
-            <p className="text-xs text-ink-500">{c.visitCount} kunjungan</p>
-            {(c.tags ?? []).length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-1">
-                {(c.tags ?? []).slice(0, 3).map((t) => (
-                  <span key={t.id} className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${tagChipClasses(t.color)}`}>{t.name}</span>
-                ))}
-                {(c.tags ?? []).length > 3 && <span className="text-[10px] text-ink-500">+{(c.tags ?? []).length - 3}</span>}
-              </div>
-            )}
-          </div>
-        </div>
+      id: 'customer', header: 'Pelanggan', hideable: false,
+      cell: c => (
+        <span className="flex items-center gap-3 py-2">
+          <CustomerAvatar name={c.name} />
+          <span className="block min-w-0">
+            <span className="block font-semibold">{c.name}</span>
+            {layout !== 'full' && <span className="block text-[13px] text-ink-700">{c.phone}</span>}
+            <span className="block text-[13px] text-ink-700">
+              {formatCount(c.visitCount)} kunjungan{compact && ' · ' + wrapMoney(BRAND.currency.format(c.totalSpent))}
+            </span>
+            {compact && <span className="block text-[13px] text-ink-700">
+              {[c.segment?.name, showPoints && formatCount(c.points) + ' poin'].filter(Boolean).join(' · ')}
+            </span>}
+          </span>
+        </span>
       ),
     },
     {
-      id: 'contact',
-      width: 220,
-      header: 'Kontak',
-      cell: (c) => (
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5 text-xs text-ink-500"><Phone className="w-3 h-3" aria-hidden="true" /> {c.phone}</div>
-          {c.email && <div className="flex items-center gap-1.5 text-xs text-ink-500"><Mail className="w-3 h-3" aria-hidden="true" /> {c.email}</div>}
-        </div>
-      ),
+      id: 'contact', header: 'Kontak',
+      cell: c => <span>{c.phone}<span className="block text-[13px] text-ink-700">{c.email}</span></span>,
     },
     {
-      id: 'spent',
-      width: 150,
-      header: 'Total Belanja',
-      cell: (c) => <span className="font-black text-ink-900 text-sm">{BRAND.currency.format(c.totalSpent)}</span>,
+      id: 'segment', header: 'Segmen', width: 116,
+      cell: c => c.segment
+        ? <span className="inline-flex items-center gap-2"><span aria-hidden className={'size-2 shrink-0 rounded-full ' + tagChipClasses(c.segment.color)} style={{ backgroundColor: 'currentColor' }} />{c.segment.name}</span>
+        : '—',
     },
-    ...(showPoints
-      ? [{
-          id: 'points',
-          width: 100,
-          header: 'Poin',
-          cell: (c: Customer) => (
-            <span className="inline-flex items-center gap-1 text-sm font-bold text-brand-strong"><Star className="w-3.5 h-3.5" aria-hidden="true" />{c.points.toLocaleString('id-ID')}</span>
-          ),
-        } satisfies Column<Customer>]
-      : []),
     {
-      id: 'segment',
-      width: 150,
-      header: 'Segmen',
-      cell: (c) =>
-        c.segment
-          ? <span className={`px-2.5 py-1 text-xs font-bold rounded-full border ${tagChipClasses(c.segment.color)}`}>{c.segment.name}</span>
-          : <span className="text-xs text-ink-500">—</span>,
+      id: 'tags', header: 'Tag',
+      cell: c => <span className="block py-2 text-[13px] text-ink-700">{c.tags?.map(t => t.name).join(', ') || '—'}</span>,
     },
+    {
+      id: 'spent', header: 'Total Belanja', width: medium ? 132 : 156, align: 'right',
+      cell: c => <span className="font-semibold">{wrapMoney(BRAND.currency.format(c.totalSpent))}</span>,
+    },
+    ...(showPoints ? [{
+      id: 'points', header: 'Poin', width: 80, align: 'right', cell: c => formatCount(c.points),
+    } satisfies Column<Customer>] : []),
     {
       id: 'actions',
-      width: 110,
+      width: compact ? 68 : 106,
+      hideable: false,
       header: 'Aksi',
       align: 'right',
       cell: (c) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className={'flex items-center justify-end gap-1' + (compact ? ' flex-col' : '')} onClick={(e) => e.stopPropagation()}>
           <IconButton label={`Ubah ${c.name}`} onClick={() => onEdit(c)}><Edit2 className="w-4 h-4" /></IconButton>
           <IconButton tone="danger" label={`Hapus ${c.name}`} onClick={() => onDelete(c)}><Trash2 className="w-4 h-4" /></IconButton>
         </div>
@@ -107,22 +110,26 @@ export function CustomersTable({ rows, loading, error, onRetry, showPoints, filt
   ]
 
   return (
-    <DataTable
-      caption="Daftar pelanggan"
-      title="Daftar pelanggan"
-      titleCount={total}
-      titleActions={<Button variant="ghost" size="sm" onClick={onManageSegments}>Kelola segmen</Button>}
-      columns={columns}
-      rows={rows}
-      rowKey={(c) => c.id}
-      loading={loading}
-      error={error}
-      onRetry={onRetry}
-      onRowClick={onOpen}
-      selectedKey={selectedId}
-      columnPrefsKey="bo.customers.columns"
-      empty={<EmptyState icon={<Users />} title={query ? `Tidak ada yang cocok dengan '${query}'` : filtered ? 'Tidak ada pelanggan yang cocok' : 'Belum ada pelanggan'} subtitle={filtered ? 'Ubah atau atur ulang filter.' : undefined} />}
-      footer={footer}
-    />
+    <div ref={container} className="customer-table" data-layout={layout}>
+      <span role="status" className="sr-only">{total !== undefined && formatCount(total) + ' pelanggan'}</span>
+      <DataTable
+        rowHeight={66}
+        caption="Daftar pelanggan"
+        title="Daftar pelanggan"
+        titleCount={total}
+        titleActions={<Button variant="ghost" size="sm" onClick={onManageSegments}>Kelola segmen</Button>}
+        columns={columns.filter(c => compact ? c.id === 'customer' || c.id === 'actions' : !medium || c.id !== 'contact')}
+        rows={rows}
+        rowKey={(c) => c.id}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        onRowClick={onOpen}
+        selectedKey={selectedId}
+        columnPrefsKey={compact ? undefined : 'bo.customers.columns'}
+        empty={<EmptyState icon={<Users />} title={query ? `Tidak ada yang cocok dengan '${query}'` : filtered ? 'Tidak ada pelanggan yang cocok' : 'Belum ada pelanggan'} subtitle={filtered ? 'Ubah atau atur ulang filter.' : undefined} />}
+        footer={footer}
+      />
+    </div>
   )
 }

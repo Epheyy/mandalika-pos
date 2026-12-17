@@ -1,4 +1,4 @@
-import type { SalesPerformanceRow, SalesRating } from '@mandalika/api'
+import type { SalesPerformanceReport, SalesPerformanceRow, SalesRating } from '@mandalika/api'
 
 /** Page size of the rating drill-down (fixed, like the other report pagers). */
 export const RATINGS_PAGE_SIZE = 20
@@ -27,7 +27,7 @@ export const ratingTagLabel = (code: string, labels?: Readonly<Record<string, st
   labels?.[code] || RATING_TAG_LABELS[code] || code
 
 export const FLAG_HINT =
-  'Dinilai < 60 detik setelah dikirim atau dari jaringan yang sama dengan tablet - periksa kemungkinan penilaian oleh staf sendiri'
+  'Dinilai < 60 detik setelah struk dikirim atau dari jaringan yang sama dengan tablet. Tanda ini perlu ditinjau.'
 
 /** "2026-11" for a YYYY-MM-DD day, '' when it is not one. */
 export function monthOfDay(day: string): string {
@@ -78,4 +78,59 @@ export function ratingsParams(o: {
 /** Flag chips of one rating, in a stable order. */
 export function ratingFlags(r: Pick<SalesRating, 'flagFast' | 'flagSameNetwork'>): string[] {
   return [r.flagFast ? 'Cepat (< 60 detik)' : '', r.flagSameNetwork ? 'Jaringan sama' : ''].filter(Boolean)
+}
+
+export const RATING_FILTERS = [
+  { value: '', label: 'Semua penilaian' },
+  { value: 'ditandai', label: 'Ada yang ditandai' },
+  { value: 'dinilai', label: 'Sudah dinilai' },
+  { value: 'belum', label: 'Belum dinilai' },
+]
+
+/** A filter selects whole salespeople. Recompute the two rates from counts, never by averaging percentages. */
+export function filterSalesReport(report: SalesPerformanceReport, search: string, rating: string): SalesPerformanceReport {
+  const name = search.trim().toLowerCase()
+  if (!name && !rating) return report
+  const data = report.data.filter(r => {
+    if (!salesmanLabel(r).toLowerCase().includes(name)) return false
+    if (rating === 'ditandai') return r.flaggedCount > 0
+    if (rating === 'belum') return r.ratingsReceived === 0
+    if (rating === 'dinilai') return r.ratingsReceived > 0
+    return true
+  })
+  const totals: SalesPerformanceReport['totals'] = {
+    transactions: 0, revenue: 0, receiptsSent: 0, ratingsReceived: 0, flaggedCount: 0, responseRate: 0, starCounts: [0, 0, 0, 0, 0],
+  }
+  for (const r of data) {
+    totals.transactions += r.transactions
+    totals.revenue += r.revenue
+    totals.receiptsSent += r.receiptsSent
+    totals.ratingsReceived += r.ratingsReceived
+    totals.flaggedCount += r.flaggedCount
+    totals.starCounts.forEach((_, i) => { totals.starCounts[i] += r.starCounts[i] ?? 0 })
+  }
+  if (totals.receiptsSent) totals.responseRate = Math.min(1, totals.ratingsReceived / totals.receiptsSent)
+  if (totals.ratingsReceived) totals.avgStars = totals.starCounts.reduce((n, count, i) => n + count * (i + 1), 0) / totals.ratingsReceived
+  return { data, totals }
+}
+
+export function sortSalesRows(rows: readonly SalesPerformanceRow[], key: string, dir: 'asc' | 'desc') {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    if (key === 'sales') return sign * salesmanLabel(a).localeCompare(salesmanLabel(b), 'id')
+    const field = key === 'transactions' || key === 'receiptsSent' || key === 'flaggedCount' || key === 'responseRate' || key === 'avgStars' ? key : 'revenue'
+    const x = field === 'responseRate' && !a.receiptsSent ? undefined : a[field]
+    const y = field === 'responseRate' && !b.receiptsSent ? undefined : b[field]
+    if (x == null || y == null) return Number(x == null) - Number(y == null)
+    return sign * (x - y)
+  })
+}
+
+export function salesCsvRow(row: SalesPerformanceRow) {
+  return {
+    Sales: salesmanLabel(row), 'Penjualan bersih (Rp)': row.revenue, Transaksi: row.transactions,
+    'Struk terkirim': row.receiptsSent, Penilaian: row.ratingsReceived, 'Respons (%)': row.receiptsSent ? Math.round(row.responseRate * 100) : '',
+    'Rata-rata bintang': row.avgStars == null ? '' : Number(row.avgStars.toFixed(1)), Ditandai: row.flaggedCount,
+    ...Object.fromEntries(row.starCounts.map((n, i) => [String(i + 1) + ' bintang', n])),
+  }
 }

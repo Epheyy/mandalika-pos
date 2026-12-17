@@ -1,3 +1,4 @@
+import { Tabs } from '../../ui/Tabs'
 import { useRouteTab } from '../../lib/router/useRouteTab'
 import DaftarTab from './DaftarTab'
 import StokMasukTab from './StokMasukTab'
@@ -26,29 +27,9 @@ export default function Ingredients() {
   const [routed, setInner] = useRouteTab<Inner>(BASE, PATH_TABS)
   const inner = routed ?? 'overview'
 
-  const cls = (k: Inner) =>
-    `px-3 py-1.5 text-sm transition-colors ${
-      inner === k
-        ? 'font-semibold border-b-2 border-gold-600 text-gold-700'
-        : 'text-gray-600 hover:text-gray-900'
-    }`
-
   return (
-    <div>
-      <div className="flex gap-2 border-b border-gray-200 mb-4">
-        {INNER_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            data-tab-key={`bahan.${t.id}`}
-            aria-pressed={inner === t.id}
-            onClick={() => setInner(t.id)}
-            className={cls(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <Tabs className="inventory-sub" variant="sub" label="Tampilan bahan" scope="bahan" tabs={INNER_TABS} value={inner} onChange={setInner} />
       {inner === 'overview' && <IngredientOverviewMatrix />}
       {inner === 'daftar' && <DaftarTab />}
       {inner === 'stok-masuk' && <StokMasukTab />}
