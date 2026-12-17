@@ -115,7 +115,7 @@ async function worker(name, dir) {
 if (option('--worker')) {
   assert(cases.includes(option('--worker'))); worker(option('--worker'), path.resolve(option('--dir'))).catch(e => { console.error(e); process.exitCode = 1; });
 } else {
-  const expected = option('--baseline') === 'before' ? '8.0.13' : '8.1.6'; assert(contexts.every(c => c.version === expected));
+  const expected = option('--baseline') === 'before' ? '8.0.13' : '8.1.7'; assert(contexts.every(c => c.version === expected));
   const results = [];
   for (const name of cases) {
     const dir = fs.mkdtempSync(path.join(fixtureRoot, 'mandalika-vite-')); let result;
