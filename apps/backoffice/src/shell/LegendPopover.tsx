@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { Info } from 'lucide-react'
+import { CircleHelp } from 'lucide-react'
 import { useDismiss } from './useDismiss'
 
 /** "Arti angka di menu": what the red and the amber count mean (D-71). */
@@ -10,23 +10,23 @@ export function LegendPopover() {
   useDismiss(open, () => setOpen(false), root)
 
   return (
-    <div ref={root} className="relative px-3 pb-3">
+    <div ref={root} className="relative">
       <button
         type="button"
+        aria-label="Arti angka di menu" title="Arti angka di menu"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 w-full items-center justify-center gap-2 rounded-lg px-3 text-xs text-ink-700 hover:bg-paper-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
+        className="grid size-9 place-items-center rounded-md text-ink-500 hover:bg-paper-1 max-lg:size-11"
       >
-        <Info className="h-4 w-4" aria-hidden="true" />
-        Arti angka di menu
+        <CircleHelp className="size-[19px]" aria-hidden="true" />
       </button>
       {open && (
         <div
           id={panelId}
           role="region"
           aria-label="Arti angka di menu"
-          className="absolute bottom-full left-3 right-3 z-10 mb-1 surface-solid rounded-xl p-4"
+          className="absolute top-full -right-10 z-10 mt-1 w-64 sm:right-0 surface-solid rounded-xl p-4"
         >
           <h2 className="mb-3 text-sm font-bold text-ink-900">Arti angka di menu</h2>
           <div className="space-y-3 text-xs text-ink-700">

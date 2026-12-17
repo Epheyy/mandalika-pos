@@ -1,3 +1,4 @@
+import { ArrowDown } from 'lucide-react'
 import type { InventoryOverviewLocation, InventoryOverviewRow } from '@mandalika/api'
 import type { Column } from '../../ui/DataTable'
 import { visibleTotal } from '../../lib/matrixTotals'
@@ -21,11 +22,11 @@ export function matrixColumns(locations: readonly InventoryOverviewLocation[], a
       sticky: true,
       width: VARIANT_COL_WIDTH,
       cell: (row) => (
-        <span className="text-sm text-ink-700">
+        <span className="inventory-variant text-sm text-ink-700">
           <span className="font-bold text-ink-900">
             {row.productName} {row.variantSize}
           </span>
-          {row.sku && <span className="whitespace-nowrap">{` · ${row.sku}`}</span>}
+          {row.sku && <span className="inventory-sku">{row.sku}</span>}
         </span>
       ),
     },
@@ -37,7 +38,8 @@ export function matrixColumns(locations: readonly InventoryOverviewLocation[], a
         const cell = row.cells.find((c) => c.locationId === loc.id)
         // Red alone is not a signal: the hidden text says it for screen readers, a legend above the table for everyone.
         return cell?.belowPar === true ? (
-          <span className="font-bold text-danger">
+          <span className="inventory-below inline-flex items-center gap-1 font-semibold text-danger">
+            <ArrowDown size={14} aria-hidden="true" />
             <span className="sr-only">Di bawah PAR: </span>
             {cell.stock}
           </span>
@@ -53,7 +55,7 @@ export function matrixColumns(locations: readonly InventoryOverviewLocation[], a
       cell: (row) => (
         <span className="font-bold text-ink-900">
           {filtered ? visibleTotal(row.cells, locationIds, (c) => c.stock) : row.total}
-          {filtered && <span className="block whitespace-nowrap text-[11px] font-normal text-ink-700">Semua lokasi: {row.total}</span>}
+          {filtered && <span className="block whitespace-nowrap text-xs font-normal text-ink-700">Semua lokasi: {row.total}</span>}
         </span>
       ),
     },

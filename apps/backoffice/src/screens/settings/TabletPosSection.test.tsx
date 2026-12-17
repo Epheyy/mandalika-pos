@@ -59,7 +59,7 @@ describe('TabletPosSection', () => {
   it('inactive rows are muted', () => {
     const html = renderToStaticMarkup(<TabletPosSection />)
     expect(html.match(/data-inactive="true"/g)).toHaveLength(7)
-    expect(html).toMatch(/data-inactive="true" class="opacity-60">OLD</)
+    expect(html).toMatch(/data-inactive="true" class="text-ink-700">OLD</)
     expect(html).not.toMatch(/data-inactive="true"[^>]*>T1</)
   })
 
@@ -67,8 +67,8 @@ describe('TabletPosSection', () => {
     m.list = list([dev({ status: 'unreported', appVersion: '2.1', nativeVersionCode: 12 })])
     const html = renderToStaticMarkup(<TabletPosSection />)
     expect(html.match(/data-inactive="true"/g)).toHaveLength(2)
-    expect(html).toMatch(/data-inactive="true" class="opacity-60">2\.1</)
-    expect(html).toMatch(/data-inactive="true" class="opacity-60">12</)
+    expect(html).toMatch(/data-inactive="true" class="text-ink-700">2\.1</)
+    expect(html).toMatch(/data-inactive="true" class="text-ink-700">12</)
     expect(html).not.toMatch(/data-inactive="true"[^>]*>T1</)
   })
 
@@ -91,6 +91,21 @@ describe('TabletPosSection', () => {
     const html = renderToStaticMarkup(<TabletPosSection />)
     expect(html).toContain('boom')
     expect(html).toContain('role="alert"')
+  })
+
+  it('distinguishes a failed refresh from the initial load and keeps the last list visible', () => {
+    m.error = 'Koneksi terputus'
+    const html = renderToStaticMarkup(<TabletPosSection />)
+    expect(html).toContain('Daftar masih menampilkan data terakhir.')
+    expect(html).toContain('>T1<')
+    expect(html).toContain('Coba lagi')
+  })
+
+  it('marks an old version explicitly without dimming its contrast', () => {
+    m.list = list([dev({ status: 'unreported' })])
+    const html = renderToStaticMarkup(<TabletPosSection />)
+    expect(html).toContain('Data lama')
+    expect(html).not.toContain('opacity-60')
   })
 
   it('has no Simpan button and no inputs', () => {

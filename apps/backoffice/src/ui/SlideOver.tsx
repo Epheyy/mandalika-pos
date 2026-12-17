@@ -13,6 +13,8 @@ export interface SlideOverProps {
   /** Outside the h2. */
   subtitle?: ReactNode
   /** 560 | 720 px. */
+  /** Flush against the viewport edges for full-height forms. */
+  docked?: boolean
   width?: 'md' | 'lg'
   /** Explicit unsaved-changes flag. When omitted, any input change since opening counts. */
   dirty?: boolean
@@ -40,6 +42,7 @@ function SlideOverBody({
   title,
   subtitle,
   width = 'md',
+  docked,
   dirty,
   errorSummary,
   errorSummaryTitle,
@@ -61,7 +64,7 @@ function SlideOverBody({
   const focusField = (fieldId: string) => document.getElementById(fieldId)?.focus()
 
   return (
-    <div className="fixed inset-0 flex justify-end p-3" style={{ zIndex: OVERLAY_Z.slideOver }}>
+    <div className={`fixed inset-0 flex justify-end ${docked ? 'bo-docked' : 'p-3'}`} style={{ zIndex: OVERLAY_Z.slideOver }}>
       <div aria-hidden="true" className="absolute inset-0 bg-ink-900/30" onClick={requestClose} />
       <div
         ref={panel}
@@ -70,7 +73,7 @@ function SlideOverBody({
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{ maxWidth: WIDTH_PX[width] }}
-        className="surface-solid relative flex h-full w-full flex-col overflow-hidden rounded-3xl"
+        className={`surface-solid relative flex h-full w-full flex-col overflow-hidden ${docked ? '' : 'rounded-3xl'}`}
         onChangeCapture={() => {
           touched.current = true
         }}
@@ -84,7 +87,7 @@ function SlideOverBody({
           </div>
           <button
             type="button"
-            aria-label="Tutup"
+            aria-label="Tutup" title="Tutup"
             onClick={requestClose}
             className="flex-shrink-0 rounded-xl bg-paper-1 p-2 text-ink-700 hover:bg-paper-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
           >
@@ -110,7 +113,7 @@ function SlideOverBody({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-6">{children}</div>
         {footer && <div className="sticky bottom-0 border-t border-paper-2 bg-(--surface-solid-bg) px-6 py-4">{footer}</div>}
       </div>
 

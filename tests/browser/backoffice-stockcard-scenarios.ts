@@ -60,7 +60,15 @@ export const stockCardFlow = async (page: ScenarioPage) => {
     const path = url.pathname
     if (path.includes('/auth/')) return route.fulfill({ json: { data: { access: 'SYNTHETIC-NON-TOKEN', refresh: 'SYNTHETIC-NON-TOKEN', user } } })
     if (path.endsWith('/outlets')) return route.fulfill({ json: { data: [{ id: OUTLET, name: 'MV Outlet', isActive: true, timezone: 'Asia/Jakarta' }] } })
-    if (path.endsWith('/inventory/overview')) return route.fulfill({ json: { locations: [], rows: [] } })
+    if (path.endsWith('/inventory/overview')) return route.fulfill({ json: {
+      locations: [{ kind: 'outlet', id: OUTLET, name: 'MV Outlet' }, { kind: 'warehouse', id: 'wh', name: 'Gudang' }],
+      rows: [
+        { productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD', total: 15,
+          cells: [{ locationId: OUTLET, stock: 2, belowPar: true }, { locationId: 'wh', stock: 13 }] },
+        { productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Large', sku: 'CB-L', total: 12,
+          cells: [{ locationId: OUTLET, stock: 12, belowPar: false }] },
+      ],
+    } })
     if (path.endsWith('/inventory/movements/skus')) {
       skuCalls.push(url.searchParams)
       return route.fulfill({ json: { data: [{ productId: PRODUCT, productName: 'Canvas Bag', variantSize: 'Std', sku: 'CB-STD' }] } })
@@ -127,13 +135,33 @@ export const stockCardFlow = async (page: ScenarioPage) => {
   })
   await openBackoffice(page)
 
-  await openTab(page, 'warehouses', 'pergerakan')
+  await openTab(page, 'warehouses', 'overview')
+  const matrix = page.getByRole('table', { name: 'Stok produk per lokasi' })
+  await matrix.getByText('CB-L', { exact: true }).waitFor()
+  const low = page.getByRole('checkbox', { name: 'Di bawah PAR (1)' })
+  await low.check()
+  await matrix.getByText('CB-L', { exact: true }).waitFor({ state: 'detached' })
+  check((await matrix.locator('tbody tr').count()) === 1, 'only one variant needs attention')
+  await matrix.getByText('Semua lokasi: 15').waitFor()
+  await page.getByRole('button', { name: 'MV Outlet', exact: true }).click()
+  await page.getByRole('button', { name: 'Kembali ke Ikhtisar' }).click()
+  await matrix.getByText('CB-STD', { exact: true }).waitFor()
+  check(await low.isChecked(), 'return from a location restores the PAR filter')
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 720 })
+  check(await matrix.evaluate(t => t.scrollWidth <= t.parentElement!.clientWidth), 'phone matrix fits without sideways scroll')
+  await page.getByLabel('Jenis lokasi', { exact: true }).selectOption('warehouse')
+  await matrix.getByText('CB-L', { exact: true }).waitFor()
+  check(await low.count() === 0, 'outlet PAR does not filter warehouse stock')
+  if (viewport) await page.setViewportSize(viewport)
+  results.push({ step: 'par-filter-and-location-return' })
+  await page.locator('[data-tab-key="pergerakan"]').click()
   // a refused read shows its error, not the empty-state text
   await page.getByRole('alert').filter({ hasText: /lokasi di luar cakupan/ }).waitFor()
   check(await page.getByText('Tidak ada pergerakan stok dalam rentang waktu ini').count() === 0, 'empty state shown next to the error')
   results.push({ step: 'summary-error' })
   denySummary = false
-  await page.getByLabel('Cari').fill('canvas')
+  await page.getByLabel('Cari produk, SKU, atau barcode', { exact: true }).fill('canvas')
   const summaryRow = page.getByRole('row', { name: /Canvas Bag/ })
   await summaryRow.waitFor()
   for (const h of ['Masuk', 'Penjualan', 'Refund', 'Transfer', 'Penyesuaian', 'Hadiah']) await page.getByRole('columnheader', { name: h, exact: true }).waitFor()

@@ -27,7 +27,7 @@ const OUTLET_COLUMN: Column<StockIoSummary> = {
 
 const COLUMNS: Column<StockIoSummary>[] = [
   { id: 'number', header: 'No.', cell: (r) => <span className="font-mono text-sm text-ink-900">{r.number}</span> },
-  { id: 'date', header: 'Tanggal', cell: (r) => (
+  { id: 'date', header: 'Tanggal', align: 'right', cell: (r) => (
       <span className="inline-flex flex-wrap items-center gap-2 text-sm text-ink-700">
         {fmtDate(r.transactionDate)}
         {r.backdated && <StatusBadge tone="warn" label="Tanggal lampau" />}
@@ -35,9 +35,9 @@ const COLUMNS: Column<StockIoSummary>[] = [
     ),
   },
   { id: 'status', header: 'Status', cell: (r) => <StatusBadge map={STOCK_IO_STATUS} value={r.status} /> },
-  { id: 'lines', header: 'Baris', cell: (r) => <span className="text-sm text-ink-700">{r.lineCount}</span> },
-  { id: 'in', header: 'Masuk', cell: (r) => <span className="text-sm text-ink-700">{r.inQty}</span> },
-  { id: 'out', header: 'Keluar', cell: (r) => <span className="text-sm text-ink-700">{r.outQty}</span> },
+  { id: 'lines', header: 'Baris', align: 'right', cell: (r) => <span className="text-sm text-ink-700">{r.lineCount}</span> },
+  { id: 'in', header: 'Masuk', align: 'right', cell: (r) => <span className="text-sm text-ink-700">{r.inQty}</span> },
+  { id: 'out', header: 'Keluar', align: 'right', cell: (r) => <span className="text-sm text-ink-700">{r.outQty}</span> },
   { id: 'by', header: 'Dibuat oleh', cell: (r) => <span className="text-sm text-ink-700">{r.createdByName ?? '—'}</span> },
 ]
 
@@ -85,26 +85,28 @@ export function StockIoList({ routeOutletId, onCreate, onOpen }: StockIoListProp
           </Button>
         ) : undefined}
       />
-      {canWrite && needsOutlet && !routeOutletId && (
-        <div className="max-w-xs">
-          <Select label="Outlet untuk dokumen baru" value={picked} onChange={(e) => setPicked(e.target.value)}>
-            <option value="">Pilih outlet…</option>
-            {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      <div className="flex flex-wrap items-end gap-4">
+        {canWrite && needsOutlet && !routeOutletId && (
+          <div className="min-w-0 grow basis-64 max-w-sm">
+            <Select label="Outlet untuk dokumen baru" value={picked} onChange={(e) => setPicked(e.target.value)}>
+              <option value="">Pilih outlet…</option>
+              {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </Select>
+          </div>
+        )}
+        <div className="min-w-0 grow basis-64 max-w-sm">
+          <Select
+            label="Status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as StockIoStatus | '')
+              setPage(1)
+            }}
+          >
+            <option value="">Semua</option>
+            {STATUS_OPTIONS.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
         </div>
-      )}
-      <div className="max-w-xs">
-        <Select
-          label="Status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as StockIoStatus | '')
-            setPage(1)
-          }}
-        >
-          <option value="">Semua</option>
-          {STATUS_OPTIONS.map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </Select>
       </div>
       <DataTable
         caption="Daftar dokumen stok masuk dan keluar"

@@ -1,16 +1,20 @@
-import { useEffect } from 'react'
-import { Gift } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, Gift, Info } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { BRAND } from '../../lib/brand'
-import { Card } from '../../ui/Card'
+import { Button } from '../../ui/Button'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { FilterBar } from '../../ui/FilterBar'
+import { wrapMoney } from '../../ui/wrapMoney'
+import { GrantBreakdown } from './GrantBreakdown'
+import { GrantDetailPanel } from './GrantDetailPanel'
+import { ReportDateFilters } from './ReportDateFilters'
+import { whenShort } from './shiftReport'
 import { Select } from '../../ui/Field'
 import { StatTiles } from '../../ui/StatTiles'
-import { useListState, type ListSchema } from '../../lib/router/useListState'
-import { PAGE_ONLY_SCHEMA, isAnswerFor, pageOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
+import { useListState } from '../../lib/router/useListState'
+import { PAGE_ONLY_SCHEMA, dateRangeError, dayToQuery, isAnswerFor, pageOf, pageToClamp, totalPagesOf, uuidOf } from './reportFilters'
 import { ReportPager } from './ReportPager'
 import type { components } from '@mandalika/api'
 import { useCachedList } from '../../hooks/useCachedList'
@@ -19,198 +23,202 @@ import { PROMOTION_TYPE, labelOf } from '../../lib/labels'
 
 type Report = components['schemas']['PromoRewardGrantReport']
 type Promotion = components['schemas']['Promotion']
-/** A grant row with its position: the report has no row id and two grants can match on every field. */
-type Grant = Report['data'][number] & { rowIndex: number }
+type Grant = Report['data'][number] & { key: string }
 
 const LIMIT = 50
-/** Filter selects: one row, long promotion and product names truncate inside the control. */
-const SELECT_WIDTH = 'w-56 max-w-full'
-
 type GrantType = NonNullable<Parameters<typeof api.listPromoRewardGrants>[0]>['promotionType']
 
 /** The promo types the report can be narrowed to; the URL value is checked against it, anything else reads as all types. */
 const TYPE_OPTIONS: readonly { value: '' | NonNullable<GrantType>; label: string }[] = [
-  { value: '', label: 'Semua' },
-  { value: 'buy_x_get_y', label: 'BXGY' },
-  { value: 'bundle', label: 'Bundle' },
-  { value: 'spin_wheel', label: 'Spin Wheel' },
+  { value: '', label: 'Semua jenis' },
+  { value: 'buy_x_get_y', label: PROMOTION_TYPE.buy_x_get_y.label },
+  { value: 'bundle', label: PROMOTION_TYPE.bundle.label },
+  { value: 'spin_wheel', label: PROMOTION_TYPE.spin_wheel.label },
 ]
 
 function typeOf(raw: string): GrantType | undefined {
   return TYPE_OPTIONS.find((o) => o.value !== '' && o.value === raw)?.value || undefined
 }
 
-interface GrantsListState {
-  promo: string
-  produk: string
-  jenis: string
-  hal: number
-  [key: string]: string | number
-}
-
-const GRANTS_SCHEMA: ListSchema<GrantsListState> = {
+const GRANTS_SCHEMA = {
+  dari: { key: 'dari', default: '' },
+  sampai: { key: 'sampai', default: '' },
   promo: { key: 'promo', default: '' },
   produk: { key: 'produk', default: '' },
   jenis: { key: 'jenis', default: '' },
   hal: PAGE_ONLY_SCHEMA.hal,
 }
 
+const money = (value?: number) => value == null ? '—' : wrapMoney(BRAND.currency.format(value))
+const count = (value?: number) => value?.toLocaleString('id-ID') ?? '—'
+const productLabel = (g: Grant) => [g.productName || '—', g.variantSize].filter(Boolean).join(' · ')
+
 const GRANT_COLUMNS: Column<Grant>[] = [
-  { id: 'tanggal', header: 'Tanggal', cell: (g) => <span className="whitespace-nowrap text-xs">{g.createdAt ? new Date(g.createdAt).toLocaleDateString('id-ID') : '-'}</span> },
-  { id: 'order', header: 'No. Order', cell: (g) => <span className="font-bold">{g.orderNumber ?? '-'}</span> },
-  { id: 'promosi', header: 'Promosi', cell: (g) => g.promotionName ?? '-' },
-  { id: 'jenis', header: 'Jenis', cell: (g) => labelOf(PROMOTION_TYPE, g.promotionType).label },
-  { id: 'produk', header: 'Produk', cell: (g) => `${g.productName ?? '-'}${g.variantSize ? ` · ${g.variantSize}` : ''}` },
-  { id: 'qty', header: 'Qty', align: 'right', cell: (g) => g.quantity ?? 0 },
-  { id: 'nilai', header: 'Nilai', align: 'right', cell: (g) => <span className="font-black">{BRAND.currency.format(g.valueGivenAway ?? 0)}</span> },
+  {
+    id: 'order', header: 'No. struk', cell: g => (
+      <span className="block py-2">
+        <span className="block font-semibold text-brand-strong">{g.orderNumber || '—'}</span>
+        <span className="block mt-1 text-xs text-ink-500">{whenShort(g.createdAt)}</span>
+        <span className="trx-compact mt-1 text-xs">{productLabel(g)}</span>
+        <span className="trx-compact mt-1 text-xs text-ink-500">{g.promotionName || '—'}</span>
+      </span>
+    ),
+  },
+  { id: 'promosi', header: 'Promosi', cell: g => g.promotionName || '—' },
+  { id: 'jenis', header: 'Jenis', cell: g => labelOf(PROMOTION_TYPE, g.promotionType).label },
+  { id: 'produk', header: 'Produk hadiah', cell: productLabel },
+  { id: 'harga', header: 'Harga normal per item', align: 'right', cell: g => money(g.fullPrice) },
+  { id: 'qty', header: 'Jumlah', align: 'right', cell: g => `${count(g.quantity)} item` },
+  {
+    id: 'nilai', header: 'Nilai hadiah', align: 'right',
+    cell: g => <span className="flex items-center justify-end gap-2 font-semibold">
+      {money(g.valueGivenAway)}<ChevronRight size={16} aria-hidden className="shrink-0 text-brand-strong" />
+    </span>,
+  },
 ]
 
-interface BreakdownRow {
-  key: string
-  label: string
-  type?: string
-  value: number
-  items: number
-}
-
-interface PromoGrantsTabProps {
+interface Props {
   dateFrom: string
   dateTo: string
+  today: string
   outletId: string
+  scope: string
+  canViewOrders: boolean
 }
 
-/** Backoffice "Hadiah Promo" report tab: summary + per-promotion/per-product
- * breakdowns + a grouped detail list, scoped by the hub's date range/outlet
- * and filterable by promotion/product. Reuses `listPromoRewardGrants`
- * (SP-Promo grant-reporting-view, Task 4). */
-export function PromoGrantsTab({ dateFrom, dateTo, outletId }: PromoGrantsTabProps) {
-  // Filters and page are URL state (#/laporan/hadiah-promo?promo=<id>&produk=<id>&hal=2). The hub sets hal back
-  // to 1 when it narrows the set (date range / outlet), else the user can be stranded on a now-empty page.
+// Keep a historical selection visible even if the catalogue no longer lists its ID.
+function choices(list: ReadonlyArray<{ id: string; name: string }>, selected: string, fallback: string) {
+  return selected && !list.some(o => o.id === selected) ? [{ id: selected, name: fallback }, ...list] : list
+}
+
+export function PromoGrantsTab({ dateFrom, dateTo, today, outletId, scope, canViewOrders }: Props) {
   const [state, setState] = useListState(GRANTS_SCHEMA)
   const promotionId = uuidOf(state.promo)
   const productId = uuidOf(state.produk)
   const promotionType = typeOf(state.jenis)
   const page = pageOf(state.hal)
-
-  const pq = usePolledQuery<Promotion[]>(() => api.listPromotions(), [])
+  const error = dateRangeError(dateFrom, dateTo)
+  const pq = usePolledQuery<Promotion[]>(() => api.listPromotions(), [outletId])
   const prq = useCachedList(productCatalogue)
-  const rq = usePolledQuery<Report>(
-    () =>
-      api.listPromoRewardGrants({
-        dateFrom,
-        dateTo,
-        outletId,
-        promotionId,
-        productId,
-        promotionType,
-        page,
-        limit: LIMIT,
-      }),
-    [dateFrom, dateTo, outletId, promotionId, productId, promotionType, page],
+  const promotions = choices(pq.data ?? [], promotionId, 'Promosi terpilih')
+  const products = choices(prq.data ?? [], productId, 'Produk terpilih')
+  const summary = [
+    promotions.find(p => p.id === promotionId)?.name ?? '',
+    TYPE_OPTIONS.find(t => t.value === promotionType)?.label ?? '',
+    products.find(p => p.id === productId)?.name ?? '',
+  ].filter(Boolean)
+  const params = { dateFrom, dateTo, outletId, promotionId, productId, promotionType, page, limit: LIMIT }
+
+  return (
+    <div className="space-y-4">
+      <ReportDateFilters title="Filter hadiah promo"
+        value={{ dateFrom, dateTo, promo: promotionId, produk: productId, jenis: promotionType ?? '' }}
+        reset={{ dateFrom: today, dateTo: today, promo: '', produk: '', jenis: '' }}
+        summary={summary}
+        onChange={v => setState({
+          dari: v.dateFrom === today ? '' : dayToQuery(v.dateFrom),
+          sampai: v.dateTo === today ? '' : dayToQuery(v.dateTo),
+          promo: v.promo, produk: v.produk, jenis: v.jenis, hal: 1,
+        }, { replace: v.dateFrom !== dateFrom || v.dateTo !== dateTo })}
+        fields={(v, set) => <>
+          <Select label="Promosi" value={v.promo} onChange={e => set({ ...v, promo: e.target.value })}>
+            <option value="">Semua promosi</option>
+            {promotions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+          <Select label="Jenis" aria-label="Jenis" value={v.jenis} onChange={e => set({ ...v, jenis: e.target.value })}>
+            {TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+          <Select label="Produk" value={v.produk} onChange={e => set({ ...v, produk: e.target.value })}>
+            <option value="">Semua produk</option>
+            {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </>}
+        extra={() => <p className="text-[13px] text-ink-700 max-lg:mt-4">{scope} · Berdasarkan hari bisnis penjualan</p>}
+      />
+      {(pq.error || prq.error) && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+          Pilihan {[pq.error && 'promosi', prq.error && 'produk'].filter(Boolean).join(' dan ')} gagal dimuat.
+          <Button variant="secondary" onClick={() => {
+            if (pq.error) void pq.refetch()
+            if (prq.error) void prq.refetch()
+          }}>Coba lagi</Button>
+        </div>
+      )}
+      {error ? <p role="alert" data-testid="range-error" className="text-sm text-danger">{error}</p> : (
+        <GrantResults key={JSON.stringify(params)} params={params} canViewOrders={canViewOrders}
+          filtered={summary.length > 0} />
+      )}
+    </div>
   )
+}
 
-  const promotions = pq.data ?? []
-  const products = prq.data ?? []
-  const report = rq.data
-  const rows: Grant[] = (report?.data ?? []).map((g, rowIndex) => ({ ...g, rowIndex }))
-  const summary = report?.summary
-  const meta = report?.meta
+interface ResultsProps {
+  params: NonNullable<Parameters<typeof api.listPromoRewardGrants>[0]> & { page: number }
+  canViewOrders: boolean
+  filtered: boolean
+}
 
-  const byPromotionRows: BreakdownRow[] = (summary?.byPromotion ?? []).map((b, i) => ({
-    key: b.promotionId ?? `${b.promotionName ?? 'promo'}-${i}`,
-    label: b.promotionName ?? '—',
-    type: b.promotionType,
-    value: b.value ?? 0,
-    items: b.items ?? 0,
+// Remounted on a query change so a previous outlet's totals or drawer cannot remain visible.
+function GrantResults({ params, canViewOrders, filtered }: ResultsProps) {
+  const [, setState] = useListState(GRANTS_SCHEMA)
+  const [selected, setSelected] = useState<string | null>(null)
+  const rq = usePolledQuery<Report>(() => api.listPromoRewardGrants(params), [])
+  const { summary, meta } = rq.data ?? {}
+  const { page } = params
+  const rows = (rq.data?.data ?? []).map((g, index) => ({
+    ...g,
+    // The server groups by these four keys. A position alone could identify a different gift after a poll.
+    key: JSON.stringify([g.orderId ?? g.orderNumber, g.promotionId, g.productId, g.variantSize, index]),
   }))
-  const byProductRows: BreakdownRow[] = (summary?.byProduct ?? []).map((b, i) => ({
-    key: `${b.productId ?? 'produk'}-${b.variantSize ?? ''}-${i}`,
-    label: `${b.productName ?? '—'}${b.variantSize ? ` · ${b.variantSize}` : ''}`,
-    value: b.value ?? 0,
-    items: b.items ?? 0,
-  }))
+  const detail = rows.find(g => g.key === selected)
+  if (selected && !detail) setSelected(null)
 
-  // A page past the end (a stale link) moves to the last page.
   useEffect(() => {
-    if (rq.loading || rq.error || !isAnswerFor(meta, page)) return
-    if (!meta) return
+    if (rq.loading || rq.error || !meta || !isAnswerFor(meta, page)) return
     const target = pageToClamp(page, meta.total, meta.limit || LIMIT)
     if (target !== null) setState({ hal: target }, { replace: true })
   }, [rq.loading, rq.error, meta, page, setState])
 
   return (
-    <div className="space-y-5">
-      <FilterBar onReset={() => setState({ promo: '', produk: '', jenis: '', hal: 1 })} activeCount={(promotionId ? 1 : 0) + (productId ? 1 : 0) + (promotionType ? 1 : 0)}>
-        <FilterBar.Field label="Promosi" htmlFor="grants-promo">
-          <Select id="grants-promo" aria-label="Promosi" value={promotionId} onChange={(e) => setState({ promo: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
-            <option value="">Semua promosi</option>
-            {promotions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </Select>
-        </FilterBar.Field>
-        <FilterBar.Field label="Jenis" htmlFor="grants-jenis">
-          <Select id="grants-jenis" aria-label="Jenis" value={promotionType ?? ''} onChange={(e) => setState({ jenis: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
-            {TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
-        </FilterBar.Field>
-        <FilterBar.Field label="Produk" htmlFor="grants-produk">
-          <Select id="grants-produk" aria-label="Produk" value={productId} onChange={(e) => setState({ produk: e.target.value, hal: 1 })} className={SELECT_WIDTH}>
-            <option value="">Semua produk</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </Select>
-        </FilterBar.Field>
-      </FilterBar>
-
-      <StatTiles
+    <>
+      <StatTiles label="Ringkasan hadiah promo" className="report-summary" columns="grid-cols-3"
         tiles={[
-          { label: 'Total nilai hadiah', value: BRAND.currency.format(summary?.totalValue ?? 0) },
-          { label: 'Jumlah item', value: String(summary?.totalItems ?? 0) },
-          { label: 'Jumlah transaksi', value: String(summary?.totalOrders ?? 0) },
-        ]}
-      />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <BreakdownTable title="Per promosi" rows={byPromotionRows} />
-        <BreakdownTable title="Per produk" rows={byProductRows} />
-      </div>
-
-      <DataTable
-        title="Hadiah promo yang diberikan"
-        caption="Hadiah promo yang diberikan"
-        columns={GRANT_COLUMNS}
-        rows={rows}
-        rowKey={(g) => `${g.orderId ?? ''}-${g.productId ?? ''}-${g.variantSize ?? ''}-${g.rowIndex}`}
-        loading={rq.loading && !rq.data}
-        error={rq.error ? `Gagal memuat hadiah promo. ${rq.error}` : null}
-        onRetry={() => void rq.refetch()}
-        empty={<EmptyState icon={<Gift />} title="Belum ada hadiah promo pada rentang ini" />}
-        footer={meta && totalPagesOf(meta.total, meta.limit || LIMIT) > 1 ? <ReportPager page={page} total={meta.total} limit={meta.limit || LIMIT} onChange={(p) => setState({ hal: p })} /> : undefined}
-      />
-    </div>
-  )
-}
-
-function BreakdownTable({ title, rows }: { title: string; rows: BreakdownRow[] }) {
-  return (
-    <Card className="p-4">
-      <h3 className="font-black text-gray-900 mb-3">{title}</h3>
-      {rows.length === 0 ? (
-        <p className="text-xs text-ink-500">Belum ada data</p>
-      ) : (
-        <div className="space-y-2">
-          {rows.map((r) => (
-            <div key={r.key} className="flex items-center justify-between text-sm gap-3">
-              <span className="min-w-0 truncate text-gray-600">
-                {r.label}
-                {r.type ? <span className="ml-2 text-xs text-ink-500">{labelOf(PROMOTION_TYPE, r.type).label}</span> : null}
-              </span>
-              <span className="flex flex-shrink-0 items-baseline gap-3 tabular-nums">
-                <span className="w-12 text-right text-xs text-ink-500">{r.items}x</span>
-                <span className="min-w-28 text-right font-bold text-gray-900">{BRAND.currency.format(r.value)}</span>
-              </span>
-            </div>
-          ))}
+          { label: 'Total nilai hadiah', value: money(summary?.totalValue) },
+          { label: 'Jumlah item', value: count(summary?.totalItems) },
+          { label: 'Jumlah transaksi', value: count(summary?.totalOrders) },
+        ]} />
+      <details className="group text-[13px] text-ink-700">
+        <summary className="flex cursor-pointer items-center gap-2 text-brand-strong max-lg:min-h-11">
+          <Info size={16} className="shrink-0" aria-hidden />
+          Cara menghitung nilai hadiah
+          <ChevronDown size={15} aria-hidden className="shrink-0 group-open:rotate-180" />
+        </summary>
+        <p className="mt-2 max-w-4xl leading-relaxed">
+          Nilai hadiah dihitung dari selisih harga normal dan harga promo. Transaksi yang dibatalkan atau direfund penuh tidak dihitung.
+          Retur sebagian mengurangi jumlah dan nilai hadiah jika item retur terhubung ke hadiah. Satu struk dapat memuat beberapa hadiah.
+        </p>
+      </details>
+      {summary && ((summary.byPromotion?.length ?? 0) > 0 || (summary.byProduct?.length ?? 0) > 0) && (
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <GrantBreakdown group="promotion" rows={summary.byPromotion ?? []} total={summary.totalValue} />
+          <GrantBreakdown group="product" rows={summary.byProduct ?? []} total={summary.totalValue} />
         </div>
       )}
-    </Card>
+      <div className="trx-table">
+        <DataTable title="Rincian hadiah" titleCount={meta?.total} caption="Rincian hadiah"
+          titleDescription="Dikelompokkan per struk, promosi, produk, dan varian"
+          columns={GRANT_COLUMNS} rows={rows} rowKey={g => g.key} rowHeight={64}
+          selectedKey={selected} onRowClick={g => setSelected(g.key)}
+          loading={rq.loading && !rq.data}
+          error={rq.error ? `Gagal memuat hadiah promo. ${rq.data ? 'Data sebelumnya masih ditampilkan. ' : ''}${rq.error}` : null}
+          onRetry={() => void rq.refetch()}
+          empty={<EmptyState icon={<Gift />} title={filtered ? 'Tidak ada hadiah yang sesuai dengan filter' : 'Belum ada hadiah promo pada rentang ini'} />}
+          footer={meta && totalPagesOf(meta.total, meta.limit || LIMIT) > 1
+            ? <ReportPager page={page} total={meta.total} limit={meta.limit || LIMIT} onChange={hal => setState({ hal })} />
+            : undefined}
+        />
+      </div>
+      {detail && <GrantDetailPanel grant={detail} canViewOrders={canViewOrders} onClose={() => setSelected(null)} />}
+    </>
   )
 }

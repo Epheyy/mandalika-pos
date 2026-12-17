@@ -43,7 +43,6 @@ vi.mock('./reports/PeakHoursTab', () => ({
   PeakHoursTab: (p: { outletId: string; outletName: string | null }) => <output>{`peak name=${p.outletName ?? 'ALL'} req=${p.outletId || '-'}`}</output>,
 }))
 vi.mock('./reports/PeriodCompareTab', () => ({
-  PeriodBControls: () => null,
   PeriodCompareTab: (p: { outletId: string; outletName: string | null }) => <output>{`compare name=${p.outletName ?? 'ALL'} req=${p.outletId || '-'}`}</output>,
 }))
 type ScopeProps = { outletId: string | null | undefined; activeOutletId: string | null }
@@ -87,7 +86,7 @@ describe('Reports hub outlet label', () => {
 describe('Reports hub header and chooser', () => {
   it('titles a report page with its own name and offers Pilih laporan instead of a tab strip', () => {
     const html = render(admin, null, 'shifts')
-    expect(html).toContain('>Shift</h2>')
+    expect(html).toContain('>Shift</h1>')
     expect(html).toContain('Pilih laporan')
     expect(html).toContain('data-report="shifts"')
     expect(html).not.toContain('role="tablist"')
@@ -95,7 +94,7 @@ describe('Reports hub header and chooser', () => {
   it('shows the grouped chooser for a bare #/laporan', () => {
     Object.assign(s, { user: admin, chosen: null, tab: 'export', path: ['laporan'] })
     const html = renderToStaticMarkup(<Reports />)
-    expect(html).toContain('>Pilih laporan</h2>')
+    expect(html).toContain('>Pilih laporan</h1>')
     expect(html).toContain('Transaksi dan kasir')
     expect(html).toContain('data-tab-key="export"')
     expect(html).toContain('href="#/laporan/shift"')

@@ -236,6 +236,18 @@
       "source": "tests/browser/backoffice-import-scenarios.ts"
     },
     {
+      "id": "BO-SALES-STAFF",
+      "finding": "sales-staff",
+      "description": "Manager outlet coverage, shared assignments, account linking, retained edits, keyed retry, release confirmation and mobile filters.",
+      "source": "tests/browser/backoffice-sales-staff-scenarios.ts"
+    },
+    {
+      "id": "BO-REQUISITION",
+      "finding": "inventory-controls-S6",
+      "description": "Outlet draft and submit, role gates, phone filters, quantity bounds, approval retry, transfer difference and confirmed rejection.",
+      "source": "tests/browser/backoffice-requisition-scenarios.ts"
+    },
+    {
       "id": "BO-STORE-RETURN",
       "finding": "Slice 3",
       "description": "Retur ke Gudang: list shows the Dikirim Retur and the Retur masuk tab reads status=sent across all outlets; a new Retur lists the nine reasons in the fixed order, refuses an unfinished line without writing, and posts once with an Idempotency-Key; Persetujuan Stok lists it under Retur ke Gudang and filters kind=store_return; check-in shows the live sum error and disables Terima di gudang until Baik + Rusak + Hilang equals the quantity sent and a note is given, then posts once with the line counts; a Retur transfer shows the banner with no Terima or Batalkan; Stok Keluar with reason damaged shows the Retur ke Gudang hint",
@@ -276,6 +288,12 @@
       "finding": "pencapaian-mingguan",
       "description": "Atur target and Ukuran botol: a slow save switches the grid, month and Salin dari bulan lalu off and the saved value shows after it, leaving during a slow save waits for it and the report then shows the new target, a 409 keeps the typed value and offers Muat ulang, a double click on Ya sends exactly one PUT",
       "source": "tests/browser/backoffice-weekly-scenarios.ts"
+    },
+    {
+      "id": "BO-VOID-LIST",
+      "finding": "pembatalan",
+      "description": "Laporan > Pembatalan shows the original and replacement, separates legacy entries, restores focus and applies the same voider, reason and after-close filters to the list and CSV.",
+      "source": "tests/browser/backoffice-void-scenarios.ts"
     },
     {
       "id": "BO-REFUND-LIST",
@@ -340,7 +358,7 @@
     {
       "id": "BO-KIT-SHELL",
       "finding": "K2",
-      "description": "Kaca K2 kit and shell: the skip link is the first Tab stop and focuses main without changing the hash; Produk has exactly one scroll area and its sticky header stays at the top of main while main scrolls; Produk tabs are role=tab with aria-selected and a roving tabindex, arrows move focus without selecting, Enter selects, Home goes to the first; at 375 px the table scrolls sideways in its card with no sticky header and main never scrolls sideways; screenshots at 1440, 768 and 375",
+      "description": "ERP kit and shell: the skip link is the first Tab stop and focuses main without changing the hash; Produk has exactly one scroll area and its sticky header stays at the top of main while main scrolls; Produk tabs are role=tab with aria-selected and a roving tabindex, arrows move focus without selecting, Enter selects, Home goes to the first; at 375 px product rows stack with a visually hidden table header and no horizontal scrolling; screenshots at 1440, 768 and 375",
       "source": "tests/browser/backoffice-kit-scenarios.ts"
     },
     {

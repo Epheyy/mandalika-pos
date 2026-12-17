@@ -197,7 +197,7 @@ export function StockCard({ exportSlot }: { exportSlot?: HTMLElement | null }) {
             onPick={pickSku}
             onClear={() => setState({ sku: '' })}
           />
-          <FilterBar.Select
+          <FilterBar.Select labelPosition="above"
             label="Lokasi"
             value={loc.locationKey}
             onChange={(key) => setState({ lokasi: key, sku: '' })}
@@ -280,6 +280,7 @@ export function StockCard({ exportSlot }: { exportSlot?: HTMLElement | null }) {
 
         <DataTable
           caption="Kartu stok"
+          title="Riwayat pergerakan"
           columns={movementColumns({ zone: loc.zone, showProduct: !sku, canReadOrders, onOpenDoc: setDoc })}
           rows={rows}
           rowKey={(m) => m.id}
@@ -521,11 +522,9 @@ function SkuCombobox({ locationType, locationId, pickedLabel, onPick, onClear }:
   }
 
   return (
-    <div ref={root} className="relative">
-      <div className="flex h-10 w-72 items-center gap-1.5 rounded-xl border border-paper-2 bg-white pl-3 pr-1 text-[13px] focus-within:ring-2 focus-within:ring-brand-strong">
-        <span aria-hidden="true" className="flex-shrink-0 text-ink-500">
-          SKU:
-        </span>
+    <div ref={root} data-field-above="" className="relative flex flex-col">
+      <label htmlFor={pickedLabel === null ? 'kartu-sku' : undefined}>SKU / barcode / nama</label>
+      <div className={pickedLabel === null ? 'flex' : 'flex h-10 w-full items-center gap-1.5 rounded-md border border-brand-strong bg-white pl-3 pr-1 text-sm'}>
         {pickedLabel !== null ? (
           <>
             <span className="min-w-0 flex-1 truncate font-bold text-ink-900" title={pickedLabel}>
@@ -556,8 +555,8 @@ function SkuCombobox({ locationType, locationId, pickedLabel, onPick, onClear }:
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            placeholder="Semua SKU: ketik untuk memilih"
-            className="h-full min-w-0 flex-1 bg-transparent font-bold text-ink-900 placeholder:font-normal focus:outline-none"
+            placeholder="Ketik untuk memilih SKU"
+            className="min-w-0 flex-1 px-3"
           />
         )}
       </div>

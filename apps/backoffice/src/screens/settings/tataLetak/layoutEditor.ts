@@ -5,7 +5,7 @@ export const QUICK_BUTTONS_MAX = 24
 export const VIRTUAL_STANDAR_KEY = 'standar-virtual'
 export const STALE_LAYOUT_COPY = 'Tata letak ini sudah diubah di tempat lain. Muat ulang lalu ulangi.'
 export const CATEGORY_ORDER_NOTE =
-  'Urutan ini menggantikan urutan di Produk › Kategori untuk outlet yang memakai tata letak ini; kategori yang tidak diatur mengikuti Produk › Kategori.'
+  'Urutan ini menggantikan urutan di Produk › Kategori. Menyembunyikan kategori hanya menghilangkan tabnya. Produk tetap muncul di Semua dan pencarian.'
 
 const STANDAR_NAME = 'Standar'
 
@@ -119,11 +119,11 @@ export function editorReducer(s: EditorState, a: EditorAction): EditorState {
 
 /** Listed ids first (in list order, unknown ids ignored), then the rest in input order.
  *  Twin: apps/pos/src/cashier/posLayout.ts orderById (C-9 ordering rule) — keep identical. */
-export function orderedCategories(categories: readonly Category[], order: readonly string[]): Category[] {
+export function orderedCategories<T extends { id: string }>(categories: readonly T[], order: readonly string[]): T[] {
   if (order.length === 0) return [...categories]
   const byId = new Map(categories.map((cat) => [cat.id, cat]))
   const seen = new Set<string>()
-  const head: Category[] = []
+  const head: T[] = []
   for (const id of order) {
     const cat = byId.get(id)
     if (cat && !seen.has(id)) {
@@ -132,6 +132,12 @@ export function orderedCategories(categories: readonly Category[], order: readon
     }
   }
   return [...head, ...categories.filter((cat) => !seen.has(cat.id))]
+}
+
+export function catalogMatches(product: Product, term: string): boolean {
+  const q = term.trim().toLocaleLowerCase('id')
+  return product.name.toLocaleLowerCase('id').includes(q)
+    || product.variants.some(v => v.sku?.toLocaleLowerCase('id').includes(q))
 }
 
 export const quickCounter = (n: number): string => `${n}/${QUICK_BUTTONS_MAX}`

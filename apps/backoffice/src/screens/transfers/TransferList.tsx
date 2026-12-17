@@ -118,7 +118,7 @@ export function TransferList({ outlets, warehouses, onCreate, onOpen }: Transfer
     { id: 'source', header: 'Sumber', cell: (t) => t.source.name },
     { id: 'dest', header: 'Tujuan', cell: (t) => t.dest.name },
     { id: 'status', header: 'Status', cell: (t) => <StatusBadge map={TRANSFER_STATUS} value={t.status} /> },
-    { id: 'created', header: 'Dibuat', cell: (t) => fmtDate(t.createdAt) },
+    { id: 'created', header: 'Dibuat', align: 'right', cell: (t) => fmtDate(t.createdAt) },
   ]
 
   return (
@@ -149,8 +149,8 @@ export function TransferList({ outlets, warehouses, onCreate, onOpen }: Transfer
       />
 
       <FilterBar onReset={reset} activeCount={activeCount}>
-        <FilterBar.Select label="Status" value={state.status} onChange={(v) => setFilter({ status: v })} options={STATUS_OPTIONS} />
-        <FilterBar.Select label="Lokasi" value={state.lokasi} onChange={(v) => setFilter({ lokasi: v })} options={locationOptions} />
+        <FilterBar.Select labelPosition="above" label="Status" value={state.status} onChange={(v) => setFilter({ status: v })} options={STATUS_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Lokasi" value={state.lokasi} onChange={(v) => setFilter({ lokasi: v })} options={locationOptions} />
         <FilterBar.DateRange from={state.dari} to={state.sampai} onChange={(r) => setFilter({ dari: r.from, sampai: r.to })} />
         {!state.lokasi && outletId && <FilterBar.Scope extra="transfer masuk dan keluar" />}
       </FilterBar>

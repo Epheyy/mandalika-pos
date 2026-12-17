@@ -1,0 +1,126 @@
+.lookup-log {
+  --lookup-control: 2.5rem;
+  color: var(--foreground);
+  font-size: .875rem;
+}
+.lookup-log h1 { color: var(--primary); }
+.lookup-log :is(button, select, input[type=date], summary) { min-height: var(--lookup-control); }
+.lookup-log .lookup-toggle, .lookup-active { display: none; }
+.lookup-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(11rem, 1.25fr)) repeat(2, minmax(11rem, 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.lookup-filters > div { min-width: 0; }
+.lookup-filters > button { grid-column: 5; }
+.lookup-filters label { font-size: .875rem; }
+.lookup-log :is(select, input[type=date]) {
+  min-width: 0;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.lookup-log input[aria-invalid=true] { border-color: var(--color-danger); }
+.lookup-log fieldset {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  border: 0;
+  box-shadow: none;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.lookup-log fieldset label { min-height: var(--lookup-control); font-size: .875rem; font-weight: 400; }
+.lookup-log fieldset input { width: 1.125rem; height: 1.125rem; accent-color: var(--primary); }
+.lookup-log th { font-size: .75rem; font-weight: 600; }
+.lookup-log td[data-col-label] { overflow-wrap: anywhere; white-space: normal; }
+.lookup-log td[data-col-label="Status"], .lookup-log td[data-col-label="Jenis"] { white-space: nowrap; }
+.lookup-log td[data-col-label="Waktu"] { width: 9rem; font-variant-numeric: tabular-nums; }
+.lookup-log td button { max-width: 100%; }
+.lookup-log td button:hover { text-decoration: underline; }
+.lookup-value { display: flex; align-items: center; gap: .625rem; font-weight: 600; color: var(--primary); }
+.lookup-value svg { flex: none; }
+.lookup-pages nav { flex-wrap: wrap; }
+
+.lookup-detail { display: grid; gap: 1.25rem; overflow-wrap: anywhere; }
+.lookup-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+.lookup-heading h3 { margin-top: .25rem; font-size: 1.125rem; font-weight: 600; }
+.lookup-detail :is(p, dt), .lookup-active { color: var(--muted-foreground); }
+.lookup-detail dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.lookup-detail > dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+.lookup-detail dd { margin-top: .25rem; font-weight: 500; }
+.lookup-detail details { padding-top: .625rem; border-top: 1px solid var(--border); }
+.lookup-detail summary { padding-block: .625rem; font-weight: 600; cursor: pointer; }
+.lookup-detail details dl { margin-top: .75rem; }
+
+@media (max-width: 86rem) {
+  .lookup-log table :is(th, td) { padding-inline: .625rem; }
+}
+@media (max-width: 77rem) {
+  .lookup-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lookup-filters > button { grid-column: 1 / -1; justify-self: end; }
+}
+@media (max-width: 73rem) {
+  .lookup-log table, .lookup-log tbody { display: block; }
+  .lookup-log thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lookup-log tbody tr:has([data-col-label]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .25rem .5rem;
+    padding: .625rem 1rem 1rem;
+  }
+  .lookup-log table td[data-col-label] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 7.75rem minmax(0, 1fr);
+    padding: 0;
+    width: auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+  .lookup-log table td[data-col-label="Pencarian"] { display: block; grid-column: 1; }
+  .lookup-log table td[data-col-label="Status"] { display: block; grid-row: 1; grid-column: 2; }
+  .lookup-log td[data-col-label]:not([data-col-label="Pencarian"], [data-col-label="Status"])::before {
+    content: attr(data-col-label);
+    color: var(--muted-foreground);
+  }
+}
+@media (max-width: 48rem) {
+  .lookup-log { --lookup-control: 2.75rem; padding: 1rem; }
+  .lookup-log button[aria-label="Tutup"], .lookup-pages button { min-width: var(--lookup-control); }
+  .lookup-filters { gap: .75rem; }
+  .lookup-filters input[type=date]::-webkit-calendar-picker-indicator {
+    width: 1rem;
+    height: 1rem;
+    padding: .875rem;
+    margin-inline: -.75rem -.875rem;
+    cursor: pointer;
+  }
+}
+@media (max-width: 36rem) {
+  .lookup-log .lookup-toggle { display: inline-flex; }
+  .lookup-active { display: block; overflow-wrap: anywhere; }
+  .lookup-filters[data-expanded=false] { display: none; }
+  .lookup-filters :is(select, input) { padding-inline: .5rem; }
+  .lookup-log .bo-docked [role=dialog] > div { padding-inline: 1rem; }
+  .lookup-pages nav > :is(span, button[aria-label^="Halaman "]:not([aria-current])) { display: none; }
+}
+@media (max-width: 30rem) {
+  .lookup-filters > div:has(select) { grid-column: 1 / -1; }
+  .lookup-log .bo-docked .sticky button { padding-inline: .625rem; }
+  .lookup-detail > dl { gap: .875rem; }
+}
+@media (max-width: 24rem) {
+  .lookup-filters { grid-template-columns: minmax(0, 1fr); }
+  .lookup-log table td[data-col-label="Pencarian"] { grid-column: 1 / -1; }
+  .lookup-log table td[data-col-label="Status"] { grid-column: 1 / -1; }
+  .lookup-log .lookup-toggle { padding-inline: .625rem; }
+}

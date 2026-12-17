@@ -8,6 +8,7 @@ import {
   releaseSalesStaffInput,
   salesStaffFormErrors,
   salesStaffFormReducer,
+  salesStaffChanged,
   toSalesStaffInput,
 } from './salesStaffForm'
 
@@ -78,5 +79,11 @@ describe('salesStaffForm', () => {
     const edited = nextSaveAttempt(first, null, { ...input, name: 'Rini' })
     expect(edited.key).not.toBe(first.key)
     expect(nextSaveAttempt(first, 's1', input).key).not.toBe(first.key)
+  })
+  it('does not warn after restoring the same outlets in a different order', () => {
+    const before = initialSalesStaffForm(entry({ outletIds: ['o1', 'o2'] }), ['o1', 'o2'])
+    expect(salesStaffChanged(before, { ...before, outletIds: ['o2', 'o1'] })).toBe(false)
+    expect(salesStaffChanged(before, { ...before, outletIds: ['o2'] })).toBe(true)
+    expect(salesStaffChanged(before, { ...before, active: !before.active })).toBe(true)
   })
 })

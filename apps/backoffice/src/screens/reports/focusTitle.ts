@@ -12,7 +12,7 @@ export function useFocusTitle(root: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     if (!pending) return
     pending = false
-    const h = root.current?.querySelector('h2')
+    const h = root.current?.querySelector('h1')
     if (!h) return
     h.setAttribute('tabindex', '-1')
     h.focus()

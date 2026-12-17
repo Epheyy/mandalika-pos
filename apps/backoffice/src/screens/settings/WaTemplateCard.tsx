@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { WA_SAMPLE_VALUES, renderWaTemplate } from '@mandalika/types'
+import { useUnsavedChanges } from '../../lib/useUnsavedChanges'
+import { useConfirm } from '../../ui/ConfirmDialog'
+import { STRUK_SCOPE } from './struk/StrukSection'
 import { api } from '../../api'
 import { Button } from '../../ui/Button'
 import { Textarea } from '../../ui/Field'
@@ -50,9 +53,9 @@ export function WaTemplateCardView({ ref, ...p }: ViewProps) {
             rows={9}
             ref={ref}
             value={p.draft}
-            disabled={p.loading}
+            disabled={p.loading || p.saving}
             onChange={(e) => p.onChange(e.target.value)}
-            error={p.draft !== '' ? error : undefined}
+            error={!p.loading && p.draft !== p.saved ? error : undefined}
             className="resize-y"
           />
           <p className={count > WA_TEMPLATE_MAX_RUNES ? 'text-xs font-bold text-danger' : 'text-xs text-ink-700'}>
@@ -65,6 +68,7 @@ export function WaTemplateCardView({ ref, ...p }: ViewProps) {
                 type="button"
                 title={h.hint}
                 aria-label={`Sisipkan ${h.token} (${h.hint})`}
+                disabled={p.loading || p.saving}
                 onClick={() => p.onInsert(h.token)}
                 className="rounded-lg bg-paper-1 px-2.5 py-1 font-mono text-xs font-bold text-ink-900 hover:bg-paper-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
               >
@@ -75,8 +79,8 @@ export function WaTemplateCardView({ ref, ...p }: ViewProps) {
         </div>
         <div>
           <p className="mb-1.5 text-[13px] font-bold text-ink-700">Pratinjau</p>
-          <div className="rounded-2xl bg-[#e7ddd3] p-4">
-            <div className="ml-auto max-w-sm rounded-2xl rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-sm text-ink-900 shadow-sm">
+          <div className="rounded-md bg-paper-1 p-4">
+            <div className="ml-auto max-w-sm rounded-md rounded-tr-none border border-paper-2 bg-white px-4 py-3 text-sm text-ink-900">
               <p data-testid="wa-preview" className="whitespace-pre-wrap break-words">{renderWaTemplate(typeof p.draft === 'string' ? p.draft : '', WA_SAMPLE_VALUES)}</p>
             </div>
           </div>
@@ -93,7 +97,7 @@ export function WaTemplateCardView({ ref, ...p }: ViewProps) {
 }
 
 /** Pengaturan > Struk: the WhatsApp receipt message. Own load/save (not the settings draft). */
-export function WaTemplateCard() {
+export function WaTemplateCard({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const toast = useToast()
   const [info, setInfo] = useState<WaTemplateInfo | null>(null)
   const [draft, setDraft] = useState('')
@@ -102,6 +106,16 @@ export function WaTemplateCard() {
   const [saving, setSaving] = useState(false)
   const caret = useRef<number | null>(null)
   const area = useRef<HTMLTextAreaElement | null>(null)
+
+  const dirty = info !== null && draft !== info.template
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  const confirm = useConfirm()
+  const askLeave = useCallback(async () => (await confirm({
+    title: 'Buang perubahan pesan WhatsApp?',
+    consequence: 'Pesan belum disimpan. Jika keluar, perubahan akan hilang.',
+    confirmLabel: 'Buang & lanjut', cancelLabel: 'Tetap di sini', tone: 'danger',
+  })).confirmed, [confirm])
+  useUnsavedChanges(dirty, askLeave, STRUK_SCOPE)
 
   const [attempt, setAttempt] = useState(0)
 

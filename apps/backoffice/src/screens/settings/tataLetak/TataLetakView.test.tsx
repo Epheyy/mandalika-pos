@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Category, Outlet, PosLayout, Product } from '@mandalika/api'
-import { CATEGORY_ORDER_NOTE, STANDAR_CONFIG, VIRTUAL_STANDAR_KEY, editorReducer, type EditorState } from './layoutEditor'
+import { CATEGORY_ORDER_NOTE, catalogMatches, STANDAR_CONFIG, VIRTUAL_STANDAR_KEY, editorReducer, type EditorState } from './layoutEditor'
 import { TataLetakView, moveCategoryOrder, type TataLetakViewProps } from './TataLetakView'
 import { pickableSizes } from './QuickButtonPicker'
+import { previewCatalog } from './previewCatalog'
 
 const virtual = (): EditorState => editorReducer({} as EditorState, { type: 'loadVirtualStandar' })
 const withQuick = (n: number): EditorState => {
@@ -195,5 +196,33 @@ describe('TataLetakView', () => {
       expect(next.config.categoryOrder).toEqual([])
       expect(next.config.hiddenCategoryIds).toEqual(['c1'])
     })
+  })
+})
+
+describe('cashier catalog preview', () => {
+  const perfume = product('a', 'Aurora', [{ size: 'S' }, { size: 'M', active: false }])
+  const mist = product('b', 'Melati', [{ size: 'M' }])
+  const catalog = {
+    products: [perfume, mist, { ...mist, id: 'c', isActive: false }, { ...mist, id: 'd', sellable: false }],
+    categories: ['a', 'b', 'c'].map(id => ({ id }) as Category),
+  }
+  it('hides tabs independently of product visibility and applies saved priorities', () => {
+    const config = { ...STANDAR_CONFIG, categoryOrder: ['c'], hiddenCategoryIds: ['b'], productOrder: ['b'] }
+    const { categories, products } = previewCatalog({ catalog, config })
+    expect(categories.map(c => c.id)).toEqual(['c', 'a'])
+    expect(products.map(t => t.product.id)).toEqual(['b', 'a'])
+    expect(products[1]?.variants.map(v => v.size)).toEqual(['S'])
+  })
+  it('shows active quick variants in order and skips stale references', () => {
+    const quickButtons = ['v-b-M', 'v-a-M', 'v-a-S', 'gone'].map(variantId => ({ variantId }))
+    const { quick } = previewCatalog({ config: { ...STANDAR_CONFIG, quickButtons }, catalog })
+    expect(quick.map(t => t.variants[0]?.id)).toEqual(['v-b-M', 'v-a-S'])
+    expect(quickAdd(view({ catalog, pickedProductId: 'a', pickedVariantId: 'v-a-M' }))).toContain('disabled')
+  })
+  it('matches both names and variant SKUs with mixed case and surrounding spaces', () => {
+    const item = { ...mist, variants: mist.variants.map(v => ({ ...v, sku: 'MLT-001' })) }
+    expect(catalogMatches(item, ' MELati ')).toBe(true)
+    expect(catalogMatches(item, 'mlt-00')).toBe(true)
+    expect(catalogMatches(item, 'MLT-002')).toBe(false)
   })
 })

@@ -1,10 +1,11 @@
 import type { Outlet, User } from '@mandalika/api'
-import { Edit2, KeyRound, Store } from 'lucide-react'
+import { Edit2, KeyRound } from 'lucide-react'
 import type { Column } from '../../ui/DataTable'
 import { IconButton } from '../../ui/IconButton'
-import { Badge } from '../../ui/Badge'
+import { Avatar } from '../../ui/Avatar'
 import { ROLE } from '../../lib/labels/role'
 import { labelOf } from '../../lib/labels/types'
+import { matchingProfile } from './accessProfiles'
 import { outletLabel } from './coverage'
 
 interface UserColumnOptions {
@@ -24,42 +25,32 @@ export function userColumns({ me, outlets, onResetPassword, onEdit }: UserColumn
       header: 'Pengguna',
       cell: (u) => (
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-paper-1">
-            {u.photoURL ? (
-              <img src={u.photoURL} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-sm font-black text-brand-strong">{u.displayName.charAt(0)}</span>
-            )}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-ink-900">
+          <Avatar user={u} className="size-9 bg-paper-1 text-xs text-brand max-md:hidden" />
+          <div className="min-w-0 wrap-anywhere">
+            <p className="text-sm font-semibold text-ink-900">
               {u.displayName}
               {u.id === me?.id && <span className="ml-2 text-xs font-bold text-ink-700">(Anda)</span>}
             </p>
-            <p className="text-xs text-ink-700">{u.email}</p>
+            <p className="text-[13px] text-ink-500">{u.email}</p>
+            <div className="mt-1 text-xs text-ink-700 md:hidden">
+              <p>{outletLabel(u, outletNameOf)}</p>
+              <p>{matchingProfile(u)?.label ?? `${labelOf(ROLE, u.role).label} · ${u.permissions?.length ?? 0} izin`}</p>
+            </div>
           </div>
         </div>
       ),
     },
     {
-      id: 'outlet',
-      header: 'Outlet',
-      cell: (u) => (
-        <span className="inline-flex items-center gap-1 text-xs text-ink-700">
-          <Store className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
-          {outletLabel(u, outletNameOf)}
-        </span>
-      ),
+      id: 'permission',
+      header: 'Profil akses', hideOnMobile: true,
+      cell: u => matchingProfile(u)?.label ?? `Manual (${u.permissions?.length ?? 0} izin)`,
     },
     {
-      id: 'permission',
-      header: 'Izin akses',
-      cell: (u) => {
-        const n = (u.permissions || []).length
-        return u.role !== 'admin' && n > 0 ? <span className="text-xs text-ink-700">{n} izin akses aktif</span> : <span className="text-xs text-ink-500">—</span>
-      },
+      id: 'outlet',
+      header: 'Outlet utama', hideOnMobile: true,
+      cell: u => outletLabel(u, outletNameOf),
     },
-    { id: 'role', header: 'Role', cell: (u) => <Badge tone="neutral">{labelOf(ROLE, u.role).label}</Badge> },
+    { id: 'role', header: 'Role', hideOnMobile: true, cell: u => labelOf(ROLE, u.role).label },
     {
       id: 'aksi',
       header: 'Aksi',

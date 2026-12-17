@@ -31,8 +31,8 @@ export default function OpnameSection({ recipesEnabled }: OpnameSectionProps) {
   return (
     <div>
       {recipesEnabled && (
-        <div className="px-6 pt-4 pb-2">
-          <Tabs variant="sub" label="Jenis opname" value={subTab} onChange={setSubTab} tabs={tabs} scope="opname" />
+        <div className="mb-5">
+          <Tabs className="inventory-sub" variant="sub" label="Jenis opname" value={subTab} onChange={setSubTab} tabs={tabs} scope="opname" />
         </div>
       )}
       {subTab === 'produk' && <StockCount />}

@@ -1,0 +1,149 @@
+/* The width available after the navigation rail determines when fields stack. */
+.inventory-page { container: inventory / inline-size; overflow-wrap: anywhere }
+.inventory-page .inventory-primary { gap: 1.75rem }
+.inventory-page .inventory-primary button { height: 3rem; padding-inline: .125rem; font-size: .9375rem; font-weight: 400 }
+.inventory-page .inventory-primary [aria-selected=true] { color: var(--primary); font-weight: 600; border-width: 0 0 3px }
+.inventory-picker { display: none }
+.inventory-page .inventory-sub { height: auto; max-width: 100%; padding: .25rem; gap: .25rem }
+.inventory-page .inventory-sub button { padding-inline: 1rem; height: 2.25rem; font-size: .875rem; font-weight: 500 }
+.inventory-page .inventory-sub [aria-selected=true] { font-weight: 600; color: var(--primary) }
+.inventory-page h2 { font-size: 1rem; font-weight: 600 }
+.inventory-page nav { flex-wrap: wrap }
+.inventory-page :is(button,summary,input,select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.inventory-page :is(button,select,input,summary) { scroll-margin: 1rem }
+.inventory-page :is(input,select)::placeholder { color: var(--muted-foreground); opacity: 1 }
+.inventory-page [role=search].surface-group {
+  padding: 0; border: none; background: transparent; box-shadow: none; gap: 1rem;
+}
+.inventory-page [role=search] > * { min-width: 0; max-width: 100% }
+.inventory-page [role=search] [data-field-above] { min-width: 0; flex: 1 1 11rem; gap: .375rem }
+.inventory-page [role=search] [data-field-above]:has(input[type=search]) { flex: 1.6 1 17rem }
+.inventory-page [role=search] [data-field-above] > label { font-size: .875rem; font-weight: 500 }
+.inventory-page [role=search] div:has(> select) { padding: 0; background: transparent }
+.inventory-page [role=search] :is(select,input[type=search],input[type=date]) {
+  border: 1px solid var(--primary); background: var(--card); border-radius: var(--radius);
+  font-size: .875rem; font-weight: 400; min-width: 0; height: 2.5rem; color: var(--foreground);
+}
+.inventory-page [role=search] select { padding-inline: .75rem; width: 100% }
+.inventory-page [role=search] input[type=search] { width: 100% }
+.inventory-page [role=search] input[type=date] { padding-inline: .5rem }
+.inventory-page [role=search] div:has(> input[type=date]) { padding: 0; height: auto; background: none; box-shadow: none }
+.inventory-page [role=search] div:has(> input[type=date]) > svg { display: none }
+.inventory-page [role=search] .w-72 { max-width: 100%; border-color: var(--primary) }
+.inventory-page [role=search] .min-w-72 { min-width: 0 }
+.inventory-page [role=search] .ml-auto { flex-wrap: wrap }
+.inventory-page [role=search] button, .inventory-page [role=group] button { min-height: 2.25rem }
+.inventory-page [aria-label="Rentang cepat"] { height: auto; padding: 2px }
+.inventory-matrix [role=search] { align-items: flex-end }
+.inventory-matrix [role=search] [data-field-above]:first-child { max-width: 16rem }
+.inventory-matrix [role=search] [data-field-above]:nth-child(2) { max-width: 33rem }
+.inventory-par { min-height: 2.5rem; padding-inline: .25rem }
+.inventory-par input { width: 1.125rem; height: 1.125rem; accent-color: var(--primary) }
+.inventory-page summary { font-weight: 500; color: var(--primary); font-size: .875rem; cursor: pointer; width: fit-content }
+.inventory-locations summary, .inventory-glossary summary { padding-block: .375rem }
+.inventory-links { margin-top: .375rem }
+.inventory-links button { font-weight: 500 }
+.inventory-glossary dl { margin-top: .5rem }
+.inventory-page .surface-card > div:first-child:has(h2) > div { padding: .875rem 1.25rem }
+.inventory-page .surface-card :is(td,th) + :is(th,td), .inventory-count-row :is(td,th) + :is(th,td) { border-inline-start: 1px solid var(--border) }
+.inventory-page .surface-card th { font-size: .75rem; letter-spacing: .035em; font-weight: 600; overflow-wrap: normal }
+.inventory-page .surface-card td { font-variant-numeric: tabular-nums }
+.inventory-page .surface-card tr:hover > td { background: var(--muted) }
+.inventory-page .surface-card :is(td,th) { padding: .625rem .875rem }
+.inventory-page .surface-card tfoot td { background: var(--muted); font-weight: 600 }
+.inventory-matrix td:not(:first-child) { min-width: 7.25rem }
+.inventory-matrix td:last-child { background: var(--muted); color: var(--primary) }
+.inventory-variant { display: grid; gap: .125rem }
+.inventory-sku { color: var(--muted-foreground); font-size: .8125rem }
+.inventory-below { background: var(--color-danger-bg); padding: .1875rem .5rem; border-radius: var(--radius) }
+.inventory-page .surface-card:has(th:nth-child(10)) :is(td,th) { padding-inline: .625rem }
+.inventory-page .surface-card:has(th:nth-child(10)) .whitespace-nowrap { white-space: normal; overflow-wrap: normal }
+.inventory-page .surface-card:has(th:nth-child(10)) td { overflow-wrap: normal }
+.inventory-count-row { border-color: var(--border) }
+.inventory-count-row thead { background: var(--muted) }
+.inventory-count-row .text-gray-400 { color: var(--muted-foreground) }
+.inventory-count-actions button { min-height: 2.25rem }
+.inventory-count-row input[type=number] { border-color: var(--primary) }
+.inventory-count-row input[aria-invalid=true] { border-color: var(--color-danger) }
+.inventory-page .inventory-body h2 + span, .inventory-count h2 + span { font-weight: 400 }
+@container inventory (width < 68rem) {
+  .inventory-page .surface-card :is(td,th) { padding-inline: .625rem }
+  .inventory-page .surface-card:has(th:nth-child(10)) :is(td,th) { padding-inline: .375rem; font-size: .8125rem }
+  .inventory-page .surface-card:has(th:nth-child(10)) th { font-size: .75rem; text-transform: none; letter-spacing: 0 }
+  .inventory-count-actions { width: 100% }
+}
+@container inventory (width < 56rem) {
+  .inventory-page .inventory-primary { gap: 1.125rem }
+  .inventory-page .inventory-primary button { font-size: .875rem }
+  .inventory-page [role=search].surface-group { gap: .75rem }
+  .inventory-page .surface-card :is(table,tbody,tfoot), .inventory-count-row :is(table,tbody) { display: block }
+  .inventory-page :is(.surface-card,.inventory-count-row) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .inventory-page :is(.surface-card,.inventory-count-row) tr {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(9.5rem, 100%),1fr)); align-items: start;
+    padding: 1rem; gap: .875rem; height: auto !important;
+  }
+  .inventory-page :is(.surface-card,.inventory-count-row) table tr > td:nth-child(n) {
+    width: auto !important; min-width: 0 !important; padding: 0; white-space: normal; overflow-wrap: anywhere;
+    position: static; border: 0; text-align: left; background: transparent; font-size: .875rem;
+  }
+  .inventory-page :is(.surface-card,.inventory-count-row) tr > td:first-child {
+    grid-column: 1 / -1; font-weight: 600;
+  }
+  .inventory-page :is(.surface-card,.inventory-count-row) td[data-col-label]:not(:first-child)::before {
+    display: block; content: attr(data-col-label); font-weight: 400; font-size: .8125rem; line-height: 1.35;
+    color: var(--muted-foreground); margin-bottom: .1875rem;
+  }
+  .inventory-page .surface-card td .whitespace-nowrap { white-space: normal }
+  .inventory-page .surface-card tfoot, .inventory-page .surface-card tr:hover { background: var(--muted) }
+  .inventory-location td input { margin-left: 0 }
+  .inventory-page .inventory-matrix .surface-card tr { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .inventory-page .inventory-matrix .surface-card tr > td:last-child:not(:first-child) {
+    grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: .5rem; display: flex; justify-content: space-between; align-items: center;
+  }
+  .inventory-page .inventory-matrix .surface-card tr > td:last-child > span { text-align: right }
+}
+@container inventory (width < 44rem) {
+  .inventory-page .inventory-primary { display: none }
+  .inventory-picker { display: block }
+  .inventory-page .inventory-sub { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100% }
+  .inventory-page .inventory-sub button { padding-inline: .5rem; font-size: .8125rem }
+  .inventory-page .inventory-sub button:last-child:nth-child(odd) { grid-column: 1 / -1 }
+  .inventory-page .inventory-body div:has(> h2) + div, .inventory-count div:has(> h2) + div { flex-wrap: wrap }
+  .inventory-page .inventory-body .surface-solid.absolute, .inventory-count .surface-solid.absolute { left: 0; right: auto }
+  .inventory-page [role=search] > :is(div,label), .inventory-page .inventory-matrix [role=search] [data-field-above]:nth-child(n) { max-width: 100%; flex-basis: 100% }
+  .inventory-page [role=search] div:has(> input[type=date]) { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); row-gap: .375rem }
+  .inventory-page [role=search] input[type=date] { grid-row: 2; width: 100%; font-size: .875rem; appearance: none }
+  .inventory-page [role=search] [aria-label="Rentang cepat"] { width: 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .inventory-page [role=search] [aria-label="Rentang cepat"] button { padding: 0; font-size: .75rem }
+  .inventory-page [role=search] .w-72 { width: 100% }
+  .inventory-page [role=search] .ml-auto { margin-left: 0 }
+  .inventory-page .inventory-matrix .surface-card tr, .inventory-page :is(.surface-card,.inventory-count-row) tr { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding-inline: .875rem }
+  .inventory-page .surface-card td:has(> button:only-child):last-child { grid-column: 1 / -1 }
+  .inventory-page .surface-card > div:first-child:has(h2) > div { padding: .75rem .875rem }
+  .inventory-page .inventory-count-row > div:first-child { padding-inline: .875rem }
+  .inventory-count-row .inventory-count-actions { gap: .5rem }
+  .inventory-page [aria-label="Filter jenis"] > div { max-width: 100%; flex-wrap: wrap }
+}
+@media (width < 64rem) {
+  .inventory-page :is(button:not([role=switch]),select,input:not([type=checkbox],[type=radio]),summary,.inventory-par) { min-height: 44px; min-width: 44px }
+  .inventory-page [role=search] div:has(> select), .inventory-page [role=search] .w-72 { min-height: 44px }
+  .inventory-page [role=search] :is(input[type=search],select) { font-size: 1rem }
+  .inventory-page summary { line-height: 2rem }
+}
+.inventory-page [role=search] div:has(> input[type=date]) label { font-weight: 500 }
+.inventory-page .surface-card tbody td:first-child > button { min-height: 2.25rem }
+.inventory-page [role=search] [aria-label="Jenis daftar"] { flex-basis: 100% }
+@media (width < 64rem) {
+  .inventory-page .surface-card tbody td:first-child > button { min-height: 44px }
+  .inventory-location [role=switch] { width: 44px; height: 44px; padding: 0 6px; background: transparent; box-shadow: none }
+  .inventory-location [role=switch]::before {
+    content: ''; position: absolute; inset: 12px 4px; border-radius: inherit;
+    border: 1px solid var(--muted-foreground); background: var(--muted)
+  }
+  .inventory-location [role=switch][aria-checked=true]::before { background: var(--primary); border-color: var(--primary) }
+  .inventory-location [role=switch] > span { position: relative }
+  .inventory-page [role=search] input[type=date] { position: relative; padding-inline: .375rem }
+  .inventory-page [role=search] input[type=date]::-webkit-calendar-picker-indicator {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer
+  }
+}

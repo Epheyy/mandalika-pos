@@ -3,6 +3,7 @@ import { QR_NATIVE_URL_MAX, RECEIPT_LIMITS, toPrinterText, type ReceiptBlock, ty
 import { Button } from '../../../ui/Button'
 import { Input, Textarea } from '../../../ui/Field'
 import { Switch } from '../../../ui/Switch'
+import { nextTabIndex } from '../../../ui/Tabs'
 import { cn } from '../../../ui/cn'
 import { fileToRaster, urlToRaster } from './imageToRaster'
 import { rasterToBmpDataUrl } from './rasterPreview'
@@ -25,13 +26,22 @@ export function Seg<T extends string | number>({ label, value, options, onChange
 }) {
   return (
     <span role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-lg border border-paper-2">
-      {options.map((o) => (
+      {options.map((o, index) => (
         <button
           key={String(o.value)}
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          onClick={() => onChange(o.value)}
+          tabIndex={o.value === value ? 0 : -1}
+          onKeyDown={event => {
+            const key = event.key === 'ArrowUp' ? 'ArrowLeft' : event.key === 'ArrowDown' ? 'ArrowRight' : event.key
+            const next = nextTabIndex(key, index, options.length)
+            if (next === null) return
+            event.preventDefault()
+            event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
+            onChange(options[next]!.value)
+          }}
+          onClick={() => { if (o.value !== value) onChange(o.value) }}
           className={cn(
             'px-2.5 py-1 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong',
             o.value === value ? 'bg-ink-900 text-white' : 'bg-white text-ink-700 hover:bg-paper-1',
@@ -163,7 +173,7 @@ function EditorBody({ block, onChange, brandLogoUrl }: BlockEditorProps) {
           {([['showSubtotal', 'Tampilkan Subtotal'], ['showDiscount', 'Tampilkan Diskon'], ['showTax', 'Tampilkan Pajak']] as const).map(([key, label]) => (
             <div key={key} className="flex items-center justify-between">
               <span className="text-sm font-bold text-ink-900">{label}</span>
-              <Switch label={label} size="sm" checked={block[key]} onChange={(on) => onChange({ [key]: on })} />
+              <Switch label={label} checked={block[key]} onChange={(on) => onChange({ [key]: on })} />
             </div>
           ))}
           <p className="text-xs text-ink-700">Total selalu dicetak. Baris diskon dan pajak tetap tercetak bila ada potongan di transaksi.</p>
@@ -186,7 +196,7 @@ function EditorBody({ block, onChange, brandLogoUrl }: BlockEditorProps) {
           <Row label="Ukuran"><Seg label="Ukuran teks" value={block.size} options={SIZE_OPTIONS} onChange={(size) => onChange({ size })} /></Row>
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold text-ink-900">Tebal</span>
-            <Switch label="Teks tebal" size="sm" checked={block.bold} onChange={(bold) => onChange({ bold })} />
+            <Switch label="Teks tebal" checked={block.bold} onChange={(bold) => onChange({ bold })} />
           </div>
         </>
       )

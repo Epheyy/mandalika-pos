@@ -1,20 +1,26 @@
+import { quantityError } from './requisitionInput'
+import { useStockDocumentGuard } from '../../hooks/useStockDocumentGuard'
+import { MessageStrip } from '../../ui/MessageStrip'
+import { useToast } from '../../ui/Toast'
 import { useMemo, useRef, useState } from 'react'
 import { fetchAllPages, type Product, type StockRequisition, type StockRequisitionInput } from '@mandalika/api'
 import { variantLabel } from '@mandalika/types'
-import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../api'
-import { useActiveOutletId } from '../../outlet'
+import { useOutlet } from '../../outlet'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { IconButton } from '../../ui/IconButton'
-import { Input, Select, Textarea, fieldClass } from '../../ui/Field'
+import { Input, Select, Textarea } from '../../ui/Field'
 import { PageHeader } from '../../ui/PageHeader'
 
 interface Line {
   productId: string
   productName: string
   variantSize: string
+  sku?: string
+  note?: string
   qty: string
 }
 
@@ -33,13 +39,22 @@ function initialLines(draft?: StockRequisition): Line[] {
     productName: it.productName ?? it.productId,
     variantSize: it.variantSize,
     qty: String(it.requestedQty),
+    sku: it.sku,
+    note: it.note,
   }))
 }
 
 /** Create or edit a draft Permintaan Barang: pick SKUs (product + size) and a qty per line. */
 export function RequisitionForm({ draft, onCancel, onSaved }: RequisitionFormProps) {
-  const activeOutlet = useActiveOutletId()
-  const pq = usePolledQuery<Product[]>(() => fetchAllPages((page, limit) => api.listProducts(page, limit)), [], 600000)
+  const { activeOutletId, activeOutletName } = useOutlet()
+  const [origin, setOrigin] = useState({ id: draft?.outletId ?? activeOutletId, name: draft?.outletName ?? activeOutletName })
+  // A pasted create link may open before an outlet is selected. Pin the first selection.
+  if (!origin.id && activeOutletId) setOrigin({ id: activeOutletId, name: activeOutletName })
+  const activeOutlet = origin.id
+  const outletName = origin.name ?? (origin.id === activeOutletId ? activeOutletName : null)
+  const switched = !!activeOutlet && activeOutlet !== activeOutletId
+  const toast = useToast()
+  const pq = usePolledQuery<Product[]>(() => activeOutlet && !switched ? fetchAllPages((page, limit) => api.listProducts(page, limit)) : Promise.resolve([]), [activeOutlet, switched], 600000)
   const [lines, setLines] = useState<Line[]>(() => initialLines(draft))
   const [note, setNote] = useState(draft?.note ?? '')
   const [neededBy, setNeededBy] = useState(draft?.neededBy ?? '')
@@ -47,6 +62,12 @@ export function RequisitionForm({ draft, onCancel, onSaved }: RequisitionFormPro
   const [pickKey, setPickKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const dirty = note !== (draft?.note ?? '') || neededBy !== (draft?.neededBy ?? '') ||
+    JSON.stringify(lines) !== JSON.stringify(initialLines(draft))
+  const savedRef = useStockDocumentGuard('permintaan', dirty, busy)
+  const lock = useRef(false)
+  const valid = lines.every(l => !quantityError(l.qty))
+  const noteError = [...note.trim()].length > 1000 ? 'Gunakan maksimal 1.000 karakter.' : undefined
   // One Idempotency-Key per form content: a retry after a lost response replays the same write.
   // Only an edit (a different content signature) mints a new key.
   const attempt = useRef<{ sig: string; key: string } | null>(null)
@@ -60,20 +81,20 @@ export function RequisitionForm({ draft, onCancel, onSaved }: RequisitionFormPro
     const out: Array<{ key: string; label: string; line: Omit<Line, 'qty'> }> = []
     for (const p of pq.data ?? []) {
       if (!p.id || !p.isActive) continue
-      if (q && !p.name.toLowerCase().includes(q) && !p.variants.some((v) => v.sku?.toLowerCase().includes(q))) continue
       for (const v of p.variants) {
-        const line = { productId: p.id, productName: p.name, variantSize: v.size }
+        if (q && !p.name.toLowerCase().includes(q) && !v.sku?.toLowerCase().includes(q)) continue
+        const line = { productId: p.id, productName: p.name, variantSize: v.size, sku: v.sku }
         out.push({ key: lineKey(line), label: `${p.name} · ${variantLabel(v.size)}${v.sku ? ` (${v.sku})` : ''}`, line })
       }
     }
-    return out.slice(0, 200)
+    return out
   }, [pq.data, search])
 
   const addLine = () => {
     const opt = options.find((o) => o.key === pickKey)
-    if (!opt) return
+    if (!opt || busy) return
     if (lines.some((l) => lineKey(l) === opt.key)) {
-      setErr('SKU ini sudah ada di daftar; ubah qty-nya saja.')
+      setErr('Varian ini sudah ada. Ubah jumlah pada baris yang tersedia.')
       return
     }
     setErr(null)
@@ -82,97 +103,97 @@ export function RequisitionForm({ draft, onCancel, onSaved }: RequisitionFormPro
   }
 
   const save = async () => {
-    const items = lines.map((l) => ({ productId: l.productId, variantSize: l.variantSize, requestedQty: Number(l.qty) }))
+    if (!activeOutlet || switched || lock.current || noteError) return
+    const items = lines.map((l) => ({ productId: l.productId, variantSize: l.variantSize, requestedQty: Number(l.qty), note: l.note }))
     if (items.length === 0) return setErr('Tambahkan minimal satu barang.')
-    if (items.some((i) => !Number.isInteger(i.requestedQty) || i.requestedQty <= 0)) return setErr('Qty harus bilangan bulat lebih dari 0.')
+    if (!valid) {
+      document.getElementById('pb-qty-' + lines.findIndex(l => quantityError(l.qty)))?.focus()
+      return
+    }
     const input: StockRequisitionInput = { items, note: note.trim() || undefined, neededBy: neededBy || undefined }
     const key = keyFor(JSON.stringify({ activeOutlet, draftId: draft?.id ?? null, input }))
+    lock.current = true
     setBusy(true)
     setErr(null)
     try {
       const saved = draft
         ? await api.updateRequisition(draft.id, input, key)
         : await api.createRequisition(input, key)
+      savedRef.current = true
+      toast({ tone: 'ok', message: `Draf ${saved.number} disimpan.` })
       onSaved(saved.id)
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Gagal menyimpan permintaan.')
     } finally {
+      lock.current = false
       setBusy(false)
     }
   }
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title={draft ? `Ubah ${draft.number}` : 'Permintaan Barang Baru'}
-        subtitle="Minta barang dari gudang untuk outlet ini"
-        actions={
-          <>
-            <Button variant="secondary" icon={<ArrowLeft className="w-4 h-4" />} onClick={onCancel}>Kembali</Button>
-            <Button icon={<Save className="w-4 h-4" />} loading={busy} onClick={save}>
-              {busy ? 'Menyimpan...' : 'Simpan Draf'}
-            </Button>
-          </>
-        }
-      />
-
-      <Card className="p-5 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input label="Dibutuhkan pada" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
-        </div>
-        <Textarea label="Catatan" rows={2} placeholder="Opsional" value={note} onChange={(e) => setNote(e.target.value)} />
-      </Card>
-
-      <Card className="p-5 space-y-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[200px] flex-1">
-            <Input label="Cari produk / SKU" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ketik nama atau SKU" />
+      <PageHeader title={draft ? `Ubah ${draft.number}` : 'Permintaan Barang Baru'}
+        subtitle={outletName ?? 'Outlet pemohon'}
+        actions={<Button variant="secondary" disabled={busy} icon={<ArrowLeft size={16} />} onClick={onCancel}>Kembali</Button>} />
+      {!activeOutlet ? <MessageStrip tone="info">Pilih satu outlet di kanan atas untuk membuat permintaan baru.</MessageStrip> : (
+        <>
+          {switched && <MessageStrip tone="warning">Outlet aktif berubah. Pilih kembali {outletName ?? 'outlet awal'} untuk melanjutkan draf ini.</MessageStrip>}
+          <fieldset disabled={busy || switched} className="space-y-5" aria-busy={busy}>
+            <Card className="stock-doc-section grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <Input label="Dibutuhkan pada" type="date" value={neededBy} onChange={e => setNeededBy(e.target.value)} />
+              <Textarea label="Catatan" rows={2} placeholder="Opsional" value={note} error={noteError} onChange={e => setNote(e.target.value)} />
+            </Card>
+            <Card className="stock-doc-lines">
+              <div className="stock-doc-section space-y-4">
+                <h2>Barang diminta ({lines.length})</h2>
+                {pq.error && <MessageStrip tone="error">Daftar produk gagal dimuat. <Button variant="secondary" onClick={() => void pq.refetch()}>Coba lagi</Button></MessageStrip>}
+                <div className="stock-doc-picker">
+                  <Input type="search" label="Cari produk atau SKU" value={search}
+                    onChange={e => { setSearch(e.target.value); setPickKey(''); setErr(null) }} placeholder="Nama atau SKU" />
+                  <Select label="Produk dan ukuran" value={pickKey} onChange={e => { setPickKey(e.target.value); setErr(null) }}>
+                    <option value="">{pq.loading ? 'Memuat produk…' : options.length === 0 ? 'Tidak ada produk yang cocok' : 'Pilih barang'}</option>
+                    {options.slice(0, 200).map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+                  </Select>
+                  <Button variant="secondary" icon={<Plus size={16} />} onClick={addLine} disabled={!pickKey}>Tambah</Button>
+                </div>
+                {options.length > 200 && <p className="text-sm text-ink-700">Menampilkan 200 dari {options.length} varian. Persempit pencarian dengan nama atau SKU.</p>}
+                {lines.length === 0 && <p className="text-sm text-ink-700">Pilih produk dan ukuran, lalu tekan Tambah.</p>}
+              </div>
+              {lines.length > 0 && (
+                <table className="stock-doc-draft" aria-label="Barang diminta">
+                  <thead><tr><th>Produk / SKU</th><th className="stock-doc-num">Ukuran</th><th className="stock-doc-num">Jumlah diminta</th><th><span className="sr-only">Hapus</span></th></tr></thead>
+                  <tbody>
+                    {lines.map((l, i) => (
+                      <tr key={lineKey(l)}>
+                        <td><strong>{l.productName}</strong><span className="block text-xs text-ink-700">{l.sku}</span>{l.note && <p>{l.note}</p>}</td>
+                        <td className="stock-doc-num" data-col-label="Ukuran">{variantLabel(l.variantSize)}</td>
+                        <td className="stock-doc-num" data-col-label="Jumlah diminta">
+                          <Input id={'pb-qty-' + i} inputMode="numeric" required value={l.qty} error={quantityError(l.qty)}
+                            aria-label={`Jumlah diminta ${l.productName} ${l.variantSize}`}
+                            onChange={e => { const qty = e.target.value; setLines(ls => ls.map(x => x === l ? { ...x, qty } : x)); setErr(null) }} />
+                        </td>
+                        <td className="stock-doc-remove text-right">
+                          <IconButton tone="danger" label={`Hapus ${l.productName} ${l.variantSize}`}
+                            onClick={() => { setLines(ls => ls.filter(x => x !== l)); setErr(null) }}>
+                            <Trash2 size={16} />
+                          </IconButton>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          </fieldset>
+          <div className="stock-doc-footer">
+            {err && <p role="alert" className="basis-full text-sm text-danger">{err}</p>}
+            <span className="mr-auto text-sm text-ink-700" aria-live="polite">
+              {valid ? `${lines.reduce((sum, l) => sum + Number(l.qty), 0).toLocaleString('id-ID')} unit` : 'Periksa jumlah barang'}
+            </span>
+            <Button aria-disabled={busy} disabled={switched} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan draf'}</Button>
           </div>
-          <div className="min-w-[260px] flex-[2]">
-            <Select label="Barang" value={pickKey} onChange={(e) => setPickKey(e.target.value)}>
-              <option value="">{pq.loading ? 'Memuat produk…' : 'Pilih barang…'}</option>
-              {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </Select>
-          </div>
-          <Button variant="secondary" icon={<Plus className="w-4 h-4" />} onClick={addLine} disabled={!pickKey}>Tambah</Button>
-        </div>
-
-        {lines.length === 0 ? (
-          <p className="text-sm text-ink-500">Belum ada barang.</p>
-        ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-paper-2 bg-paper-1">
-                {['Produk', 'Ukuran', 'Qty diminta', ''].map((h) => (
-                  <th key={h} className="text-left px-4 py-2 text-xs font-black text-ink-700 uppercase tracking-wider">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-paper-2">
-              {lines.map((l) => (
-                <tr key={lineKey(l)}>
-                  <td className="px-4 py-2 text-sm font-bold text-ink-900">{l.productName}</td>
-                  <td className="px-4 py-2 text-sm text-ink-700">{variantLabel(l.variantSize)}</td>
-                  <td className="px-4 py-2 w-40">
-                    <input
-                      type="number" min={1} value={l.qty} className={`${fieldClass} py-1.5`}
-                      aria-label={`Qty diminta ${l.productName} ${l.variantSize}`}
-                      onChange={(e) => setLines((ls) => ls.map((x) => (lineKey(x) === lineKey(l) ? { ...x, qty: e.target.value } : x)))}
-                    />
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <IconButton tone="danger" label={`Hapus ${l.productName} ${l.variantSize}`}
-                      onClick={() => setLines((ls) => ls.filter((x) => lineKey(x) !== lineKey(l)))}>
-                      <Trash2 className="w-4 h-4" />
-                    </IconButton>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {err && <p className="text-sm text-danger">{err}</p>}
-      </Card>
+        </>
+      )}
     </div>
   )
 }

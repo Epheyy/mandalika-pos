@@ -28,14 +28,14 @@ export function OutletGroupsList({ outlets, groups, outletGroups, savedOutletGro
       type="button"
       aria-pressed={filter === id}
       onClick={() => setFilter(id)}
-      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${filter === id ? 'bg-ink-900 text-white' : 'bg-paper-1 text-ink-700'}`}
+      className={`rounded-md px-2 py-0.5 text-xs font-bold ${filter === id ? 'bg-ink-900 text-white' : 'bg-paper-1 text-ink-700'}`}
     >
       {text}
     </button>
   )
   return (
     <Card className="p-4">
-      <h3 className="text-sm font-bold text-ink-900">Outlet per kelompok</h3>
+      <h2 className="text-sm font-bold text-ink-900">Outlet per kelompok</h2>
       <p className="text-xs text-ink-500 mt-0.5">Tablet outlet yang dipindah memakai harga barunya setelah sinkron berikutnya.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <input
@@ -44,7 +44,7 @@ export function OutletGroupsList({ outlets, groups, outletGroups, savedOutletGro
           placeholder="Cari outlet atau kode"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="w-64 max-w-full rounded-xl border border-paper-2 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-strong"
+          className="placeholder-ink-500 w-64 max-w-full rounded-xl border border-paper-2 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-strong"
         />
         <div role="group" aria-label="Filter kelompok" className="flex flex-wrap items-center gap-1.5">
           {filterBtn(null, `Semua ${outlets.length}`)}
@@ -54,7 +54,7 @@ export function OutletGroupsList({ outlets, groups, outletGroups, savedOutletGro
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wide text-ink-500">
+            <tr className="text-left text-xs uppercase tracking-wide text-ink-500">
               <th scope="col" className="py-2 pr-3 font-bold">Outlet</th>
               <th scope="col" className="py-2 pr-3 font-bold">Kode</th>
               <th scope="col" className="py-2 font-bold">Kelompok harga</th>

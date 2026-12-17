@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CalendarDays, Search } from 'lucide-react'
-import { localDay } from '../lib/businessDay'
+import { presetRange, type DatePreset } from './presetRange'
 import { useOptionalOutlet } from '../outlet'
 import { cn } from './cn'
 
@@ -17,7 +17,7 @@ type LabelPosition = 'inline' | 'above'
 const LABEL_ABOVE = 'text-xs font-semibold text-ink-700'
 
 const CONTROL =
-  'h-10 rounded-xl border border-paper-2 bg-white px-3 text-[13px] text-ink-900 focus:outline-none ' +
+  'h-11 md:h-9 rounded-md border border-paper-2 bg-white px-3 text-xs text-ink-900 focus:outline-none ' +
   'focus:ring-2 focus:ring-brand-strong'
 const CHIP =
   'h-10 rounded-xl px-4 text-[13px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong'
@@ -29,7 +29,7 @@ const CHIP_ON = 'bg-brand-strong text-on-brand'
 export function FilterBar({ children, actions, onReset, activeCount }: FilterBarProps) {
   const showReset = !!onReset && (activeCount === undefined || activeCount > 0)
   return (
-    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 has-[[data-field-above]]:items-end has-[[data-field-above]]:[&>[data-filter-scope]]:order-last has-[[data-field-above]]:[&>[data-filter-scope]]:basis-full">
+    <div role="search" aria-label="Filter daftar" className="surface-group flex flex-wrap items-center gap-3 rounded-md border border-paper-2 p-4 has-[[data-field-above]]:items-end has-[[data-field-above]]:[&>[data-filter-scope]]:order-last has-[[data-field-above]]:[&>[data-filter-scope]]:basis-full">
       {children}
       {(actions || showReset) && (
         <div className="ml-auto flex items-center gap-2">
@@ -136,21 +136,12 @@ function SearchField({ value, onChange, label, placeholder, debounceMs = DEFAULT
   )
 }
 
-export type DatePreset = 'hari-ini' | '7-hari' | '30-hari' | 'bulan-ini'
+export type { DatePreset } from './presetRange'
 const PRESET_LABEL: Record<DatePreset, string> = {
   'hari-ini': 'Hari ini',
   '7-hari': '7 hari',
   '30-hari': '30 hari',
   'bulan-ini': 'Bulan ini',
-}
-
-/** Local-day bounds (YYYY-MM-DD) of a preset, relative to `now`. */
-export function presetRange(preset: DatePreset, now: Date = new Date()): { from: string; to: string } {
-  const to = localDay(now)
-  if (preset === 'hari-ini') return { from: to, to }
-  if (preset === 'bulan-ini') return { from: localDay(new Date(now.getFullYear(), now.getMonth(), 1)), to }
-  const back = preset === '7-hari' ? 6 : 29
-  return { from: localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back)), to }
 }
 
 interface DateRangeProps {

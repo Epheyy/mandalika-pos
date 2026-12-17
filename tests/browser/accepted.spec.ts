@@ -8,6 +8,7 @@ import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
 import { peakHoursFlow } from './backoffice-peakhours-scenarios'
 import { periodCompareFlow } from './backoffice-periodcompare-scenarios'
 import { weeklyReportFlow, weeklyTargetFlow } from './backoffice-weekly-scenarios'
+import { voidReportFlow } from './backoffice-void-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
 import { settingsGuardFlow } from './backoffice-settings-scenarios'
@@ -22,6 +23,8 @@ import { promotionsFlow, spinWheelPromoForm } from './backoffice-promotions-scen
 import { spinWheelGrants } from './backoffice-promogrants-scenarios'
 import { transferConfirmFlow } from './backoffice-transfer-scenarios'
 import { opnameConfirmFlow } from './backoffice-opname-scenarios'
+import { salesStaffFlow } from './backoffice-sales-staff-scenarios'
+import { requisitionFlow } from './backoffice-requisition-scenarios'
 import { storeReturnFlow } from './backoffice-store-return-scenarios'
 import { catalogueIdleFlow } from './backoffice-catalogue-scenarios'
 import { dashboardAggregateFlow } from './backoffice-dashboard-scenarios'
@@ -167,7 +170,7 @@ test('BO-CSV-IMPORT preview errors block apply, a clean preview applies with an 
 
 test('BO-STOCK-CARD summary row opens the kartu stok, rows page, Hadiah chip filters, CSV downloads, Total row, Daftar Stok row opens the card', async ({ page }, info) => {
   const result = await stockCardFlow(page as ScenarioPage)
-  expect(result).toHaveLength(13)
+  expect(result).toHaveLength(14)
   await evidence(info, result)
 })
 
@@ -198,6 +201,12 @@ test('BO-WEEKLY Pencapaian Mingguan opens from the chooser, the matrix shows the
 test('BO-WEEKLY-TARGET Atur target: a slow save switches the grid, month and copy off, leaving during it waits and the report shows the new target, a 409 keeps the typed value with Muat ulang, a double click on Ya sends one PUT', async ({ page }, info) => {
   const result = await weeklyTargetFlow(page as ScenarioPage)
   expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-VOID-LIST Pembatalan preserves the original tender breakdown and applies mobile filters to the CSV', async ({ page }, info) => {
+  const result = await voidReportFlow(page as ScenarioPage)
+  expect(result.rows).toBe(1)
   await evidence(info, result)
 })
 
@@ -239,7 +248,7 @@ test('BO-SPLIT-TOGGLE Bayar terpisah is off by default with the D-50 warning, as
 
 test('BO-SETTINGS-GUARD Pengaturan shows no save bar on open, guards leaving with unsaved edits, and saves only changed fields merged onto a fresh GET', async ({ page }, info) => {
   const result = await settingsGuardFlow(page as ScenarioPage)
-  expect(result).toHaveLength(5)
+  expect(result).toHaveLength(6)
   await evidence(info, result)
 })
 
@@ -281,7 +290,9 @@ test('BO-BAHAN-DAFTAR Bahan Daftar sends the category as a server parameter so t
 
 test('BO-PRODUCTS-LIST Produk filters and paging are server requests and URL state that survive a reload, a page past the end steps back, the export carries every matching row, and the editor slide-over guards unsaved work with one question, closes silently after a save, shows field errors and layers the recipe editor', async ({ page }, info) => {
   const result = await productsListFlow(page as ScenarioPage)
-  expect(result).toHaveLength(13)
+  expect(result).toHaveLength(14)
+  expect(result).toContainEqual({ step: 'phone-filters' })
+  expect(result).toContainEqual({ step: 'escape-top-layer-only' })
   await evidence(info, result)
 })
 
@@ -315,6 +326,18 @@ test('BO-OPNAME-CONFIRM Mulai, Selesai and cancel on a product Opname ask first,
   await evidence(info, result)
 })
 
+test('BO-SALES-STAFF Manager filters, links an account, retries a save and confirms release only for covered outlets', async ({ page }, info) => {
+  const result = await salesStaffFlow(page as ScenarioPage)
+  expect(result).toEqual({ writes: 3, linked: true, released: true })
+  await evidence(info, result)
+})
+
+test('BO-REQUISITION Outlet draft, warehouse approval retry, transfer and rejection use the permitted actions', async ({ page }, info) => {
+  const result = await requisitionFlow(page as ScenarioPage)
+  expect(result).toEqual({ writes: 6, operations: 5 })
+  await evidence(info, result)
+})
+
 test('BO-STORE-RETURN Retur ke Gudang lists with the Retur masuk tab, a new Retur posts once with its reasons, Persetujuan Stok lists it, the warehouse check-in enforces the live sum and the note and posts once, a Retur transfer shows the lock banner, and Stok Keluar points damaged stock at Retur ke Gudang', async ({ page }, info) => {
   const result = await storeReturnFlow(page as ScenarioPage)
   expect(result).toHaveLength(6)
@@ -335,7 +358,7 @@ test('BO-DASHBOARD-AGGREGATE Ringkasan reads one server aggregate per poll inste
 
 test('BO-D3C-APPROVALS-ERP Persetujuan Stok filters are URL state that leave the badge alone, and the ERP relay run and retry ask first and call the server once', async ({ page }, info) => {
   const result = await approvalsErpFlow(page as ScenarioPage)
-  expect(result).toHaveLength(8)
+  expect(result).toHaveLength(9)
   await evidence(info, result)
 })
 
@@ -690,7 +713,7 @@ for (const [id, title, run, opts] of [
   await evidence(info, await run(p))
 })
 
-test('BO-KIT-SHELL the skip link lands on main, Produk has one scroll area with a sticky header, tabs follow the tab pattern with manual activation, and a narrow screen scrolls the table inside its card', async ({ page }, info) => {
+test('BO-KIT-SHELL the skip link lands on main, Produk has one scroll area with a sticky header, tabs follow the tab pattern with manual activation, and product rows fit a phone without horizontal scrolling', async ({ page }, info) => {
   const result = await kitShellFlow(page as ScenarioPage)
   expect(result).toHaveLength(7)
   await evidence(info, result)

@@ -5,6 +5,9 @@
    `@theme static`: every token is emitted on :root even when no utility uses it, because materials.css
    and the runtime skins read them through var(). */
 @theme static {
+  /* Receipt rating stars retain the original palette. Backoffice overrides these in erp.css. */
+  --color-gold-50: #fdf8ee;
+  --color-gray-300: #d7cfc0;
   --color-paper-0: #fbf9f5;
   --color-paper-1: #f3efe7;
   --color-paper-2: #e9e3d8;

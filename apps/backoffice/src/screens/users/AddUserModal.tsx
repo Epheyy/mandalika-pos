@@ -7,6 +7,8 @@ import { RolePicker } from './RolePicker'
 import { OutletCoverageField } from './OutletCoverageField'
 import { coverageError, coverageForRole, type CoverageValue } from './coverage'
 import { passwordLengthError } from './resetPassword'
+import { ProfilePicker } from './ProfilePicker'
+import { applyProfile, type AccessProfile } from './accessProfiles'
 import type { Role } from './roles'
 
 type NewUserForm = {
@@ -14,6 +16,7 @@ type NewUserForm = {
   email: string
   password: string
   role: Role
+  profile?: AccessProfile
   coverage: CoverageValue
   permissions: string[]
 }
@@ -21,6 +24,8 @@ type NewUserForm = {
 interface AddUserModalProps {
   open: boolean
   onClose: () => void
+  dirty: boolean
+  onCancel: () => void
   nf: NewUserForm
   setNf: React.Dispatch<React.SetStateAction<NewUserForm>>
   busy: boolean
@@ -30,21 +35,22 @@ interface AddUserModalProps {
   onSave: () => void
 }
 
-function AddUserModal({ open, onClose, nf, setNf, busy, outlets, error, onSave }: AddUserModalProps) {
+function AddUserModal({ open, onClose, dirty, onCancel, nf, setNf, busy, outlets, error, onSave }: AddUserModalProps) {
   const passwordError = passwordLengthError(nf.password)
   return (
     <SlideOver
       open={open}
       onClose={onClose}
+      dirty={dirty && !busy}
       title="Tambah Pengguna"
       footer={
         <SlideOver.Footer>
-          <Button variant="secondary" onClick={onClose}>Batal</Button>
+          <Button variant="secondary" disabled={busy} onClick={onCancel}>Batal</Button>
           <Button loading={busy} disabled={!!passwordError || !!coverageError(nf.role, nf.coverage)} onClick={onSave}>{busy ? 'Menambahkan...' : 'Tambah'}</Button>
         </SlideOver.Footer>
       }
     >
-      <div className="space-y-4">
+      <fieldset disabled={busy} aria-busy={busy} className="min-w-0 space-y-4">
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {[
           { k: 'displayName' as const, label: 'Nama *', type: 'text', autoComplete: 'off' },
@@ -61,11 +67,17 @@ function AddUserModal({ open, onClose, nf, setNf, busy, outlets, error, onSave }
             error={k === 'password' && nf.password ? passwordError : undefined}
             onChange={(e) => setNf((f) => ({ ...f, [k]: e.target.value }))} />
         ))}
-        <Field label="Role">
+        <ProfilePicker
+          profile={nf.profile}
+          onChange={profile => setNf(f => profile
+            ? { ...f, ...applyProfile(profile, f.role, f.coverage) }
+            : { ...f, profile: undefined })}
+        />
+        {!nf.profile && <Field label="Role">
           <RolePicker value={nf.role} onChange={(r) => setNf((f) => ({ ...f, role: r, coverage: coverageForRole(f.role, r, f.coverage), permissions: permissionsForRole(r, f.permissions, f.role) }))} />
-        </Field>
-        <OutletCoverageField role={nf.role} value={nf.coverage} onChange={(coverage) => setNf((f) => ({ ...f, coverage }))} outlets={outlets} />
-        {nf.role !== 'admin' && (
+        </Field>}
+        <OutletCoverageField specificOnly={!!nf.profile} role={nf.role} value={nf.coverage} onChange={(coverage) => setNf((f) => ({ ...f, coverage }))} outlets={outlets} />
+        {!nf.profile && nf.role !== 'admin' && (
           <Field label="Izin akses">
             <PermissionPicker
               selected={nf.permissions}
@@ -74,7 +86,7 @@ function AddUserModal({ open, onClose, nf, setNf, busy, outlets, error, onSave }
             />
           </Field>
         )}
-      </div>
+      </fieldset>
     </SlideOver>
   )
 }

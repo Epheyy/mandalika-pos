@@ -1,3 +1,4 @@
+import { groupRuns } from './groupRuns'
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Columns3 } from 'lucide-react'
 import { Button } from './Button'
@@ -18,6 +19,8 @@ export interface Column<Row> {
   sticky?: boolean
   /** Keep this column's header and cells on one line (ids, dates). The table scrolls sideways instead of wrapping them. Default off. */
   nowrap?: boolean
+  /** Detail repeated in a summary cell on phones (ungrouped columns only). */
+  hideOnMobile?: boolean
   /** Two-row header: contiguous columns with the same group share one cell. */
   group?: string
   /** Default true unless sticky. */
@@ -100,17 +103,6 @@ function writeHidden(key: string | undefined, hidden: readonly string[]): void {
   }
 }
 
-/** Runs of adjacent visible columns that share a group (columns without one are their own run). */
-export function groupRuns(cols: readonly { id: string; group?: string }[]): { label: string | null; span: number }[] {
-  const runs: { label: string | null; span: number }[] = []
-  for (const c of cols) {
-    const last = runs[runs.length - 1]
-    if (c.group && last && last.label === c.group) last.span += 1
-    else runs.push({ label: c.group ?? null, span: 1 })
-  }
-  return runs
-}
-
 function stickyOffsets<Row>(cols: readonly Column<Row>[]): Map<string, number> {
   const offsets = new Map<string, number>()
   let left = 0
@@ -176,7 +168,7 @@ export function DataTable<Row>({
     ...extra,
   })
   const cellClass = (c: Column<Row>) =>
-    cn(c.align === 'right' && 'text-right tabular-nums', c.nowrap && 'whitespace-nowrap', offsets.has(c.id) && 'sticky z-[1]')
+    cn(c.hideOnMobile && 'max-md:hidden', c.align === 'right' && 'text-right tabular-nums', c.nowrap && 'whitespace-nowrap', offsets.has(c.id) && 'sticky z-[1]')
 
   const showColumns = chooseable.length > 0 && !!columnPrefsKey
   const kolomButton = (
@@ -212,8 +204,9 @@ export function DataTable<Row>({
         aria-sort={sortable ? (sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none') : undefined}
         style={cellStyle(c)}
         className={cn(
-          'bg-white px-4 py-3 text-xs font-semibold uppercase tracking-wider text-ink-500',
+          'bg-paper-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-ink-500',
           c.align === 'right' ? 'text-right' : 'text-left',
+          c.hideOnMobile && 'max-md:hidden',
           c.nowrap && 'whitespace-nowrap',
           stuck && 'sticky top-0 z-[2]',
           'shadow-[inset_0_-1px_0_var(--color-paper-2)]',
@@ -291,7 +284,7 @@ export function DataTable<Row>({
                     key={`${run.label ?? 'x'}-${i}`}
                     scope="colgroup"
                     colSpan={run.span}
-                    className="border-b border-paper-2 bg-white px-4 pt-2 text-left text-[11px] font-black uppercase tracking-wider text-ink-700"
+                    className="border-b border-paper-2 bg-paper-1 px-4 pt-2 text-left text-[11px] font-black uppercase tracking-wider text-ink-700"
                   >
                     {run.label}
                   </th>
@@ -305,7 +298,7 @@ export function DataTable<Row>({
               Array.from({ length: SKELETON_ROWS }, (_, i) => (
                 <tr key={`sk-${i}`} aria-hidden="true">
                   {visible.map((c) => (
-                    <td key={c.id} className="px-4 py-3">
+                    <td key={c.id} className={cn('px-4 py-3', c.hideOnMobile && 'max-md:hidden')}>
                       <div className="h-4 animate-pulse rounded bg-paper-2" />
                     </td>
                   ))}
@@ -333,6 +326,7 @@ export function DataTable<Row>({
                       return (
                         <td
                           key={c.id}
+                          data-col-label={c.header}
                           style={cellStyle(c, i === 0 && selected ? { boxShadow: MARKER } : undefined)}
                           className={cn('bg-white px-4 align-middle text-ink-900', rowHeight ? 'py-0' : 'py-3', cellClass(c))}
                         >
@@ -373,7 +367,7 @@ export function DataTable<Row>({
             <tfoot>
               <tr className="border-t-2 border-paper-2 font-black">
                 {visible.map((c) => (
-                  <td key={c.id} style={cellStyle(c)} className={cn('bg-paper-0 px-4 py-3 align-middle text-ink-900', cellClass(c))}>
+                  <td key={c.id} data-col-label={c.header} style={cellStyle(c)} className={cn('bg-paper-0 px-4 py-3 align-middle text-ink-900', cellClass(c))}>
                     {c.cell(totalRow)}
                   </td>
                 ))}

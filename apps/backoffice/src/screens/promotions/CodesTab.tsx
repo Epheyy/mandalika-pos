@@ -9,7 +9,6 @@ import { useLastKnown } from '../../lib/useLastKnown'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
-import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { useConfirm } from '../../ui/ConfirmDialog'
@@ -71,7 +70,7 @@ export function CodesTab({ tabs }: CodesTabProps) {
 
   // One key per form open, never rotated by edits: a retry of a batch that may already have landed cannot create a
   // second set of active codes. It is dropped when the form closes, so a reopen is a new batch.
-  const batchKey = useRef(createBatchKeyHolder(newIdempotencyKey)).current
+  const [batchKey] = useState(() => createBatchKeyHolder(newIdempotencyKey))
   // True after an answer that may hide a landed batch (no answer, 5xx): closing and reopening then keeps the form and
   // the key, so the next Generate is a replay and not a second batch. Cleared by a success or a definite refusal.
   const batchUnclear = useRef(false)
@@ -160,20 +159,18 @@ export function CodesTab({ tabs }: CodesTabProps) {
 
   return (
     <>
+      <span className="sr-only" role="status">{shownTotal === undefined ? undefined : countLabel(shownTotal, 'kode')}</span>
       <PageHeader
         title="Promosi"
-        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'kode')}
         tabs={tabs}
         actions={
           <>
-            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} emptyReason="Belum ada data untuk diunduh." />
+            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={!list.loaded || !!list.error || list.total === 0} emptyReason="Belum ada data untuk diunduh." />
             <Button variant="secondary" icon={<Layers className="h-4 w-4" />} onClick={openBatch}>Buat Massal</Button>
             <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openEditor({ baru: true, ubah: '' })}>Tambah kode</Button>
           </>
         }
       />
-
-      <MessageStrip tone="info">Kode yang dimasukkan kasir. Perubahan tersedia di tablet setelah sinkron berikutnya.</MessageStrip>
 
       <PromoListFilters kind="codes" state={state} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
 

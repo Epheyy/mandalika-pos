@@ -32,6 +32,8 @@ vi.mock('../api', () => ({ api: {} }))
 vi.mock('../lib/productCatalogue', () => ({ productCatalogue: {}, activeProducts: () => [] }))
 
 import Customers from './Customers'
+import { CustomerAvatar } from './customers/CustomerAvatar'
+import { PurchaseHistoryCard } from './customers/CustomerDetailSections'
 
 const render = (view: string, loaded = true) => {
   h.view = view
@@ -74,5 +76,35 @@ describe('Pelanggan frame', () => {
     expect(html).toContain('data-tab-key="daftar"')
     expect(html).toContain('1.250 pelanggan terdaftar')
     expect(html).not.toContain('Kelola segmen')
+  })
+})
+
+describe('Customer profile and filters', () => {
+  it('keeps a linked but unavailable tag visible until the filter is reset', () => {
+    h.list.tag = '00000000-0000-4000-8f6b-000000000009'
+    try {
+      const html = render('daftar')
+      expect(html).toContain('Tag tidak tersedia')
+      expect(html).toContain('Atur ulang filter')
+    } finally {
+      h.list.tag = ''
+    }
+  })
+
+  it('uses the first and last initials without repeating the name for screen readers', () => {
+    const html = renderToStaticMarkup(<CustomerAvatar name="  Intan Ayu   Sari  " />)
+    expect(html).toContain('>IS</span>')
+    expect(html).toContain('aria-hidden="true"')
+    expect(renderToStaticMarkup(<CustomerAvatar name="Bagas" />)).toContain('>B</span>')
+  })
+
+  it('distinguishes unavailable purchase history from a customer without purchases', () => {
+    const props = { orders: [], loading: false, onRetry: () => {}, expanded: null, setExpanded: () => {} }
+    const failed = renderToStaticMarkup(<PurchaseHistoryCard {...props} error="offline" />)
+    expect(failed).toContain('Coba lagi')
+    expect(failed).not.toContain('Belum ada transaksi')
+    const empty = renderToStaticMarkup(<PurchaseHistoryCard {...props} error={null} />)
+    expect(empty).toContain('Belum ada transaksi')
+    expect(empty).not.toContain('Coba lagi')
   })
 })

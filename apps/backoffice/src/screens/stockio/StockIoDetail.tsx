@@ -55,14 +55,14 @@ export function StockIoDetailBody({ doc }: { doc: StockIoDocument }) {
           <tbody className="divide-y divide-paper-2">
             {doc.lines.map((l) => (
               <tr key={l.id}>
-                <td className="px-4 py-2 text-sm font-bold text-ink-900">{l.productName ?? l.productId}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{variantLabel(l.variantSize)}</td>
-                <td className="px-4 py-2 text-sm"><StatusBadge map={STOCK_IO_DIRECTION} value={l.direction} /></td>
-                <td className="px-4 py-2 text-sm text-ink-700">{l.qty}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{labelOf(STOCK_IO_REASON, l.reasonCode).label}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{labelOf(LEDGER_KIND, l.ledgerKind).label}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{l.liveQty}</td>
-                <td className="px-4 py-2 text-sm text-ink-700">{l.note ?? '—'}</td>
+                <td data-col-label="Produk" className="px-4 py-2 text-sm font-bold text-ink-900">{l.productName ?? l.productId}</td>
+                <td data-col-label="Ukuran" className="px-4 py-2 text-sm text-ink-700">{variantLabel(l.variantSize)}</td>
+                <td data-col-label="Arah" className="px-4 py-2 text-sm"><StatusBadge map={STOCK_IO_DIRECTION} value={l.direction} /></td>
+                <td data-col-label="Qty" data-quantity="" className="px-4 py-2 text-sm text-ink-700">{l.qty}</td>
+                <td data-col-label="Alasan" className="px-4 py-2 text-sm text-ink-700">{labelOf(STOCK_IO_REASON, l.reasonCode).label}</td>
+                <td data-col-label="Jenis di buku stok" className="px-4 py-2 text-sm text-ink-700">{labelOf(LEDGER_KIND, l.ledgerKind).label}</td>
+                <td data-col-label="Stok kini" data-quantity="" className="px-4 py-2 text-sm text-ink-700">{l.liveQty}</td>
+                <td data-col-label="Catatan" className="px-4 py-2 text-sm text-ink-700">{l.note ?? '—'}</td>
               </tr>
             ))}
           </tbody>

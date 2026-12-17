@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Search } from 'lucide-react'
 import type {
   InputHTMLAttributes,
   ReactNode,
@@ -17,7 +18,7 @@ export const fieldClass =
 /** Single-line controls are 40 px (plan 2.2); a textarea keeps its rows. */
 const lineClass = 'h-10 py-0!'
 
-const labelClass = 'block text-[13px] font-bold text-ink-700 mb-1.5'
+const labelClass = 'block text-[13px] font-medium text-ink-700 mb-1.5'
 
 interface FieldShellProps {
   /** id of the control, so the label is associated with it. */
@@ -118,6 +119,26 @@ export function Select({
       <select className={cn(fieldClass, lineClass, !!error && 'border-danger', className)} {...rest} {...attrs}>
         {children}
       </select>
+    </Field>
+  )
+}
+
+/** Local list filtering. The icon stands in for the visible label on compact toolbars. */
+export function ListSearch({ label, placeholder = label, value, onChange, showLabel = false }: {
+  label: string
+  placeholder?: string
+  value: string
+  onChange: (value: string) => void
+  showLabel?: boolean
+}) {
+  const id = useId()
+  return (
+    <Field htmlFor={id} label={showLabel ? label : undefined}>
+      <div className="relative">
+        <Search aria-hidden="true" size={17} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-500" />
+        <input id={id} type="search" aria-label={label} placeholder={placeholder} value={value}
+          onChange={event => onChange(event.target.value)} className={cn(fieldClass, lineClass, 'pl-10!')} />
+      </div>
     </Field>
   )
 }

@@ -18,10 +18,10 @@ export function ListTitle({ title, count, description, actions, className }: Lis
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2', className)}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <h3 className="text-sm font-bold text-ink-900">
+        <h2 className="text-sm font-bold text-ink-900">
           {title}
           {count !== undefined && ` (${formatCount(count)})`}
-        </h3>
+        </h2>
         {description && <p className="text-[13px] text-ink-700">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}

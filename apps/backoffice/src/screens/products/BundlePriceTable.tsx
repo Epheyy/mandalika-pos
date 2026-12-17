@@ -29,6 +29,7 @@ function PriceRow({ form, line, size, label, onChange, readOnly }: PriceRowProps
         const raw = (line === '' ? form.prices[g.id].standard[size] : form.prices[g.id].lines[line]?.[size]) ?? ''
         return (
           <td key={g.id} className="py-2 pr-3">
+            <span className="product-popin">{g.name}</span>
             <MoneyField
               raw={raw}
               onRawChange={(next) => onChange(g.id, line, size, next)}
@@ -36,7 +37,7 @@ function PriceRow({ form, line, size, label, onChange, readOnly }: PriceRowProps
               placeholder={cell.placeholder}
               disabled={readOnly || cell.disabled}
             />
-            {!readOnly && cell.hint && <span className="mt-1 block text-[11px] text-ink-500">{cell.hint}</span>}
+            {!readOnly && cell.hint && <span className="mt-1 block text-xs text-ink-500">{cell.hint}</span>}
           </td>
         )
       })}
@@ -44,7 +45,7 @@ function PriceRow({ form, line, size, label, onChange, readOnly }: PriceRowProps
   )
 }
 
-const sectionHead = 'text-left text-[11px] uppercase tracking-wide text-ink-500 font-bold'
+const sectionHead = 'text-left text-xs uppercase tracking-wide text-ink-500 font-bold'
 
 /** Harga bundle: one column per price group; an empty cell falls back as its placeholder says. */
 export function BundlePriceTable({ form, lineLabels, outletCounts, onChange, readOnly }: BundlePriceTableProps) {
@@ -52,19 +53,19 @@ export function BundlePriceTable({ form, lineLabels, outletCounts, onChange, rea
   const rowProps = { form, onChange, readOnly }
   return (
     <Card className="p-4">
-      <h3 className="text-sm font-bold text-ink-900">Harga bundle</h3>
+      <h2 className="text-sm font-bold text-ink-900">Harga bundle</h2>
       <p className="text-xs text-ink-500 mt-0.5">
-        Isi bundle: 1 botol besar + atomizer 10ml + vial 2ml dari lini yang sama. Kolom kosong memakai harga yang tertulis samar. Kelompok tanpa harga untuk suatu ukuran memakai semua harga Standar ukuran itu.
+        Setiap bundle berisi satu botol besar, atomizer 10 ml, dan vial 2 ml dari lini yang sama. Kolom kosong mengikuti harga yang tertera. Jika harga ukuran belum diatur, semua lini ukuran itu mengikuti kelompok Standar.
       </p>
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="bundle-prices w-full text-sm">
           <thead>
             <tr className="text-left">
               <th scope="col" className={`py-2 pr-3 ${sectionHead}`}>Bundle</th>
               {form.groups.map((g) => (
                 <th key={g.id} scope="col" className="py-2 pr-3 text-left font-bold text-ink-900">
                   {g.name}
-                  <span className="block text-[11px] font-normal text-ink-500">{outletCounts[g.id] ?? 0} outlet</span>
+                  <span className="block text-xs font-normal text-ink-500">{outletCounts[g.id] ?? 0} outlet</span>
                 </th>
               ))}
             </tr>

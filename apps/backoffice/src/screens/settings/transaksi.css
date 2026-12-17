@@ -1,0 +1,91 @@
+.transaction-settings {
+  display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 1.25rem;
+  align-items: start; overflow-wrap: anywhere; font-size: .875rem;
+}
+.transaction-column { display: grid; min-width: 0; gap: 1.25rem }
+.transaction-card { min-width: 0; background: var(--card) }
+.transaction-card > div:first-child { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border) }
+.transaction-card h3 { font-size: 1rem; font-weight: 600 }
+.transaction-card h3 + span { font-size: .75rem }
+.transaction-card [data-changed=true] { background: var(--color-warn-bg) }
+.transaction-card > .setting-row {
+  margin-inline: 1.25rem; padding: .9375rem 0; gap: 1rem; border: none; border-radius: 0;
+}
+.transaction-card > .setting-row[data-changed=true] { margin-inline: 0; padding-inline: 1.25rem }
+.transaction-card > .setting-row p:first-child { font-weight: 600; font-size: .875rem }
+.transaction-card > .setting-row p + p { margin-top: .1875rem }
+.transaction-help, .transaction-card p.text-xs, .transaction-field p, .payment-methods form p {
+  font-size: .8125rem; line-height: 1.5;
+}
+.transaction-help { padding: .875rem 1.25rem; color: var(--muted-foreground) }
+.transaction-card > .transaction-field { padding: 1rem 1.25rem }
+.transaction-card > .setting-row + .transaction-field { padding-top: .25rem }
+.transaction-card > .setting-row[data-changed=true] + .transaction-field { padding-top: .75rem }
+.transaction-field + .setting-row, .transaction-card > .setting-row + .setting-row {
+  border-top: 1px solid var(--border);
+}
+.transaction-card label { font-size: .875rem; font-weight: 500 }
+.transaction-card :is(input,select) {
+  min-width: 0; color: var(--foreground); border-color: var(--primary); background-color: var(--card);
+  font-size: .875rem;
+}
+.transaction-card input[type=number] { max-width: 10rem }
+.transaction-card select { max-width: 17rem }
+.transaction-field > p { margin-top: .375rem }
+.transaction-card input[aria-invalid=true] { border-color: var(--color-danger) }
+.transaction-card > [role=status] { margin: 0 1.25rem }
+.transaction-card .settings-link { padding: 0 1.25rem; color: var(--primary); font-weight: 600; min-height: 2.75rem; margin-bottom: .5rem }
+.transaction-card .settings-link:hover { text-decoration: underline }
+.transaction-settings :is(button,input,select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.transaction-settings :is(button,input,select) { scroll-margin-block: 5rem 9rem }
+.transaction-settings [role=alertdialog] { max-height: 90dvh; overflow-y: auto }
+.payment-methods table { width: 100%; border-collapse: collapse; text-align: left; font-size: .875rem }
+.payment-methods thead { color: var(--muted-foreground); background: var(--muted) }
+.payment-methods th { font-weight: 500 }
+.payment-methods thead th { font-size: .8125rem; font-weight: 600; padding-block: .625rem }
+.payment-methods tr { border-block: 1px solid var(--border) }
+.payment-methods :is(th,td) { vertical-align: middle; padding-block: .5rem }
+.payment-methods th:first-child { padding-inline: 1.25rem .5rem }
+.payment-methods :is(td,th:not(:first-child)) { text-align: center }
+.payment-methods th:nth-child(2) { width: 8.25rem }
+.payment-methods th:nth-child(3) { width: 5.25rem }
+.payment-methods th:last-child { width: 4rem }
+.payment-methods td:last-child { height: 3.25rem }
+.payment-methods td button { vertical-align: middle }
+.payment-methods tbody th span { display: block; color: var(--color-warn-strong); font-size: .75rem; margin-top: .125rem }
+.payment-methods form { padding: 1rem 1.25rem 1.25rem }
+.payment-methods > [role=status] { margin-top: 1rem }
+.payment-add { display: flex; gap: .625rem }
+.payment-add button { flex-shrink: 0 }
+.transaction-settings + .sticky { overflow-wrap: anywhere; max-height: 48dvh; overflow-y: auto }
+.transaction-settings + .sticky [role=alert] { flex-wrap: wrap }
+.transaction-settings + .sticky [role=alert] p { flex-basis: 16rem }
+@media (max-width: 76rem) {
+  .transaction-settings { grid-template-columns: minmax(0,1fr) }
+  .transaction-column { display: contents }
+}
+@media (max-width: 64rem) {
+  .transaction-settings :is(button,input,select) { min-height: 2.75rem }
+  .payment-methods button { min-width: 2.75rem }
+  .transaction-settings :is(button,input,select) { scroll-margin-bottom: 13rem }
+}
+@media (max-width: 34rem) {
+  .transaction-settings { gap: 1rem }
+  .transaction-card > div:first-child, .transaction-card > .transaction-field, .transaction-help, .payment-methods form { padding-inline: 1rem }
+  .transaction-card > .setting-row:not([data-changed=true]), .transaction-card > [role=status] { margin-inline: 1rem }
+  .payment-methods :is(table,tbody) { display: block }
+  .payment-methods thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .payment-methods tbody tr {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+    gap: .25rem .5rem; padding: .625rem 1rem; border-bottom: 0;
+  }
+  .payment-methods tbody { border-bottom: 1px solid var(--border) }
+  .payment-methods tbody tr :is(th,td) { padding: 0; height: auto; text-align: left }
+  .payment-methods tbody th:first-child { padding: 0; font-weight: 600 }
+  .payment-methods td:last-child { grid-column: 2; grid-row: 1 }
+  .payment-methods td[data-label] { display: flex; justify-content: space-between; align-items: center; grid-column: 1 / -1 }
+  .payment-methods td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-size: .8125rem }
+  .payment-add { flex-wrap: wrap }
+  .payment-add input { flex: 1 1 11rem }
+  .transaction-settings + .sticky > div > div > p.truncate { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+}

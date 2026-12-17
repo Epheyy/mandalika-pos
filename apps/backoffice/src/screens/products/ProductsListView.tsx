@@ -99,6 +99,7 @@ export function ProductsListView({ categories, refetchCategories, tabs }: Produc
     <>
       <PageHeader
         title="Produk"
+        className="product-header"
         meta={list.knownTotal === undefined ? undefined : countLabel(list.knownTotal, 'produk')}
         tabs={tabs}
         actions={

@@ -1,0 +1,155 @@
+.receipt-settings { font-size: .875rem; overflow-wrap: anywhere; --receipt-gap: 1.125rem }
+.receipt-settings [hidden] { display: none }
+.receipt-settings :is(button,input,textarea,select) { scroll-margin-block: 5rem 9rem; min-width: 0 }
+.receipt-settings :is(button,input,textarea,select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.receipt-settings :is(input:not([type=checkbox]),select,textarea):not([aria-invalid=true]) { border-color: var(--primary) }
+.receipt-settings input[type=checkbox] { width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--primary) }
+.receipt-settings button:not([role=switch]) { min-height: 2.25rem; height: auto }
+.receipt-settings :is(h2,h3) { font-size: 1rem; font-weight: 600 }
+.receipt-settings [class*="text-[11px]"] { font-size: .75rem }
+.receipt-navigation, .receipt-heading, .receipt-save, .receipt-caption, .receipt-template-bar, .receipt-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .75rem;
+}
+.receipt-navigation, .receipt-caption, .receipt-heading { justify-content: space-between }
+.receipt-navigation { margin-bottom: var(--receipt-gap) }
+.receipt-navigation [role=tablist], .receipt-settings [role=radiogroup] {
+  height: auto; padding: 0; background: var(--card); border: 1px solid var(--primary);
+  border-radius: var(--radius); gap: 0; max-width: 100%; overflow: hidden;
+}
+.receipt-navigation [role=tab], .receipt-settings [role=radio] {
+  border-radius: 0; box-shadow: none; padding: .375rem .875rem; font-size: .875rem;
+  background: var(--card); color: var(--primary); font-weight: 500;
+}
+.receipt-settings :is([role=tab],[role=radio]):hover { background: var(--muted) }
+.receipt-settings [role=tab] + button, .receipt-settings [role=radio] + button { border-left: 1px solid var(--primary) }
+.receipt-settings :is([role=tab][aria-selected=true],[role=radio][aria-checked=true]) { background: var(--primary); color: var(--primary-foreground) }
+.receipt-navigation p, .receipt-caption, .receipt-heading > span:not([role]), .receipt-blocks > p, .receipt-template-bar p {
+  font-size: .8125rem; color: var(--muted-foreground);
+}
+.receipt-toolbar { padding: 1rem 1.25rem 1.25rem }
+.receipt-toolbar > * + * { margin-top: .75rem }
+.receipt-template-bar { align-items: end; gap: .875rem 1rem }
+.receipt-template-bar > div:first-child { flex: 1 1 13rem; min-width: 0; max-width: 100% }
+.receipt-template-bar > :last-child { margin-left: auto; align-self: end }
+.receipt-template-bar > p:last-child { padding-block: .625rem }
+.receipt-template-bar button, .receipt-save button { min-height: 2.5rem; padding: .5rem .875rem; gap: .5rem }
+.receipt-actions { gap: .5rem }
+.receipt-actions > button:last-child:enabled { color: var(--color-danger) }
+.receipt-grid, .digital-grid {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(23rem, 1fr);
+  align-items: start; margin-top: var(--receipt-gap); gap: var(--receipt-gap);
+}
+.receipt-grid > *, .digital-grid > *, .receipt-channel .grid > * { min-width: 0 }
+.receipt-heading { padding: .875rem 1.25rem; scroll-margin-top: .75rem }
+.receipt-blocks > p { padding: 0 1.25rem .875rem }
+.receipt-blocks li { border-top: 1px solid var(--border) }
+.receipt-block { display: flex; align-items: center; padding: .5rem .75rem; gap: .5rem }
+.receipt-block [aria-expanded] { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; font-size: .875rem }
+.receipt-block [aria-expanded] svg { flex: none; color: var(--primary) }
+.receipt-block [aria-expanded=true] svg { transform: rotate(180deg) }
+.receipt-block-hint { font-size: .75rem; color: var(--muted-foreground); font-weight: 400 }
+.receipt-block[data-enabled=false], .receipt-block:hover { background: var(--background) }
+.receipt-block[data-expanded=true] { background: var(--muted); box-shadow: inset 3px 0 var(--primary) }
+.receipt-block [data-testid=lock-badge] { font-size: .75rem; border: 0; padding: 0; font-weight: 500 }
+.receipt-action-space { flex: none; width: 2.25rem }
+.receipt-blocks [data-testid^=editor-] {
+  margin: 0; border: 0; border-radius: 0; padding: 1rem 1.25rem; background: var(--background); box-shadow: inset 3px 0 var(--primary);
+}
+.receipt-blocks [data-testid^=editor-] label { font-size: .8125rem; font-weight: 500 }
+.receipt-blocks [data-testid^=editor-] [role=radio] { padding-inline: .625rem; font-size: .8125rem }
+.receipt-add { border-top: 1px solid var(--border); padding: .875rem 1.25rem }
+.receipt-preview, .digital-preview { position: sticky; top: 1rem }
+.receipt-slip { container-type: inline-size; padding: 1.25rem; background: var(--muted); border-block: 1px solid var(--border); max-height: max(20rem, calc(100dvh - 21rem)); overflow: auto; --slip-font: 13px }
+.receipt-caption { padding: .75rem 1.25rem }
+.receipt-caption label { display: inline-flex; align-items: center; gap: .5rem; color: var(--foreground); cursor: pointer }
+.receipt-footer { position: sticky; bottom: .5rem; z-index: 4; margin-top: var(--receipt-gap); padding: .75rem 1.25rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 -3px 8px rgb(25 41 59 / 5%); max-height: 45dvh; overflow-y: auto }
+.receipt-footer > :not(:last-child) { margin-bottom: .625rem; flex-wrap: wrap }
+.receipt-save p { flex: 1; font-weight: 500 }
+.receipt-save strong { color: var(--color-warn-strong) }
+.receipt-settings .receipt-jump, .receipt-settings .receipt-zoom { display: none }
+/* Courier occupies 0.6em per column. Keep all 48 columns visible with room for both margins. */
+.receipt-slip[data-zoom=false] [data-cols="48"] { --slip-font: min(13px, calc((100cqi - 1.5rem) / 29)) }
+@media (max-width: 28rem) {
+  .receipt-settings .receipt-zoom { display: inline-flex }
+  .receipt-slip[data-zoom=true] [data-cols="48"] { --slip-font: 15px }
+}
+.receipt-settings [role=dialog] .truncate { white-space: normal; overflow: visible }
+.receipt-settings [role=dialog] .surface-solid > div:last-child { justify-content: end; flex-wrap: wrap }
+.receipt-settings [role=dialog] .surface-solid > div:last-child button { padding-block: .5rem }
+.receipt-settings [role=dialog] li label { min-height: 2.875rem; font-weight: 500 }
+.receipt-channel > div { max-width: none; padding: 1.25rem }
+.receipt-channel p.text-xs, .receipt-channel h4 { font-size: .8125rem }
+.receipt-channel [aria-label="Sisipkan placeholder"] button { color: var(--primary); font-size: .8125rem; border: 1px solid var(--border) }
+.digital-field { grid-template-columns: minmax(0,1fr) auto; row-gap: .375rem }
+.digital-field > span:first-child { font-weight: 500 }
+.digital-field > div:first-of-type { grid-row: 2; grid-column: 1/-1 }
+.digital-field > span:nth-child(2) { display: none }
+.digital-field > span:last-child { font-size: .75rem }
+.digital-field input.opacity-45, .digital-tags input.opacity-45 { opacity: 1; background: var(--muted); color: var(--muted-foreground) }
+.digital-note { margin-left: 0 }
+.digital-preview > div:first-child { flex-wrap: wrap }
+.digital-preview iframe { height: clamp(22rem, 68vh, 45rem) }
+@media (max-width: 76rem) {
+  .receipt-grid, .digital-grid { grid-template-columns: minmax(0,1fr) }
+  .receipt-preview, .digital-preview { position: static }
+  .receipt-settings .receipt-jump { display: inline-flex }
+  .receipt-slip { max-height: none }
+  .receipt-template-bar > :last-child { margin-left: 0 }
+}
+@media (max-width: 64rem) {
+  .receipt-settings button:not([role=switch]), .receipt-settings :is(input:not([type=checkbox]),select,label:has(input[type=checkbox])) { min-height: 2.75rem }
+  .receipt-settings button:has(> svg:only-child) { min-width: 2.75rem }
+  .receipt-settings button[role=switch] { min-width: 2.75rem }
+  .receipt-action-space { width: 2.75rem }
+  .receipt-settings [role=dialog] .surface-solid > div { padding: 1rem }
+  .receipt-settings [role=dialog] :is(button[aria-label=Tutup],label) { min-height: 2.75rem }
+}
+@media (max-width: 44rem) {
+  .receipt-settings { --receipt-gap: 1rem }
+  .receipt-navigation [role=tablist] { display: flex; width: 100% }
+  .receipt-navigation [role=tab] { padding-inline: .25rem; flex: 1 1 auto; font-size: .8125rem }
+  .receipt-toolbar, .receipt-channel > div { padding: 1rem }
+  .receipt-template-bar > :first-child, .receipt-template-bar > :last-child { width: 100%; flex-basis: 100% }
+  .receipt-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr }
+  .receipt-actions button { padding: .5rem .25rem; font-size: .8125rem }
+  .receipt-heading { padding: .75rem 1rem }
+  .receipt-blocks > p { padding-inline: 1rem }
+  .receipt-block { padding: .375rem; gap: .25rem }
+  .receipt-block [aria-expanded] { font-size: .8125rem; flex-wrap: nowrap }
+  .receipt-block-hint, .receipt-action-space { display: none }
+  .receipt-blocks [data-testid^=editor-] { padding: .875rem }
+  .receipt-blocks [data-testid^=editor-] [role=radiogroup] { flex-wrap: wrap }
+  .receipt-slip { padding: 1rem .5rem; --slip-font: 12px }
+  .receipt-caption { padding: .5rem 1rem; gap: .25rem .75rem }
+  .receipt-footer { bottom: 0; padding: .5rem }
+  .receipt-save { gap: .375rem; flex-wrap: wrap }
+  .receipt-save button { flex: 1; padding: .375rem; font-size: .8125rem; line-height: 1.3 }
+  .receipt-save button svg { display: none }
+  .receipt-save p { flex-basis: 100%; font-size: .8125rem }
+  .receipt-settings :is(button,input,select,textarea) { scroll-margin-bottom: 12rem }
+}
+@media (max-width: 23rem) {
+  .receipt-actions { grid-template-columns: 1fr }
+  .receipt-settings [role=dialog] .surface-solid > div:last-child { gap: .5rem }
+  .receipt-settings [role=dialog] .surface-solid > div:last-child button { padding-inline: .625rem }
+}
+#konten .receipt-settings :is([role=tab],[role=radio]):focus-visible { box-shadow: none; outline: 2px solid var(--foreground); outline-offset: -4px }
+#konten .receipt-settings :is([role=tab][aria-selected=true],[role=radio][aria-checked=true]):focus-visible { outline-color: var(--card) }
+#konten .digital-preview iframe:is(:focus,[data-focused=true]) { outline: 3px solid var(--card); outline-offset: 3px }
+.receipt-move { display: flex; align-items: center; gap: .5rem; padding: .75rem; flex-wrap: wrap; background: var(--muted) }
+.receipt-move button { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding-inline: .625rem }
+.receipt-move button:disabled { opacity: .5 }
+.receipt-move span { font-size: .8125rem }
+@media (max-width: 44rem) {
+  .receipt-save:has(button:nth-of-type(4)) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .receipt-save p { grid-column: 1/-1 }
+  .receipt-save:has(button:nth-of-type(4)) button { min-height: 2.75rem }
+  .receipt-footer [role=alert] { font-size: .8125rem }
+  .receipt-settings [role=alertdialog] { max-height: 88dvh; overflow-y: auto }
+}
+
+.digital-actions {
+  position: sticky; bottom: 0; padding-block: .75rem; border-top: 1px solid var(--border);
+  background: var(--card); z-index: 1;
+}
+.digital-actions button { padding-block: .5rem }

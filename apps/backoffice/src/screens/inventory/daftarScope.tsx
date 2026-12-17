@@ -31,6 +31,7 @@ export function OutletScopeSelect({ value, onChange }: { value: string; onChange
   if (!canSwitch) return null
   return (
     <FilterBar.Select
+      labelPosition="above"
       label="Outlet"
       value={value}
       onChange={onChange}
@@ -44,7 +45,7 @@ export function OutletScopeSelect({ value, onChange }: { value: string; onChange
 
 /** The search box of the Daftar Stok lists. */
 export function DaftarSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
-  return <FilterBar.Search label="Cari produk, SKU, atau barcode" placeholder="Cari..." value={value} onChange={onChange} />
+  return <FilterBar.Search labelPosition="above" label="Cari produk, SKU, atau barcode" placeholder="Nama, SKU, atau barcode" value={value} onChange={onChange} />
 }
 
 type IdentityRow = { outletName: string; productName: string; variantSize: string; sku: string; stock: number }
@@ -63,7 +64,7 @@ export function identityColumns<R extends IdentityRow>(): Column<R>[] {
         </>
       ),
     },
-    { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
+    { id: 'ukuran', header: 'Ukuran', align: 'right', cell: (r) => r.variantSize },
     { id: 'stok', header: 'Stok', align: 'right', cell: (r) => <span className="font-black">{r.stock}</span> },
   ]
 }

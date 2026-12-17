@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { Eye, Printer } from 'lucide-react'
+import { useRef, useState } from 'react'
 import type { ReceiptTemplate } from '@mandalika/api'
 import { RECEIPT_LIMITS, type PaperWidth } from '@mandalika/printer/render'
 import { Button } from '../../../ui/Button'
 import { Card } from '../../../ui/Card'
+import { Seg } from './BlockEditor'
 import { BlockList } from './BlockList'
 import { canAdd, pendingAdjustments, type DesignerAction, type DesignerState } from './designerReducer'
 import { ReceiptPaper } from './ReceiptPaper'
@@ -27,6 +29,8 @@ export interface StrukViewProps {
   usedBy: number | null
   notice: Notice | null
   saving: boolean
+  refreshFailed?: boolean
+  onRetry?: () => void
   addOpen: boolean
   onToggleAdd: () => void
   onSelect: (key: string) => void
@@ -35,6 +39,7 @@ export interface StrukViewProps {
   onRename: () => void
   onDelete: () => void
   onAssign: () => void
+  onDiscard?: () => void
   onSave: () => void
   onTestPrint: () => void
   /** `documents.logoUrl`, for the logo editor's "Ambil logo brand". */
@@ -62,23 +67,27 @@ export function StrukView(p: StrukViewProps) {
   const { state } = p
   // Mirrors the tablet's per-device `Cetak logo & QR` switch.
   const [graphics, setGraphics] = useState(true)
+  const [zoom, setZoom] = useState(false)
+  const preview = useRef<HTMLDivElement>(null)
+  const editor = useRef<HTMLHeadingElement>(null)
   const adjustments = pendingAdjustments(state)
   const atLimit = state.layout.blocks.length >= RECEIPT_LIMITS.blocksMax
   const warned = state.templateId !== null && p.unusable.has(state.templateId)
   return (
-    <div className="max-w-6xl space-y-4">
-      <Card className="space-y-4 p-5">
-        <div>
-          <h2 className="text-lg font-black text-ink-900">Desain Struk</h2>
-          <p className="text-xs text-ink-700">Pengaturan › Struk. Berlaku untuk outlet yang memakai template ini; tablet mengambilnya saat sinkron berikutnya.</p>
-        </div>
+    <div className="receipt-designer" aria-busy={p.saving}>
+      <Card className="receipt-toolbar" inert={p.saving}>
+        <h2>Desain Struk</h2>
+        {p.refreshFailed && <div role="alert" className="flex flex-wrap items-center gap-3 text-danger">
+          Daftar template dan outlet belum diperbarui.
+          <Button variant="secondary" onClick={p.onRetry}>Coba lagi</Button>
+        </div>}
         <TemplateBar
           templates={p.templates}
           showVirtualStandar={p.showVirtualStandar}
           unusable={p.unusable}
           selectedKey={p.selectedKey}
           unsavedName={state.name}
-          paperWidth={state.layout.paperWidth}
+          unavailable={p.refreshFailed}
           usedBy={p.usedBy}
           canDelete={state.templateId !== null && !state.isDefault}
           onSelect={p.onSelect}
@@ -86,7 +95,6 @@ export function StrukView(p: StrukViewProps) {
           onDuplicate={p.onDuplicate}
           onRename={p.onRename}
           onDelete={p.onDelete}
-          onWidth={(paperWidth: PaperWidth) => p.dispatch({ type: 'setWidth', paperWidth })}
           onAssign={p.onAssign}
         />
         {warned && <p role="alert" data-testid="unusable-warning" className="rounded-xl bg-warn-bg px-3 py-2 text-xs font-bold text-warn-strong">{UNUSABLE_TEMPLATE_COPY}</p>}
@@ -100,21 +108,17 @@ export function StrukView(p: StrukViewProps) {
             </ul>
           </div>
         )}
-        {p.notice && (
-          <div role="alert" className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-bold ${p.notice.tone === 'error' ? 'bg-danger-bg text-danger' : 'bg-ok-bg text-ok'}`}>
-            <p className="flex-1">{p.notice.text}</p>
-            {p.notice.reload && <Button size="sm" variant="secondary" onClick={p.onReload}>Muat ulang</Button>}
-          </div>
-        )}
       </Card>
-
-      <div inert={p.saving} aria-busy={p.saving} className="grid items-start gap-4 xl:grid-cols-[1.15fr_1fr]">
-        <Card className="p-4">
-          <h3 className="font-black text-ink-900">Blok struk</h3>
-          <p className="text-xs text-ink-700">Seret untuk mengubah urutan. Blok bergembok selalu dicetak.</p>
-          <BlockList blocks={state.layout.blocks} editingId={state.editingId} dispatch={p.dispatch} brandLogoUrl={p.brandLogoUrl} />
+      <div inert={p.saving} className="receipt-grid">
+        <Card className="receipt-blocks">
+          <div className="receipt-heading">
+            <h3 ref={editor} tabIndex={-1}>Blok struk</h3>
+            <span>{state.layout.blocks.filter(b => b.enabled).length} dari {state.layout.blocks.length} aktif</span>
+          </div>
+          <p>Seret untuk mengatur urutan. Pilih blok untuk mengeditnya.</p>
+          <BlockList key={p.selectedKey} blocks={state.layout.blocks} editingId={state.editingId} dispatch={p.dispatch} brandLogoUrl={p.brandLogoUrl} />
           {p.addOpen ? (
-            <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-dashed border-brand-strong p-2">
+            <div className="receipt-add flex flex-wrap gap-2">
               {ADD_CHOICES.map((c) => (
                 <Button key={c.block} size="sm" variant="secondary" disabled={!canAdd(state.layout.blocks, c.block)} title={canAdd(state.layout.blocks, c.block) ? undefined : LIMIT_HINT[c.block]} onClick={() => { p.dispatch({ type: 'add', block: c.block }); p.onToggleAdd() }}>{c.label}</Button>
               ))}
@@ -125,7 +129,7 @@ export function StrukView(p: StrukViewProps) {
               type="button"
               disabled={atLimit}
               onClick={p.onToggleAdd}
-              className="mt-2 w-full rounded-xl border border-dashed border-brand-strong p-2 text-sm font-bold text-brand-strong hover:bg-warn-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong disabled:cursor-not-allowed disabled:opacity-50"
+              className="receipt-add w-full font-semibold text-brand-strong hover:bg-paper-1 disabled:opacity-50"
             >
               + Tambah blok
             </button>
@@ -133,19 +137,46 @@ export function StrukView(p: StrukViewProps) {
           {atLimit && <p className="mt-1 text-xs text-ink-700">Maksimal {RECEIPT_LIMITS.blocksMax} blok.</p>}
         </Card>
 
-        <Card className="p-4">
-          <h3 className="mb-3 font-black text-ink-900">Pratinjau</h3>
-          <ReceiptPaper layout={state.layout} graphics={graphics} />
-          <p className="mt-2 text-center text-[11px] text-ink-700">Contoh transaksi. Pratinjau digambar oleh kode yang sama dengan printer.</p>
-          <label className="mt-2 flex items-center justify-center gap-1.5 text-xs font-bold text-ink-700">
-            <input type="checkbox" className="accent-brand-strong" checked={graphics} onChange={(e) => setGraphics(e.target.checked)} />
-            Cetak logo &amp; QR
-          </label>
-          <div className="mt-3 flex justify-center gap-2">
-            <Button variant="secondary" onClick={p.onTestPrint}>Cetak tes di tablet</Button>
-            <Button loading={p.saving} onClick={p.onSave} disabled={!state.dirty && state.templateId !== null}>Simpan</Button>
+        <Card className="receipt-preview">
+          <div className="receipt-heading" ref={preview} tabIndex={-1}>
+            <h3>Pratinjau</h3>
+            <Seg label="Lebar kertas" value={state.layout.paperWidth}
+              options={[{ value: 58, label: '58mm' }, { value: 80, label: '80mm' }]}
+              onChange={(paperWidth: PaperWidth) => p.dispatch({ type: 'setWidth', paperWidth })} />
+          </div>
+          <div className="receipt-slip" data-zoom={zoom}>
+            <ReceiptPaper layout={state.layout} graphics={graphics} />
+          </div>
+          <div className="receipt-caption">
+            <span>Contoh transaksi</span>
+            <label>
+              <input type="checkbox" checked={graphics} onChange={e => setGraphics(e.target.checked)} />
+              Cetak logo &amp; QR
+            </label>
+            {state.layout.paperWidth === 80 && (
+              <Button className="receipt-zoom" variant="ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                {zoom ? 'Pas di layar' : 'Perbesar'}
+              </Button>
+            )}
+            <Button className="receipt-jump" variant="ghost" onClick={() => editor.current?.focus()}>Kembali ke blok</Button>
           </div>
         </Card>
+      </div>
+      <div className="receipt-footer">
+        {p.notice && (
+          <div role={p.notice.tone === 'ok' ? 'status' : 'alert'} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-bold ${p.notice.tone === 'error' ? 'bg-danger-bg text-danger' : 'bg-ok-bg text-ok'}`}>
+            <p className="flex-1">{p.notice.text}</p>
+            {p.notice.reload && <Button size="sm" variant="secondary" disabled={p.saving} onClick={p.onReload}>Muat ulang</Button>}
+          </div>
+        )}
+        <div className="receipt-save">
+          <p>{state.dirty ? <strong>Belum disimpan</strong> : state.name}</p>
+          <Button className="receipt-jump" variant="ghost" icon={<Eye size={16} />}
+            onClick={() => { preview.current?.focus(); preview.current?.scrollIntoView({ block: 'start' }) }}>Pratinjau</Button>
+          {state.dirty && <Button variant="ghost" disabled={p.saving} onClick={p.onDiscard}>Batalkan</Button>}
+          <Button variant="secondary" icon={<Printer size={16} />} disabled={p.saving} onClick={p.onTestPrint}>Cetak tes di tablet</Button>
+          <Button loading={p.saving} onClick={p.onSave} disabled={!state.dirty && state.templateId !== null}>{p.saving ? 'Menyimpan…' : 'Simpan'}</Button>
+        </div>
       </div>
     </div>
   )

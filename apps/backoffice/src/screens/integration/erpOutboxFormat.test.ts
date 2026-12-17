@@ -98,7 +98,7 @@ describe('erpOutboxFormat', () => {
 })
 
 describe('humanReason', () => {
-  const base = { holdReason: null, lastError: null, lastHttpStatus: null }
+  const base = { status: 'pending' as const, holdReason: null, lastError: null, lastHttpStatus: null }
   it('says nothing when there is no reason', () => {
     expect(humanReason(base)).toBeNull()
   })
@@ -113,6 +113,10 @@ describe('humanReason', () => {
   it('access and busy statuses are not blamed on the document', () => {
     expect(humanReason({ ...base, lastHttpStatus: 403, lastError: 'x' })).toBe('ERP menolak akses (HTTP 403), periksa kredensial')
     expect(humanReason({ ...base, lastHttpStatus: 429, lastError: 'x' })).toBe('ERP sibuk, akan dicoba lagi (HTTP 429)')
+  })
+  it('does not promise automatic retries after exhausting attempts', () => {
+    expect(humanReason({ ...base, status: 'dead', lastHttpStatus: 429 })).toBe('ERP sibuk (HTTP 429)')
+    expect(humanReason({ ...base, status: 'dead', lastHttpStatus: 408 })).toBe('ERP sibuk (HTTP 408)')
   })
   it('a failure with no HTTP status is a generic send failure', () => {
     expect(humanReason({ ...base, lastError: 'ECONNRESET' })).toBe('Gagal mengirim ke ERP')

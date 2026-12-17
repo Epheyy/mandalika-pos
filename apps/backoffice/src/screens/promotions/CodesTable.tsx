@@ -2,16 +2,13 @@ import type { ReactNode } from 'react'
 import type { DiscountCode, Promotion } from '@mandalika/api'
 import { Copy, Edit2, Plus, Tag, Trash2 } from 'lucide-react'
 import { BRAND } from '../../lib/brand'
-import { PROMOTION_STATUS } from '../../lib/labels'
 import { Button } from '../../ui/Button'
-import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
 import { IconButton } from '../../ui/IconButton'
-import { StatusBadge } from '../../ui/StatusBadge'
 import { Switch } from '../../ui/Switch'
 import { codeValueLabel } from './promoDisplay'
-import { promoStatus } from './promoStatus'
+import { PromoPeriod } from './PromoPeriod'
 
 interface CodesTableProps {
   rows: readonly DiscountCode[]
@@ -41,27 +38,52 @@ export function CodesTable({ rows, promotions, today, loading, total, onCreate, 
       id: 'code',
       header: 'Kode',
       cell: (c) => (
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-paper-1 px-3 py-1 text-sm font-black tracking-wider text-brand-strong">{c.code}</span>
-            <IconButton label={`Salin ${c.code}`} onClick={() => onCopy(c)} ><Copy className="h-4 w-4" /></IconButton>
+        <>
+          <div className="flex items-center gap-1">
+            <strong className="font-semibold tracking-wide">{c.code}</strong>
+            <IconButton label={`Salin ${c.code}`} onClick={() => onCopy(c)}><Copy className="h-4 w-4" /></IconButton>
           </div>
-          {c.combinable && <Badge tone="neutral" className="mt-0.5 inline-block">Bisa Kombinasi</Badge>}
-          {c.promotionId && <p className="mt-0.5 text-xs text-ink-500">Tertaut: {promotions.find((p) => p.id === c.promotionId)?.name ?? c.promotionId}</p>}
-          {c.customerId && <p className="mt-0.5 text-xs text-ink-500">Khusus: {c.customerName ?? '—'}</p>}
-        </div>
+          {c.promotionId && <p className="promo-meta">Tertaut: {promotions.find(p => p.id === c.promotionId)?.name ?? c.promotionId}</p>}
+          {c.customerId && <p className="promo-meta">Khusus: {c.customerName ?? '—'}</p>}
+          {c.combinable && <p className="promo-meta">Bisa dikombinasikan</p>}
+        </>
       ),
     },
-    { id: 'value', header: 'Diskon', cell: (c) => <span className="text-sm font-bold text-ink-900">{codeValueLabel(c)}</span> },
-    { id: 'min', header: 'Min. Beli', cell: (c) => <span className="text-sm text-ink-700">{c.minPurchase ? BRAND.currency.format(c.minPurchase) : '—'}</span> },
-    { id: 'usage', header: 'Penggunaan', cell: (c) => <span className="text-sm font-bold text-ink-900">{c.usageCount} / {c.usageLimit || '∞'}</span> },
     {
-      id: 'status',
-      header: 'Status',
-      cell: (c) => (
-        <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <Switch size="sm" checked={c.isActive} disabled={busyIds?.has(c.id)} label={`Status ${c.code}`} onChange={(next) => onToggle(c, next)} />
-          <StatusBadge map={PROMOTION_STATUS} value={promoStatus(c, today)} />
+      id: 'value', header: 'Diskon', align: 'right',
+      cell: c => <>
+        <span className="promo-label">Diskon</span>
+        <strong className="font-semibold">{codeValueLabel(c)}</strong>
+        <p className="promo-meta">{c.minPurchase ? 'Min. ' + BRAND.currency.format(c.minPurchase) : 'Tanpa minimum'}</p>
+      </>,
+    },
+    {
+      id: 'usage', header: 'Penggunaan', align: 'right',
+      cell: c => {
+        const limit = c.usageLimit ?? 0
+        const full = limit > 0 && c.usageCount >= limit
+        return (
+          <div className="promo-usage" data-full={full}>
+            <span className="promo-label">Penggunaan</span>
+            {c.usageCount} / {limit || '∞'}
+            {limit > 0
+              ? <progress aria-label={`Penggunaan ${c.code}`} value={Math.min(c.usageCount, limit)} max={limit} />
+              : <p className="promo-meta">Tanpa batas</p>}
+            {full && <p className="text-xs">Kuota habis</p>}
+          </div>
+        )
+      },
+    },
+    {
+      id: 'status', header: 'Status dan periode (WIB)',
+      cell: row => <PromoPeriod row={row} today={today} />,
+    },
+    {
+      id: 'enabled', header: 'Diaktifkan',
+      cell: row => (
+        <div className="flex items-center justify-center gap-2">
+          <span className="promo-label">Diaktifkan</span>
+          <Switch size="sm" checked={row.isActive} disabled={busyIds?.has(row.id)} label={`Status ${row.code}`} onChange={next => onToggle(row, next)} />
         </div>
       ),
     },
@@ -70,7 +92,7 @@ export function CodesTable({ rows, promotions, today, loading, total, onCreate, 
       header: 'Aksi',
       align: 'right',
       cell: (c) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1">
           <IconButton label={`Ubah ${c.code}`} onClick={() => onEdit(c)}><Edit2 className="h-4 w-4" /></IconButton>
           <IconButton tone="danger" label={`Hapus ${c.code}`} onClick={() => onDelete(c)}><Trash2 className="h-4 w-4" /></IconButton>
         </div>
@@ -78,26 +100,28 @@ export function CodesTable({ rows, promotions, today, loading, total, onCreate, 
     },
   ]
   return (
-    <DataTable
-      caption="Daftar kode diskon"
-      title="Daftar kode diskon"
-      titleCount={total}
-      columns={columns}
-      rows={rows}
-      rowKey={(c) => c.id}
-      loading={loading}
-      error={error}
-      onRetry={onRetry}
-      selectedKey={selectedId}
-      empty={
-        <EmptyState
-          icon={<Tag />}
-          title={filtered ? 'Tidak ada kode yang cocok' : 'Belum ada kode diskon'}
-          subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat kode pertama supaya kasir bisa memasukkannya di tablet.'}
-          action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah kode</Button> : undefined}
-        />
-      }
-      footer={footer}
-    />
+    <div className="promo-table">
+      <DataTable
+        caption="Daftar kode diskon"
+        title="Daftar kode diskon"
+        titleCount={total}
+        columns={columns}
+        rows={rows}
+        rowKey={(c) => c.id}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        selectedKey={selectedId}
+        empty={
+          <EmptyState
+            icon={<Tag />}
+            title={filtered ? 'Tidak ada kode yang cocok' : 'Belum ada kode diskon'}
+            subtitle={filtered ? 'Ubah atau atur ulang filter.' : 'Buat kode pertama supaya kasir bisa memasukkannya di tablet.'}
+            action={!filtered && onCreate ? <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={onCreate}>Tambah kode</Button> : undefined}
+          />
+        }
+        footer={footer}
+      />
+    </div>
   )
 }

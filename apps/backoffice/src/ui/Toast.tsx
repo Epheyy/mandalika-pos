@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="fixed bottom-4 left-1/2 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2"
+        className="bo-toasts fixed bottom-4 left-1/2 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2"
         style={{ zIndex: OVERLAY_Z.toast }}
       >
         {items.map((t) => (
