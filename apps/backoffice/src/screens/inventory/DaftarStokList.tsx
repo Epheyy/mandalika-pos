@@ -96,6 +96,7 @@ function DeadStockList({ state, setState }: { state: DaftarState; setState: SetS
         <FilterBar.Chips label="Jenis daftar" items={LIST_KINDS} value="mati" onChange={(daftar) => setState({ daftar, hal: 1 })} />
         <OutletScopeSelect value={outletValue} onChange={(v) => setState({ outlet: v, hal: 1 })} />
         <FilterBar.Select
+          labelPosition="above"
           label="Batas"
           value={batasValue}
           onChange={(v) => setState({ batas: v === String(knownSaved) ? '' : v, hal: 1 })}

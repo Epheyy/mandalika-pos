@@ -46,7 +46,7 @@ function totalAsRow(t: MovementLedgerTotals): MovementLedgerSummaryRow {
 
 const COLUMNS: Column<MovementLedgerSummaryRow>[] = [
   { id: 'produk', header: 'Produk', cell: (r) => <span className="font-bold">{r.productName}</span> },
-  { id: 'ukuran', header: 'Ukuran', cell: (r) => r.variantSize },
+  { id: 'ukuran', header: 'Ukuran', align: 'right', cell: (r) => r.variantSize },
   { id: 'sku', header: 'SKU', cell: (r) => <span className="font-mono">{r.sku || (isTotalRow(r) ? '' : '—')}</span> },
   { id: 'awal', header: 'Saldo Awal', align: 'right', cell: (r) => r.opening },
   ...BUCKET_COLUMNS.map(
@@ -179,7 +179,7 @@ export function MovementSummary() {
           />
         }
       >
-        <FilterBar.Select
+        <FilterBar.Select labelPosition="above"
           label="Lokasi"
           value={loc.locationKey}
           onChange={(key) => setState({ lokasi: key, hal: 1 })}
@@ -197,7 +197,7 @@ export function MovementSummary() {
             if (r.from && r.to) setState({ dari: r.from, sampai: r.to, hal: 1 })
           }}
         />
-        <FilterBar.Search
+        <FilterBar.Search labelPosition="above"
           label="Cari produk, SKU, atau barcode"
           placeholder="Nama, SKU, atau barcode"
           value={state.q}
@@ -206,21 +206,24 @@ export function MovementSummary() {
       </FilterBar>
 
       <p className="text-xs text-ink-700">
-        Rentang tanggal mengikuti waktu tercatat, bukan waktu kejadian. Penjualan offline yang baru tersinkron tercatat di hari sinkronnya.
+        Rentang tanggal mengikuti waktu pencatatan. Penjualan offline tercatat saat tablet tersinkron.
       </p>
 
-      <dl aria-label="Arti kolom pergerakan" className="grid gap-x-6 gap-y-2 rounded-2xl bg-paper-1 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
-        {BUCKET_COLUMNS.map((c) => (
-          <div key={c.key}>
-            <dt className="font-black text-ink-700">{c.label}</dt>
-            <dd className="text-ink-700">{c.hint}</dd>
+      <details className="inventory-glossary">
+        <summary>Arti kolom pergerakan</summary>
+        <dl aria-label="Arti kolom pergerakan" className="grid gap-x-6 gap-y-2 rounded-2xl bg-paper-1 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          {BUCKET_COLUMNS.map((c) => (
+            <div key={c.key}>
+              <dt className="font-black text-ink-700">{c.label}</dt>
+              <dd className="text-ink-700">{c.hint}</dd>
+            </div>
+          ))}
+          <div>
+            <dt className="font-black text-ink-700">Cek saldo</dt>
+            <dd className="text-ink-700">Saldo Awal ditambah keenam kolom harus sama dengan Saldo Akhir.</dd>
           </div>
-        ))}
-        <div>
-          <dt className="font-black text-ink-700">Cek saldo</dt>
-          <dd className="text-ink-700">Saldo Awal ditambah keenam kolom harus sama dengan Saldo Akhir.</dd>
-        </div>
-      </dl>
+        </dl>
+      </details>
 
       <MovementSummaryTable
         rows={rows}

@@ -68,7 +68,7 @@ export function oversellCsvRows(rows: ReadonlyArray<OversellRecord>): Array<Reco
     Qty: r.quantity,
     'Stok Sebelum': r.stockBefore ?? '',
     'Stok Sesudah': r.stockAfter ?? '',
-    Kekurangan: r.shortfall,
+    Kekurangan: r.kind === 'shortage' ? r.shortfall : '',
     'Stok Saat Ini': r.currentStock ?? '',
     Kasir: r.cashierName,
     Jalur: channelLabel(r.channel),

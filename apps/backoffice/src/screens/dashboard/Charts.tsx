@@ -34,27 +34,28 @@ export function TrendChart({ trend, ticks }: TrendChartProps) {
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} vertical={false} />
         <XAxis
           dataKey="label"
-          tick={{ fontSize: 11, fontWeight: 700, fill: CHART_AXIS }}
+          tick={{ fontSize: 12, fontWeight: 700, fill: CHART_AXIS }}
           axisLine={false}
           tickLine={false}
           ticks={ticks}
-          interval={0}
+          interval="preserveStartEnd"
+          minTickGap={8}
         />
         <YAxis
           tickFormatter={compactRupiah}
-          tick={{ fontSize: 11, fill: CHART_AXIS }}
+          tick={{ fontSize: 12, fill: CHART_AXIS }}
           axisLine={false}
           tickLine={false}
-          width={72}
+          width="auto"
           hide={isAllZero(trend.map((p) => p.revenue))}
         />
         <Tooltip
           formatter={(v) => [BRAND.currency.format(Number(v)), 'Penjualan']}
           contentStyle={CHART_TOOLTIP}
-          cursor={{ fill: 'rgba(176,125,24,0.08)' }}
+          cursor={{ fill: 'var(--muted)' }}
         />
         <ReferenceLine y={0} stroke={CHART_AXIS} strokeWidth={1} />
-        <Bar dataKey="revenue" fill={CHART_PRIMARY} radius={[4, 4, 0, 0]} />
+        <Bar isAnimationActive={false} dataKey="revenue" maxBarSize={48} fill={CHART_PRIMARY} radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -77,17 +78,18 @@ export function CashierChart({ cashiers }: CashierChartProps) {
         <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} horizontal={false} />
         <XAxis
           type="number"
-          tick={{ fontSize: 10, fill: CHART_AXIS }}
+          allowDecimals={false}
+          tick={{ fontSize: 12, fill: CHART_AXIS }}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
           type="category"
           dataKey="name"
-          tick={{ fontSize: 11, fontWeight: 700, fill: CHART_AXIS }}
+          tick={{ fontSize: 12, fontWeight: 700, fill: CHART_AXIS }}
           axisLine={false}
           tickLine={false}
-          width={90}
+          width={112}
         />
         <Tooltip
           formatter={(v, n) => [
@@ -95,10 +97,10 @@ export function CashierChart({ cashiers }: CashierChartProps) {
             n === 'revenue' ? 'Penjualan' : 'Transaksi',
           ]}
           contentStyle={CHART_TOOLTIP}
-          cursor={{ fill: 'rgba(176,125,24,0.08)' }}
+          cursor={{ fill: 'var(--muted)' }}
         />
         {/* One measure, one colour: a cashier is named on the axis, so a hue per bar would say nothing. */}
-        <Bar dataKey="transactions" fill={CHART_PRIMARY} radius={[0, 4, 4, 0]}>
+        <Bar isAnimationActive={false} dataKey="transactions" fill={CHART_PRIMARY} radius={[0, 4, 4, 0]}>
           <LabelList dataKey="transactions" position="right" fontSize={11} fontWeight={700} fill={CHART_AXIS} />
         </Bar>
       </BarChart>

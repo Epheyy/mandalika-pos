@@ -1,0 +1,71 @@
+.locations-section > .fixed { margin: 0 }
+.locations-section [role=alertdialog] { overflow-wrap: anywhere; max-height: 90dvh; overflow-y: auto }
+.locations-table { container: locations / inline-size; overflow-wrap: anywhere }
+.locations-table .surface-card > div:first-child > div { padding: .875rem 1.25rem; row-gap: .75rem }
+.locations-table h2, .locations-stock h3 { font-size: 1rem; font-weight: 600 }
+.locations-table :is(td, th) + :is(td, th) { border-inline-start: 1px solid var(--border) }
+.locations-table th { font-weight: 600; letter-spacing: .035em }
+.locations-table td { padding-block: .625rem }
+.locations-table tbody strong, .locations-stock p:first-child { font-weight: 600 }
+.locations-table input, .location-editor :is(input:not([type=checkbox]), textarea, select) {
+  border-color: var(--primary); color: var(--foreground); font-size: .875rem; min-width: 0;
+}
+.locations-table input { width: 16rem }
+.location-editor :is(input,textarea,select)[aria-invalid=true] { border-color: var(--color-danger) }
+.location-editor :is(label,legend) { font-size: .875rem; font-weight: 500 }
+.location-editor p, .locations-stock p.text-xs { font-size: .8125rem; line-height: 1.5 }
+.location-editor h3 { font-weight: 600; font-size: 1rem }
+.location-editor fieldset :is(button,input,select,textarea) { scroll-margin-block: 2rem }
+.location-editor fieldset { min-width: 0; display: grid; gap: 1rem }
+.location-editor section { border-top: 1px solid var(--border); padding-top: 1.25rem }
+.location-editor input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--primary) }
+.location-editor label:has(input[type=checkbox]) { min-height: 2.75rem }
+.locations-stock > div:last-child { padding: .75rem 0 0; border-top: 1px solid var(--border); flex-wrap: wrap }
+.locations-stock > div:last-child > div:first-child { flex: 1 1 20rem }
+.locations-stock > div[data-changed=true] { padding: .75rem }
+.locations-stock > div:last-child p + p { margin-top: .25rem }
+:is(.locations-table,.location-editor,.locations-stock) :is(button,input,textarea,select):focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
+@container locations (width < 46rem) {
+  .locations-table .surface-card > div:first-child > div { padding: 1rem }
+  .locations-table .surface-card > div:first-child > div > div:last-child { flex-wrap: wrap; width: 100% }
+  .locations-table .surface-card > div:first-child > div > div:last-child > div { flex: 1 1 14rem; min-width: 0 }
+  .locations-table input { width: 100% }
+  .locations-table :is(table,tbody) { display: block }
+  .locations-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .locations-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 1rem; gap: .375rem }
+  .locations-table table tr td { padding: 0; display: block; width: auto !important; border: none; text-align: left }
+  .locations-table tr td:nth-child(-n+2) { grid-column: 1 / -1 }
+  .locations-table tr td:nth-child(2) { font-size: .8125rem; color: var(--muted-foreground) }
+  .locations-table tr td:nth-child(3) > div { justify-content: start; gap: .875rem; height: 100% }
+  .locations-table nav { flex-wrap: wrap }
+}
+@media (max-width: 64rem) {
+  .locations-section [role=alertdialog] button { min-height: 2.75rem }
+  :is(.locations-table,.location-editor) :is(button,input:not([type=checkbox]),select) { min-height: 2.75rem }
+  :is(.locations-table,.locations-stock,.transaction-settings,.receipt-settings,.layout-settings,.ops-settings,.recipe-settings) button[role=switch] {
+    min-height: 2.75rem; background: transparent; box-shadow: none; border: none;
+  }
+  :is(.locations-table,.locations-stock,.transaction-settings,.receipt-settings,.layout-settings,.ops-settings,.recipe-settings) button[role=switch]::before {
+    content: ''; position: absolute; inset: .625rem 0; border-radius: 1rem;
+    background: var(--muted); border: 1px solid var(--muted-foreground);
+  }
+  :is(.locations-table,.locations-stock,.transaction-settings,.receipt-settings,.layout-settings,.ops-settings,.recipe-settings) button[role=switch][aria-checked=true]::before { background: var(--primary); border-color: var(--primary) }
+  :is(.locations-table,.locations-stock,.transaction-settings,.receipt-settings,.layout-settings,.ops-settings,.recipe-settings) button[role=switch] > span { position: relative }
+  .location-editor input[type=checkbox] { width: 1.5rem; height: 1.5rem }
+}
+
+/* Keep the draft summary above the two actions when all three cannot fit on one line. */
+@media (max-width: 44rem) {
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky { padding: .875rem; bottom: 0 }
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky > div:has(> button) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem;
+  }
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky > div:has(> button) > div { grid-column: 1 / -1 }
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky button { height: auto; min-height: 2.75rem; padding: .5rem; line-height: 1.375 }
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky p { white-space: normal; overflow-wrap: anywhere }
+}
+@media (max-width: 23rem) {
+  :is(.locations-stock,.tablet-pos,.transaction-settings) + .sticky > div:has(> button) { grid-template-columns: 1fr; gap: .5rem }
+}

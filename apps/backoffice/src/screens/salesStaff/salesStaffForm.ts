@@ -53,7 +53,7 @@ export function salesStaffFormReducer(state: SalesStaffFormState, action: SalesS
 export function salesStaffFormErrors(state: SalesStaffFormState): SalesStaffFormErrors {
   const name = state.name.trim()
   return {
-    name: name === '' ? 'Nama wajib diisi' : name.length > NAME_MAX ? `Nama maksimal ${NAME_MAX} karakter` : null,
+    name: name === '' ? 'Nama wajib diisi' : [...name].length > NAME_MAX ? `Nama maksimal ${NAME_MAX} karakter` : null,
     outlets: state.outletIds.length === 0 ? 'Pilih minimal satu outlet' : null,
   }
 }
@@ -84,4 +84,10 @@ export interface SaveAttempt {
 export function nextSaveAttempt(prev: SaveAttempt | null, entryId: string | null, input: SalesStaffInput): SaveAttempt {
   const sig = JSON.stringify([entryId, input])
   return prev?.sig === sig ? prev : { sig, key: crypto.randomUUID() }
+}
+
+/** The order of outlet checkboxes and the outlet search term are not part of the assignment. */
+export function salesStaffChanged(initial: SalesStaffFormState, current: SalesStaffFormState): boolean {
+  return current.name !== initial.name || current.active !== initial.active || current.userId !== initial.userId ||
+    current.outletIds.length !== initial.outletIds.length || current.outletIds.some(id => !initial.outletIds.includes(id))
 }

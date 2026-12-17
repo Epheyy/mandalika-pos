@@ -3,7 +3,8 @@ import type { components, ReceiptTemplate } from '@mandalika/api'
 import { api } from '../../../api'
 import { routeById } from '../../../lib/router/routes'
 import { useUnsavedChanges } from '../../../lib/useUnsavedChanges'
-import { ConfirmDialog } from '../../../ui/ConfirmDialog'
+import { Button } from '../../../ui/Button'
+import { ConfirmDialog, useConfirm } from '../../../ui/ConfirmDialog'
 import { designerReducer, type DesignerState } from './designerReducer'
 import { AssignOutletsDialog, NameDialog } from './Dialogs'
 import { TestPrintDialog } from './TestPrintDialog'
@@ -28,13 +29,15 @@ const initState = (settings: ReceiptSettings): DesignerState =>
 
 /** Pengaturan › Struk: the receipt designer. Standar is the saved default template, or one built from the
  *  receipt settings until someone saves it. */
-export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSettings: ReceiptSettings; brandLogoUrl?: string }) {
+export function StrukSection({ receiptSettings, brandLogoUrl, onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void; receiptSettings: ReceiptSettings; brandLogoUrl?: string }) {
   const data = useReceiptTemplates()
   const { templates, outlets, loaded, loadError, reload } = data
   const [state, dispatch] = useReducer(designerReducer, receiptSettings, initState)
+  useEffect(() => { onDirtyChange?.(state.dirty) }, [state.dirty, onDirtyChange])
+  const [deleting, setDeleting] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [pending, setPending] = useState<Pending>(null)
-  const [leaveAsk, setLeaveAsk] = useState<((leave: boolean) => void) | null>(null)
+  const confirm = useConfirm()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [saving, setSaving] = useState(false)
   const [assignSaving, setAssignSaving] = useState(false)
@@ -59,12 +62,13 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
     openDefault(templates)
   }, [loaded, templates, openDefault])
 
-  const askLeave = useCallback(() => new Promise<boolean>((resolve) => setLeaveAsk(() => resolve)), [])
+  // The print panel can be hidden while its draft is still dirty. Ask outside that panel.
+  const askLeave = useCallback(async () => (await confirm({
+    title: 'Buang perubahan desain struk?',
+    consequence: 'Desain struk belum disimpan. Kalau ditinggalkan, perubahan ini hilang.',
+    confirmLabel: 'Buang & lanjut', cancelLabel: 'Tetap di sini', tone: 'danger',
+  })).confirmed, [confirm])
   useUnsavedChanges(state.dirty, askLeave, STRUK_SCOPE)
-  const answerLeave = (leave: boolean) => {
-    leaveAsk?.(leave)
-    setLeaveAsk(null)
-  }
 
   /** Runs `go` now, or after the admin agrees to drop the unsaved edits. */
   const guarded = (go: () => void) => (state.dirty ? setPending({ run: go }) : go())
@@ -76,6 +80,7 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
     : (stored?.outletIds.length ?? 0)
 
   const onSelect = (key: string) => guarded(() => {
+    setAddOpen(false)
     setNotice(null)
     if (key === VIRTUAL_KEY) dispatch({ type: 'loadVirtualStandar', settings: receiptSettings })
     else {
@@ -85,10 +90,11 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
   })
 
   const onSave = async () => {
+    if (saving) return
     setSaving(true)
+    setAddOpen(false)
     setNotice(null)
     const result = await saveDesign(api, state)
-    setSaving(false)
     if (result.kind === 'ok') {
       await reload()
       dispatch({ type: 'load', template: result.template })
@@ -100,10 +106,13 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
     } else {
       setNotice({ tone: 'error', text: result.message })
     }
+    setSaving(false)
   }
 
   const onReloadServerCopy = async () => {
+    setSaving(true)
     const list = await reload()
+    setSaving(false)
     if (list === null) {
       setNotice({ tone: 'error', text: 'Gagal memuat ulang template. Coba lagi.', reload: true })
       return
@@ -116,16 +125,20 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
 
   const onDelete = async () => {
     const t = stored
-    if (!t) return
+    if (!t || deleting || t.isDefault || t.outletIds.length > 0) return
+    setDeleting(true)
     setDeleteError(null)
     try {
       await api.deleteReceiptTemplate(t.id)
     } catch (e: unknown) {
+      setDeleting(false)
       setDeleteError(e instanceof Error ? e.message : 'Gagal menghapus template.')
       return
     }
     const list = await reload()
     setDialog(null)
+    setDeleting(false)
+    setNotice({ tone: 'ok', text: 'Template dihapus.' })
     openDefault(list ?? templates.filter((x) => x.id !== t.id))
   }
 
@@ -135,6 +148,7 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
     try {
       await api.assignReceiptTemplate(state.isDefault || state.templateId === null ? { outletIds } : { templateId: state.templateId, outletIds })
       await reload()
+      setNotice({ tone: 'ok', text: 'Penugasan outlet disimpan.' })
       setDialog(null)
     } catch (e: unknown) {
       setAssignError(e instanceof Error ? e.message : 'Gagal menyimpan outlet.')
@@ -145,7 +159,9 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
 
   if (!loaded) {
     return loadError
-      ? <p role="alert" className="text-sm font-bold text-danger">Gagal memuat template struk: {loadError}</p>
+      ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+          Gagal memuat template struk. <Button variant="secondary" onClick={() => void reload()}>Coba lagi</Button>
+        </div>
       : <p className="text-sm text-ink-700">Memuat template struk…</p>
   }
 
@@ -156,14 +172,25 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
     <>
       <StrukView
         state={state}
-        dispatch={dispatch}
+        dispatch={action => {
+          if (action.type !== 'select' && !notice?.reload) setNotice(null)
+          dispatch(action)
+        }}
         templates={templates}
         showVirtualStandar={showVirtualStandar}
         unusable={unusable}
         selectedKey={selectedKey}
         usedBy={usedBy}
+        onDiscard={() => guarded(() => {
+          if (stored) dispatch({ type: 'load', template: stored })
+          else openDefault(templates)
+          setNotice(null)
+          setAddOpen(false)
+        })}
         notice={notice}
         saving={saving}
+        refreshFailed={!!loadError}
+        onRetry={() => void reload()}
         addOpen={addOpen}
         onToggleAdd={() => setAddOpen((v) => !v)}
         onSelect={onSelect}
@@ -175,7 +202,7 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
         onSave={() => void onSave()}
         onTestPrint={() => setDialog('test')}
         brandLogoUrl={brandLogoUrl}
-        onReload={() => void onReloadServerCopy()}
+        onReload={() => guarded(() => void onReloadServerCopy())}
       />
 
       <NameDialog
@@ -191,16 +218,21 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
       <NameDialog
         open={dialog === 'rename'} title="Ganti nama template" confirmLabel="Simpan nama" initial={state.name}
         onClose={() => setDialog(null)}
-        onConfirm={(name) => { dispatch({ type: 'rename', name }); setDialog(null) }}
+        onConfirm={(name) => { setNotice(null); dispatch({ type: 'rename', name }); setDialog(null) }}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
-        title={`Hapus template "${state.name}"?`}
+        title={deleteBlockedBy ? `Template “${stored?.name}” masih dipakai` : `Hapus template “${stored?.name}”?`}
         consequence={deleteBlockedBy > 0 ? inUseCopy(deleteBlockedBy) : 'Template ini dihapus permanen.'}
-        confirmLabel="Hapus template"
-        tone="danger"
+        busy={deleting}
+        confirmLabel={deleteBlockedBy ? 'Atur outlet' : 'Hapus template'}
+        tone={deleteBlockedBy ? 'default' : 'danger'}
         error={deleteError}
-        onConfirm={() => (deleteBlockedBy > 0 ? setDialog(null) : onDelete())}
+        onConfirm={() => {
+          if (!deleteBlockedBy) return onDelete()
+          setAssignError(null)
+          setDialog('assign')
+        }}
         onCancel={() => setDialog(null)}
       />
       <TestPrintDialog
@@ -218,7 +250,7 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
         saving={assignSaving}
         error={assignError}
         onSave={(ids) => void onAssign(ids)}
-        onClose={() => setDialog(null)}
+        onClose={() => { if (!assignSaving) setDialog(null) }}
       />
 
       <ConfirmDialog
@@ -230,16 +262,6 @@ export function StrukSection({ receiptSettings, brandLogoUrl }: { receiptSetting
         tone="danger"
         onConfirm={() => { const p = pending; setPending(null); p?.run() }}
         onCancel={() => setPending(null)}
-      />
-      <ConfirmDialog
-        open={leaveAsk !== null}
-        title="Buang perubahan desain struk?"
-        consequence="Desain struk belum disimpan. Kalau ditinggalkan, perubahan ini hilang."
-        confirmLabel="Buang & lanjut"
-        cancelLabel="Tetap di sini"
-        tone="danger"
-        onConfirm={() => answerLeave(true)}
-        onCancel={() => answerLeave(false)}
       />
     </>
   )

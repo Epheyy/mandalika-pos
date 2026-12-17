@@ -4,7 +4,7 @@ import './index.css'
 import { AuthProvider } from './auth'
 import { OutletProvider } from './outlet'
 import App from './App'
-import { applyBrandSkin, BRAND } from './lib/brand'
+import { BRAND } from './lib/brand'
 import { installChunkReloadGuard } from './lib/chunkReload'
 import { ConfirmProvider } from './ui/ConfirmDialog'
 import { ToastProvider } from './ui/Toast'
@@ -15,7 +15,7 @@ import { ToastProvider } from './ui/Toast'
 // one blurred layer, never inside a scroller, sheet, drawer, toast or dialog.
 const MATERIAL: 'glass' | 'static' | 'solid' = 'glass'
 const BLUR_BUDGET = 1
-// The ambient ground (D-87): Mandalika gold/peach, other brands a neutral paper wash. 'off' hides it.
+// The ambient ground (D-87): Backoffice uses the same ERP canvas for all brands. 'off' hides it.
 const AMBIENT: 'on' | 'off' = 'on'
 
 function applyMaterial(brandId: string, root: HTMLElement = document.documentElement): void {
@@ -31,7 +31,7 @@ function applyMaterial(brandId: string, root: HTMLElement = document.documentEle
   }
 }
 
-applyBrandSkin()
+// Deployment selects the name and logo. Backoffice controls always use the ERP palette.
 applyMaterial(BRAND.id)
 installChunkReloadGuard()
 

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Store } from 'lucide-react'
 import type { Outlet } from '@mandalika/api'
 import { api, authStore } from './api'
 import { useAuth } from './auth'
@@ -196,17 +196,15 @@ interface OutletSwitcherViewProps {
 /** The switcher markup, apart from the context so it renders standalone (tests). */
 export function OutletSwitcherView({ show, outlets, selected, allowCombined, onChange }: OutletSwitcherViewProps) {
   if (!show || outlets.length === 0) return null
-  // A filled paper pill with a muted "Cakupan" prefix (SH-04). The prefix is decoration: the select keeps its own name.
   return (
-    <label className="relative inline-flex h-10 min-w-0 items-center gap-2 rounded-xl bg-paper-1 pl-3 pr-2 text-[13px] focus-within:ring-2 focus-within:ring-brand-strong">
-      <span aria-hidden="true" className="text-xs font-medium text-ink-700 max-sm:hidden">
-        Cakupan
-      </span>
+    <label className="relative inline-flex h-9 max-lg:h-11 min-w-0 items-center text-[13px]">
+      <Store aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-ink-700 max-sm:hidden" />
       <select
         aria-label="Cakupan outlet"
+        title={outlets.find(outlet => outlet.id === selected)?.name ?? 'Semua outlet'}
         value={selected}
         onChange={(e) => onChange(e.target.value || null)}
-        className="h-full min-w-0 max-w-32 cursor-pointer appearance-none truncate bg-transparent pr-5 text-[13px] font-semibold text-ink-900 focus:outline-none sm:max-w-48"
+        className="h-full min-w-0 max-w-[calc(100vw-12rem)] cursor-pointer appearance-none truncate rounded-md border border-brand bg-white pl-3 pr-7 sm:pl-10 text-base font-medium text-ink-900 sm:max-w-52 sm:min-w-48 lg:text-[13px]"
       >
         {allowCombined && <option value="">Semua outlet</option>}
         {outlets.map((o) => (

@@ -34,10 +34,10 @@ export default function StokProduk() {
   // Kartu Stok portals its Unduh CSV into the sub-tab row (the filter row stays for filters).
   const [exportSlot, setExportSlot] = useState<HTMLDivElement | null>(null)
   return (
-    <div className="px-6 pb-6 pt-4 space-y-5">
+    <div className="inventory-stock space-y-5">
       {!inLocation && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs variant="sub" label="Tampilan Stok Produk" value={subTab} onChange={setSubTab} tabs={SUB_TABS} />
+          <Tabs className="inventory-sub" variant="sub" label="Tampilan Stok Produk" value={subTab} onChange={setSubTab} tabs={SUB_TABS} />
           {subTab === 'kartu' && <div ref={setExportSlot} />}
         </div>
       )}

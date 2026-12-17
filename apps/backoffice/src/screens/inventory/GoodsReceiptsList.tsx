@@ -121,14 +121,14 @@ export function GoodsReceiptsList() {
       </div>
 
       <FilterBar onReset={reset} activeCount={activeCount}>
-        <FilterBar.Search
+        <FilterBar.Search labelPosition="above"
           label="Cari pemasok, catatan, atau produk"
           placeholder="Pemasok, catatan, produk"
           value={state.q}
           onChange={(v) => setFilter({ q: v }, true)}
         />
-        <FilterBar.Select label="Lokasi" value={state.lokasi} onChange={(v) => setFilter({ lokasi: v })} options={locationOptions} />
-        <FilterBar.Select label="Jenis" value={state.sumber} onChange={(v) => setFilter({ sumber: v })} options={SOURCE_OPTIONS} />
+        <FilterBar.Select labelPosition="above" label="Lokasi" value={state.lokasi} onChange={(v) => setFilter({ lokasi: v })} options={locationOptions} />
+        <FilterBar.Select labelPosition="above" label="Jenis" value={state.sumber} onChange={(v) => setFilter({ sumber: v })} options={SOURCE_OPTIONS} />
         <FilterBar.DateRange from={state.dari} to={state.sampai} onChange={(r) => setFilter({ dari: r.from, sampai: r.to })} />
         {outletId && <FilterBar.Scope extra="semua gudang" />}
       </FilterBar>

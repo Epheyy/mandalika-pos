@@ -14,7 +14,8 @@ vi.mock('../../hooks/usePolledQuery', () => ({
   usePolledQuery: () => ({ data: calls++ % 2 === 0 ? outlets : warehouses, error: null, loading: false, refetch: async () => {} }),
 }))
 vi.mock('../../outlet', () => ({ useOutlet: () => ({ refreshOutlets: () => {} }) }))
-vi.mock('../../auth', () => ({ useAuth: () => ({ user: { role: 'admin' } }) }))
+const auth = vi.hoisted(() => ({ user: { role: 'admin', permissions: [] as string[], outletIds: ['o2'] } }))
+vi.mock('../../auth', () => ({ useAuth: () => auth }))
 vi.mock('../../api', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api')>()) }))
 
 import { LocationsSection } from './LocationsSection'
@@ -48,5 +49,32 @@ describe('LocationsSection ERP setup badge', () => {
     expect(rows[0]).toMatch(/>Nonaktif<\/span>(?:(?!>Aktif<)[^])*$/)
     expect(rows[1]).toMatch(/>Aktif<\/span>(?:(?!>Nonaktif<)[^])*$/)
     expect(html.match(/>Nonaktif</g)).toHaveLength(1)
+  })
+})
+
+describe('Location controls follow write grants and coverage', () => {
+  it.each([
+    ['manage_settings', false, false],
+    ['manage_outlets', true, false],
+    ['manage_inventory', false, true],
+    ['manage_stock_count', false, false],
+  ] as const)('limits controls for %s', (grant, editOutlets, editWarehouses) => {
+    const user = auth.user
+    try {
+      auth.user = { ...user, role: 'manager', permissions: ['manage_settings', grant] }
+      const html = renderToStaticMarkup(<LocationsSection />)
+      expect(html).toContain('Outlet Baru')
+      expect(html).toContain('Gudang Pusat')
+      expect(html).not.toContain('Edit outlet Outlet Baru')
+      expect(html).not.toContain('Status outlet Outlet Baru')
+      for (const label of ['Tambah outlet', 'Edit outlet Outlet Lama', 'Status outlet Outlet Lama']) {
+        expect(html.includes(label)).toBe(editOutlets)
+      }
+      for (const label of ['Tambah gudang', 'Edit gudang Gudang Pusat', 'Hapus gudang Gudang Pusat']) {
+        expect(html.includes(label)).toBe(editWarehouses)
+      }
+    } finally {
+      auth.user = user
+    }
   })
 })

@@ -36,7 +36,7 @@ export interface CodeFormSlideOverProps {
 
 function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-paper-2 px-3 py-2.5">
+    <div className="flex items-center justify-between gap-3 py-1">
       <p aria-hidden="true" className="text-sm font-bold text-ink-700">{label}</p>
       <Switch checked={checked} onChange={onChange} label={label} />
     </div>
@@ -130,6 +130,7 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
   const staleLink = staleLinkOption(p.promotions, form.promotionId)
   return (
     <SlideOver
+      docked
       open
       onClose={p.onClose}
       width="md"
@@ -146,7 +147,8 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
       {p.load === 'loading' && <p className="text-sm text-ink-700">Memuat kode diskon…</p>}
       {(p.load === 'missing' || p.load === 'failed') && <p role="alert" className="text-sm text-danger">{p.loadError}</p>}
       {ready && (
-        <div className="space-y-4">
+        <div className="promo-editor space-y-4">
+          <h3 className="border-t border-paper-2 pt-4 text-base font-semibold first:border-0 first:pt-0">Kode dan pelanggan</h3>
           <Field label="Kode *" htmlFor={CODE_FIELD.code} error={byField[CODE_FIELD.code]}>
             <div className="flex gap-2">
               <input
@@ -166,9 +168,10 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
             {linkablePromotions(p.promotions).map((promo) => <option key={promo.id} value={promo.id}>{promo.name}</option>)}
             {staleLink && <option value={staleLink.id}>{staleLink.label}</option>}
           </Select>
-          <Field label="Khusus pelanggan (opsional)" hint="kosong = bisa dipakai siapa saja">
+          <Field label="Khusus pelanggan (opsional)" hint="Kosongkan agar semua pelanggan bisa memakai kode ini.">
             <CustomerPicker form={form} customerName={p.customerName} phoneOnly={p.phoneOnly} onCustomerChange={p.onCustomerChange} />
           </Field>
+          <h3 className="border-t border-paper-2 pt-4 text-base font-semibold first:border-0 first:pt-0">Diskon dan batas penggunaan</h3>
           <div className="grid grid-cols-2 gap-4">
             <Select label="Tipe" value={form.type} disabled={linked} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as DiscountCodeInput['type'] }))}>
               <option value="percentage">Persentase (%)</option>
@@ -176,7 +179,7 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
             </Select>
             <Input id={CODE_FIELD.value} label="Nilai" type="number" value={form.value} error={byField[CODE_FIELD.value]} disabled={linked} onChange={(e) => setForm((f) => ({ ...f, value: parseFloat(e.target.value) || 0 }))} />
           </div>
-          {linked && <p className="-mt-2 rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn-strong">Tipe &amp; nilai diikuti dari promosi tertaut.</p>}
+          {linked && <p className="-mt-2 rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn-strong">Tipe dan nilai mengikuti promosi tertaut.</p>}
           <div className="grid grid-cols-2 gap-4">
             <Input label="Min. Beli" type="number" value={form.minPurchase || ''} onChange={(e) => setForm((f) => ({ ...f, minPurchase: e.target.value === '' ? null : parseFloat(e.target.value) || 0 }))} />
             <Input label="Batas Pakai" type="number" value={form.usageLimit || ''} onChange={(e) => setForm((f) => ({ ...f, usageLimit: e.target.value === '' ? null : parseInt(e.target.value) || 0 }))} />
@@ -187,8 +190,9 @@ export function CodeFormSlideOver(p: CodeFormSlideOverProps) {
             min={1}
             value={form.perCustomerLimit ?? ''}
             onChange={(e) => setForm((f) => ({ ...f, perCustomerLimit: e.target.value === '' ? undefined : Number(e.target.value) }))}
-            hint="kosong = tak terbatas"
+            hint="Kosongkan jika tidak dibatasi."
           />
+          <h3 className="border-t border-paper-2 pt-4 text-base font-semibold first:border-0 first:pt-0">Periode dan ketentuan</h3>
           <div className="grid grid-cols-2 gap-4">
             <Input label="Mulai" type="date" value={form.startDate || ''} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
             <Input id={CODE_FIELD.endDate} label="Berakhir" type="date" value={form.endDate || ''} error={byField[CODE_FIELD.endDate]} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} />

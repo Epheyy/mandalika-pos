@@ -84,7 +84,7 @@ export function viewFromOrders(
   refundRows: Order[] | null,
   period: Period,
   now: Date,
-  promotions: readonly Promotion[],
+  promotions: readonly Promotion[] | null,
 ): DashboardView {
   const iv = periodInterval(period, now)
   const ivPrev = prevInterval(period, now)
@@ -120,7 +120,7 @@ export function viewFromOrders(
     top: ranking.slice(0, TOP_N),
     bottom: [...ranking].reverse().slice(0, TOP_N),
     distinctProducts: ranking.length,
-    promo: promoUsage(completed, [...promotions]),
+    promo: promoUsage(completed, promotions && [...promotions]),
     cashiers: cashierPerformance(completed),
   }
 }
@@ -169,7 +169,7 @@ export function viewFromAggregate(
   agg: DashboardAggregate,
   period: Period,
   now: Date,
-  promotions: readonly Promotion[],
+  promotions: readonly Promotion[] | null,
 ): DashboardView {
   const cur = agg.current
   const prev = agg.previous

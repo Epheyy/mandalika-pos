@@ -13,6 +13,8 @@ import { localDay } from '../../lib/businessDay'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
 import { TableSkeleton } from '../../components/Skeleton'
 import { Button } from '../../ui/Button'
+import { Tabs } from '../../ui/Tabs'
+import { Input, Select, Field } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
 import { Card } from '../../ui/Card'
 import { IconButton } from '../../ui/IconButton'
@@ -32,7 +34,7 @@ interface CustomerDetailProps {
   customerId: string
   loyaltyEnabled: boolean
   onBack: () => void
-  onEdit: (c: Customer) => void
+  onEdit: (c: Customer, refresh: () => Promise<void>) => void
   onDelete: (c: Customer) => void
 }
 
@@ -44,6 +46,7 @@ const todayISO = () => localDay()
 export default function CustomerDetail({
   customerId, loyaltyEnabled, onBack, onEdit, onDelete,
 }: CustomerDetailProps) {
+  const [section, setSection] = useState<'orders' | 'notes' | 'points'>('orders')
   const { outletId } = useOutlet()
   const cq = usePolledQuery<Customer | null>(
     // Only a 404 means "not found"; any other failure surfaces as a load error with a retry.
@@ -195,7 +198,7 @@ export default function CustomerDetail({
   const cTags = c.tags ?? []
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="bo-worklist customer-page customer-detail space-y-5 p-4 wrap-anywhere">
       <button type="button" onClick={onBack} className="flex items-center gap-2 text-sm font-bold text-ink-500 hover:text-ink-900">
         <ArrowLeft className="w-4 h-4" /> Kembali ke Pelanggan
       </button>
@@ -207,9 +210,10 @@ export default function CustomerDetail({
         </div>
       )}
 
-      <DetailHeader customer={c} onEdit={onEdit} onDelete={onDelete} />
+      <DetailHeader customer={c} onEdit={customer => onEdit(customer, cq.refetch)} onDelete={onDelete} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <CustomerStatsCards customer={c} loyaltyEnabled={loyaltyEnabled} />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
         {/* Left: profile */}
         <ProfileCard
           customer={c}
@@ -220,38 +224,34 @@ export default function CustomerDetail({
           onManageTags={() => setTagModalOpen(true)}
         />
 
-        {/* Right: stats + history */}
-        <div className="lg:col-span-2 space-y-5">
-          <CustomerStatsCards customer={c} loyaltyEnabled={loyaltyEnabled} />
+        <div className="min-w-0 space-y-4 lg:col-span-2">
+          <Tabs label="Aktivitas pelanggan" scope="activity" variant="underline" value={section} onChange={setSection}
+            tabs={[{ id: 'orders', label: 'Pembelian' }, { id: 'notes', label: 'Interaksi' }, { id: 'points', label: 'Poin' }]} />
+          {section === 'orders' && <PurchaseHistoryCard orders={orders} error={oq.error} onRetry={() => void oq.refetch()}
+            loading={oq.loading} expanded={expanded} setExpanded={setExpanded} />}
 
-          <PurchaseHistoryCard orders={orders} loading={oq.loading} expanded={expanded} setExpanded={setExpanded} />
-
-          {/* Timeline Interaksi (SP-CRM-6) */}
-          <Card className="overflow-clip">
-            <div className="px-5 py-3 border-b border-paper-2 flex items-center gap-2">
-              <History className="w-4 h-4 text-ink-500" />
-              <h3 className="font-black text-ink-900 text-sm">Timeline Interaksi</h3>
+          {section === 'notes' && <Card className="overflow-clip">
+            <div className="border-b border-paper-2 px-5 py-3">
+              <h2 className="text-base font-semibold">Riwayat interaksi</h2>
             </div>
-            <div className="p-4 space-y-3 border-b border-paper-2 bg-paper-1">
-              <div className="flex flex-wrap gap-2">
-                <select value={iType} onChange={(e) => setIType(e.target.value as InteractionType)}
-                  aria-label="Jenis interaksi"
-                  className="h-10 px-3 text-sm rounded-xl border border-paper-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong/40 focus:border-brand-strong">
-                  {INTERACTION_TYPES.map((t) => <option key={t} value={t}>{interactionLabel(t)}</option>)}
-                </select>
-                <input type="date" value={iDate} onChange={(e) => setIDate(e.target.value)}
-                  aria-label="Tanggal interaksi"
-                  className="h-10 px-3 text-sm rounded-xl border border-paper-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong/40 focus:border-brand-strong" />
+            <div className="space-y-3 border-b border-paper-2 p-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select label="Jenis interaksi" value={iType} onChange={e => setIType(e.target.value as InteractionType)}>
+                  {INTERACTION_TYPES.map(t => <option key={t} value={t}>{interactionLabel(t)}</option>)}
+                </Select>
+                <Input type="date" label="Tanggal interaksi" value={iDate} onChange={e => setIDate(e.target.value)} />
               </div>
-              <textarea value={iNote} onChange={(e) => setINote(e.target.value)} rows={2}
-                placeholder="Catatan interaksi…"
-                aria-label="Catatan interaksi"
-                className="w-full px-3 py-2 text-sm rounded-xl border border-paper-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong/40 focus:border-brand-strong" />
+              <Field label="Catatan interaksi" htmlFor="interaction-note">
+                <textarea id="interaction-note" value={iNote} onChange={e => setINote(e.target.value)} rows={2}
+                  className="w-full rounded-md border border-paper-2 bg-white px-3 py-2 text-sm" />
+              </Field>
               <Button icon={<Plus className="w-4 h-4" />} loading={iBusy} disabled={iBusy} onClick={() => void addInteraction()}>
                 Tambah Interaksi
               </Button>
             </div>
-            {iq.loading && interactions.length === 0 ? (
+            {iq.error ? (
+              <p role="alert" className="p-4 text-sm text-danger">Interaksi gagal dimuat. <Button variant="ghost" onClick={() => void iq.refetch()}>Coba lagi</Button></p>
+            ) : iq.loading && interactions.length === 0 ? (
               <TableSkeleton />
             ) : interactions.length === 0 ? (
               <EmptyState icon={<History />} title="Belum ada interaksi" />
@@ -280,14 +280,13 @@ export default function CustomerDetail({
                 />
               </div>
             )}
-          </Card>
+          </Card>}
 
-          {/* Poin ledger (SP-CRM-7) */}
-          <Card className="overflow-clip">
-            <div className="px-5 py-3 border-b border-paper-2 flex items-center justify-between gap-2">
+          {section === 'points' && <Card className="overflow-clip">
+            <div className="px-4 py-3 border-b border-paper-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-brand-strong" />
-                <h3 className="font-black text-ink-900 text-sm">Poin</h3>
+                <h2 className="text-base font-semibold">Poin</h2>
                 <span className="text-sm font-bold text-brand-strong">{c.points.toLocaleString('id-ID')}</span>
               </div>
               {canAdjust && (
@@ -296,20 +295,20 @@ export default function CustomerDetail({
             </div>
             {adjOpen && (
               <div className="p-4 space-y-2 border-b border-paper-2 bg-paper-1">
-                <div className="flex flex-wrap gap-2">
-                  <input type="number" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)}
-                    placeholder="+50 atau -20" aria-label="Jumlah penyesuaian poin" className="w-32 h-10 px-3 text-sm rounded-xl border border-paper-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong/40 focus:border-brand-strong" />
-                  <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)}
-                    placeholder="Alasan (mis. hadiah, koreksi)" aria-label="Alasan penyesuaian poin" className="flex-1 min-w-[12rem] h-10 px-3 text-sm rounded-xl border border-paper-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-strong/40 focus:border-brand-strong" />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input type="number" label="Jumlah penyesuaian poin" value={adjAmount} onChange={e => setAdjAmount(e.target.value)} placeholder="+50 atau -20" />
+                  <Input label="Alasan penyesuaian poin" value={adjReason} onChange={e => setAdjReason(e.target.value)} placeholder="Misalnya, koreksi poin" />
                 </div>
-                {adjErr && <p className="text-xs text-danger">{adjErr}</p>}
+                {adjErr && <p role="alert" className="text-sm text-danger">{adjErr}</p>}
                 <div className="flex gap-2">
                   <Button loading={adjBusy} disabled={adjBusy} onClick={() => void submitAdjust()}>Simpan</Button>
                   <Button variant="secondary" onClick={() => { setAdjOpen(false); setAdjAmount(''); setAdjReason(''); setAdjErr(null) }}>Batal</Button>
                 </div>
               </div>
             )}
-            {ptq.loading && ptx.length === 0 ? (
+            {ptq.error ? (
+              <p role="alert" className="p-4 text-sm text-danger">Riwayat poin gagal dimuat. <Button variant="ghost" onClick={() => void ptq.refetch()}>Coba lagi</Button></p>
+            ) : ptq.loading && ptx.length === 0 ? (
               <TableSkeleton />
             ) : ptx.length === 0 ? (
               <EmptyState icon={<Star />} title="Belum ada transaksi poin" />
@@ -342,8 +341,9 @@ export default function CustomerDetail({
                 />
               </div>
             )}
-            <RewardGrantsList rewardGrants={rewardGrants} />
-          </Card>
+            {rgq.error ? <p role="alert" className="p-4 text-sm text-danger">Hadiah gagal dimuat. <Button variant="ghost" onClick={() => void rgq.refetch()}>Coba lagi</Button></p>
+              : <RewardGrantsList rewardGrants={rewardGrants} />}
+          </Card>}
         </div>
       </div>
 

@@ -14,17 +14,18 @@ export function useOrderReport(
   pageSize: number,
   outletId: string | null | undefined,
   withSummary = true,
+  enabled = true,
 ): { summary: PolledQuery<ReportSummary | null>; list: PolledQuery<ListResult<Order>> } {
   const params = orderFilterParams(filters)
   const key = JSON.stringify(params)
   // /reports/summary needs view_reports; callers without it skip the request (data stays null).
   const summary = usePolledQuery<ReportSummary | null>(
-    () => (withSummary ? api.reportSummary(params) : Promise.resolve(null)),
-    [outletId, key, withSummary],
+    () => (enabled && withSummary ? api.reportSummary(params) : Promise.resolve(null)),
+    [outletId, key, withSummary, enabled],
   )
   const list = usePolledQuery<ListResult<Order>>(
-    () => api.listOrders({ ...params, page, limit: pageSize }),
-    [outletId, key, page, pageSize],
+    () => enabled ? api.listOrders({ ...params, page, limit: pageSize }) : Promise.resolve({ data: [] }),
+    [outletId, key, page, pageSize, enabled],
   )
   return { summary, list }
 }

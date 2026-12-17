@@ -1,0 +1,88 @@
+.stock-doc-page { overflow-wrap: anywhere }
+.stock-doc-page > .bo-docked { margin: 0 }
+.stock-doc-page :is(h2,h3) { font-size: 1rem; font-weight: 600 }
+.stock-doc-page label { font-weight: 500; font-size: .875rem }
+.stock-doc-page :is(input,textarea,select) {
+  min-width: 0; background: var(--card); border: 1px solid var(--primary); color: var(--foreground);
+  font-size: .875rem; font-weight: 400; border-radius: var(--radius); padding-inline: .75rem;
+}
+.stock-doc-page :is(input,textarea)::placeholder { color: var(--muted-foreground); opacity: 1 }
+.stock-doc-page :is(input,select,textarea)[aria-invalid=true] { border-color: var(--color-danger) }
+.stock-doc-page :is(button,input,textarea,select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.stock-doc-page :is(button,input,textarea,select) { scroll-margin-block: 6rem }
+.stock-doc-page input[type=date] { position: relative }
+.stock-doc-page input[type=date]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.stock-doc-page nav { flex-wrap: wrap }
+.stock-doc-page fieldset { min-width: 0 }
+.stock-doc-status [role=search] { padding: 0; background: transparent; border: 0; box-shadow: none; gap: 1rem }
+.stock-doc-status [data-field-above] { min-width: 0; width: 20rem; gap: .375rem }
+.stock-doc-status div:has(> select) { padding: 0; background: transparent; height: auto }
+.stock-doc-status select { width: 100%; height: 2.5rem }
+.stock-doc-status button { min-height: 2.5rem }
+.stock-doc-mobile-filter { display: none }
+.stock-doc-page > .surface-card, .stock-doc-lines { container: stock-doc / inline-size }
+.stock-doc-page > .surface-card > div:first-child > div { padding: .875rem 1.25rem }
+.stock-doc-page > .surface-card tbody button { min-height: 2.25rem }
+.stock-doc-page > .surface-card tbody button:hover { text-decoration: underline }
+.stock-doc-page th { text-align: left; font-size: .75rem; background: var(--muted); color: var(--muted-foreground); font-weight: 600; text-transform: uppercase; letter-spacing: .035em; overflow-wrap: normal }
+.stock-doc-page :is(td,th) { padding: .75rem 1rem }
+.stock-doc-page td { font-size: .875rem }
+.stock-doc-page .stock-doc-num { text-align: end; font-variant-numeric: tabular-nums }
+.stock-doc-page .stock-doc-num input { max-width: 8rem; text-align: end }
+.stock-doc-page .stock-doc-num > div { display: grid; justify-items: end }
+.stock-doc-footer { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding-block: .875rem; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .75rem }
+.stock-doc-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: 1rem; font-size: .875rem }
+.stock-doc-facts dt { color: var(--muted-foreground); margin-bottom: .25rem }
+.stock-doc-facts dd { font-weight: 500 }
+.stock-doc-section { padding: 1.125rem 1.25rem }
+.stock-doc-picker { display: grid; gap: .75rem; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr) auto; align-items: end }
+.stock-doc-picker > div { min-width: 0 }
+.stock-doc-lines table { width: 100%; color: var(--foreground) }
+.stock-doc-lines tr { border-top: 1px solid var(--border) }
+@container stock-doc (width >= 54rem) {
+  .stock-doc-page :is(td,th) + :is(td,th) { border-inline-start: 1px solid var(--border) }
+}
+@container stock-doc (width < 54rem) {
+  .stock-doc-page > .surface-card :is(table,tbody) { display: block }
+  .stock-doc-page > .surface-card thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .stock-doc-page > .surface-card tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding: 1rem }
+  .stock-doc-page > .surface-card table tr td { display: block; padding: 0; text-align: left }
+  .stock-doc-page > .surface-card tr td:first-child { grid-column: 1 / -1 }
+  .stock-doc-page > .surface-card td[data-col-label]:not(:first-child)::before { content: attr(data-col-label); display: block; margin-bottom: .125rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 400 }
+}
+@container stock-doc (width < 48rem) {
+  .stock-doc-lines :is(table,tbody) { display: block }
+  .stock-doc-lines thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .stock-doc-lines tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 1rem; gap: .875rem; align-items: start }
+  .stock-doc-lines table tr td { display: block; padding: 0; text-align: start }
+  .stock-doc-lines tr td:first-child { grid-column: 1 / -1 }
+  .stock-doc-lines .stock-doc-num > div { justify-items: start }
+  .stock-doc-lines td[data-col-label]::before { content: attr(data-col-label); display: block; color: var(--muted-foreground); font-size: .8125rem; margin-bottom: .25rem }
+  .stock-doc-lines .stock-doc-remove { justify-self: end; align-self: end }
+  .stock-doc-picker { grid-template-columns: 1fr }
+}
+@media(max-width:64rem) {
+  .stock-doc-page :is(button,select,input), .stock-doc-page > .surface-card tbody button { min-height: 2.75rem; min-width: 2.75rem }
+}
+@media(max-width:639px) {
+  .stock-doc-section { padding: 1rem }
+  .stock-doc-status { display: none }
+  .stock-doc-mobile-filter { display: flex; justify-content: space-between; gap: .75rem; align-items: center }
+  .stock-doc-page > .surface-card > div:first-child > div { padding: 1rem }
+  .stock-doc-footer { gap: .5rem }
+  .stock-doc-footer button { padding-inline: .75rem }
+}
+.stock-doc-steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem }
+.stock-doc-steps li { display: flex; gap: .5rem; align-items: center; font-size: .875rem; color: var(--muted-foreground) }
+.stock-doc-steps li span { display: grid; place-items: center; border-radius: 50%; height: 1.75rem; width: 1.75rem; flex-shrink: 0; background: var(--muted); font-weight: 600 }
+.stock-doc-steps [data-reached=true] { color: var(--primary) }
+.stock-doc-steps [data-reached=true] span { color: var(--primary-foreground); background: var(--primary) }
+.stock-doc-steps [aria-current=step] { font-weight: 600 }
+.stock-doc-page [id$="-hint"], .stock-doc-page [id$="-error"] { font-size: .8125rem }
+@media(max-width: 58rem) {
+  .stock-doc-steps { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@container stock-doc (width < 48rem) {
+  .stock-doc-draft tr { grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) auto }
+}
+#konten:has(.stock-doc-footer) { scroll-padding-bottom: 8rem }

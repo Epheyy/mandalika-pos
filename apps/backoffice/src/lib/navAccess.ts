@@ -60,3 +60,14 @@ export function canCheckInReturns(user: NavUser | null): boolean {
   if (user.role === 'admin') return true
   return user.role === 'manager' && user.allOutlets === true && (user.permissions ?? []).includes('manage_inventory')
 }
+
+/** Opname > Bahan reads the ingredient stock, which needs manage_inventory; stock count alone is not enough. */
+export function opnameIngredientsOffered(recipesEnabled: boolean, canInventory: boolean): boolean {
+  return recipesEnabled && canInventory
+}
+
+/** A count of a warehouse is for inventory managers (the server refuses it otherwise); stock count alone covers outlets only. */
+export function canCountWarehouse(user: NavUser | null): boolean {
+  if (!user) return false
+  return user.role === 'admin' || (user.permissions ?? []).includes('manage_inventory')
+}

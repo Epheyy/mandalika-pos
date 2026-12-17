@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ApprovalQueueItem, ApprovalQueueResponse } from '@mandalika/api'
-import { format, parseISO } from 'date-fns'
-import { id as idLocale } from 'date-fns/locale'
+import { fmtDateTime } from '../requisitions/requisitionStatus'
+import { useAuth } from '../../auth'
+import { useToast } from '../../ui/Toast'
+import './approvals.css'
+import { ReviewQueueFilters } from '../ReviewQueueFilters'
 import { ClipboardCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
@@ -10,10 +13,8 @@ import { signed } from '../../lib/inventoryApproval'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
 import { useOutlet } from '../../outlet'
 import { countLabel } from '../../lib/countLabel'
-import { Badge } from '../../ui/Badge'
 import { DataTable, type Column } from '../../ui/DataTable'
 import { EmptyState } from '../../ui/EmptyState'
-import { FilterBar } from '../../ui/FilterBar'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
@@ -52,12 +53,17 @@ const locLabel = (t: string) => (t === 'warehouse' ? 'Gudang' : 'Outlet')
 export default function ApprovalQueue() {
   const { outletId: headerOutletId, activeOutletId, activeOutletName, outlets } = useOutlet()
   const [state, setState] = useListState(LIST_SCHEMA)
+  const { user } = useAuth()
+  const toast = useToast()
   const [selected, setSelected] = useState<ApprovalQueueItem | null>(null)
   const pageSize = PAGE_SIZES.includes(state.per) ? state.per : LIST_SCHEMA.per.default
   const page = Math.max(1, Math.floor(state.hal))
   const outlet = outletOf(state.outlet)
-  const kind = kindOf(state.jenis)
-  const filter = approvalFilterOf(state)
+  const inventory = user?.role === 'admin' || user?.permissions?.includes('manage_inventory')
+  const count = user?.role === 'admin' || user?.permissions?.includes('manage_stock_count')
+  const kinds = KIND_OPTIONS.filter(o => !o.value || (o.value === 'count' ? count : inventory))
+  const kind = kinds.some(o => o.value === state.jenis) ? kindOf(state.jenis) : ''
+  const filter = approvalFilterOf({ outlet, jenis: kind })
 
   // The sidebar badge (useApprovalCount) asks without filters, so choosing a filter here never changes it.
   const q = usePolledQuery<ApprovalQueueResponse>(
@@ -78,7 +84,8 @@ export default function ApprovalQueue() {
     if (!q.loading && !q.error && q.data?.meta?.page === page && items.length === 0 && page > 1) setState({ hal: page - 1 }, { replace: true })
   }, [q.loading, q.error, q.data, items.length, page, setState])
 
-  const onDone = async () => {
+  const onDone = async (outcome?: 'approved' | 'rejected') => {
+    if (outcome) toast({ tone: 'ok', message: `${selected?.number ?? 'Pengajuan'} ${outcome === 'approved' ? 'disetujui' : 'ditolak'}.` })
     setSelected(null)
     await q.refetch()
     notifyApprovalsChanged()
@@ -93,39 +100,39 @@ export default function ApprovalQueue() {
   const activeCount = (outlet ? 1 : 0) + (kind ? 1 : 0)
 
   const columns: Column<ApprovalQueueItem>[] = [
-    { id: 'number', header: 'Nomor / Nama', cell: (it) => <span className="font-bold">{it.number ?? '-'}</span> },
-    { id: 'type', header: 'Jenis', cell: (it) => <Badge tone={it.type === 'adjustment' ? 'gold' : 'neutral'}>{approvalTypeLabel(it.type)}</Badge> },
-    { id: 'location', header: 'Lokasi', cell: (it) => `${locLabel(it.locationType)} ${it.locationName ?? ''}` },
-    { id: 'requester', header: 'Pengaju', cell: (it) => it.requestedByName ?? '-' },
-    { id: 'at', header: 'Waktu', cell: (it) => format(parseISO(it.at), 'dd MMM yyyy HH:mm', { locale: idLocale }) },
+    { id: 'number', header: 'Dokumen', cell: (it) => <span className="font-semibold text-brand-strong">{it.number || approvalTypeLabel(it.type)}</span> },
+    { id: 'type', header: 'Jenis', cell: (it) => approvalTypeLabel(it.type) },
+    { id: 'location', header: 'Lokasi', cell: (it) => (
+      <>{it.locationName || '—'}<span className="block text-xs text-ink-700">{locLabel(it.locationType)}</span></>
+    ) },
+    { id: 'requester', header: 'Pengaju', cell: (it) => user && it.requestedBy === user.id ? 'Anda' : it.requestedByName ?? '—' },
+    { id: 'at', header: 'Diajukan', align: 'right', cell: (it) => <time dateTime={it.at}>{fmtDateTime(it.at)}</time> },
     { id: 'lines', header: 'Baris', align: 'right', cell: (it) => it.lines },
     {
       id: 'net',
-      header: 'Selisih Bersih',
+      header: 'Selisih bersih',
       align: 'right',
       cell: (it) => (
-        <span className={`font-black ${it.netDelta > 0 ? 'text-ok' : it.netDelta < 0 ? 'text-danger' : 'text-ink-500'}`}>{signed(it.netDelta)}</span>
+        <span className={`font-semibold ${it.netDelta > 0 ? 'text-ok' : it.netDelta < 0 ? 'text-danger' : 'text-ink-500'}`}>{signed(it.netDelta)}</span>
       ),
     },
   ]
 
   return (
-    <div className="p-6 space-y-5">
-      <PageHeader title="Persetujuan Stok" meta={pendingCount === undefined ? undefined : countLabel(pendingCount, 'menunggu')} />
+    <div className="bo-worklist review-queue p-4 space-y-5">
+      <PageHeader title="Persetujuan Stok" meta={pendingCount === undefined ? undefined : countLabel(pendingCount, 'menunggu') + ' · Semua jenis, termasuk gudang'} />
       <MessageStrip tone="info">
         <p>Pengaju tidak dapat menyetujui pengajuannya sendiri.</p>
-        {kind && <p>Angka di bawah judul menghitung semua jenis.</p>}
         {outlet && <p>Dokumen gudang tidak tampil saat satu outlet dipilih.</p>}
       </MessageStrip>
-      <FilterBar onReset={() => setState({ outlet: '', jenis: '', hal: 1 })} activeCount={activeCount}>
-        <FilterBar.Select labelPosition="above" label="Outlet" value={outlet} onChange={(v) => setState({ outlet: v, hal: 1 })} options={outletOptions} />
-        <FilterBar.Select labelPosition="above" label="Jenis" value={kind} onChange={(v) => setState({ jenis: v, hal: 1 })} options={KIND_OPTIONS} />
-      </FilterBar>
+      <ReviewQueueFilters title="Filter pengajuan" outlet={outlet} outlets={outletOptions}
+        label="Jenis" value={kind} options={kinds} onApply={(outlet, jenis) => setState({ outlet, jenis, hal: 1 })} />
 
       <DataTable
         caption="Antrean persetujuan stok"
         title="Menunggu persetujuan"
         titleCount={shownTotal}
+        titleActions={<span className="text-xs text-ink-700">Terlama dahulu</span>}
         columns={columns}
         rows={items}
         rowKey={(it) => `${it.type}-${it.id}`}

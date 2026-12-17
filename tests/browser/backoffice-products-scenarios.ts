@@ -289,6 +289,35 @@ async function deleteFlow(page: ScenarioPage, state: { products: MockProduct[]; 
   results.push({ step: 'delete-409-reason' })
 }
 
+async function phoneFiltersFlow(page: ScenarioPage, state: { calls: Call[] }, results: object[]) {
+  const original = page.viewportSize()
+  try {
+    await page.setViewportSize({ width: 320, height: 740 })
+    const open = page.getByRole('button', { name: /^Filter/ }).first()
+    const dialog = page.getByRole('dialog', { name: 'Filter produk' })
+    await open.click()
+    await dialog.getByLabel('Stok', { exact: true }).selectOption('low')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    check(!('stok' in await hashQuery(page)), 'closing phone filters discards the draft')
+    await open.click()
+    await dialog.getByLabel('Status', { exact: true }).selectOption('aktif')
+    await dialog.getByLabel('Stok', { exact: true }).selectOption('out')
+    const from = state.calls.length
+    await dialog.getByRole('button', { name: 'Terapkan' }).click()
+    await page.waitForFunction(() => location.hash.includes('stok=out'))
+    await page.getByText('26 produk', { exact: true }).waitFor()
+    const filtered = state.calls.slice(from).filter(c => c.path === '/products' && (c.query.stock || c.query.active))
+    check(filtered.length > 0 && filtered.every(c => c.query.stock === 'out' && c.query.active === 'true'), 'both filters apply together')
+    check(await page.locator('table').first().evaluate(t => t.scrollWidth <= t.parentElement!.clientWidth), 'stock fits a 320 px screen')
+    await page.getByRole('button', { name: /^Atur ulang filter/ }).click()
+    await page.getByText(`${TOTAL} produk`, { exact: true }).waitFor()
+    results.push({ step: 'phone-filters' })
+  } finally {
+    if (original) await page.setViewportSize(original)
+  }
+}
+
 export const productsListFlow = async (page: ScenarioPage) => {
   const results: object[] = []
   const state = { products: makeProducts(), calls: [] as Call[], deleteRefusal: false }
@@ -296,6 +325,7 @@ export const productsListFlow = async (page: ScenarioPage) => {
   await openBackoffice(page)
   await navTo(page, 'products')
   await listFiltersFlow(page, state, results)
+  await phoneFiltersFlow(page, state, results)
   await exportFlow(page, state, results)
   await editorFlow(page, state, results)
   await formErrorsFlow(page, results)

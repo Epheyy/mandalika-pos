@@ -97,6 +97,9 @@ export const bahanDaftarFlow = async (page: ScenarioPage) => {
   check(lastList()?.query.categoryId === CAT_OIL && lastList()?.query.page === '2', `page 2 carries categoryId: ${JSON.stringify(lastList()?.query)}`)
   await page.getByRole('button', { name: /Berikutnya/ }).click()
   await page.locator('nav[aria-label="Halaman"] [aria-current="page"]', { hasText: /^3$/ }).waitFor()
+  // The page indicator changes before the server returns the new rows.
+  await table.getByText('Minyak 076', { exact: true }).waitFor()
+  check(lastList()?.query.categoryId === CAT_OIL && lastList()?.query.page === '3', 'page 3 carries categoryId')
   const lastPage = await rowNames()
   check(lastPage.length === 10 && lastPage.every((n) => n.startsWith('Minyak')), `page 3 holds the last 10 oils, got ${lastPage.join(',')}`)
   results.push({ step: 'later-pages-keep-the-category' })

@@ -63,6 +63,23 @@ describe('loadForExport', () => {
     expect(out.capped).toBe(false)
     expect(calls).toHaveLength(3)
   })
+  it('rejects missing rows instead of polling an empty page forever', async () => {
+    const { list } = fakeLister(201)
+    await expect(loadForExport(async (page, limit) => {
+      const response = await list(page, limit)
+      return page === 2 ? { ...response, data: [] } : response
+    })).rejects.toThrow(/tidak lengkap/)
+  })
+  it('rejects changes to the total across pages', async () => {
+    await expect(loadForExport((page, limit) => fakeLister(200 + page).list(page, limit))).rejects.toThrow(/berubah/)
+  })
+  it('rejects a repeated event in another page', async () => {
+    const { list } = fakeLister(201)
+    await expect(loadForExport(async (page, limit) => {
+      const response = await list(page, limit)
+      return page === 2 ? { ...response, data: [ev(1)] } : response
+    })).rejects.toThrow(/tidak konsisten/)
+  })
   it('is not capped when the total equals the cap', async () => {
     const out = await loadForExport(fakeLister(400).list, 400)
     expect(out.rows).toHaveLength(400)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LoginEvent } from '@mandalika/api'
 import {
-  activeFilterLine, rangeLabel, appLabel, appVersionLabel, fmtLoginTime, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
+  activeFilterLine, rangeLabel, appLabel, appVersionLabel, fmtLoginTime, loginFilterError, periodRange, reasonLabel, retentionNote, terminalLabel, uaSummary,
 } from './loginHistoryView'
 
 const ev = (over: Partial<LoginEvent> = {}): LoginEvent => ({
@@ -135,5 +135,19 @@ describe('rangeLabel', () => {
     expect(rangeLabel('2026-11-28', '2026-12-03')).toBe('28 Nov – 3 Des 2026')
     expect(rangeLabel('2025-12-31', '2026-01-02')).toBe('31 Des 2025 – 2 Jan 2026')
     expect(rangeLabel('2026-12-05', '2026-12-05')).toBe('5 Des 2026')
+  })
+})
+
+describe('loginFilterError', () => {
+  it('allows a single day and rejects reversed dates', () => {
+    expect(loginFilterError('2026-12-17', '2026-12-17', '', false)).toBeNull()
+    expect(loginFilterError('2026-12-17', '2026-12-16', '', false)).toMatch(/Tanggal akhir/)
+  })
+  it('uses the API limit of 100 code points instead of UTF-16 units', () => {
+    expect(loginFilterError('2026-12-01', '2026-12-17', '𐐀'.repeat(100), false)).toBeNull()
+    expect(loginFilterError('2026-12-01', '2026-12-17', '𐐀'.repeat(101), false)).toMatch(/100 karakter/)
+  })
+  it('warns on a shared link outside the viewer’s outlet coverage', () => {
+    expect(loginFilterError('2026-12-01', '2026-12-17', '', true)).toMatch(/di luar cakupan/)
   })
 })

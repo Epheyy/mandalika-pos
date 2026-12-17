@@ -104,7 +104,7 @@ export async function fetchDashboard(
 }
 
 /** The numbers Ringkasan renders for one poll's data. */
-export function dashboardView(data: DashboardData, period: Period, promotions: readonly Promotion[]): DashboardView {
+export function dashboardView(data: DashboardData, period: Period, promotions: readonly Promotion[] | null): DashboardView {
   return data.kind === 'aggregate'
     ? viewFromAggregate(data.agg, period, data.now, promotions)
     : viewFromOrders(data.sale, data.refund, period, data.now, promotions)

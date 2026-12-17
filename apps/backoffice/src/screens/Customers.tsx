@@ -9,7 +9,7 @@ import type {
   DupCandidate,
 } from '@mandalika/api'
 import { fetchAllPages } from '@mandalika/api'
-import { Plus, Edit2, Trash2, Gift, Cake } from 'lucide-react'
+import { Plus, Edit2, Trash2, Gift, Cake, CalendarHeart } from 'lucide-react'
 import { api } from '../api'
 import { activeProducts, productCatalogue } from '../lib/productCatalogue'
 import { useCachedList } from '../hooks/useCachedList'
@@ -38,7 +38,7 @@ import { useListState } from '../lib/router/useListState'
 import { useRoute } from '../lib/router/useRoute'
 import { backOrNavigate, navigate, previousRouteHash } from '../lib/router/navigate'
 import { parseHash } from '../lib/router/hash'
-import { FilterBar } from '../ui/FilterBar'
+import { CustomerFilters } from './customers/CustomerFilters'
 import { Pagination } from '../ui/Pagination'
 import { pastEndPage } from './customersPastEnd'
 import CustomerDetail from './customers/CustomerDetail'
@@ -105,10 +105,8 @@ export default function Customers() {
   const route = useRoute()
   // While a customer is open the URL no longer carries the list's filters; keep the list keyed on the last list state,
   // so Back finds its data in place (no refetch, no skeleton that would clamp a restored scroll).
-  const lastList = useRef(urlList)
   const onCustomerPage = customerPlace(route.path, 'daftar').customerId !== null || customerPlace(route.path, 'pengingat').customerId !== null
-  if (!onCustomerPage) lastList.current = urlList
-  const list = onCustomerPage ? lastList.current : urlList
+  const list = useLastKnown(onCustomerPage ? undefined : urlList, 'customers', urlList) ?? urlList
   const search = list.q
   const sort = sortOf(list.urut)
   const tagId = idOf(list.tag)
@@ -128,7 +126,6 @@ export default function Customers() {
   const customers = cq.data?.data ?? []
   const total = cq.data?.meta?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const activeFilters = [search !== '', sort !== 'belanja', tagId !== '', segmentId !== ''].filter(Boolean).length
   // The header counts every registered customer; while a search/tag/segment narrows the list it adds "· N cocok".
   const isNarrowed = search !== '' || tagId !== '' || segmentId !== ''
   const allQ = usePolledQuery(() => (isNarrowed ? api.listCustomers(1, 1, '', 'belanja', '', '') : Promise.resolve(null)), [isNarrowed], 300_000)
@@ -228,7 +225,7 @@ export default function Customers() {
           ? tagsQ.error ?? segmentsQ.error
           : null
   // The edit panel, the delete question and the errors of actions that have no dialog of their own.
-  const [editor, setEditor] = useState<{ customer: Customer | null } | null>(null)
+  const [editor, setEditor] = useState<{ customer: Customer | null; refresh?: () => Promise<void> } | null>(null)
   const [delTarget, setDelTarget] = useState<Customer | null>(null)
   const [delBusy, setDelBusy] = useState(false)
   const [delErr, setDelErr] = useState<string | null>(null)
@@ -363,16 +360,17 @@ export default function Customers() {
     <>
       {selectedId ? (
         <CustomerDetail
+          key={selectedId}
           customerId={selectedId}
           loyaltyEnabled={loyalty.enabled}
           onBack={() => { toList(); void refreshCounts() }}
-          onEdit={(c) => setEditor({ customer: c })}
+          onEdit={(customer, refresh) => setEditor({ customer, refresh })}
           onDelete={askDelete}
         />
       ) : (
-        <div className="p-6 space-y-5">
+        <div className="bo-worklist customer-page p-4 space-y-5" data-customer-view={view}>
           <PageHeader
-        title="Pelanggan"
+        title="Pelanggan" className="customer-header"
         meta={
           registered === null
             ? undefined
@@ -400,7 +398,7 @@ export default function Customers() {
               <>
                 <ImportExportMenu
                   onExport={exportCustomers}
-                  exportDisabled={customers.length === 0}
+                  exportDisabled={cq.loading || !!cq.error || customers.length === 0}
                   filterSummary={filterSummary}
                   importKind="customers"
                   onImported={() => void refreshCounts()}
@@ -430,6 +428,7 @@ export default function Customers() {
       {view === 'loyalitas' ? (
         <div className="space-y-4">
           <Tabs
+            label="Tampilan loyalitas"
             value={subTab}
             onChange={(sub) => void navigate(loyaltyHash(sub), { replace: sub === subTab })}
             tabs={[
@@ -440,8 +439,8 @@ export default function Customers() {
           />
 
           {subTab === 'general' && (
-            <Card className="p-6 space-y-5 max-w-lg">
-              <h3 className="font-black text-ink-900">Pengaturan Loyalitas</h3>
+            <Card className="space-y-5 p-4 sm:p-6 max-w-2xl">
+              <h2 className="text-base font-semibold">Pengaturan loyalitas</h2>
               <div className="flex items-center justify-between py-3 border-b border-paper-2">
                 <div>
                   <p className="font-bold text-ink-900 text-sm">Sistem Poin</p>
@@ -469,8 +468,8 @@ export default function Customers() {
                   />
                 </>
               )}
-              <p className="text-xs text-ink-500">Nilai aktif: {loyalty.enabled ? 'poin ON' : 'poin OFF'}</p>
-              <Button className="w-full" loading={savingLoyalty} disabled={!lq.data || loyaltyInvalid} onClick={saveLoyalty}>
+              <p className="text-xs text-ink-500">{loyalty.enabled ? 'Sistem poin saat ini aktif.' : 'Sistem poin saat ini nonaktif.'}</p>
+              <Button loading={savingLoyalty} disabled={!lq.data || loyaltyInvalid} onClick={saveLoyalty}>
                 {savingLoyalty ? 'Menyimpan...' : 'Simpan Pengaturan'}
               </Button>
             </Card>
@@ -485,8 +484,8 @@ export default function Customers() {
               ) : (
                 <Card className="divide-y divide-paper-1">
                   {conditions.map((c) => (
-                    <div key={c.id} className="px-5 py-4 flex items-center justify-between hover:bg-paper-1">
-                      <div className="flex items-start gap-3">
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 hover:bg-paper-1">
+                      <div className="flex flex-wrap items-start gap-3">
                         <Badge tone={c.type === 'always_on' ? 'gold' : 'neutral'} className="mt-0.5 rounded-full">
                           {c.type === 'always_on' ? 'Always-On' : 'Campaign'}
                         </Badge>
@@ -523,36 +522,33 @@ export default function Customers() {
         )
       ) : view === 'pengingat' ? (
         <Card className="overflow-clip">
-          <div className="px-5 py-3 border-b border-paper-2 flex flex-wrap items-center gap-2">
-            <div className="flex gap-1">
-              {([7, 30] as const).map((wdw) => (
-                <button key={wdw} type="button" aria-pressed={remWindow === wdw} onClick={() => setRemState({ hari: wdw, hal: 1 })}
-                  className={`h-10 px-4 text-[13px] font-bold rounded-full border focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong ${remWindow === wdw ? 'border-brand-strong bg-brand-strong text-on-brand' : 'border-paper-2 bg-white text-ink-700 hover:bg-paper-1'}`}>
-                  {wdw} hari
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-1">
-              {(['all', 'birthday', 'anniversary'] as const).map((tp) => (
-                <button key={tp} type="button" aria-pressed={remType === tp} onClick={() => setRemState({ jenis: tp, hal: 1 })}
-                  className={`h-10 px-4 text-[13px] font-bold rounded-full border focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong ${remType === tp ? 'border-brand-strong bg-brand-strong text-on-brand' : 'border-paper-2 bg-white text-ink-700 hover:bg-paper-1'}`}>
-                  {tp === 'all' ? 'Semua' : tp === 'birthday' ? 'Ulang Tahun' : 'Hari Jadi'}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-paper-2 p-4">
+            <h2 className="text-base font-semibold">Pengingat{remQ.data && ' (' + formatCount(remTotal) + ')'}</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <Tabs label="Rentang pengingat" scope="rentang" value={String(remWindow)}
+                tabs={[{ id: '7', label: '7 hari' }, { id: '30', label: '30 hari' }]}
+                onChange={days => setRemState({ hari: Number(days), hal: 1 })} />
+              <Select aria-label="Jenis pengingat" value={remType} onChange={e => setRemState({ jenis: e.target.value, hal: 1 })}>
+                <option value="all">Semua pengingat</option>
+                <option value="birthday">Ulang Tahun</option>
+                <option value="anniversary">Hari Jadi</option>
+              </Select>
             </div>
           </div>
-          {remQ.loading && reminders.length === 0 ? (
+          {remQ.error && !remQ.data ? (
+            <Button variant="ghost" onClick={() => void remQ.refetch()}>Coba lagi</Button>
+          ) : remQ.loading && reminders.length === 0 ? (
             <TableSkeleton />
           ) : reminders.length === 0 ? (
             <EmptyState icon={<Cake />} title="Tidak ada pengingat dalam rentang ini" />
           ) : (
             <div className="divide-y divide-paper-1">
               {reminders.map((rm: Reminder, i: number) => (
-                <div key={`${rm.id}-${rm.kind}-${i}`} className="px-5 py-3 flex items-center gap-3 hover:bg-paper-1 cursor-pointer"
+                <div key={`${rm.id}-${rm.kind}-${i}`} className="flex items-center gap-3 px-4 py-3 hover:bg-paper-1 cursor-pointer"
                   role="button" tabIndex={0}
                   onClick={() => openCustomer(rm.id)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCustomer(rm.id) } }}>
-                  <span className="text-lg flex-shrink-0">{rm.kind === 'birthday' ? '🎂' : '💍'}</span>
+                  <span className="text-brand-strong" aria-hidden>{rm.kind === 'birthday' ? <Cake size={18} /> : <CalendarHeart size={18} />}</span>
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-ink-900 text-sm">{rm.name}</p>
                     <p className="text-xs text-ink-500">{rm.phone} · {rm.kind === 'birthday' ? 'Ulang Tahun' : 'Hari Jadi'}</p>
@@ -574,36 +570,8 @@ export default function Customers() {
         </Card>
       ) : (
         <>
-          <FilterBar onReset={() => setList({ q: '', urut: 'belanja', tag: '', segmen: '', hal: 1 })} activeCount={activeFilters}>
-            <FilterBar.Search
-              labelPosition="above"
-              label="Cari pelanggan"
-              placeholder="Nama, telepon, email"
-              value={search}
-              onChange={(q) => setList({ q, hal: 1 }, { replace: true })}
-            />
-            <FilterBar.Select
-              labelPosition="above"
-              label="Tag"
-              value={tagId}
-              onChange={(tag) => setList({ tag, hal: 1 })}
-              options={[{ value: '', label: 'Semua tag' }, ...allTags.map((t) => ({ value: t.id, label: t.name }))]}
-            />
-            <FilterBar.Select
-              labelPosition="above"
-              label="Segmen"
-              value={segmentId}
-              onChange={(segmen) => setList({ segmen, hal: 1 })}
-              options={[{ value: '', label: 'Semua segmen' }, ...allSegments.map((sg) => ({ value: sg.id, label: sg.name }))]}
-            />
-            <FilterBar.Select
-              labelPosition="above"
-              label="Urutkan"
-              value={sort}
-              onChange={(urut) => setList({ urut, hal: 1 })}
-              options={[{ value: 'belanja', label: 'Belanja tertinggi' }, { value: 'terbaru', label: 'Terbaru' }]}
-            />
-          </FilterBar>
+          <CustomerFilters search={search} value={{ tag: tagId, segmen: segmentId, urut: sort }}
+            tags={allTags} segments={allSegments} onChange={setList} />
           <CustomersTable
             rows={customers}
             loading={cq.loading}
@@ -612,7 +580,7 @@ export default function Customers() {
             showPoints={loyalty.enabled}
             total={matching}
             onManageSegments={() => setSegModalOpen(true)}
-            filtered={activeFilters > 0}
+            filtered={isNarrowed}
             query={search}
             selectedId={editor?.customer?.id ?? null}
             onOpen={(c) => openCustomer(c.id)}
@@ -644,7 +612,7 @@ export default function Customers() {
         <CustomerEditorHost
           key={editor.customer?.id ?? 'new'}
           customer={editor.customer}
-          onSaved={() => refreshCounts()}
+          onSaved={() => Promise.all([refreshCounts(), editor.refresh?.()])}
           onClose={() => setEditor(null)}
         />
       )}

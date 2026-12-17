@@ -1,16 +1,16 @@
-import type { ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import type { Shift } from '@mandalika/api'
-import { format, parseISO } from 'date-fns'
+import { format, isSameDay, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import { BRAND } from '../../lib/brand'
 import type { Column } from '../../ui/DataTable'
 import { csvDateTime } from '../orderTimes'
 import { CASH_REFUNDS_PAID_HEADER, cashRefundsPaidCell } from '../refundDisplay'
-import { ShiftCorrectionsList } from './ShiftCorrectionsList'
+import { Badge } from '../../ui/Badge'
 import { NEGATIVE_STARTING_CASH_HINT, SNAPSHOT_PENDING_HINT, SNAPSHOT_PENDING_LABEL, isSnapshotPending, startingCashBadge } from './shiftFlags'
 
 const money = (n: number) => BRAND.currency.format(n)
-const whenShort = (iso: string | null | undefined) => (iso ? format(parseISO(iso), 'dd MMM HH:mm', { locale: idLocale }) : '-')
+export const whenShort = (iso: string | null | undefined) => (iso ? format(parseISO(iso), 'dd MMM yyyy HH:mm', { locale: idLocale }) : '-')
 
 export const REFUND_SHIFT_LABEL = 'Refund penjualan shift'
 export const REFUND_SHIFT_HINT = 'Mengikuti shift yang membuat penjualan. Tab Unduh data menghitung refund pada hari refund, jadi angkanya bisa berbeda.'
@@ -23,50 +23,111 @@ export function correctedCell(original: number, corrected?: number): string {
   return `${money(original)} → ${money(corrected)}`
 }
 
-const isCorrected = (s: Shift): boolean => s.status === 'closed' && !!s.corrections
+export const isCorrected = (s: Shift): boolean => s.status === 'closed' && !!s.corrections
 
-/** A close-time snapshot cell: "Belum dihitung" for an open shift, else the closed-shift cell. */
-function snapshotCell(s: Shift, closed: () => ReactNode): ReactNode {
-  if (!isSnapshotPending(s)) return closed()
+/** POS compares the count with sales less refunds paid for OTHER shifts.
+ * Same-shift refunds are already netted in totalSales. Later corrections never rewrite the close. */
+export function shiftReconciliation(s: Shift) {
+  if (isSnapshotPending(s) || !s.refundsPaidByMethod || !s.countedByMethod) return null
+  const counts = Object.values(s.countedByMethod)
+  if (counts.length === 0) return null
+  const paid = Object.values(s.refundsPaidByMethod).reduce((n, v) => n + v, 0)
+  const counted = counts.reduce((n, v) => n + v, 0)
+  const recorded = s.totalSales - paid
+  return { counted, paid, recorded, difference: counted - recorded }
+}
+
+export const SHIFT_VIEWS = [
+  { value: '', label: 'Semua shift' },
+  { value: 'open', label: 'Masih buka' },
+  { value: 'closed', label: 'Ditutup' },
+  { value: 'corrected', label: 'Ada koreksi' },
+  { value: 'difference', label: 'Ada selisih total' },
+  { value: 'negative', label: 'Kas awal negatif' },
+]
+
+export function matchesShift(s: Shift, view: string, cashier: string): boolean {
+  if (!s.cashierName.toLowerCase().includes(cashier.trim().toLowerCase())) return false
+  switch (view) {
+    case 'open': case 'closed': return s.status === view
+    case 'corrected': return isCorrected(s)
+    case 'difference': return !!shiftReconciliation(s)?.difference
+    case 'negative': return !!startingCashBadge(s)
+    default: return true
+  }
+}
+
+function shiftPeriod(s: Shift) {
+  const start = parseISO(s.openedAt)
+  const end = s.closedAt ? parseISO(s.closedAt) : null
+  if (end && !isSameDay(start, end)) {
+    return (
+      <span className="block text-xs">
+        {whenShort(s.openedAt)}
+        <span className="block text-ink-500 mt-1">s.d. {whenShort(s.closedAt)}</span>
+      </span>
+    )
+  }
   return (
-    <span className="text-xs text-ink-500" title={SNAPSHOT_PENDING_HINT}>
-      {SNAPSHOT_PENDING_LABEL}
+    <span className="block text-xs">
+      {format(start, 'dd MMM yyyy', { locale: idLocale })}
+      <span className="block text-ink-500 mt-1">
+        {format(start, 'HH:mm')}{end ? ` – ${format(end, 'HH:mm')}` : ' – sekarang'}
+      </span>
     </span>
   )
 }
 
+const pending = <span title={SNAPSHOT_PENDING_HINT}><span aria-hidden="true">—</span><span className="sr-only">{SNAPSHOT_PENDING_LABEL}</span></span>
+
 export function shiftColumns(outletName: (id: string) => string): Column<Shift>[] {
   return [
     {
-      id: 'kasir',
-      header: 'Kasir',
-      cell: (s) => {
-        const badge = startingCashBadge(s)
+      id: 'kasir', header: 'Kasir',
+      cell: s => {
+        const warning = startingCashBadge(s)
         return (
-          <span className="font-bold">
-            {s.cashierName}
-            {isCorrected(s) && <span className="ml-2 rounded bg-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-warn-strong">{CORRECTED_TAG}</span>}
-            {badge && <span className="ml-2 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger" title={`${NEGATIVE_STARTING_CASH_HINT} Kas awal: ${money(s.startingCash)}`}>{badge}</span>}
-            {isCorrected(s) && s.corrections && <ShiftCorrectionsList corrections={s.corrections} />}
+          <span className="block py-2">
+            <span className="block font-semibold text-brand-strong">{s.cashierName}</span>
+            <span className="trx-compact text-xs mt-1">{s.outletName || outletName(s.outletId)}</span>
+            <span className="trx-compact mt-1 text-ink-500">{shiftPeriod(s)}</span>
+            {isCorrected(s) && <span className="block text-xs mt-1 text-warn-strong">{CORRECTED_TAG}</span>}
+            {warning && <span className="block text-xs mt-1 text-danger" title={NEGATIVE_STARTING_CASH_HINT}>{warning}</span>}
           </span>
         )
       },
     },
-    { id: 'outlet', header: 'Outlet', cell: (s) => outletName(s.outletId) },
-    { id: 'dibuka', header: 'Dibuka', cell: (s) => <span className="whitespace-nowrap text-xs">{whenShort(s.openedAt)}</span> },
+    { id: 'outlet', header: 'Outlet', cell: s => s.outletName || outletName(s.outletId) },
+    { id: 'transaksi', header: 'Transaksi', align: 'right', cell: s => isSnapshotPending(s) ? pending : s.totalOrders },
+    { id: 'waktu', header: 'Waktu shift', cell: shiftPeriod },
+    { id: 'refund', header: 'Refund', align: 'right', cell: s => isSnapshotPending(s) ? pending : money(s.totalRefunds || 0) },
     {
-      id: 'ditutup',
-      header: 'Ditutup',
-      cell: (s) => (s.closedAt ? <span className="whitespace-nowrap text-xs">{whenShort(s.closedAt)}</span> : <span className="text-xs font-bold text-ok">Buka</span>),
+      id: 'status', header: 'Status',
+      cell: s => (
+        <Badge className="inline-block" tone={isSnapshotPending(s) ? 'success' : 'neutral'}>
+          {isSnapshotPending(s) ? 'Buka' : 'Ditutup'}
+        </Badge>
+      ),
     },
-    { id: 'transaksi', header: 'Transaksi', align: 'right', cell: (s) => snapshotCell(s, () => <span className="font-bold">{s.totalOrders}</span>) },
-    { id: 'refund', header: REFUND_SHIFT_LABEL, align: 'right', cell: (s) => snapshotCell(s, () => <span className="font-bold text-danger" title={REFUND_SHIFT_HINT}>{money(s.totalRefunds || 0)}</span>) },
-    { id: 'refund-tunai', header: CASH_REFUNDS_PAID_HEADER, align: 'right', cell: (s) => <span className="text-xs">{cashRefundsPaidCell(s, money)}</span> },
-    { id: 'penjualan', header: 'Penjualan', align: 'right', cell: (s) => snapshotCell(s, () => <span className="font-black">{correctedCell(s.totalSales, s.correctedTotalSales)}</span>) },
-    { id: 'tunai', header: 'Tunai', align: 'right', cell: (s) => snapshotCell(s, () => <span className="text-xs">{correctedCell(s.cashSales, s.correctedCashSales)}</span>) },
-    { id: 'qris', header: 'QRIS', align: 'right', cell: (s) => snapshotCell(s, () => <span className="text-xs">{correctedCell(s.qrisSales, s.correctedQrisSales)}</span>) },
-    { id: 'transfer', header: 'Transfer', align: 'right', cell: (s) => snapshotCell(s, () => <span className="text-xs">{correctedCell(s.transferSales, s.correctedTransferSales)}</span>) },
-    { id: 'kartu', header: 'Kartu', align: 'right', cell: (s) => snapshotCell(s, () => <span className="text-xs">{correctedCell(s.cardSales, s.correctedCardSales)}</span>) },
+    {
+      id: 'penjualan', header: 'Penjualan', align: 'right',
+      cell: s => {
+        const diff = shiftReconciliation(s)?.difference
+        return (
+          <div className="flex items-center justify-end gap-2 py-2">
+            {isSnapshotPending(s)
+              ? <span className="text-xs text-ink-500" title={SNAPSHOT_PENDING_HINT}>{SNAPSHOT_PENDING_LABEL}</span>
+              : <div>
+                <span className="font-semibold">{money(s.totalSales)}</span>
+                {isCorrected(s) && s.correctedTotalSales != null && s.totalSales !== s.correctedTotalSales &&
+                  <span className="block text-xs text-ink-500 mt-1">→ {money(s.correctedTotalSales)}</span>}
+                {!!diff && <span className={`block text-xs mt-1 ${diff < 0 ? 'text-danger' : 'text-warn-strong'}`}>Selisih {diff > 0 && '+'}{money(diff)}</span>}
+              </div>}
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-brand" />
+          </div>
+        )
+      },
+    },
   ]
 }
 

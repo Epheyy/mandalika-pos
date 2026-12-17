@@ -45,7 +45,7 @@ export function RankedList({ rows, empty }: { rows: RankedRow[]; empty: string }
     <div className="divide-y divide-paper-2">
       {rows.map((r, i) => (
         <div key={r.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-          <span className="text-ink-700 truncate min-w-0">
+          <span className="text-ink-700 wrap-anywhere min-w-0">
             <span className="text-ink-500 tabular-nums mr-1">{i + 1}.</span>
             {r.name}
           </span>

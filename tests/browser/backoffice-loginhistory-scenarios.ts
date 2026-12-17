@@ -57,6 +57,13 @@ export const loginHistoryFlow = async (page: ScenarioPage) => {
   await failRow.getByText('Gagal - Password salah').waitFor()
   await failRow.getByText('tidak terverifikasi').waitFor()
   await failRow.getByText('Chrome · Windows').waitFor()
+  await failRow.getByRole('button', { name: 'rey@example.test' }).click()
+  const detail = page.getByRole('dialog', { name: 'Detail percobaan masuk' })
+  await detail.getByText('Gagal - Password salah').waitFor()
+  await detail.getByText('36.1.2.4', { exact: true }).waitFor()
+  await detail.getByText(/tidak dapat memverifikasi terminal/).waitFor()
+  await detail.getByRole('button', { name: 'Tutup detail' }).click()
+  await detail.waitFor({ state: 'detached' })
   check(await page.getByLabel('Outlet', { exact: true }).count() === 0, 'single-outlet users must not see the Outlet filter')
   const first = listCalls[0]
   check(!!first && !!first.get('from') && !!first.get('to') && !first.get('result'), `first query ${first?.toString()}`)

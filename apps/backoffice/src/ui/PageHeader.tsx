@@ -4,7 +4,7 @@ import { cn } from './cn'
 interface PageHeaderProps {
   title: ReactNode
   subtitle?: ReactNode
-  /** Shown next to the title, outside the h2 so its text stays exact ("312 produk"). */
+  /** Shown next to the title, outside the h1 so its text stays exact ("312 produk"). */
   count?: ReactNode
   /** Right-aligned action controls (buttons, tabs, switchers). */
   actions?: ReactNode
@@ -22,14 +22,14 @@ export function PageHeader({ title, subtitle, count, actions, meta, tabs, classN
       <div className="min-w-0">
         {count ? (
           <div className="flex items-baseline gap-2">
-            <h2 className="text-xl font-black text-ink-900">{title}</h2>
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
             <span className="text-sm font-bold text-ink-700">{count}</span>
           </div>
         ) : (
-          <h2 className="text-xl font-black text-ink-900">{title}</h2>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
         )}
-        {meta && <p className="text-sm text-ink-700">{meta}</p>}
-        {subtitle && <p className="text-sm text-ink-700">{subtitle}</p>}
+        {meta && <p className="mt-1 text-sm text-ink-500">{meta}</p>}
+        {subtitle && <p className="mt-1 text-sm text-ink-700">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
     </div>

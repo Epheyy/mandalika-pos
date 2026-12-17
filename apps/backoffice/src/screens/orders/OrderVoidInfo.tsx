@@ -11,7 +11,7 @@ import { Button } from '../../ui/Button'
 interface Props {
   order: Order
   canVoid: boolean
-  onDone: () => Promise<void> | void
+  onDone: (result?: { completed: boolean }) => Promise<void> | void
 }
 
 /** Who/when/why a sale was voided, what became of it, and "Tandai tanpa pengganti" while a `later` void waits for its replacement. */
@@ -27,7 +27,7 @@ export function OrderVoidInfo({ order, canVoid, onDone }: Props) {
     setErr(null)
     try {
       await api.markVoidNoReplacement(order.id)
-      await onDone()
+      await onDone({ completed: true })
     } catch (e: unknown) {
       setErr(e instanceof ApiError && e.message ? e.message : 'Gagal menandai. Coba lagi.')
       await onDone()

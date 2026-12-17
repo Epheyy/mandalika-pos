@@ -65,7 +65,7 @@ export const setupBackoffice = async (page: ScenarioPage) => {
   await openBackoffice(page);
   await openTab(page, 'reports', 'export');
   await page.evaluate(()=>{window.__a26csv=[];URL.createObjectURL=(b:any)=>{window.__a26csv.push(b.text());return 'blob:synthetic';};HTMLAnchorElement.prototype.click=function(){};});
-  await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();
+  await page.getByRole('button',{name:'Unduh CSV transaksi',exact:true}).click();
   const csv=await page.evaluate(()=>Promise.all(window.__a26csv));
   return {expected:51,rows:csv[0]?.split('\n').length-1,calls:page.__a26.calls,body:(await page.locator('body').innerText()).slice(-1300)};
 }
@@ -73,7 +73,7 @@ export const setupBackoffice = async (page: ScenarioPage) => {
 export const backofficeChecks = async (page: ScenarioPage) => {
   const results: any[]=[];
   const check=(ok,msg)=>{if(!ok)throw new Error(msg);};
-  const capture=async()=>{await page.evaluate(()=>window.__a26csv=[]);await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();await page.waitForFunction(()=>window.__a26csv.length>0);return (await page.evaluate(()=>Promise.all(window.__a26csv)))[0];};
+  const capture=async(name='Unduh CSV transaksi')=>{await page.evaluate(()=>window.__a26csv=[]);await page.getByRole('button',{name,exact:true}).click();await page.waitForFunction(()=>window.__a26csv.length>0);return (await page.evaluate(()=>Promise.all(window.__a26csv)))[0];};
   for(const n of [51,201,1000]) {
     page.__a26.count=n;page.__a26.calls=[];
     await navTo(page, 'dashboard');
@@ -97,7 +97,15 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     await page.locator('select').filter({has:page.locator('option[value="qris"]')}).selectOption('qris');
     const filtered=await capture();check(filtered.split('\n').length-1===Math.floor(n/2),'payment filter');
     await page.locator('select').filter({has:page.locator('option[value="refunded"]')}).selectOption('refunded');
-    check((await page.locator('main').innerText()).includes('0 transaksi'),'status filter');
+    await page.getByText('0 transaksi', { exact: true }).waitFor()
+    if (n === 51) {
+      check(await page.getByRole('button', { name: 'Unduh CSV transaksi' }).isDisabled(), 'empty transaction CSV disabled')
+      const req = page.waitForRequest(r => new URL(r.url()).pathname.endsWith('/refund-report'))
+      await page.getByRole('button', { name: 'Unduh CSV refund' }).click()
+      const params = new URL((await req).url()).searchParams
+      check(params.has('dateFrom') && params.has('dateTo') && !params.has('status') && !params.has('paymentMethod'), 'refund CSV has independent date filters')
+      await page.getByText('Tidak ada refund untuk outlet dan tanggal yang dipilih.').waitFor()
+    }
     await page.locator('select').filter({has:page.locator('option[value="refunded"]')}).selectOption('');
     await page.locator('select').filter({has:page.locator('option[value="qris"]')}).selectOption('');
     await page.locator('input[type=date]').first().fill('2099-01-01');
@@ -113,7 +121,26 @@ export const backofficeChecks = async (page: ScenarioPage) => {
     await page.locator('input[type=date]').nth(1).fill(localToday);
     await page.locator('input[type=date]').first().fill(localToday);
     await openReport(page, 'shifts');
-    const shifts=await capture();check(shifts.split('\n').length-1===n,'shift CSV');
+    const shifts=await capture('Unduh CSV');check(shifts.split('\n').length-1===n,'shift CSV');
+    if (n === 201) {
+      // Paging is local. Search and CSV must cover all pages, including the last API page.
+      const input = page.getByRole('searchbox', { name: 'Cari kasir' })
+      await input.fill('Cashier 200')
+      const opener = page.getByRole('button', { name: /Cashier 200/ })
+      await opener.click()
+      const panel = page.getByRole('dialog', { name: 'Detail shift' })
+      await panel.getByText('Kas akhir', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      check(await opener.evaluate(el => el === document.activeElement), 'closing details restores shift focus')
+      const one = await capture('Unduh CSV')
+      check(one.split('\n').length === 2 && one.includes('Cashier 200'), 'filtered CSV includes only the matching shift')
+      await page.getByLabel('Kondisi shift').selectOption('open')
+      await page.getByText('Tidak ada shift yang sesuai dengan filter').waitFor()
+      check(await page.getByRole('button', { name: 'Unduh CSV', exact: true }).isDisabled(), 'empty shift export is disabled')
+      await page.getByRole('button', { name: 'Atur ulang' }).click()
+      await page.getByRole('button', { name: /Cashier 0/ }).waitFor()
+    }
     results.push({n,csvRows,shiftCsvRows:n,reportTotal:n*1000,filteredQris:Math.floor(n/2),dashboard,requests:page.__a26.calls});
   }
   await openReport(page, 'export');
@@ -121,7 +148,7 @@ export const backofficeChecks = async (page: ScenarioPage) => {
   // The list/summary only request one page; a later page can only fail inside the full export.
   page.__a26.fail='/api/v1/orders';
   await page.evaluate(()=>{window.__a26csv=[]});
-  await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();
+  await page.getByRole('button',{name:'Unduh CSV transaksi',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'synthetic page 2 failure'}).waitFor({timeout:20000});
   check((await page.evaluate(()=>window.__a26csv.length))===0,'partial CSV produced after a later page failure');
   check((await page.locator('main').innerText()).includes('1000 transaksi'),'complete snapshot lost');
@@ -299,7 +326,7 @@ export const reportsRaces = async (page: ScenarioPage, errorCase: boolean) => {
     await page.evaluate(()=>fetch('/tests/polling-harness.html'));await flush();
     const after=await page.locator('main').innerText();
     if(before!==after)throw new Error(`Stale A changed B rendered content (${errorCase}): ${after}`);
-    if(errorCase){if(!await page.getByRole('button',{name:'Unduh CSV',exact:true}).isDisabled())throw new Error('B failure export enabled');}
+    if(errorCase){if(!await page.getByRole('button',{name:'Unduh CSV transaksi',exact:true}).isDisabled())throw new Error('B failure export enabled');}
     else if(!after.replace(/\s/g,'').includes('Rp7.000')||after.includes('201 transaksi'))throw new Error('B-only totals missing');
     results.push({scenario:errorCase?'B failure then late complete A':'B success then late complete A',passed:true,heldAPage2Responses:count,before,after});
   }

@@ -15,7 +15,7 @@ export default function Promotions() {
   const tabs = <Tabs variant="underline" label="Bagian Promosi" value={tab} onChange={setTab} tabs={strip} />
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="promo-page bo-worklist p-4 space-y-5">
       {tab === 'promotions' && <PromotionsTab tabs={tabs} />}
       {tab === 'codes' && <CodesTab tabs={tabs} />}
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REASON_FILTERS, amountFlagLabel, outletOf, reasonFilterOf, refundReviewLabel, isStale, payloadSummary, reasonLabel, shouldStepBack, typeLabel } from './reviewLabels'
+import { fmtWib, REASON_FILTERS, amountFlagLabel, outletOf, reasonFilterOf, refundReviewLabel, isStale, payloadSummary, reasonLabel, shouldStepBack, typeLabel } from './reviewLabels'
 
 describe('reviewLabels', () => {
   it('maps reason codes to plain Indonesian', () => {
@@ -12,6 +12,12 @@ describe('reviewLabels', () => {
     expect(reasonLabel('sale_in_review')).toBe('Penjualan asal refund sedang ditinjau')
     expect(reasonLabel(null)).toBe('Gagal berulang (versi lama)')
     expect(reasonLabel('weird')).toBe('Ditolak (weird)')
+  })
+  it('uses WIB across midnight independently of the operator time zone', () => {
+    expect(fmtWib('2026-12-15T17:05:00Z')).toBe('16 Des 2026 · 00:05')
+    expect(fmtWib('2026-12-16T01:05:00+08:00')).toBe('16 Des 2026 · 00:05')
+    expect(fmtWib(null)).toBe('—')
+    expect(fmtWib('invalid')).toBe('invalid')
   })
   it('labels item types', () => {
     expect(typeLabel('refund')).toBe('Refund')
@@ -28,6 +34,7 @@ describe('reviewLabels', () => {
     expect(rows[0]).toEqual(['Struk', 'BSD-G0007'])
     expect(rows[1][1]).toBe('Semua barang (refund seluruhnya)')
     expect(rows[2][1]).toContain('225.000')
+    expect(rows[3]).toEqual(['Metode', 'Tunai'])
     expect(payloadSummary('order', {})).toEqual([['Struk', '—'], ['Barang', '—'], ['Metode', '—'], ['Dibayar', '—']])
     expect(payloadSummary('unknown', { a: 1 })).toEqual([])
   })

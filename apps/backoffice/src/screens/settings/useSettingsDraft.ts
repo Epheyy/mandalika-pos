@@ -13,6 +13,7 @@ import {
   rebaseOnFresh,
   resolveConflict,
   summarize,
+  taxRateError,
   copyPath,
   type Conflict,
   type DraftState,
@@ -54,6 +55,7 @@ export function useSettingsDraft() {
   const items = useMemo(() => summarize(changes), [changes])
 
   const setDraft: Dispatch<SetStateAction<AppSettings>> = useCallback((u) => {
+    setStatus(previous => previous.kind === 'error' ? { kind: 'idle' } : previous)
     setState((p) => ({ ...p, draft: typeof u === 'function' ? u(p.draft) : u }))
   }, [])
 
@@ -61,28 +63,34 @@ export function useSettingsDraft() {
 
   const save = useCallback(async (): Promise<boolean> => {
     if (savingRef.current) return false
-    const invalid = receiptCopiesError(stateRef.current.draft.receipt.copies)
+    // Validate the same snapshot we merge. Edits made during the GET stay in the draft.
+    const { baseline, draft } = stateRef.current
+    const taxInvalid = taxRateError(draft.taxRate)
+    if (taxInvalid) {
+      setStatus({ kind: 'error', message: taxInvalid })
+      return false
+    }
+    const invalid = receiptCopiesError(draft.receipt.copies)
     if (invalid) {
       setStatus({ kind: 'error', message: `Jumlah salinan struk: ${invalid}` })
       return false
     }
-    const voidInvalid = voidWindowError(stateRef.current.draft.voidWindowDays ?? 7)
+    const voidInvalid = voidWindowError(draft.voidWindowDays ?? 7)
     if (voidInvalid) {
       setStatus({ kind: 'error', message: voidInvalid })
       return false
     }
-    const loginInvalid = loginHistoryDaysError(stateRef.current.draft.loginHistoryDays ?? 180)
+    const loginInvalid = loginHistoryDaysError(draft.loginHistoryDays ?? 180)
     if (loginInvalid) {
       setStatus({ kind: 'error', message: `Simpan riwayat login: ${loginInvalid}` })
       return false
     }
-    const deadInvalid = deadStockDaysError(stateRef.current.draft.deadStockDays ?? 90)
+    const deadInvalid = deadStockDaysError(draft.deadStockDays ?? 90)
     if (deadInvalid) {
       setStatus({ kind: 'error', message: deadInvalid })
       return false
     }
-    const { draft: d } = stateRef.current
-    const reorderInvalid = leadTimeDaysError(d.leadTimeDays ?? 3) ?? coverDaysError(d.coverDays ?? 14) ?? safetyDaysError(d.safetyDays ?? 3)
+    const reorderInvalid = leadTimeDaysError(draft.leadTimeDays ?? 3) ?? coverDaysError(draft.coverDays ?? 14) ?? safetyDaysError(draft.safetyDays ?? 3)
     if (reorderInvalid) {
       setStatus({ kind: 'error', message: reorderInvalid })
       return false
@@ -93,7 +101,6 @@ export function useSettingsDraft() {
     try {
       const rawFresh = await api.getAppSettings({ fresh: true })
       const fresh = normalize(rawFresh)
-      const { baseline, draft } = stateRef.current
       const pending = diffSettings(baseline, draft)
       const found = findConflicts(baseline, fresh, draft, pending)
       if (found.length > 0) {

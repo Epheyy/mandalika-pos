@@ -43,7 +43,7 @@ function TestPrintBody({ outlets, draftLayout, api, onClose }: TestPrintDialogPr
     <Modal
       confirmDiscard={false}
       open
-      onClose={onClose}
+      onClose={() => { if (!sending) onClose() }}
       title="Cetak tes di tablet"
       subtitle="Mengirim desain yang sedang tampil, termasuk yang belum disimpan."
       size="md"
@@ -57,7 +57,7 @@ function TestPrintBody({ outlets, draftLayout, api, onClose }: TestPrintDialogPr
       {outlets.length === 0 ? (
         <p className="text-sm text-ink-700">Belum ada outlet.</p>
       ) : (
-        <Select label="Outlet" value={outletId} onChange={(e) => { setOutletId(e.target.value); setResult(null) }}>
+        <Select disabled={sending} label="Outlet" value={outletId} onChange={(e) => { setOutletId(e.target.value); setResult(null) }}>
           {outlets.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}

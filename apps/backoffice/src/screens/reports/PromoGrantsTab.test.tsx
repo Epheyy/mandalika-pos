@@ -37,20 +37,20 @@ vi.mock('../../api', () => ({ api: { listPromotions: async () => [], listPromoRe
 
 import { PromoGrantsTab } from './PromoGrantsTab'
 
-const render = () => {
+const render = (dateFrom = '2026-12-01') => {
   fetchers.length = 0
-  return renderToStaticMarkup(<PromoGrantsTab dateFrom="2026-12-01" dateTo="2026-12-04" outletId="all" />)
+  return renderToStaticMarkup(<PromoGrantsTab dateFrom={dateFrom} dateTo="2026-12-04" outletId="all" today="2026-12-04" scope="Semua outlet" canViewOrders />)
 }
 
 describe('PromoGrantsTab', () => {
-  it('offers Semua, BXGY, Bundle and Spin Wheel in the Jenis filter', () => {
+  it('uses the same promotion names in the Jenis filter and the report', () => {
     const out = render()
     expect(out).toContain('aria-label="Jenis"')
     const select = out.match(/<select[^>]*aria-label="Jenis"[\s\S]*?<\/select>/)?.[0] ?? ''
     expect([...select.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]])).toEqual([
-      ['', 'Semua'],
-      ['buy_x_get_y', 'BXGY'],
-      ['bundle', 'Bundle'],
+      ['', 'Semua jenis'],
+      ['buy_x_get_y', 'Beli-Gratis'],
+      ['bundle', 'Paket Bundel'],
       ['spin_wheel', 'Spin Wheel'],
     ])
   })
@@ -75,7 +75,28 @@ describe('PromoGrantsTab', () => {
     // Jenis column of the detail rows and the type next to the Per Promosi row.
     expect(out.match(/<tbody[\s\S]*<\/tbody>/)?.[0]).toContain('Spin Wheel')
     expect(out.match(/<tbody[\s\S]*<\/tbody>/)?.[0]).toContain('Beli-Gratis')
-    expect(out).toContain('ml-2 text-xs text-ink-500">Spin Wheel</span>')
+    expect(out.match(/<ol[\s\S]*?<\/ol>/)?.[0]).toContain('Spin Wheel')
+  })
+
+  it('does not query or display the report for a reversed range', () => {
+    const out = render('2026-12-05')
+    expect(out).toContain('data-testid="range-error"')
+    expect(out).not.toContain('Rincian hadiah')
+    expect(fetchers).toHaveLength(1)
+  })
+
+  it('retains IDs absent from the current catalogues and passes the page to the API', async () => {
+    const promo = '00000000-0000-4000-8000-000000000001'
+    const produk = '00000000-0000-4000-8000-000000000002'
+    urlState = { promo, produk, jenis: 'bundle', hal: 2 }
+    listPromoRewardGrants.mockClear()
+    const out = render()
+    expect(out).toContain('Promosi terpilih')
+    expect(out).toContain('Produk terpilih')
+    await fetchers[1]()
+    expect(listPromoRewardGrants.mock.calls[0][0]).toMatchObject({
+      promotionId: promo, productId: produk, promotionType: 'bundle', page: 2, limit: 50,
+    })
   })
 
   it('reads an unknown jenis in the URL as all types', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const h = vi.hoisted(() => ({
+  path: [] as string[],
   outletId: null as string | null,
   user: { role: 'admin', permissions: [] as string[] },
   tab: 'outlet',
@@ -12,7 +13,7 @@ vi.mock('../../hooks/usePolledQuery', () => ({
 vi.mock('../../lib/router/useListState', () => ({
   useListState: () => [{ tab: h.tab, status: '', q: '', hal: 1, per: 25 }, () => {}],
 }))
-vi.mock('../../lib/router/useRoute', () => ({ useRoute: () => ({ path: [] }) }))
+vi.mock('../../lib/router/useRoute', () => ({ useRoute: () => ({ path: h.path }) }))
 vi.mock('../../auth', () => ({ useAuth: () => ({ user: h.user }) }))
 vi.mock('../../outlet', () => ({
   useOutlet: () => ({ outletId: h.outletId, allowCombined: true }),
@@ -68,5 +69,19 @@ describe('Retur ke Gudang list frame', () => {
     expect(html).toContain('Retur masuk (0)')
     expect(html).not.toContain('Buat retur')
     expect(html).not.toContain('store-return-needs-outlet')
+  })
+  it('keeps an inventory-only manager on the list for a direct create link', () => {
+    h.user = { role: 'manager', permissions: ['manage_inventory'] }
+    h.tab = 'outlet'
+    h.outletId = 'o1'
+    h.path = ['retur-gudang', 'baru']
+    try {
+      const html = renderToStaticMarkup(<StoreReturns />)
+      expect(html).toContain('Retur outlet (0)')
+      expect(html).not.toContain('Buat retur')
+      expect(html).not.toContain('Simpan draf')
+    } finally {
+      h.path = []
+    }
   })
 })

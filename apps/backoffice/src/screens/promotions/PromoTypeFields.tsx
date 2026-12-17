@@ -1,9 +1,8 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
 import type { Product, PromotionInput } from '@mandalika/api'
 import { Banknote, BarChart3, Gift, Disc3, Package, Tags, Percent, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
-import { cn } from '../../ui/cn'
 import { BundleDiscountFields } from './BundleDiscountFields'
 import { SpinWheelFields } from './SpinWheelFields'
 import { ProductVariantPicker } from '../customers/ProductVariantPicker'
@@ -23,38 +22,28 @@ const PROMO_TYPES: { value: PromoType; label: string; desc: string; icon: Lucide
   { value: 'bogo', label: 'Buy 1 Get 1', desc: 'Beli 1 gratis 1 (barang termurah)', icon: Gift },
   { value: 'buy_x_get_y', label: 'Beli X, Gratis/Diskon Y', desc: 'Beli sejumlah barang, dapat hadiah/diskon', icon: ShoppingBag },
   { value: 'tiered', label: 'Bertingkat', desc: 'Belanja lebih, hemat lebih (tier)', icon: BarChart3 },
-  { value: 'bundle', label: 'Paket Bundel', desc: 'Beli satu set produk sekaligus dengan harga paket tetap; item termurah jadi GRATIS', icon: Package },
+  { value: 'bundle', label: 'Paket Bundel', desc: 'Beli satu set produk sekaligus dengan harga paket tetap. Barang termurah gratis.', icon: Package },
   { value: 'bundle_discount', label: 'Diskon Bundle', desc: 'Diskon persen atau nominal untuk bundle 1 botol besar + atomizer + vial', icon: Tags },
   { value: 'spin_wheel', label: 'Spin Wheel', desc: 'Setiap beberapa bundel, pelanggan memutar roda dan dapat hadiah gratis', icon: Disc3 },
 ]
 
 function PromoTypePicker({ value, onChange }: { value: PromoType; onChange: (t: PromoType) => void }) {
+  const group = useId()
   return (
-    <Field label="Jenis Promosi">
-      <div role="radiogroup" aria-label="Jenis promosi" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {PROMO_TYPES.map((t) => {
-          const selected = value === t.value
-          const Icon = t.icon
-          return (
-            <button
-              key={t.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onChange(t.value)}
-              className={cn(
-                'flex flex-col items-center gap-1 overflow-hidden rounded-xl border-2 p-3 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong',
-                selected ? 'border-brand-strong bg-paper-1' : 'border-paper-2 hover:bg-paper-1',
-              )}
-            >
-              <Icon className={cn('h-6 w-6', selected ? 'text-brand-strong' : 'text-ink-500')} aria-hidden="true" />
-              <span className="text-xs font-bold text-ink-900">{t.label}</span>
-              <span className="line-clamp-2 block text-[11px] text-ink-700">{t.desc}</span>
-            </button>
-          )
-        })}
+    <fieldset>
+      <legend className="sr-only">Jenis promosi</legend>
+      <div className="promo-kinds grid grid-cols-2 gap-2">
+        {PROMO_TYPES.map(({ value: type, label, icon: Icon }) => (
+          <label key={type} className="flex cursor-pointer items-center gap-2 rounded-md border border-paper-2 px-3 py-2">
+            <input type="radio" name={group} checked={value === type} aria-checked={value === type}
+              aria-describedby={value === type ? group : undefined} onChange={() => onChange(type)} />
+            <Icon size={17} aria-hidden="true" className="shrink-0 text-brand-strong" />
+            {label}
+          </label>
+        ))}
       </div>
-    </Field>
+      <p id={group} className="mt-2 text-sm text-ink-700">{PROMO_TYPES.find(t => t.value === value)?.desc}</p>
+    </fieldset>
   )
 }
 

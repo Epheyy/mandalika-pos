@@ -22,9 +22,7 @@ export function OutletConfigSection({
 }: OutletConfigSectionProps) {
   return (
     <div>
-      <label htmlFor="outlet-config-all-0" className="text-xs font-black text-ink-700 uppercase tracking-widest">
-        Harga &amp; Ketersediaan per Outlet
-      </label>
+      <h3>Harga dan ketersediaan per outlet</h3>
       {ocfgLoading ? (
         <p className="text-sm text-ink-700 py-3">Memuat data outlet…</p>
       ) : ocfgOutlets.length === 0 ? (
@@ -37,8 +35,8 @@ export function OutletConfigSection({
             const collapsed = ocCollapsed[o.id]
             return (
               <div key={o.id} className="border border-paper-2 rounded-xl">
-                <div className="flex items-center justify-between p-3">
-                  <button type="button" onClick={() => setOcCollapsed((c) => ({ ...c, [o.id]: !c[o.id] }))} className="flex items-center gap-1.5 text-sm font-bold text-ink-900">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 p-3">
+                  <button type="button" aria-expanded={!collapsed} onClick={() => setOcCollapsed((c) => ({ ...c, [o.id]: !c[o.id] }))} className="flex items-center gap-1.5 text-sm font-bold text-ink-900">
                     {collapsed ? <ChevronRight className="w-4 h-4 text-ink-700" /> : <ChevronDown className="w-4 h-4 text-ink-700" />}
                     <Store className="w-3.5 h-3.5 text-brand-strong" /> {o.name}
                   </button>
@@ -50,19 +48,19 @@ export function OutletConfigSection({
                 {!collapsed && (
                   <div className="px-3 pb-3 space-y-1.5">
                     {sizes.length === 0 ? (
-                      <p className="text-[11px] text-ink-700">Tambahkan varian dulu di atas.</p>
+                      <p className="text-xs text-ink-700">Tambahkan varian dulu di atas.</p>
                     ) : (
                       <>
                         <div className="grid grid-cols-12 gap-2 px-1">
                           <span className="col-span-5" />
-                          <span className="col-span-7 text-[10px] font-bold text-ink-700">Harga</span>
+                          <span className="col-span-7 text-xs font-bold text-ink-700">Harga</span>
                         </div>
                         {sizes.map((v) => {
                           const c = ocGet(o.id, v.size)
                           // The stored size of a single-unit product is internal; people see "Tanpa varian".
                           const name = variantLabel(v.size) || 'Tanpa varian'
                           return (
-                            <div key={v.size} className="grid grid-cols-12 gap-2 items-center">
+                            <div key={v.size} className="outlet-variant grid grid-cols-12 gap-2 items-center">
                               <label className="col-span-1 flex justify-center cursor-pointer">
                                 <input type="checkbox" checked={c.available} onChange={(e) => ocSet(o.id, v.size, { available: e.target.checked })} aria-label={`Jual ${name} di outlet ini`} className="w-4 h-4 accent-brand-strong" />
                               </label>
@@ -78,7 +76,7 @@ export function OutletConfigSection({
               </div>
             )
           })}
-          <p className="text-[11px] text-ink-700">Centang = dijual di outlet itu. Harga kosong = pakai harga dasar varian.</p>
+          <p className="text-xs text-ink-700">Centang varian yang dijual di outlet ini. Kosongkan harga untuk memakai harga dasar.</p>
         </div>
       )}
     </div>

@@ -74,5 +74,6 @@ describe('display helpers', () => {
     expect(refundErrorMessage(502, 'x')).toMatch(/belum pasti/)
     expect(isUncertainRefundStatus(undefined)).toBe(true)
     expect(isUncertainRefundStatus(400)).toBe(false)
+    expect(isUncertainRefundStatus(200)).toBe(true) // saved, but the answer was unreadable
   })
 })

@@ -1,3 +1,4 @@
+import { ROLE } from '../../lib/labels/role'
 import type { AppSettings } from '@mandalika/api'
 import { isCashMethod, resolveReceiptFlags } from '@mandalika/types'
 
@@ -159,10 +160,26 @@ const RECEIPT_FIELDS: FieldSpec[] = [
   { path: 'receipt.showChange', card: 'receipt', label: 'Struk: kembalian', kind: 'bool' },
 ]
 
+// POS cashier/pricing.ts and service/pricing.go both use roundingType.
+// The legacy amount/direction fields are preserved on PUT but do not drive the total.
+export const ROUNDING_LABELS = {
+  none: 'Rp1 terdekat',
+  nearest_500: 'Rp500 terdekat',
+  nearest_1000: 'Rp1.000 terdekat',
+} satisfies Record<AppSettings['roundingType'], string>
+
+// app_settings.tax_rate is numeric(7,4). Avoid turning an empty field into a saved 0%.
+export function taxRateError(rate: number): string | null {
+  if (!Number.isFinite(rate) || rate < 0) return 'Isi tarif pajak dengan angka nol atau lebih.'
+  if (rate >= 1000 || Number(rate.toFixed(4)) !== rate) return 'Gunakan maksimal 3 digit sebelum koma dan 4 digit setelah koma.'
+  return null
+}
+
 const FIELDS: FieldSpec[] = [
   { path: 'taxEnabled', card: 'tax', label: 'PPN', kind: 'bool' },
   { path: 'taxRate', card: 'tax', label: 'Tarif pajak', kind: 'num', unit: '%' },
   { path: 'roundingEnabled', card: 'tax', label: 'Pembulatan harga', kind: 'bool' },
+  { path: 'roundingType', card: 'tax', label: 'Pembulatan ke', kind: 'enum', enumLabels: ROUNDING_LABELS },
   { path: 'roundingAmount', card: 'tax', label: 'Pembulatan ke', kind: 'num', fallback: 1000 },
   {
     path: 'roundingDirection',
@@ -232,6 +249,8 @@ const coerce = (spec: FieldSpec, raw: unknown): Value => {
       return !!v
     case 'num': {
       const n = typeof v === 'number' ? v : v === undefined ? NaN : Number(v)
+      // A cleared required input is a draft, even when its saved value equals the default.
+      if (Number.isNaN(raw) && (spec.path === 'voidWindowDays' || CARD_TAB[spec.card] === 'operasional')) return undefined
       return Number.isFinite(n) ? n : (spec.fallback as number | undefined)
     }
     case 'enum':
@@ -357,7 +376,8 @@ export function diffSettings(baseline: AppSettings, draft: AppSettings): Change[
     const path = `receiveApproverRoles[${role}]`
     const a = getValue(baseline, path)
     const b = getValue(draft, path)
-    if (!same(a, b)) out.push({ path, card: 'transfer', label: `Penyetuju transfer: ${role}`, from: formatValue(path, a), to: formatValue(path, b) })
+    const name = role === 'manager' || role === 'cashier' ? ROLE[role].label : role
+    if (!same(a, b)) out.push({ path, card: 'transfer', label: `Penyetuju ${name}`, from: formatValue(path, a), to: formatValue(path, b) })
   }
   return out
 }
@@ -369,7 +389,9 @@ export function dirtyMarkers(changes: readonly Change[]): { cards: ReadonlySet<C
 }
 
 /** "Bayar terpisah: aktif · Metode QRIS: aktif: nonaktif" style list for the SaveBar. */
-export const summarize = (changes: readonly Change[]): string[] => changes.map((c) => `${c.label}: ${c.to}`)
+export const summarize = (changes: readonly Change[]): string[] => changes.map((c) =>
+  c.path === 'documents.logoUrl' ? (c.to === '(kosong)' ? 'Logo dokumen dihapus' : 'Logo dokumen diperbarui') : `${c.label}: ${c.to}`,
+)
 
 // ── conflicts, rebase, save body ──────────────────────────────────────────────
 

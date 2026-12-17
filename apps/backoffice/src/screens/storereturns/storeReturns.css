@@ -1,0 +1,21 @@
+.ret-page .stock-doc-status input { padding-inline-start: 2.25rem; width: 100%; height: 2.5rem }
+.ret-page .stock-doc-steps { grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr)) }
+.ret-page .stock-doc-lines [data-quantity] { text-align: end; font-variant-numeric: tabular-nums }
+.ret-edit :is(td,th):nth-child(2) { width: 9rem }
+.ret-edit :is(td,th):last-child { width: 4rem }
+.ret-edit select { width: 100% }
+.ret-edit table { table-layout: fixed }
+.ret-page .ret-count td.stock-doc-num { width: 9rem }
+@container stock-doc (width < 48rem) {
+  .ret-edit tr { grid-template-columns: minmax(0,1fr) auto }
+  .ret-edit tr td:nth-child(n+2):not(.stock-doc-remove) { grid-column: 1 / -1 }
+  .ret-edit tr td.stock-doc-num > div { justify-items: stretch }
+  .ret-edit tr td.stock-doc-num input { max-width: none }
+  .ret-edit tr td { width: auto }
+  .ret-edit .stock-doc-remove { grid-column: 2; grid-row: 1; justify-self: end }
+  .ret-edit tr td:first-child { grid-column: 1 }
+  .ret-count tr { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .ret-count tr td:first-child { grid-column: span 2 }
+  .ret-page .ret-count td.stock-doc-num { width: auto }
+  .ret-page .ret-count input { padding-inline: .25rem }
+}

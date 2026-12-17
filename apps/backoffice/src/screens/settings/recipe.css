@@ -1,0 +1,39 @@
+.recipe-settings {
+  --recipe-pad: 1.25rem;
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 1.125rem;
+  font-size: .875rem; overflow-wrap: anywhere;
+}
+.recipe-settings h2 { font-size: 1rem; font-weight: 600; letter-spacing: -.015em }
+.recipe-module { padding: var(--recipe-pad) }
+.recipe-control, .recipe-state { display: flex; align-items: center; gap: 1rem }
+.recipe-control { justify-content: space-between }
+.recipe-state { flex-shrink: 0 }
+.recipe-state > span { font-size: .8125rem; font-weight: 600 }
+.recipe-control p { margin-top: .25rem }
+.recipe-hint, .recipe-access { color: var(--muted-foreground) }
+.recipe-module > :nth-child(2) { margin-top: 1rem }
+.recipe-group { overflow: hidden }
+.recipe-group h2 {
+  display: flex; align-items: center; padding: .75rem var(--recipe-pad); min-height: 3.25rem;
+  background: var(--muted);
+}
+.recipe-group li { border-top: 1px solid var(--border) }
+.recipe-menu {
+  display: grid; align-items: center; gap: .25rem 1rem; min-height: 3.8125rem; padding: .75rem var(--recipe-pad);
+  grid-template-columns: auto 23% minmax(0,1fr) auto; color: var(--foreground);
+}
+.recipe-name { font-weight: 500 }
+.recipe-menu svg { color: var(--primary) }
+.recipe-access { font-size: .8125rem }
+.recipe-settings :is(a,button) { scroll-margin-block: 5rem 11rem }
+.recipe-group a:hover { background: var(--muted) }
+#konten .recipe-group a:focus-visible { outline-offset: -3px }
+@media (max-width: 48rem) {
+  .recipe-settings { --recipe-pad: 1rem; gap: 1rem }
+  .recipe-control { align-items: stretch; flex-direction: column; gap: .5rem }
+  .recipe-state { justify-content: space-between }
+  .recipe-menu { grid-template-columns: auto minmax(0,1fr) auto; column-gap: .75rem }
+  .recipe-menu .recipe-hint, .recipe-access { grid-column: 2 }
+  .recipe-menu svg:last-child { grid-column: 3; grid-row: 1 / span 2 }
+  .recipe-menu svg:first-child { align-self: start; margin-top: .125rem }
+}

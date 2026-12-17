@@ -48,12 +48,16 @@ export function periodRangeText(startDate?: string | null, endDate?: string | nu
   return `${fmt(startDate as string, sameYear ? 'd MMM' : 'd MMM yyyy')} – ${fmt(endDate as string, 'd MMM yyyy')}`
 }
 
-/** One meta line for a list row: how it applies · outlet scope · period. Empty outletIds = every outlet. */
-export function promoMetaLine(p: Pick<Promotion, 'autoApply' | 'codeOnly' | 'outletIds' | 'startDate' | 'endDate'>): string {
+/** Application method and outlet scope. Empty outletIds = every outlet. */
+export function promoScope(p: Pick<Promotion, 'autoApply' | 'codeOnly' | 'outletIds'>): string {
   const how = p.codeOnly ? 'Hanya dengan kode' : p.autoApply ? 'Otomatis di kasir' : 'Dipilih kasir'
   const n = p.outletIds?.length ?? 0
   const scope = n === 0 ? 'Semua outlet' : `${n} outlet`
-  return [how, scope, periodRangeText(p.startDate, p.endDate)].join(' · ')
+  return [how, scope].join(' · ')
+}
+
+export function promoMetaLine(p: Pick<Promotion, 'autoApply' | 'codeOnly' | 'outletIds' | 'startDate' | 'endDate'>): string {
+  return [promoScope(p), periodRangeText(p.startDate, p.endDate)].join(' · ')
 }
 
 type Dated = { isActive: boolean; startDate?: string | null; endDate?: string | null }

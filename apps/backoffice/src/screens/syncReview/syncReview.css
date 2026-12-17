@@ -1,0 +1,35 @@
+.sync-review .queue-filters [data-field-above]:nth-child(2) { max-width: 28rem; flex-grow: 1.25 }
+.sync-review :is(td,th) { font-size: .875rem }
+.sync-review th { font-size: .75rem; background: var(--muted) }
+.sync-review td { font-variant-numeric: tabular-nums }
+.sync-detail h3 { font-size: 1rem; font-weight: 600 }
+.sync-detail dt { color: var(--muted-foreground); margin-bottom: .125rem }
+.sync-detail dd { font-weight: 500 }
+.sync-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .875rem 1rem }
+.sync-resolution { background: var(--muted) }
+.sync-detail [id$="-hint"], .sync-detail [id$="-error"] { font-size: .8125rem }
+.sync-review .queue-filter-toggle { white-space: nowrap }
+@container queue (width >= 57rem) {
+  .sync-review table { table-layout: fixed }
+  .sync-review th:nth-child(3) { width: 21% }
+  .sync-review th:nth-child(5) { width: 18% }
+  .sync-review th:last-child { width: 18% }
+}
+@container queue (width < 57rem) {
+  .sync-review > .surface-card tr td:nth-child(3), .sync-review > .surface-card tr td:nth-child(5) { grid-column: 1 / -1 }
+  .sync-review > .surface-card tr td:nth-child(4) { grid-column: 2; grid-row: 2 }
+  .sync-review > .surface-card tr td:last-child { grid-column: 1 / -1 }
+}
+@container review (width < 22rem) {
+  .sync-facts { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 639px) {
+  .sync-review .sticky button { font-size: .8125rem }
+}
+.sync-detail textarea { scroll-margin-block: 1rem }
+.sync-review [role=alertdialog] { max-height: calc(100dvh - 2rem); overflow-y: auto }
+.sync-review [role=alertdialog] button { min-height: 2.75rem }
+@media (max-width: 390px) {
+  .sync-review [role=alertdialog] { padding: 1rem }
+  .sync-review [role=alertdialog] button { padding-inline: .625rem; font-size: .8125rem }
+}

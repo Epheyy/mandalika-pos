@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Button } from '../../ui/Button'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { SettingsCard } from './SettingsCard'
-import { Modal } from '../../ui/Modal'
+import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Switch } from '../../ui/Switch'
 import { SettingRow } from './SettingRow'
 import type { Change } from './settingsDiff'
@@ -23,33 +23,23 @@ interface Props {
 export function SplitTenderCard({ enabled, changed, change, onChange }: Props) {
   const [confirming, setConfirming] = useState(false)
   return (
-    <SettingsCard changed={changed} title="Bayar terpisah" className="p-6 space-y-4">
-      <SettingRow title="Izinkan bayar terpisah" hint="Satu transaksi bisa dibayar dengan beberapa metode (label: Split-Payment)" change={change} rule={false}>
+    <SettingsCard changed={changed} title="Bayar terpisah" className="transaction-card split-settings">
+      <SettingRow title="Izinkan bayar terpisah" hint="Kasir bisa memakai beberapa metode untuk satu transaksi (Split-Payment)." change={change} rule={false}>
         <Switch
           label="Bayar terpisah"
           checked={enabled}
           onChange={() => (enabled ? onChange(false) : setConfirming(true))}
         />
       </SettingRow>
-      <p className="text-xs font-bold text-warn-strong bg-warn-bg rounded-xl px-3 py-2">{SPLIT_TENDER_WARNING}</p>
-      <p className="text-xs text-ink-700">{SPLIT_TENDER_OFF_NOTE}</p>
-      <Modal
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title="Aktifkan Bayar terpisah?"
-        size="sm"
-        footer={
-          <div className="flex gap-2 w-full">
-            <Button variant="secondary" className="flex-1" onClick={() => setConfirming(false)}>Batal</Button>
-            <Button className="flex-1" onClick={() => { setConfirming(false); onChange(true) }}>Ya, aktifkan</Button>
-          </div>
-        }
-      >
-        <div className="space-y-2 text-sm">
+      <MessageStrip tone="warning">{SPLIT_TENDER_WARNING}</MessageStrip>
+      <p className="transaction-help">{SPLIT_TENDER_OFF_NOTE}</p>
+      <ConfirmDialog open={confirming} title="Aktifkan Bayar terpisah?" initialFocus="cancel"
+        consequence={<div className="space-y-3">
           <p>{SPLIT_TENDER_WARNING}</p>
-          <p className="text-xs text-ink-700">Berlaku setelah Anda menekan Simpan perubahan. Tablet mengambilnya saat sinkron berikutnya.</p>
-        </div>
-      </Modal>
+          <p>Berlaku setelah Anda menekan Simpan perubahan. Tablet mengambilnya saat sinkron berikutnya.</p>
+        </div>}
+        confirmLabel="Ya, aktifkan" onCancel={() => setConfirming(false)}
+        onConfirm={() => { setConfirming(false); onChange(true) }} />
     </SettingsCard>
   )
 }

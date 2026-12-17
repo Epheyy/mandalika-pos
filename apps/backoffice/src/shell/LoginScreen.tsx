@@ -26,13 +26,13 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper-0 p-4">
+    <main id="konten" className="flex min-h-screen items-center justify-center bg-paper-0 p-4">
       <Card className="surface-solid w-full max-w-sm rounded-3xl p-8">
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="text-center">
-            <img src={BRAND.logoUrl} alt="" className="mx-auto mb-3 h-10 object-contain" />
-            <h1 className="text-xl font-black text-ink-900">Mandalika Back Office</h1>
-            <p className="text-xs text-ink-700">Masuk dengan akun admin / manajer</p>
+            <img src={BRAND.logoUrl} onError={event => { if (event.currentTarget.getAttribute('src') !== '/office.svg') event.currentTarget.src = '/office.svg' }} alt="" className="mx-auto mb-3 h-10 object-contain" />
+            <h1 className="text-xl font-black text-ink-900">{BRAND.name} Back Office</h1>
+            <p className="text-xs text-ink-700">Masuk dengan akun backoffice Anda</p>
           </div>
           {/* Visible labels (not placeholder-only). Deliberately no value/defaultValue: nothing is prefilled. */}
           <Input
@@ -51,7 +51,6 @@ export function LoginScreen() {
             autoComplete="current-password"
             required
           />
-          {/* Primary uses brand-strong (white on brand fails AA for small text). */}
           <Button type="submit" loading={busy} className="w-full rounded-2xl">
             {busy ? 'Memproses…' : 'Masuk'}
           </Button>
@@ -62,6 +61,6 @@ export function LoginScreen() {
           )}
         </form>
       </Card>
-    </div>
+    </main>
   )
 }

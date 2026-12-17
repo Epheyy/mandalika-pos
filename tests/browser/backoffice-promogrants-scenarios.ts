@@ -48,6 +48,15 @@ export const spinWheelGrants = async (page: ScenarioPage) => {
   check(grantCalls.some((q) => q.get('promotionType') === 'spin_wheel'), 'the Spin Wheel filter sends promotionType=spin_wheel')
   const row = page.getByRole('row', { name: /SYN-0001/ })
   await row.getByText('Spin Wheel', { exact: true }).waitFor()
+  const opener = row.getByRole('button', { name: /SYN-0001/ })
+  await opener.click()
+  const detail = page.getByRole('dialog', { name: 'Detail hadiah' })
+  await detail.getByText('Synthetic Tester', { exact: true }).waitFor()
+  const href = await detail.getByRole('link', { name: 'SYN-0001' }).getAttribute('href')
+  check(href === '#/laporan/transaksi?q=SYN-0001', 'the receipt link searches for the selected order')
+  await page.keyboard.press('Escape')
+  await detail.waitFor({ state: 'detached' })
+  check(await opener.evaluate(el => document.activeElement === el), 'closing the drawer restores focus')
   results.push({ step: 'spin-filter', rows: await page.locator('tbody tr').count() })
   return results
 }

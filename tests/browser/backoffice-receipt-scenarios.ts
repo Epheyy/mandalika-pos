@@ -30,6 +30,7 @@ export const receiptDesignerFlow = async (page: ScenarioPage) => {
   const posts: Json[] = []
   const assigns: Json[] = []
   const testPrints: Json[] = []
+  const wa = { template: 'Terima kasih {tautan}', defaultTemplate: 'Struk {tautan}', placeholders: ['{tautan}'] }
   let stored: Json | null = null
 
   await page.unrouteAll({ behavior: 'wait' })
@@ -40,6 +41,10 @@ export const receiptDesignerFlow = async (page: ScenarioPage) => {
     if (url.pathname.includes('/auth/')) return route.fulfill({ json: { data: { access: 'SYNTHETIC-NON-TOKEN', refresh: 'SYNTHETIC-NON-TOKEN', user } } })
     if (url.pathname.endsWith('/outlets')) return route.fulfill({ json: { data: OUTLETS } })
     if (url.pathname.endsWith('/settings/app')) return route.fulfill({ json: { data: SETTINGS } })
+    if (url.pathname.endsWith('/settings/wa-receipt-template')) {
+      if (method === 'PUT') wa.template = String((JSON.parse(req.postData() ?? '{}') as Json).template)
+      return route.fulfill({ json: { data: wa } })
+    }
     if (url.pathname.endsWith('/receipt-templates/test-print') && method === 'POST') {
       testPrints.push(JSON.parse(req.postData() ?? '{}') as Json)
       return route.fulfill({ json: { data: { id: 'draft', name: 'tes', paperWidth: 80, blocks: [], version: 1, isDefault: false } } })
@@ -80,8 +85,12 @@ export const receiptDesignerFlow = async (page: ScenarioPage) => {
   const grip = page.getByRole('button', { name: 'Seret blok Poin member' })
   await grip.focus()
   await page.keyboard.press('Space')
-  // dnd-kit's keyboard sensor can swallow the first arrow, so overshoot by one: any slot above Daftar barang is the goal.
-  for (let i = 0; i < before.indexOf('points') - before.indexOf('items') + 1; i++) await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Escape')
+  check((await blockOrder(page)).join() === before.join(), 'Escape cancels a keyboard move')
+  await page.keyboard.press('Space')
+  // One arrow moves one position even if the list has scrolled.
+  for (let i = 0; i < before.indexOf('points') - before.indexOf('items'); i++) await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Space')
   await page.waitForFunction(() => {
     const ids = [...document.querySelectorAll('ul[aria-label="Blok struk"] > li')].map((e) => e.getAttribute('data-block-id'))
@@ -171,5 +180,32 @@ export const receiptDesignerFlow = async (page: ScenarioPage) => {
   await page.getByLabel('Template', { exact: true }).selectOption({ label: 'Promo' })
   await page.getByRole('button', { name: 'Dipakai di 2 outlet', exact: true }).waitFor()
   results.push({ step: 'assign-and-reload', assign: assigns[0] })
+
+  // The channels are independent. A hidden, dirty WhatsApp message must still guard leaving.
+  await clickTab(page, 'receipt.wa')
+  const message = page.getByLabel('Isi pesan')
+  const save = page.getByRole('button', { name: 'Simpan', exact: true })
+  await message.fill('Halo')
+  check(await save.isDisabled(), 'cannot save a message without a link')
+  await message.fill('Halo {tautan}')
+  await clickTab(page, 'receipt.print')
+  check(await page.getByLabel('Template', { exact: true }).inputValue() === TEMPLATE_ID, 'print selection preserved')
+  await clickTab(page, 'transaksi')
+  await page.getByRole('heading', { name: 'Buang perubahan pesan WhatsApp?' }).waitFor()
+  await page.getByRole('button', { name: 'Tetap di sini' }).click()
+  await clickTab(page, 'receipt.wa')
+  check(await message.inputValue() === 'Halo {tautan}', 'returning keeps the draft')
+  await save.click()
+  await page.getByText('Template WhatsApp disimpan.').waitFor()
+  check(wa.template === 'Halo {tautan}' && posts.length === 1, 'WhatsApp save leaves print template alone')
+
+  await clickTab(page, 'receipt.print')
+  await page.getByRole('radio', { name: '58mm' }).click()
+  await clickTab(page, 'receipt.wa')
+  await clickTab(page, 'transaksi')
+  await page.getByRole('heading', { name: 'Buang perubahan desain struk?' }).waitFor()
+  await page.getByRole('button', { name: 'Tetap di sini' }).click()
+  await clickTab(page, 'receipt.print')
+  check(await page.getByTestId('receipt-paper').getAttribute('data-cols') === '32', 'hidden print draft survives a declined navigation')
   return results
 }

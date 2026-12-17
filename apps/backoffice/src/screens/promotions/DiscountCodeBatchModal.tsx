@@ -53,16 +53,16 @@ export function DiscountCodeBatchModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="promo-editor space-y-4">
         {error && <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
         <Input
-          label="Prefix"
+          label="Awalan"
           type="text"
           value={form.prefix ?? ''}
           onChange={(e) => setForm((f) => ({ ...f, prefix: e.target.value.toUpperCase() }))}
           placeholder="Contoh: PROMO7"
           className="font-mono tracking-wider"
-          hint="Setiap kode = prefix ini + akhiran acak."
+          hint="Setiap kode memakai awalan ini dan akhiran acak."
         />
         <div className="grid grid-cols-2 gap-4">
           <Input
@@ -75,7 +75,7 @@ export function DiscountCodeBatchModal({
             error={!countValid ? `Harus ${COUNT_MIN}–${COUNT_MAX}` : undefined}
           />
           <Input
-            label="Panjang Kode"
+            label="Panjang akhiran"
             type="number"
             min={SUFFIX_MIN}
             max={SUFFIX_MAX}
@@ -115,7 +115,7 @@ export function DiscountCodeBatchModal({
         </div>
         {!!form.promotionId && (
           <p className="text-xs text-warn-strong bg-warn-bg px-3 py-2 rounded-lg -mt-2">
-            Tipe &amp; nilai diikuti dari promosi tertaut.
+            Tipe dan nilai mengikuti promosi tertaut.
           </p>
         )}
         <div className="grid grid-cols-2 gap-4">
@@ -128,7 +128,7 @@ export function DiscountCodeBatchModal({
           min={1}
           value={form.perCustomerLimit ?? ''}
           onChange={(e) => setForm((f) => ({ ...f, perCustomerLimit: e.target.value === '' ? undefined : Number(e.target.value) }))}
-          hint="kosong = tak terbatas"
+          hint="Kosongkan jika tidak dibatasi."
         />
         <div className="grid grid-cols-2 gap-4">
           <Input label="Mulai" type="date" value={form.startDate || ''} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
@@ -136,7 +136,7 @@ export function DiscountCodeBatchModal({
         </div>
         <label className="flex items-start gap-3 p-3 bg-paper-1 rounded-xl cursor-pointer">
           <input type="checkbox" checked={form.combinable ?? false} onChange={(e) => setForm((f) => ({ ...f, combinable: e.target.checked }))} className="w-4 h-4 accent-brand-strong mt-0.5" />
-          <span className="text-sm font-bold text-ink-900">Bisa dikombinasikan dengan promo/kode lain (combinable)</span>
+          <span className="text-sm font-bold text-ink-900">Bisa dikombinasikan dengan promo atau kode lain</span>
         </label>
       </div>
     </Modal>

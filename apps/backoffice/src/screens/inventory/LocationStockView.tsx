@@ -124,12 +124,10 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
     onAction: (r) => (isOutlet ? goStockIo(r) : setAdjRow(r)),
   })
 
-  const subtitle = isOutlet
-    ? `Stok outlet · ${rows.length} varian`
-    : `Stok gudang · ${rows.length} varian`
+  const subtitle = `${isOutlet ? 'Stok outlet' : 'Stok gudang'}${sq.data ? ` · ${rows.length} varian` : ''}`
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="inventory-location space-y-5">
       <PageHeader
         title={location.name}
         subtitle={subtitle}
@@ -193,12 +191,14 @@ export function LocationStockView({ location, onBack }: LocationStockViewProps) 
       <DataTable
         caption={isOutlet ? 'Stok outlet per varian' : 'Stok gudang per varian'}
         title={isOutlet ? 'Stok outlet' : 'Stok gudang'}
-        titleCount={sq.loading ? undefined : shown.length}
+        titleCount={sq.data ? shown.length : undefined}
         rowHeight={52}
         columns={columns}
         rows={shown}
         rowKey={(r) => stockRowKey(r.productId, r.variantSize)}
         loading={sq.loading}
+        error={sq.error ? 'Stok lokasi gagal dimuat.' : null}
+        onRetry={() => void sq.refetch()}
         empty={<EmptyState icon={<Package />} title={rows.length === 0 ? 'Belum ada stok di lokasi ini' : 'Tidak ada hasil'} />}
       />
 

@@ -2,9 +2,11 @@ import { Inbox } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ConfirmDialog, initialFocusTarget, useConfirm } from './ConfirmDialog'
-import { DataTable, groupRuns, type Column } from './DataTable'
+import { groupRuns } from './groupRuns'
+import { DataTable, type Column } from './DataTable'
 import { ExportButton, exportButtonName } from './ExportButton'
-import { presetRange, FilterBar } from './FilterBar'
+import { presetRange } from './presetRange'
+import { FilterBar } from './FilterBar'
 import { OVERLAY_Z, isTopOverlay, overlayDepth, resetOverlayStack } from './overlayStack'
 import { SlideOver } from './SlideOver'
 import { StatusBadge, TONE_CLASS } from './StatusBadge'
@@ -13,7 +15,8 @@ import { EmptyState } from './EmptyState'
 import { Input } from './Field'
 import { IconButton } from './IconButton'
 import { ImportExportMenu } from './ImportExportMenu'
-import { Pagination, pageList } from './Pagination'
+import { Pagination } from './Pagination'
+import { pageList } from './pageList'
 import { Tabs, nextTabIndex } from './Tabs'
 import { isOverflowing, scrollEdges } from './useHorizontalOverflow'
 import { PageHeader } from './PageHeader'
@@ -351,9 +354,9 @@ describe('Switch, ExportButton, FilterBar, overlay stack, additive props', () =>
     expect(isTopOverlay('nope')).toBe(false)
   })
 
-  it('PageHeader keeps the title as an exact h2 and puts the count beside it', () => {
+  it('PageHeader keeps the title as an exact h1 and puts the count beside it', () => {
     const html = renderToStaticMarkup(<PageHeader title="Produk" count="312 produk" />)
-    expect(html).toContain('>Produk</h2>')
+    expect(html).toContain('>Produk</h1>')
     expect(html).toContain('312 produk')
   })
 

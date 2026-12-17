@@ -21,10 +21,10 @@ describe('Ikhtisar matrix columns', () => {
     expect(cols.slice(1).every((c) => c.align === 'right')).toBe(true)
   })
 
-  it('shows the variant in bold and the SKU after a middle dot as body text', () => {
+  it('shows the variant in bold and the SKU on its own line', () => {
     const html = render(cols[0]!.cell(row))
     expect(html).toContain('<span class="font-bold text-ink-900">24hours 120 ml</span>')
-    expect(html).toContain(' · PP120E-24H')
+    expect(html).toContain('class="inventory-sku">PP120E-24H')
     expect(html).not.toContain('font-mono')
   })
 

@@ -14,15 +14,24 @@ export const MAX_LINE_NOTE_LEN = 500
 /** Server cap on the document note (write.MaxRequisitionNoteRunes). */
 export const MAX_NOTE_LEN = 1000
 
-const parseCount = (t: string): number | null => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null)
+const parseCount = (t: string): number | null => (/^\d+$/.test(t.trim()) && Number.isSafeInteger(Number(t)) ? Number(t) : null)
 
 /** Mirrors the server's texts (R9) for one line; null when the line is fine. */
-export function lineError(l: FormLine): string | null {
+export function invalidField(l: FormLine) {
   const qty = parseCount(l.qty)
-  if (qty === null || qty <= 0) return 'Jumlah harus bilangan bulat lebih dari 0.'
-  if (l.reasonCode === '') return 'Alasan retur tidak valid.'
-  if (l.reasonCode === 'other' && l.note.trim() === '') return 'Alasan lainnya wajib diisi catatan.'
+  if (qty === null || qty <= 0) return 'qty'
+  if (l.reasonCode === '') return 'reason'
+  if (l.reasonCode === 'other' && l.note.trim() === '') return 'note'
   return null
+}
+
+export function lineError(l: FormLine): string | null {
+  switch (invalidField(l)) {
+    case 'qty': return 'Jumlah harus bilangan bulat lebih dari 0.'
+    case 'reason': return 'Alasan retur tidak valid.'
+    case 'note': return 'Alasan lainnya wajib diisi catatan.'
+    default: return null
+  }
 }
 
 /** Callers validate with lineError first; an unparsable qty becomes 0 and is refused by the server. */
@@ -68,7 +77,9 @@ const num = (t: string): number => (t.trim() === '' ? 0 : Number(t))
 /** Error of a row as typed (strings); a non-integer counts as a sum failure. */
 export function checkInRowError(r: CheckInRow): string | null {
   const vals = [r.good, r.damaged, r.missing].map(num)
-  if (vals.some((v) => !Number.isInteger(v))) return CHECK_IN_SUM_ERROR
+  if ([r.good, r.damaged, r.missing].some(v => !/^-?\d+$/.test(v.trim())) || vals.some(v => !Number.isSafeInteger(v))) {
+    return 'harus diisi dengan bilangan bulat'
+  }
   return checkInLineError(r.sent, { good: vals[0], damaged: vals[1], missing: vals[2] })
 }
 

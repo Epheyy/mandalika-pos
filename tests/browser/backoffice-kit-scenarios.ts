@@ -1,4 +1,4 @@
-// Kaca K2: the backoffice kit and shell, measured in a real browser (jsdom cannot lay anything out). Produk is the
+// ERP: the backoffice kit and shell, measured in a real browser (jsdom cannot lay anything out). Produk is the
 // subject because it is a DataTable page with a tab strip. Synthetic API, no real backend.
 import type { ScenarioPage } from './fixture'
 import { openBackoffice, navTo } from './fixture'
@@ -78,31 +78,31 @@ export const kitShellFlow = async (page: ScenarioPage) => {
   check(boxes.length === 1 && boxes[0] === 'main#konten', `exactly one scroll area, <main>; found ${JSON.stringify(boxes)}`)
   results.push({ scrollAreas: boxes })
 
-  // 3. K2b glass shell: the top bar floats over <main> (main starts at the column top, under the bar), is the one
-  // blurred layer, and a sticky table header sticks just BELOW it, visible and on top of the rows.
+  // 3. The opaque ERP toolbar covers scrolled rows. The table header must stick immediately below it.
   const bar = (await page.locator('header').first().boundingBox())!
   const mainBox = (await page.locator('main#konten').boundingBox())!
   check(Math.abs(mainBox.y - bar.y) <= 1, `<main> starts under the bar, not below it (bar ${bar.y}, main ${mainBox.y})`)
-  const glass = await page.evaluate(() => {
+  const shell = await page.evaluate(() => {
     const css = (el: Element | null) => (el ? getComputedStyle(el) : null)
     const h = css(document.querySelector('header'))
     return {
+      background: h?.backgroundColor,
       bar: h?.backdropFilter ?? '', barWebkit: h?.getPropertyValue('-webkit-backdrop-filter') ?? '',
       sidebar: css(document.querySelector('aside'))?.backdropFilter ?? '', material: document.documentElement.dataset.material,
       ambient: document.documentElement.dataset.ambient, ambientDisplay: css(document.querySelector('.ambient-layer'))?.display ?? '',
       blurred: Array.from(document.querySelectorAll('body *')).filter((e) => { const b = getComputedStyle(e).backdropFilter; return b && b !== 'none' }).map((e) => e.tagName.toLowerCase()),
     }
   })
-  check(/blur\(20px\)/.test(glass.bar) && /saturate\(1\.8\)|saturate\(180%\)/.test(glass.bar), `the top bar blurs 20px and saturates 180%, got "${glass.bar}"`)
-  check(/blur\(20px\)/.test(glass.barWebkit || glass.bar), 'the -webkit- backdrop-filter is on the bar as well')
-  check(glass.sidebar === 'none' || glass.sidebar === '', `the docked sidebar never blurs, got "${glass.sidebar}"`)
-  check(glass.blurred.length === 1 && glass.blurred[0] === 'header', `the top bar is the only blurred layer, found ${JSON.stringify(glass.blurred)}`)
-  check(glass.material === 'glass' && glass.ambient === 'on' && glass.ambientDisplay === 'block', `material glass and ambient on, got ${JSON.stringify(glass)}`)
+  check(shell.background === 'rgb(255, 255, 255)', `the ERP toolbar uses the solid white card surface, got ${shell.background}`)
+  check(shell.bar === 'none' && (!shell.barWebkit || shell.barWebkit === 'none'), 'the toolbar has no backdrop blur')
+  check(!shell.sidebar || shell.sidebar === 'none', 'the docked sidebar has no backdrop blur')
+  check(shell.blurred.length === 0, `the ERP frame has no blurred layers, found ${JSON.stringify(shell.blurred)}`)
+  check(shell.material === 'glass' && shell.ambient === 'on' && shell.ambientDisplay === 'block', `the ERP overrides apply with the default material, got ${JSON.stringify(shell)}`)
   await page.locator('main#konten').evaluate((el) => { el.scrollTop = 700 })
   const th = (await page.locator('thead th').first().boundingBox())!
   const barBottom = bar.y + bar.height
   check(th.y >= barBottom - 1 && th.y <= barBottom + 2, `th sticks just below the bar (th ${th.y}, bar bottom ${barBottom})`)
-  // G2 floating frame (SH-01): sidebar and bar are rounded cards inset from the window edges, not flush panels.
+  // ERP shell: sidebar and toolbar meet at the column boundary without a gap or overlap.
   const frame = await page.evaluate(() => {
     const r = (el: Element | null) => { const b = el!.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right, bottom: b.bottom } }
     const aside = document.querySelector('aside')!
@@ -112,16 +112,16 @@ export const kitShellFlow = async (page: ScenarioPage) => {
       vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight,
     }
   })
-  check(frame.aside.x >= 8 && frame.aside.y >= 8 && frame.vh - frame.aside.bottom >= 8, `the sidebar floats inset from the window edges, got ${JSON.stringify(frame.aside)}`)
-  check(frame.header.y >= 8 && frame.header.x - frame.aside.right >= 8, `the top bar floats clear of the window top and of the sidebar, got ${JSON.stringify(frame.header)}`)
-  check(frame.asideRadius >= 20 && frame.headerRadius >= 16, `both panels are rounded (sidebar ${frame.asideRadius}, bar ${frame.headerRadius})`)
+  check(frame.aside.x === 0 && frame.aside.y === 0 && frame.aside.bottom === frame.vh, 'the sidebar spans the desktop viewport')
+  check(frame.header.y === 0 && Math.abs(frame.header.x - frame.aside.right) <= 1, 'the toolbar adjoins the navigation')
+  check(frame.asideRadius === 0 && frame.headerRadius === 0, 'the outer frame is flush')
   results.push({ frame })
   const topmost = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('thead th') !== null, [th.x + 8, th.y + th.height / 2])
   check(topmost, 'the sticky header is the topmost element at its own position, so it is not under the bar')
-  // A row that crosses the bar's own band: it is genuinely under the glass (a row scrolled fully away would not count).
+  // A row that crosses the bar's own band: it is genuinely under the toolbar (a row scrolled fully away would not count).
   const underBar = await page.evaluate(([bottom, top]) => Array.from(document.querySelectorAll('tbody tr')).some((r) => { const b = r.getBoundingClientRect(); return b.top < bottom && b.bottom > top }), [barBottom, bar.y] as [number, number])
-  check(underBar, 'rows scroll up under the bar (content is under the glass)')
-  results.push({ stickyBelowBar: th.y - barBottom, glass })
+  check(underBar, 'rows scroll up under the toolbar')
+  results.push({ stickyBelowBar: th.y - barBottom, shell })
   // Evidence: the scrolled state with rows under the bar, Mandalika ambient then a neutral brand (ambient only: the
   // skin colours are fixed at build time).
   if (process.env.A34C_RUN_DIR) {
@@ -152,27 +152,57 @@ export const kitShellFlow = async (page: ScenarioPage) => {
   await tab('products').click()
   await page.getByText('Parfum 000').first().waitFor()
 
-  // 5. A narrow screen scrolls the table inside its card, with no sticky header; nothing else on the page scrolls sideways.
+  // 5. Mobile rows stack the fields instead of hiding product information off screen.
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.waitForFunction(() => document.querySelector('thead th') && getComputedStyle(document.querySelector('thead th')!).position !== 'sticky')
+  const rows = page.locator('.product-page tbody tr')
+  await rows.first().waitFor()
   const narrow = await scrollBoxes(page)
-  check(narrow.some((b) => b === 'div(x)'), `at 375 px the table wrapper scrolls sideways; found ${JSON.stringify(narrow)}`)
-  check(!narrow.includes('main#konten(x)'), '<main> does not scroll sideways')
+  const stacked = await rows.evaluateAll(items => items.every(row =>
+    getComputedStyle(row).display === 'grid' && row.scrollWidth <= row.clientWidth + 1 &&
+    Array.from(row.querySelectorAll('td')).every(cell => {
+      const box = cell.getBoundingClientRect()
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth
+    })))
+  check(stacked && await rows.count() > 0, 'all product rows fit the phone viewport')
+  check((await page.locator('.product-page thead').boundingBox())!.height <= 1, 'the desktop header is visually hidden')
+  check(!narrow.some(b => b.endsWith('(x)')), `no horizontal scrolling in the list or main, got ${JSON.stringify(narrow)}`)
   results.push({ narrow })
   // SH-07: at 375 px the outlet scope and the user menu stay on screen, reachable, and the page never scrolls sideways.
   const reach = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth
     const box = (sel: string) => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b ? { left: b.left, right: b.right, width: b.width } : null }
     const h = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().height ?? 0
-    return { vw, select: box('header select'), user: box('header button[aria-controls]'), selectH: h('header select'), userH: h('header button[aria-controls]') }
+    return { vw, select: box('header select'), user: box('header button[aria-label="MV Admin · Admin"]'), selectH: h('header select'), userH: h('header button[aria-label="MV Admin · Admin"]') }
   })
   check(reach.select !== null && reach.select.left >= 0 && reach.select.width >= 64 && reach.selectH >= 36, `the outlet select fits inside the 375 px window, got ${JSON.stringify(reach)}`)
   check(reach.user !== null && reach.user.left >= 0 && reach.user.right <= reach.vw - 8 && reach.userH >= 36 && reach.select!.right <= reach.user.left, `the user menu fits inside the 375 px window, got ${JSON.stringify(reach)}`)
-  await page.locator('header button[aria-controls]').click()
+  await page.locator('header button[aria-label="MV Admin · Admin"]').click()
   check(await page.getByRole('button', { name: 'Keluar' }).isVisible(), 'Keluar is reachable from the user menu at 375 px')
   await page.keyboard.press('Escape')
   check(!(await page.getByRole('button', { name: 'Keluar' }).isVisible()), 'Escape closes the user menu')
+  await page.getByRole('button', { name: 'Arti angka di menu' }).click()
+  check(await page.getByRole('region', { name: 'Arti angka di menu' }).isVisible(), 'badge help is available on mobile')
+  await page.keyboard.press('Escape')
   results.push({ reach })
+
+  await page.getByRole('button', { name: 'Buka menu' }).click()
+  const searchMenu = page.getByRole('searchbox', { name: 'Cari menu' })
+  await searchMenu.fill('produk')
+  check((await page.locator('#menu-utama').getAttribute('role')) === 'dialog' && (await page.locator('#menu-utama').getAttribute('aria-modal')) === 'true' && (await page.locator('#menu-utama').evaluate(el => el.tagName)) === 'DIV', 'the open phone menu is a modal dialog on a div')
+  check(await page.locator('#menu-utama [data-nav-id="products"]').isVisible(), 'mobile menu filters by label')
+  check(!await page.locator('#menu-utama [data-nav-id="dashboard"]').count(), 'mobile menu hides nonmatches')
+  await page.keyboard.press('Escape')
+  check(await page.locator('#menu-utama [data-nav-id="dashboard"]').isVisible(), 'Escape clears the query')
+  await page.keyboard.press('Escape')
+  check(!await page.locator('#menu-utama').isVisible(), 'Escape closes the mobile drawer')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('button', { name: 'Ringkas menu' }).click()
+  check((await page.locator('aside').boundingBox())?.width === 64, 'compact sidebar is 64px wide')
+  await page.keyboard.press('Control+k')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Cari menu')
+  await page.getByRole('button', { name: 'Ringkas menu' }).click()
+  await page.getByRole('button', { name: 'Perluas menu' }).click()
+  check((await page.locator('aside').boundingBox())?.width === 256, 'expanded sidebar is 256px wide')
 
   // 6. Evidence for the reviewer: Produk at 1440, 768 and 375.
   if (process.env.A34C_RUN_DIR) {

@@ -16,7 +16,10 @@ const check = (ok: boolean, msg: string) => { if (!ok) throw new Error(msg) }
 const now = '2026-01-03T05:00:00Z'
 
 type Status = 'sent' | 'checked_in'
-interface Post { path: string; key: string | null; body: any }
+interface Post { path: string; key: string | null; body: {
+  warehouseId?: string; note?: string
+  lines: Array<{ productId?: string; variantSize?: string; qty?: number; reasonCode?: string; lineId?: string; goodQty?: number; damagedQty?: number; missingQty?: number }>
+} }
 
 const sentReturn = (status: Status) => ({
   id: RETURN_ID, number: 'RT-2026-00001', status, outletId: OUTLET, outletName: 'MV Outlet', warehouseId: WAREHOUSE, warehouseName: 'Gudang Pusat',
@@ -171,7 +174,13 @@ export const storeReturnFlow = async (page: ScenarioPage) => {
   check(await confirm.isEnabled(), 'a note enables the button')
   check(posts.length === 1, 'nothing is sent before the confirm')
   await confirm.click()
-  await page.getByText('Diterima gudang', { exact: true }).first().waitFor()
+  await page.getByText(/3 baik, 1 rusak, 1 hilang/).last().waitFor()
+  await page.getByRole('button', { name: 'Periksa lagi' }).click()
+  check(posts.length === 1 && await good.inputValue() === '3', 'review preserves counts and writes nothing')
+  await confirm.click()
+  await page.getByRole('button', { name: 'Catat penerimaan' }).click()
+  // The status chain includes future steps, even before check-in. Wait for the recorded receipt.
+  await page.getByText(/Diterima gudang: MV Admin/).waitFor()
   const checkIns = posts.filter((p) => p.path.endsWith('/check-in'))
   check(checkIns.length === 1 && !!checkIns[0].key, `exactly one keyed check-in, got ${JSON.stringify(checkIns)}`)
   const sent = checkIns[0].body

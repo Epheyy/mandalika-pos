@@ -13,6 +13,7 @@ import {
   normalize,
   rebaseOnFresh,
   resolveConflict,
+  taxRateError,
 } from './settingsDiff'
 
 const SERVER: AppSettings = {
@@ -308,4 +309,42 @@ describe('Saran stok settings', () => {
     const none = buildSaveBody(SERVER, base, base, []) as unknown as Record<string, unknown>
     for (const k of ['leadTimeDays', 'coverDays', 'safetyDays']) expect(none).not.toHaveProperty(k)
   })
+})
+
+describe('transaction settings', () => {
+  it('changes the POS rounding type and keeps unrelated legacy values from the latest GET', () => {
+    const base = normalize(SERVER)
+    const draft = edit(base, { roundingType: 'nearest_1000' })
+    const changes = diffSettings(base, draft)
+    expect(changes).toMatchObject([{ path: 'roundingType', from: 'Rp500 terdekat', to: 'Rp1.000 terdekat' }])
+    const fresh = edit(base, { roundingAmount: 500, roundingDirection: 'floor' })
+    expect(buildSaveBody(fresh, fresh, draft, changes)).toMatchObject({
+      roundingType: 'nearest_1000', roundingAmount: 500, roundingDirection: 'floor',
+    })
+    expect(findConflicts(base, edit(fresh, { roundingType: 'none' }), draft, changes)).toHaveLength(1)
+  })
+
+  it('keeps a cleared cancellation window visible through a settings refresh', () => {
+    const baseline = normalize(SERVER)
+    const draft = edit(baseline, { voidWindowDays: NaN })
+    expect(rebaseOnFresh({ baseline, draft }, edit(baseline, { voidWindowDays: 10 })).draft.voidWindowDays).toBeNaN()
+  })
+
+  it('distinguishes explicit zero from an empty tax rate and checks decimal precision', () => {
+    for (const rate of [0, 11.5, 999.9999]) expect(taxRateError(rate)).toBeNull()
+    for (const rate of [NaN, -1, 11.12345, 1000]) expect(taxRateError(rate)).toBeTruthy()
+  })
+})
+
+describe('Operasional draft across refreshes', () => {
+  it.each(['loginHistoryDays', 'deadStockDays', 'leadTimeDays', 'coverDays', 'safetyDays'] as const)(
+    'keeps a cleared %s distinct from its default until corrected or discarded', key => {
+      const baseline = normalize(SERVER)
+      const draft = { ...baseline, [key]: NaN }
+      const changes = diffSettings(baseline, draft)
+      expect(changes).toMatchObject([{ path: key, to: '-' }])
+      expect(dirtyMarkers(changes).tabs.has('operasional')).toBe(true)
+      expect(rebaseOnFresh({ baseline, draft }, baseline).draft[key]).toBeNaN()
+    },
+  )
 })

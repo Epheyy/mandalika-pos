@@ -10,23 +10,24 @@ interface RankedProduct {
 }
 
 interface ProductRankingProps {
+  wide?: boolean
   top: readonly RankedProduct[]
   bottom: readonly RankedProduct[]
 }
 
 const BUTTON_CLASS =
-  'mt-2 inline-flex min-h-6 items-center rounded text-sm font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong'
+  'mt-2 inline-flex min-h-9 max-lg:min-h-11 items-center rounded text-sm font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong'
 
 /** One ranking card: Teratas / Terbawah in a select, four rows, the rest behind a text button. The expanded state survives a switch. */
-export function ProductRanking({ top, bottom }: ProductRankingProps) {
+export function ProductRanking({ top, bottom, wide }: ProductRankingProps) {
   const [order, setOrder] = useState<RankOrder>('top')
   const [expanded, setExpanded] = useState(false)
   const view = rankingView(top, bottom, order, expanded)
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
+    <Card className={wide ? 'xl:col-span-2 p-5' : 'p-5'}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-black text-ink-900">Peringkat produk</h3>
+          <h2 className="text-base font-semibold tracking-tight text-ink-900">Peringkat produk</h2>
           <p className="text-xs text-ink-500">Unit terjual per varian</p>
         </div>
         <Select aria-label="Urutan peringkat" className="w-auto" value={order} onChange={(e) => setOrder(e.target.value as RankOrder)}>

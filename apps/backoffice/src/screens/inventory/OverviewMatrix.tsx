@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
-import { Package, Store, Warehouse as WarehouseIcon } from 'lucide-react'
+import { ArrowDown, Package } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
+import { Button } from '../../ui/Button'
+import { LocationLinks } from './LocationLinks'
 import { TableSkeleton } from '../../components/Skeleton'
 import { Card } from '../../ui/Card'
 import { DataTable } from '../../ui/DataTable'
@@ -31,20 +33,14 @@ const KIND_OPTIONS: { id: KindFilter; label: string }[] = [
   { id: 'semua', label: 'Semua' },
 ]
 
-function LocationIcon({ kind }: { kind: 'outlet' | 'warehouse' }) {
-  return kind === 'outlet' ? (
-    <Store className="w-3.5 h-3.5 text-gold-600 flex-shrink-0" aria-hidden="true" />
-  ) : (
-    <WarehouseIcon className="w-3.5 h-3.5 text-gold-600 flex-shrink-0" aria-hidden="true" />
-  )
-}
+const STOCK_OVERVIEW_SCHEMA = { ...OVERVIEW_SCHEMA, low: { key: 'par', default: false } }
 
 export function OverviewMatrix() {
   const q = usePolledQuery(() => api.getInventoryOverview(), [])
   const data = q.data
 
-  // Search, location type, page and page size are in the URL; so is the location opened from a column header.
-  const [state, setState] = useListState(OVERVIEW_SCHEMA)
+  // Search, location type, page and page size are in the URL; so is the location opened from the list of locations.
+  const [state, setState] = useListState(STOCK_OVERVIEW_SCHEMA)
   const search = state.q
   const kindFilter = kindFilterOf(state.jenis)
   const pageSize = overviewSizeOf(state.per)
@@ -65,7 +61,7 @@ export function OverviewMatrix() {
 
   const shownIds = useMemo(() => filteredLocations.map((l) => l.id), [filteredLocations])
 
-  const filteredRows = useMemo(() => {
+  const matches = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
     if (!q) return data.rows
@@ -77,29 +73,40 @@ export function OverviewMatrix() {
     )
   }, [data, search])
 
+  // Count variants once, even if several visible outlets are below their PAR.
+  const belowPar = useMemo(() => matches.filter(row => hasBelowPar(row, shownIds)), [matches, shownIds])
+  const onlyLow = kindFilter !== 'warehouse' && state.low
+  const filteredRows = onlyLow ? belowPar : matches
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize))
   // A page past the end (a stale link) shows the last one.
   const page = Math.min(overviewPageOf(state.hal), totalPages)
   const visibleRows = filteredRows.slice((page - 1) * pageSize, page * pageSize)
 
-  // Drill-in: one location's stock, opened from a column header. "Kembali" steps back to the matrix as it was.
+  // Drill-in: one location's stock, opened from the list of locations. "Kembali" steps back to the matrix as it was.
   if (picked && !data && q.loading) return <TableSkeleton />
+  const toMatrix = () => void backOrNavigate('#/inventori/stok', (path) => path[0] === 'inventori' && path[1] === 'stok' && locationFromPath(path, ['inventori', 'stok']) === null)
+  if (picked && !selectedLoc) return (
+    <div className="space-y-4">
+      <Button variant="secondary" onClick={toMatrix}>Kembali ke Ikhtisar</Button>
+      <p role="alert">{q.error ? 'Stok lokasi gagal dimuat.' : 'Lokasi tidak tersedia dalam cakupan Anda.'}</p>
+      {q.error && <Button onClick={() => void q.refetch()}>Coba lagi</Button>}
+    </div>
+  )
   if (selectedLoc) {
-    const toMatrix = () => void backOrNavigate('#/inventori/stok', (path) => path[0] === 'inventori' && path[1] === 'stok' && locationFromPath(path, ['inventori', 'stok']) === null)
     return <LocationStockView key={selectedLoc.id} location={selectedLoc} onBack={toMatrix} />
   }
 
-  const handleKindChange = (k: KindFilter) => setState({ jenis: kindFilterCode(k), hal: 1 })
+  const handleKindChange = (k: KindFilter) => setState({ jenis: kindFilterCode(k), low: k !== 'warehouse' && onlyLow, hal: 1 })
 
   const handleSearch = (v: string) => setState({ q: v, hal: 1 }, { replace: true })
 
   const handlePageSizeChange = (s: number) => setState({ per: s, hal: 1 })
 
   return (
-    <div className="space-y-3">
+    <div className="inventory-matrix space-y-4">
       <FilterBar
-        onReset={() => setState({ q: '', jenis: 'outlet', hal: 1 })}
-        activeCount={[search !== '', kindFilter !== 'outlet'].filter(Boolean).length}
+        onReset={() => setState({ q: '', jenis: 'outlet', low: false, hal: 1 })}
+        activeCount={[search !== '', kindFilter !== 'outlet', onlyLow].filter(Boolean).length}
       >
         <FilterBar.Select
           labelPosition="above"
@@ -108,27 +115,16 @@ export function OverviewMatrix() {
           onChange={(k) => handleKindChange(k as KindFilter)}
           options={KIND_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
         />
-        <FilterBar.Search labelPosition="above" label="Cari produk" placeholder="Nama produk atau varian" value={search} onChange={handleSearch} />
+        <FilterBar.Search labelPosition="above" label="Cari produk" placeholder="Nama produk, varian, atau SKU" value={search} onChange={handleSearch} />
+        {kindFilter !== 'warehouse' && (
+          <label className="inventory-par flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={onlyLow} onChange={e => setState({ low: e.target.checked, hal: 1 })} />
+            Di bawah PAR{data && ` (${belowPar.length})`}
+          </label>
+        )}
       </FilterBar>
 
-      {filteredLocations.length > 0 && (
-        // The only way into one location's stock (PAR/Maks, stok mati, print sheet): navigation, so it sits apart from the filters.
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby="buka-lokasi-label">
-          <span id="buka-lokasi-label" className="text-[13px] font-bold text-ink-700">Buka lokasi:</span>
-          {filteredLocations.map((loc) => (
-            <button
-              type="button"
-              key={loc.id}
-              onClick={() => void navigate(locationHash(['inventori', 'stok'], { kind: loc.kind, id: loc.id }))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong"
-              title={`Lihat stok ${loc.name}`}
-            >
-              <LocationIcon kind={loc.kind} />
-              {loc.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <LocationLinks locations={filteredLocations} onOpen={loc => void navigate(locationHash(['inventori', 'stok'], loc))} />
 
       {data && (data.rows.length === 0 || filteredLocations.length === 0) ? (
         <Card className="overflow-clip">
@@ -140,8 +136,10 @@ export function OverviewMatrix() {
           title="Stok produk per lokasi"
           titleCount={data ? filteredRows.length : undefined}
           titleActions={
-            data && filteredRows.some((r) => hasBelowPar(r, shownIds)) ? (
-              <span className="text-[13px] text-ink-700">Merah = di bawah PAR</span>
+            belowPar.length > 0 ? (
+              <span className="inline-flex items-center gap-1 text-[13px] text-ink-700">
+                <ArrowDown size={15} className="text-danger" aria-hidden="true" /> Stok di bawah PAR
+              </span>
             ) : undefined
           }
           rowHeight={52}
@@ -151,7 +149,7 @@ export function OverviewMatrix() {
           loading={q.loading && !data}
           error={q.error ? `Stok produk gagal dimuat: ${q.error}` : null}
           onRetry={() => void q.refetch()}
-          empty={<EmptyState icon={<Package />} title="Tidak ada produk yang cocok" />}
+          empty={<EmptyState icon={<Package />} title={onlyLow ? 'Tidak ada varian di bawah PAR untuk filter ini' : 'Tidak ada produk yang cocok'} />}
           footer={
             data && filteredRows.length > 0 ? (
               <Pagination

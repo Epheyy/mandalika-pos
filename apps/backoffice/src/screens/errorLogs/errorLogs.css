@@ -1,0 +1,171 @@
+.error-logs {
+  --log-control: 2.5rem;
+  color: var(--foreground);
+  font-size: .875rem;
+}
+.error-logs h1 { color: var(--primary); }
+.error-logs :is(button, select, input[type=date], summary) { min-height: var(--log-control); }
+.error-logs [role=tab]:focus-visible { outline-offset: -3px; }
+.error-log-filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.5fr) repeat(2, minmax(10.5rem, 1fr)) minmax(max-content, 1fr);
+  align-items: end;
+  gap: 1rem;
+}
+.error-log-actions { display: flex; align-items: start; flex-wrap: wrap; gap: .75rem; }
+.error-log-picker, .error-logs .error-log-toggle, .error-log-active { display: none; }
+.error-log-filters > div { min-width: 0; }
+.error-log-filters label { font-size: .875rem; }
+.error-logs :is(select, input[type=date]) {
+  font: inherit;
+  min-width: 0;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+}
+.error-logs input[aria-invalid=true] { border-color: var(--color-danger); }
+.error-log-tools { display: flex; justify-content: flex-end; gap: .5rem; }
+.error-logs fieldset { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); border: 0; box-shadow: none; }
+.error-logs fieldset { max-height: 60dvh; overflow-y: auto; }
+.error-logs fieldset label { min-height: var(--log-control); font-size: .875rem; font-weight: 400; }
+.error-logs fieldset input { width: 1.125rem; height: 1.125rem; accent-color: var(--primary); }
+.error-logs table th { font-size: .75rem; font-weight: 600; }
+.error-logs td[data-col-label] { white-space: normal; overflow-wrap: anywhere; }
+.error-logs td[data-col-label="Pesan"] { width: 30%; }
+.error-logs td[data-col-label="Sumber"] { white-space: nowrap; }
+.error-logs td[data-col-label="Tercatat (WIB)"] { width: 9rem; }
+.error-logs time { font-variant-numeric: tabular-nums; }
+.error-logs td button:hover { text-decoration: underline; }
+.error-log-message { color: var(--primary); font-weight: 600; }
+.error-log-pages nav { flex-wrap: wrap; }
+
+.error-log-detail {
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.error-log-detail > :not(:first-child) { border-top: 1px solid var(--border); padding-top: 1.25rem; }
+.error-log-detail h3 { font-size: 1rem; font-weight: 600; }
+.error-log-detail > section:first-child h3 { font-size: 1.125rem; margin-block: .75rem .25rem; }
+.error-log-source { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
+.error-log-detail :is(dt, p, time), .error-log-source > span:last-child:not(:first-child) { color: var(--muted-foreground); }
+.error-log-detail dl { display: grid; gap: 1.125rem; }
+.error-log-detail > dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.error-log-detail dd { margin-top: .25rem; font-weight: 500; }
+.error-log-detail ol { margin-top: .875rem; }
+.error-log-detail li {
+  position: relative;
+  padding: 0 0 1rem 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(10.5rem, auto) 1fr;
+  gap: .75rem;
+}
+.error-log-detail li:last-child { padding-bottom: 0; }
+.error-log-detail li::before {
+  content: "";
+  position: absolute;
+  top: .4rem;
+  left: .125rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.error-log-detail li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: .375rem;
+  top: .9rem;
+  bottom: -.4rem;
+  border-left: 1px solid var(--border);
+}
+.error-log-detail > details { padding-top: .625rem; }
+.error-log-detail summary { font-weight: 600; cursor: pointer; padding-block: .625rem; }
+.error-log-detail details dl { margin-top: .75rem; grid-template-columns: minmax(0, 1fr); }
+.error-log-detail pre {
+  padding: .875rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: .8125rem;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 76rem) {
+  .error-log-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .error-log-tools { grid-column: 1 / -1; }
+  .error-logs table :is(th, td) { padding-inline: .625rem; }
+}
+@media (max-width: 68rem) {
+  .error-logs table, .error-logs tbody { display: block; }
+  .error-logs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .error-logs tbody tr:has([data-col-label]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .25rem .75rem;
+    padding: .75rem 1rem 1rem;
+  }
+  .error-logs table td[data-col-label] {
+    display: block;
+    grid-column: 1 / -1;
+    width: auto;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    min-width: 0;
+  }
+  .error-logs table td[data-col-label="Pesan"] { grid-column: 1; }
+  .error-logs table td[data-col-label="Sumber"] { grid-column: 2; }
+  .error-logs td[data-col-label]:not([data-col-label="Pesan"], [data-col-label="Sumber"])::before {
+    content: attr(data-col-label);
+    display: inline-block;
+    width: 8rem;
+    color: var(--muted-foreground);
+  }
+}
+@media (max-width: 48rem) {
+  .error-logs { --log-control: 2.75rem; padding: 1rem; }
+  .error-logs button[aria-label="Tutup"], .error-log-pages button { min-width: var(--log-control); }
+  .error-log-filters { gap: .75rem; }
+  .error-log-filters input[type=date]::-webkit-calendar-picker-indicator {
+    width: 1rem;
+    height: 1rem;
+    padding: .875rem;
+    margin-inline: -.75rem -.875rem;
+    cursor: pointer;
+  }
+  .error-log-actions > div { align-items: flex-start; }
+  .error-log-actions button[aria-label=Unduh] + div { position: static; box-shadow: none; }
+  .error-log-actions p[role=alert] { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+  .error-log-tools { justify-content: space-between; }
+  .error-logs button[aria-label="Muat ulang daftar kesalahan"] { margin-left: auto; }
+}
+@media (max-width: 36rem) {
+  .error-logs [role=tablist] { display: none; }
+  .error-logs .error-log-toggle { display: inline-flex; }
+  .error-log-picker, .error-log-active { display: block; }
+  .error-log-active { color: var(--muted-foreground); overflow-wrap: anywhere; }
+  .error-log-filters[data-expanded=false] { display: none; }
+  .error-log-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .error-log-filters :is(input, select) { padding-inline: .5rem; }
+  .error-logs .bo-docked [role=dialog] > div { padding-inline: 1rem; }
+  .error-log-detail li { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
+  .error-log-detail > dl { gap: .875rem; }
+  .error-logs td[data-col-label]:not([data-col-label="Pesan"], [data-col-label="Sumber"]) {
+    display: grid;
+    grid-template-columns: 7.75rem minmax(0, 1fr);
+    gap: .125rem;
+  }
+  .error-log-pages nav > :is(span, button[aria-label^="Halaman "]:not([aria-current])) { display: none; }
+
+}
+@media (max-width: 30rem) {
+  .error-log-filters > div:has(select) { grid-column: 1 / -1; }
+}
+@media (max-width: 23rem) {
+  .error-log-filters { grid-template-columns: minmax(0, 1fr); }
+  .error-log-tools { flex-wrap: wrap; }
+  .error-logs table td[data-col-label="Pesan"] { grid-column: 1 / -1; }
+  .error-logs table td[data-col-label="Sumber"] { grid-column: 1 / -1; grid-row: 1; }
+}

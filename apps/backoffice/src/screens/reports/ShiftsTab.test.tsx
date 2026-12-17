@@ -9,7 +9,7 @@ import { ShiftsTab } from './ShiftsTab'
 
 const outlets = [{ id: 'o1', name: 'Outlet Satu' }, { id: 'o2', name: 'Outlet Dua' }] as Outlet[]
 const tab = (outletId: string | null, activeOutletId: string | null, list: Outlet[] = outlets) =>
-  renderToStaticMarkup(<ShiftsTab dateFrom="2026-11-01" dateTo="2026-11-30" outletId={outletId} activeOutletId={activeOutletId} outlets={list} />)
+  renderToStaticMarkup(<ShiftsTab today="2026-11-30" canViewOrders dateFrom="2026-11-01" dateTo="2026-11-30" outletId={outletId} activeOutletId={activeOutletId} outlets={list} />)
 
 describe('ShiftsTab export summary', () => {
   it('names the active outlet when the raw choice is empty (Manajer with no choice)', () => {

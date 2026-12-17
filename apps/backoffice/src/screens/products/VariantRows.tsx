@@ -37,22 +37,22 @@ export function VariantRows({
   const shownSize = (v: ProductVariant) => (single ? variantLabel(v.size) : v.size)
   return (
     <div>
-      <label htmlFor={FIELD_ID.size(0)} className="block mb-3 text-xs font-black text-ink-700 uppercase tracking-widest">Varian *</label>
+      <h3 className="mb-3">Varian *</h3>
       {!editing && (
-        <p className="text-[11px] text-ink-700 mb-2 -mt-1 flex items-center gap-1">
+        <p className="text-xs text-ink-700 mb-2 -mt-1 flex items-center gap-1">
           <Store className="w-3 h-3" /> Harga dasar di sini. Stok diatur di menu Inventori.
         </p>
       )}
       {single && (
-        <p className="text-[11px] text-ink-700 mb-2 -mt-1">
+        <p className="text-xs text-ink-700 mb-2 -mt-1">
           Produk tanpa varian (mis. tas, merchandise): kosongkan Ukuran, produk dijual per satuan.
         </p>
       )}
-      <div className="grid grid-cols-12 gap-2 px-1 mb-1">
-        <span className="col-span-3 text-[11px] font-bold text-ink-700">Ukuran</span>
-        <span className="col-span-2 text-[11px] font-bold text-ink-700">SKU</span>
-        <span className="col-span-2 text-[11px] font-bold text-ink-700">Barcode</span>
-        <span className="col-span-3 text-[11px] font-bold text-ink-700">Harga dasar</span>
+      <div className="variant-grid variant-head mb-1" aria-hidden="true">
+        <span className="col-span-3 text-xs font-bold text-ink-700">Ukuran</span>
+        <span className="col-span-2 text-xs font-bold text-ink-700">SKU</span>
+        <span className="col-span-2 text-xs font-bold text-ink-700">Barcode</span>
+        <span className="col-span-3 text-xs font-bold text-ink-700">Harga dasar</span>
         <span className="col-span-2" />
       </div>
       <div className="space-y-2">
@@ -64,35 +64,44 @@ export function VariantRows({
           ] as const
           const rowErrors = [FIELD_ID.size(i), FIELD_ID.sku(i), FIELD_ID.price(i)].map((id) => errors[id]).filter((m): m is string => !!m)
           const textInput = ({ k, id, span, ph, label, value }: (typeof textFields)[number]) => (
-            <input key={k} id={id} type="text" value={value} onChange={(e) => onUpdVariant(i, k, e.target.value)} placeholder={ph} aria-label={label}
-              aria-invalid={errors[id] ? true : undefined}
-              disabled={locked} title={v.erpSlug ? 'Dikelola ERP' : undefined}
-              className={cn(fieldClass, span, locked && ERP_LOCKED, errors[id] && INVALID)} />
+            <label key={k} className={span}>
+              <span className="variant-label">{k === 'size' ? 'Ukuran' : 'SKU'}</span>
+              <input id={id} type="text" value={value} onChange={(e) => onUpdVariant(i, k, e.target.value)} placeholder={ph} aria-label={label}
+                aria-invalid={errors[id] ? true : undefined}
+                disabled={locked} title={v.erpSlug ? 'Dikelola ERP' : undefined}
+                className={cn(fieldClass, locked && ERP_LOCKED, errors[id] && INVALID)} />
+            </label>
           )
           return (
-            <div key={v.id ?? `new-${i}`} className="grid grid-cols-12 gap-2 items-center">
+            <div key={v.id ?? `new-${i}`} className="variant-grid variant-item items-center">
               {textInput(textFields[0])}
               {textInput(textFields[1])}
-              <input
-                type="text"
-                value={v.barcode ?? ''}
-                onChange={(e) => onUpdVariant(i, 'barcode', e.target.value)}
-                placeholder={v.sku.trim() || '= SKU'}
-                aria-label="Barcode varian"
-                title="Kosongkan untuk memakai SKU sebagai barcode"
-                disabled={catalogueLocked}
-                className={cn(fieldClass, 'col-span-2', catalogueLocked && ERP_LOCKED)}
-              />
-              <MoneyField
-                id={FIELD_ID.price(i)}
-                raw={v.price === 0 ? '' : String(v.price)}
-                onRawChange={(raw) => onUpdVariant(i, 'price', raw)}
-                label="Harga dasar varian"
-                placeholder="Rp 150.000"
-                invalid={!!errors[FIELD_ID.price(i)]}
-                disabled={catalogueLocked}
-                className={cn('col-span-3', catalogueLocked && ERP_LOCKED, errors[FIELD_ID.price(i)] && INVALID)}
-              />
+              <label className="col-span-2">
+                <span className="variant-label">Barcode</span>
+                <input
+                  type="text"
+                  value={v.barcode ?? ''}
+                  onChange={(e) => onUpdVariant(i, 'barcode', e.target.value)}
+                  placeholder={v.sku.trim() || '= SKU'}
+                  aria-label="Barcode varian"
+                  title="Kosongkan untuk memakai SKU sebagai barcode"
+                  disabled={catalogueLocked}
+                  className={cn(fieldClass, catalogueLocked && ERP_LOCKED)}
+                />
+              </label>
+              <label className="col-span-3">
+                <span className="variant-label">Harga dasar</span>
+                <MoneyField
+                  id={FIELD_ID.price(i)}
+                  raw={v.price === 0 ? '' : String(v.price)}
+                  onRawChange={(raw) => onUpdVariant(i, 'price', raw)}
+                  label="Harga dasar varian"
+                  placeholder="Rp 150.000"
+                  invalid={!!errors[FIELD_ID.price(i)]}
+                  disabled={catalogueLocked}
+                  className={cn(catalogueLocked && ERP_LOCKED, errors[FIELD_ID.price(i)] && INVALID)}
+                />
+              </label>
               <div className="col-span-2 flex items-center justify-end gap-0.5">
                 {recipesEnabled && (
                   <IconButton
@@ -105,7 +114,7 @@ export function VariantRows({
                   </IconButton>
                 )}
                 {v.erpSlug ? (
-                  <span title="Varian dari ERP tidak bisa dihapus" className="px-1.5 py-0.5 text-[11px] font-bold rounded bg-paper-1 text-ink-700">
+                  <span title="Varian dari ERP tidak bisa dihapus" className="px-1.5 py-0.5 text-xs font-bold rounded bg-paper-1 text-ink-700">
                     ERP<span className="sr-only"> (varian dari ERP, tidak bisa dihapus)</span>
                   </span>
                 ) : catalogueLocked ? null : (
@@ -115,10 +124,10 @@ export function VariantRows({
                 )}
               </div>
               {rowErrors.length > 0 && (
-                <p className="col-span-12 text-[11px] text-danger -mt-1 px-1">{[...new Set(rowErrors)].join('. ')}</p>
+                <p className="col-span-12 text-xs text-danger -mt-1 px-1">{[...new Set(rowErrors)].join('. ')}</p>
               )}
               {v.erpSlug && v.isActive === false && (
-                <p className="col-span-12 text-[11px] font-bold text-warn-strong -mt-1 px-1">Nonaktif (ERP)</p>
+                <p className="col-span-12 text-xs font-bold text-warn-strong -mt-1 px-1">Nonaktif (ERP)</p>
               )}
             </div>
           )

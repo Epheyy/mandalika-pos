@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { Outlet, SyncReviewItem, SyncReviewItemList } from '@mandalika/api'
+import type { Outlet, SyncReviewItem, SyncReviewItemList, SyncReviewResolution } from '@mandalika/api'
 import { ClipboardCheck } from 'lucide-react'
 import { api } from '../../api'
 import { usePolledQuery } from '../../hooks/usePolledQuery'
-import { TableSkeleton } from '../../components/Skeleton'
-import { Card } from '../../ui/Card'
-import { ListTitle } from '../../ui/ListTitle'
+import { Button } from '../../ui/Button'
+import { DataTable, type Column } from '../../ui/DataTable'
+import { ReviewQueueFilters } from '../ReviewQueueFilters'
+import './syncReview.css'
 import { MessageStrip } from '../../ui/MessageStrip'
-import { countLabel, formatCount } from '../../lib/countLabel'
+import { formatCount } from '../../lib/countLabel'
 import { useLastKnown } from '../../lib/useLastKnown'
 
 import { EmptyState } from '../../ui/EmptyState'
@@ -19,7 +20,6 @@ import { routeById, tabsOf } from '../../lib/router/routes'
 import { slugForTab } from '../../lib/router/tabs'
 import { useScreenTabs } from '../../lib/router/useScreenTabs'
 import { useListState, type ListSchema } from '../../lib/router/useListState'
-import { FilterBar } from '../../ui/FilterBar'
 import { Pagination } from '../../ui/Pagination'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { REASON_FILTERS, fmtWib, isStale, outletOf, reasonFilterOf, reasonLabel, shouldStepBack, typeLabel } from './reviewLabels'
@@ -35,7 +35,7 @@ interface ReviewListState {
   [key: string]: string | number
 }
 
-// Terbuka / Selesai live in the path, and a tab switch drops the query, so these filters belong to one tab.
+// Status is a path segment. Outlet, reason and page size follow the user across tabs.
 const LIST_SCHEMA: ListSchema<ReviewListState> = {
   outlet: { key: 'outlet', default: '' },
   alasan: { key: 'alasan', default: '' },
@@ -53,19 +53,19 @@ export default function SyncReview() {
   const outletId = outletOf(state.outlet)
   const reviewCode = reasonFilterOf(state.alasan)
   const pageSize = PAGE_SIZES.includes(state.per) ? state.per : LIST_SCHEMA.per.default
-  const page = Math.max(1, Math.floor(state.hal))
+  const page = Number.isSafeInteger(state.hal) && state.hal > 0 ? state.hal : 1
+  const [notice, setNotice] = useState<{ result: SyncReviewResolution; different: boolean } | null>(null)
   // Switching Terbuka/Selesai keeps the outlet and reason filters but starts again on page 1.
   const setStatus = (next: Status) => {
     const slug = slugForTab(tabsOf<Status>('syncReview'), next)
     if (slug === undefined) return
-    void navigate(buildHash([routeById('syncReview')?.path ?? 'tinjauan-sinkron', slug], { outlet: outletId, alasan: reviewCode }))
+    void navigate(buildHash([routeById('syncReview')?.path ?? 'tinjauan-sinkron', slug], { outlet: outletId, alasan: reviewCode, per: pageSize === 25 ? undefined : pageSize }))
   }
-  // The opened row remembers which list it came from, so Back/Forward between Terbuka and Selesai never shows it on the other.
-  const [opened, setOpened] = useState<{ item: SyncReviewItem; status: Status } | null>(null)
-  // Back/Forward to the other list drops the open row (reset during render, no effect needed).
-  if (opened && opened.status !== status) setOpened(null)
-  const selected = opened?.item ?? null
-  const setSelected = (item: SyncReviewItem | null) => setOpened(item ? { item, status } : null)
+  // A detail belongs to its original page, including browser Back/Forward.
+  const scope = [status, outletId, reviewCode, page, pageSize].join('|')
+  const [opened, setOpened] = useState<{ item: SyncReviewItem; scope: string } | null>(null)
+  if (opened && opened.scope !== scope) setOpened(null)
+  const selected = opened?.item
 
   const q = usePolledQuery<SyncReviewItemList>(
     () => api.listSyncReviewItems({ status, page, limit: pageSize, outletId, reviewCode }),
@@ -83,73 +83,104 @@ export default function SyncReview() {
 
   // Resolving the last row on a later page (here or by another user) leaves it empty.
   useEffect(() => {
-    if (shouldStepBack({ loading: q.loading || q.data?.meta?.page !== page, error: q.error, rowCount: rows.length, page })) setState({ hal: page - 1 }, { replace: true })
-  }, [q.loading, q.error, q.data, rows.length, page, setState])
+    if (!selected && shouldStepBack({ loading: q.loading || q.data?.meta?.page !== page, error: q.error, rowCount: rows.length, page })) setState({ hal: page - 1 }, { replace: true })
+  }, [q.loading, q.error, q.data, rows.length, page, setState, selected])
+
+  const resolved = status === 'resolved'
+  const filterActive = !!outletId || !!reviewCode
+  const outlets = [{ value: '', label: 'Semua outlet' }, ...(outletsQ.data ?? []).map(o => ({ value: o.id, label: o.name }))]
+  if (outletId && !outlets.some(o => o.value === outletId)) outlets.push({ value: outletId, label: 'Outlet terpilih' })
+  const current = selected && rows.find(row => row.idempotencyKey === selected.idempotencyKey)
+  const title = resolved ? 'Item selesai' : 'Item terbuka'
 
   return (
-    <div className="p-6 space-y-5">
-      <PageHeader title="Tinjauan Sinkron" meta={openCount === undefined ? undefined : countLabel(openCount, 'item terbuka')}
-        tabs={
-          <Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={(v) => setStatus(v)}
-            tabs={[{ id: 'open', label: openCount === undefined ? 'Terbuka' : `Terbuka (${formatCount(openCount)})` }, { id: 'resolved', label: 'Selesai' }]} />
-        } />
+    <div className="bo-worklist review-queue sync-review p-4 space-y-5">
+      <PageHeader title="Tinjauan Sinkron"
+        tabs={<Tabs<Status> variant="underline" label="Status tinjauan" value={status} onChange={setStatus}
+          tabs={[{ id: 'open', label: openCount === undefined ? 'Terbuka' : `Terbuka (${formatCount(openCount)})` }, { id: 'resolved', label: 'Selesai' }]} />}
+      />
+      {notice && (
+        <MessageStrip tone={notice.different ? 'warning' : 'success'} onClose={() => setNotice(null)}>
+          {notice.different ? 'Item sudah diselesaikan sebelumnya. Catatan pertama tetap digunakan.' : 'Item ditandai selesai.'}
+          {' '}{notice.result.resolvedByName || '—'} · {fmtWib(notice.result.resolvedAt)} WIB
+          {notice.different && <p className="mt-1 whitespace-pre-wrap">{notice.result.note}</p>}
+        </MessageStrip>
+      )}
       <MessageStrip tone="info">
-        Item sinkron yang ditolak server dari semua tablet. Perbaiki secara manual bila perlu, lalu tandai selesai.
-        {(outletId || reviewCode) && <> Angka di tab Terbuka menghitung semua item, tanpa filter.</>}
+        {resolved ? 'Buka item untuk melihat catatan penyelesaian dan petugas yang meninjaunya.'
+          : 'Periksa item yang ditolak server. Lakukan perbaikan yang diperlukan sebelum menandai item selesai.'}
+        {filterActive && ' Angka di tab Terbuka mencakup semua outlet dan alasan.'}
       </MessageStrip>
-      <FilterBar
-        onReset={() => setState({ outlet: '', alasan: '', hal: 1 })}
-        activeCount={(outletId ? 1 : 0) + (reviewCode ? 1 : 0)}
-      >
-        <FilterBar.Select labelPosition="above" label="Outlet" value={outletId} onChange={(v) => setState({ outlet: v, hal: 1 })}
-          options={[{ value: '', label: 'Semua outlet' }, ...(outletsQ.data ?? []).map((o) => ({ value: o.id, label: o.name }))]} />
-        <FilterBar.Select labelPosition="above" label="Alasan" value={reviewCode} onChange={(v) => setState({ alasan: v, hal: 1 })}
-          options={REASON_FILTERS.map((r) => ({ value: r.id, label: r.label }))} />
-      </FilterBar>
-      {q.error && <p role="alert" className="text-sm text-danger">{q.error}</p>}
-      <Card className="overflow-clip">
-        <ListTitle title={status === 'open' ? 'Item terbuka' : 'Item selesai'} count={shownTotal} className="border-b border-paper-2" />
-        {q.loading && rows.length === 0 ? (
-          <TableSkeleton />
-        ) : rows.length === 0 ? (
-          q.error ? null : <EmptyState icon={<ClipboardCheck />} title={status === 'open' ? 'Tidak ada item terbuka' : 'Belum ada item selesai'}
-            subtitle={status === 'open' ? 'Item yang ditolak server dari tablet akan muncul di sini.' : 'Item yang sudah ditandai selesai akan muncul di sini.'} />
-        ) : (
-          <ul className="divide-y divide-paper-2">
-            {rows.map((it) => <ReviewListRow key={it.idempotencyKey} item={it} onOpen={() => setSelected(it)} />)}
-          </ul>
-        )}
-      </Card>
-      <Pagination page={page} totalPages={totalPages} total={total} onChange={(p) => setState({ hal: p })}
-        pageSize={pageSize} onPageSizeChange={(s) => setState({ per: s, hal: 1 })} />
-      <SyncReviewDetail item={selected} onClose={() => setSelected(null)}
-        onResolved={() => { setSelected(null); void q.refetch() }} />
+      {outletsQ.error && <MessageStrip tone="error">
+        Daftar outlet gagal dimuat. <Button variant="secondary" onClick={() => void outletsQ.refetch()}>Coba lagi</Button>
+      </MessageStrip>}
+      <ReviewQueueFilters key={scope} title="Filter tinjauan" outlet={outletId} outlets={outlets}
+        label="Alasan" value={reviewCode} options={REASONS} onApply={(outlet, alasan) => setState({ outlet, alasan, hal: 1 })} />
+      <DataTable caption={title} title={title} titleCount={shownTotal}
+        titleActions={<span className="text-xs text-ink-700">{resolved ? 'Terbaru dahulu' : 'Terlama dahulu'} · WIB</span>}
+        columns={resolved ? RESOLVED_COLUMNS : OPEN_COLUMNS} rows={rows} rowKey={it => it.idempotencyKey}
+        loading={q.loading} error={q.error ? 'Daftar tinjauan gagal dimuat.' : null} onRetry={() => void q.refetch()}
+        onRowClick={item => { setNotice(null); setOpened({ item, scope }) }} selectedKey={selected?.idempotencyKey}
+        empty={<EmptyState icon={<ClipboardCheck />}
+          title={filterActive ? 'Tidak ada item yang cocok dengan filter' : resolved ? 'Belum ada item selesai' : 'Tidak ada item terbuka'}
+          subtitle={filterActive ? 'Ganti outlet atau alasan untuk melihat item lain.' : resolved
+            ? 'Item yang sudah ditandai selesai akan muncul di sini.' : 'Item yang ditolak server dari tablet akan muncul di sini.'}
+          action={filterActive ? <Button variant="secondary" onClick={() => setState({ outlet: '', alasan: '', hal: 1 })}>Atur ulang filter</Button> : undefined} />}
+        footer={<Pagination page={page} totalPages={totalPages} total={total} onChange={hal => setState({ hal })}
+          pageSize={pageSize} pageSizes={PAGE_SIZES} onPageSizeChange={per => setState({ per, hal: 1 })} />}
+      />
+      {selected && <SyncReviewDetail key={selected.idempotencyKey} item={selected} current={current}
+        loadError={!!q.error} onRetry={() => void q.refetch()} onClose={() => setOpened(null)}
+        onResolved={(result, note) => {
+          setNotice({ result, different: result.note !== note })
+          setOpened(null)
+          void q.refetch()
+        }} />}
     </div>
   )
 }
 
-function ReviewListRow({ item, onOpen }: { item: SyncReviewItem; onOpen: () => void }) {
-  const movedFrom = item.capturedOutletName && item.capturedOutletId !== item.outletId ? item.capturedOutletName : null
-  return (
-    <li>
-      <button type="button" onClick={onOpen} className="w-full text-left px-5 py-4 hover:bg-paper-1 focus-visible:bg-paper-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-bold text-ink-900 text-sm">
-            {typeLabel(item.type)} · <span className="font-normal text-ink-700">{reasonLabel(item.reviewCode)}</span>
-          </p>
-          {!item.resolvedAt && <StatusBadge tone="warn" label="Perlu Ditinjau" />}
-        </div>
-        <p className="text-xs text-ink-700">
-          {item.outletName}{movedFrom ? ` (dibuat di ${movedFrom})` : ''}
-          {item.ownerName ? ` · ${item.ownerName}` : ''}
-          {' · '}{fmtWib(item.clientCreatedAt)} (menurut tablet)
-        </p>
-        {item.resolvedAt ? (
-          <p className="text-xs text-ok">Selesai oleh {item.resolvedByName ?? '—'} · {fmtWib(item.resolvedAt)} · {item.resolutionNote}</p>
-        ) : isStale(item.lastReportedAt) ? (
-          <p className="text-xs text-warn-strong">tablet belum terhubung sejak {fmtWib(item.lastReportedAt)}</p>
-        ) : null}
-      </button>
-    </li>
-  )
-}
+const REASONS = REASON_FILTERS.map(r => ({ value: r.id, label: r.label }))
+
+const COMMON: Column<SyncReviewItem>[] = [
+  { id: 'type', header: 'Aktivitas', cell: it => {
+    const reference = it.payload?.orderNumber ?? it.payload?.transferId
+    return (
+      <span className="block font-semibold text-brand-strong">
+        {typeLabel(it.type)}
+        {typeof reference === 'string' && <span className="block text-xs font-normal text-ink-700">{reference}</span>}
+      </span>
+    )
+  } },
+  { id: 'outlet', header: 'Outlet', cell: it => (
+    <>{it.outletName}
+      {it.capturedOutletName && it.capturedOutletId !== it.outletId &&
+        <span className="block text-xs text-ink-700">Dibuat di {it.capturedOutletName}</span>}
+    </>
+  ) },
+  { id: 'reason', header: 'Alasan', cell: it => (
+    <div className="space-y-1">
+      <p>{reasonLabel(it.reviewCode)}</p>
+      {it.appliedOnServer && <StatusBadge tone="ok" label="Sudah masuk ke server" />}
+    </div>
+  ) },
+]
+
+const OPEN_COLUMNS: Column<SyncReviewItem>[] = [
+  ...COMMON,
+  { id: 'owner', header: 'Kasir', cell: it => it.ownerName || '—' },
+  { id: 'created', header: 'Dibuat di tablet', align: 'right', cell: it => fmtWib(it.clientCreatedAt) },
+  { id: 'last', header: 'Laporan terakhir', align: 'right', cell: it => (
+    <div className="space-y-1">
+      <p>{fmtWib(it.lastReportedAt)}</p>
+      {isStale(it.lastReportedAt) && <StatusBadge tone="warn" label="Lebih dari 3 hari" />}
+    </div>
+  ) },
+]
+
+const RESOLVED_COLUMNS: Column<SyncReviewItem>[] = [
+  ...COMMON,
+  { id: 'by', header: 'Diselesaikan oleh', cell: it => it.resolvedByName || '—' },
+  { id: 'note', header: 'Catatan', cell: it => <span className="line-clamp-2">{it.resolutionNote || '—'}</span> },
+  { id: 'time', header: 'Selesai pada', align: 'right', cell: it => fmtWib(it.resolvedAt) },
+]

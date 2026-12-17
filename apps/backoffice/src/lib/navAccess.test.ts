@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCheckInReturns, canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny } from './navAccess'
+import { canCheckInReturns, canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny, opnameIngredientsOffered } from './navAccess'
 
 describe('canVoidAny', () => {
   it('lets the admin and a user holding void_any void; nobody else', () => {
@@ -109,5 +109,13 @@ describe('Retur ke Gudang access', () => {
     expect(canCheckInReturns({ role: 'manager', allOutlets: false, outletIds: ['o1'] })).toBe(false)
     expect(canCheckInReturns({ role: 'cashier', allOutlets: true })).toBe(false)
     expect(canCheckInReturns(null)).toBe(false)
+  })
+})
+
+describe('opnameIngredientsOffered', () => {
+  it('offers Opname > Bahan only when the recipe module is on and the person may read ingredients (manage_inventory)', () => {
+    expect(opnameIngredientsOffered(true, true)).toBe(true)
+    expect(opnameIngredientsOffered(true, false)).toBe(false) // a stock-count-only SPV would get an error there
+    expect(opnameIngredientsOffered(false, true)).toBe(false)
   })
 })

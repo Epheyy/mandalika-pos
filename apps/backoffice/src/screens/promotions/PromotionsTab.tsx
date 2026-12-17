@@ -7,7 +7,6 @@ import { useLastKnown } from '../../lib/useLastKnown'
 import { buildExportName, exportToCSV, exportToXLSX } from '../../lib/csvUtils'
 import { Button } from '../../ui/Button'
 import { ExportButton, type ExportFormat } from '../../ui/ExportButton'
-import { MessageStrip } from '../../ui/MessageStrip'
 import { PageHeader } from '../../ui/PageHeader'
 import { Pagination } from '../../ui/Pagination'
 import { useToast } from '../../ui/Toast'
@@ -70,9 +69,10 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
       toast({ message: `Promosi ${p.name} disalin`, tone: 'ok' })
     } catch (e: unknown) {
       toast({ message: e instanceof Error && e.message ? e.message : 'Promosi gagal disalin.', tone: 'warn' })
+    } finally {
+      setDuplicating(false)
+      void list.refetch()
     }
-    await list.refetch()
-    setDuplicating(false)
   }
 
   const exportAll = useCallback(
@@ -93,23 +93,19 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
 
   return (
     <>
+      <span className="sr-only" role="status">{shownTotal === undefined ? undefined : countLabel(shownTotal, 'promosi')}</span>
       <PageHeader
         title="Promosi"
-        meta={shownTotal === undefined ? undefined : countLabel(shownTotal, 'promosi')}
         tabs={tabs}
         actions={
           <>
-            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={list.loaded && list.total === 0} emptyReason="Belum ada data untuk diunduh." />
+            <ExportButton formats={['csv', 'xlsx']} rowCount={list.loaded ? list.total : null} filterSummary={list.filterSummary} onExport={exportAll} disabled={!list.loaded || !!list.error || list.total === 0} emptyReason="Belum ada data untuk diunduh." />
             <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openEditor({ baru: true, ubah: '' })}>
               Tambah promosi
             </Button>
           </>
         }
       />
-
-      <MessageStrip tone="info">
-        Promo otomatis diterapkan di kasir saat syarat terpenuhi. Promo yang tidak otomatis ditambahkan kasir lewat panel Promo. Perubahan tersedia di tablet setelah sinkron berikutnya.
-      </MessageStrip>
 
       <PromoListFilters kind="promotions" state={state} activeCount={list.activeCount} onChange={list.setFilter} onReset={list.reset} />
 
@@ -126,6 +122,7 @@ export function PromotionsTab({ tabs }: PromotionsTabProps) {
         busyIds={status.busyIds}
         onToggle={(p, next) => void status.toggle(p, next)}
         onEdit={(p) => openEditor({ ubah: p.id, baru: false })}
+        duplicating={duplicating}
         onDuplicate={(p) => void duplicate(p)}
         onDelete={del.ask}
         footer={

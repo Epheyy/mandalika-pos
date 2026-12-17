@@ -8,6 +8,9 @@ import { activeProducts, productCatalogue } from '../lib/productCatalogue'
 import { useCachedList } from '../hooks/useCachedList'
 import { localDay } from '../lib/businessDay'
 import { useOutlet } from '../outlet'
+import { useAuth } from '../auth'
+import { canCountWarehouse } from '../lib/navAccess'
+import { CountLocationSelect } from './stockcount/CountLocationSelect'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { TableSkeleton } from '../components/Skeleton'
 import { completeAfterFlush, createLineSaver, type PendingEdits } from '../lib/pendingEdits'
@@ -44,6 +47,7 @@ const lineKey = (it: StockCountItem) => `${it.productId}|${it.variantSize}`
 
 export default function StockCount() {
   const { outletId, activeOutletId, activeOutletName, outlets: ctxOutlets, allowCombined } = useOutlet()
+  const { user } = useAuth()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const scq = usePolledQuery<ListResult<StockCount>>(() => api.listStockCounts(page, pageSize), [outletId, page, pageSize])
@@ -60,7 +64,9 @@ export default function StockCount() {
   const scTotalPages = Math.max(1, Math.ceil(scTotal / pageSize))
   const products = useMemo(() => activeProducts(pq.data) ?? [], [pq.data])
   const outlets = ctxOutlets.length ? ctxOutlets : ouq.data ?? []
-  const warehouses = wq.data ?? []
+  // Only inventory managers may count a warehouse; a stock-count-only manager sees outlets alone.
+  const canWarehouse = canCountWarehouse(user)
+  const warehouses = canWarehouse ? wq.data ?? [] : []
 
   const [expanded, setExpanded] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -357,7 +363,7 @@ export default function StockCount() {
       : outletName(sc.outletId ?? '')
 
   return (
-    <div className="px-6 pb-6 pt-4 space-y-5">
+    <div className="inventory-count space-y-5">
       <ListTitle
         className="px-0 py-0"
         title="Opname Produk"
@@ -383,9 +389,15 @@ export default function StockCount() {
       )}
 
       <div className="space-y-3">
+        {scq.error && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+            Daftar opname gagal dimuat.
+            <Button variant="secondary" onClick={() => void scq.refetch()}>Coba lagi</Button>
+          </div>
+        )}
         {scq.loading ? (
           <TableSkeleton />
-        ) : stockCounts.length === 0 ? (
+        ) : stockCounts.length === 0 && scq.error ? null : stockCounts.length === 0 ? (
           <Card>
             <EmptyState icon={<ClipboardList />} title="Belum ada opname produk" />
           </Card>
@@ -393,10 +405,10 @@ export default function StockCount() {
           stockCounts.map((sc) => {
             const items = itemsFor(sc)
             return (
-              <Card key={sc.id} className="overflow-clip">
-                <div className="px-5 py-4 flex items-center justify-between">
+              <Card key={sc.id} className="inventory-count-row">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-gold-50 rounded-xl flex items-center justify-center">
+                    <div className="w-10 h-10 shrink-0 bg-gold-50 rounded-xl flex items-center justify-center">
                       <ClipboardList className="w-5 h-5 text-gold-600" />
                     </div>
                     <div>
@@ -407,7 +419,7 @@ export default function StockCount() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="inventory-count-actions flex flex-wrap items-center gap-2">
                     <Badge tone={tone(sc.status)}>{label(sc.status)}</Badge>
                     {sc.status === 'planned' && (
                       <Button size="sm" icon={<Play className="w-3 h-3" />} onClick={() => start(sc)}>
@@ -432,7 +444,7 @@ export default function StockCount() {
                       </>
                     )}
                     {['planned', 'in_progress'].includes(sc.status) && (
-                      <IconButton tone="danger" aria-label={`Batalkan opname ${sc.name}`} onClick={() => cancel(sc)}>
+                      <IconButton tone="danger" label={`Batalkan opname ${sc.name}`} onClick={() => cancel(sc)}>
                         <XCircle className="w-4 h-4" />
                       </IconButton>
                     )}
@@ -473,11 +485,11 @@ export default function StockCount() {
                       <tbody className="divide-y divide-gray-50">
                         {items.map((it) => (
                           <tr key={`${it.productId}-${it.variantSize}`} className="hover:bg-gray-50">
-                            <td className="px-4 py-2 text-sm font-bold text-gray-900">{it.productName}</td>
-                            <td className="px-4 py-2 text-xs text-gray-600">{it.variantSize}</td>
-                            <td className="px-4 py-2 text-xs text-gray-400 font-mono">{it.sku}</td>
-                            <td className="px-4 py-2 text-sm font-bold text-gold-700">{it.frozenQty}</td>
-                            <td className="px-4 py-2">
+                            <td data-col-label="Produk" className="px-4 py-2 text-sm font-bold text-gray-900">{it.productName}</td>
+                            <td data-col-label="Varian" className="px-4 py-2 text-xs text-gray-600">{it.variantSize}</td>
+                            <td data-col-label="SKU" className="px-4 py-2 text-xs text-gray-400 font-mono">{it.sku}</td>
+                            <td data-col-label="Stok sistem" className="px-4 py-2 text-sm font-bold text-gold-700">{it.frozenQty}</td>
+                            <td data-col-label="Stok dihitung" className="px-4 py-2">
                               {sc.status === 'in_progress' ? (
                                 <div className="flex flex-wrap items-center gap-2">
                                   <input type="number" min={0} step={1} inputMode="numeric" value={badInput[badKey(sc.id, it)] ?? it.actualQty ?? ''} aria-invalid={badInput[badKey(sc.id, it)] !== undefined} onChange={(e) => setQty(sc, it, e.target.value)} onBlur={() => void saveLine(sc, it)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} aria-label={`Jumlah dihitung ${it.productName}${it.variantSize ? ` ${it.variantSize}` : ''}`} className={`${fieldClass} w-20 min-w-[5rem] shrink-0 px-2 py-1 text-center`} />
@@ -485,14 +497,14 @@ export default function StockCount() {
                                     <span role="alert" className="text-xs text-danger">Hanya bilangan bulat, 0 atau lebih. Belum disimpan.</span>
                                   )}
                                   {it.countedAt && edits[sc.id]?.[lineKey(it)] === undefined && (
-                                    <span className="text-[10px] text-gray-400">dihitung {format(parseISO(it.countedAt), 'HH:mm')}</span>
+                                    <span className="text-xs text-gray-400">dihitung {format(parseISO(it.countedAt), 'HH:mm')}</span>
                                   )}
                                 </div>
                               ) : (
                                 <span className="text-sm font-bold text-gray-900">{it.actualQty ?? '—'}</span>
                               )}
                             </td>
-                            <td className="px-4 py-2">
+                            <td data-col-label="Selisih" className="px-4 py-2">
                               {(() => {
                                 const diff = lineDifference(it)
                                 return diff != null ? (
@@ -503,7 +515,7 @@ export default function StockCount() {
                               })()}
                             </td>
                             {sc.status === 'completed' && (
-                              <td className="px-4 py-2 text-xs text-gray-600">
+                              <td data-col-label="Stok sebelum → sesudah" className="px-4 py-2 text-xs text-gray-600">
                                 {it.stockBefore != null && it.stockAfter != null ? `${it.stockBefore} → ${it.stockAfter}` : '—'}
                               </td>
                             )}
@@ -551,15 +563,8 @@ export default function StockCount() {
         <div className="space-y-4">
           <Input label="Nama *" type="text" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           {allowCombined && (
-            <Select label="Lokasi *" value={form.locationKey} onChange={(e) => setForm((f) => ({ ...f, locationKey: e.target.value, type: typeForLocation(f.type, allowCombined, e.target.value) }))}>
-              <option value="">Pilih lokasi...</option>
-              <optgroup label="Outlet">
-                {outlets.map((o) => <option key={o.id} value={`o:${o.id}`}>{o.name}</option>)}
-              </optgroup>
-              <optgroup label="Gudang">
-                {warehouses.map((w) => <option key={w.id} value={`w:${w.id}`}>{w.name}</option>)}
-              </optgroup>
-            </Select>
+            <CountLocationSelect outlets={outlets} warehouses={warehouses} canWarehouse={canWarehouse} value={form.locationKey}
+              onChange={(key) => setForm((f) => ({ ...f, locationKey: key, type: typeForLocation(f.type, allowCombined, key) }))} />
           )}
           {(allowCombined ? form.locationKey.startsWith('o:') : true) && (
             <Select label="Jenis opname" value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as 'regular' | 'go_live' }))}>

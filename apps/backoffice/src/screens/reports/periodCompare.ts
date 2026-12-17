@@ -85,6 +85,14 @@ function shiftToMonthEnd(day: string, months: number): string {
 
 const dayNumber = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000
 
+const dateLabel = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export function comparisonDates(from: string, to: string): string {
+  if (!isDay(from) || !isDay(to)) return 'Lengkapi tanggal'
+  if (from > to) return 'Periksa tanggal'
+  return dateLabel.formatRange(new Date(from), new Date(to))
+}
+
 export function periodDays(r: DayRange): number {
   return dayNumber(r.to) - dayNumber(r.from) + 1
 }

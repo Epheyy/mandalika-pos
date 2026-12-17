@@ -29,6 +29,7 @@ const ERP_ITEMS = [erpItem(ERP_ROW, 'ADJ-9'), erpItem(ERP_ROW_2, 'ADJ-8')]
 
 interface Calls {
   approvalLists: URLSearchParams[]
+  decisions: Array<{ path: string; key?: string; note: string }>
   erpLists: URLSearchParams[]
   relay: number
   retry: string[]
@@ -37,7 +38,8 @@ interface Calls {
 type RelayMode = 'ok' | 'off'
 
 async function mockApi(page: ScenarioPage, relayMode: () => RelayMode) {
-  const calls: Calls = { approvalLists: [], erpLists: [], relay: 0, retry: [] }
+  const calls: Calls = { approvalLists: [], decisions: [], erpLists: [], relay: 0, retry: [] }
+  const decided = new Set<string>()
   await page.unrouteAll({ behavior: 'wait' })
   await page.route('http://127.0.0.1:59999/api/v1/**', async (route) => {
     const request = route.request()
@@ -48,9 +50,23 @@ async function mockApi(page: ScenarioPage, relayMode: () => RelayMode) {
     if (path.endsWith('/inventory/approvals')) {
       calls.approvalLists.push(url.searchParams)
       const kind = url.searchParams.get('kind')
-      const data = APPROVALS.filter((a) => !kind || a.type === kind)
+      const data = APPROVALS.filter((a) => !decided.has(a.id) && (!kind || a.type === kind))
       // pendingCount is the kind-blind total the badge shows.
-      return route.fulfill({ json: { data, pendingCount: 3, meta: { total: data.length, page: 1, limit: Number(url.searchParams.get('limit') ?? 25) } } })
+      return route.fulfill({ json: { data, pendingCount: 3 - decided.size, meta: { total: data.length, page: 1, limit: Number(url.searchParams.get('limit') ?? 25) } } })
+    }
+    const item = APPROVALS.find(row => path.includes(row.id))
+    if (item && request.method() === 'GET') {
+      return route.fulfill({ json: { data: {
+        ...item, status: 'pending_approval', items: [], productName: 'Mawar', variantSize: '30ml',
+        requestedAt: now, qtyAtRequest: 8, requestedNewQty: 6, liveQty: 1, reasonCode: 'damaged',
+      } } })
+    }
+    if (item && request.method() === 'POST') {
+      calls.decisions.push({ path, key: request.headers()['idempotency-key'], note: request.postDataJSON().note })
+      await new Promise(resolve => setTimeout(resolve, 200))
+      if (calls.decisions.length === 1) return route.fulfill({ status: 503, json: { error: 'Tidak tersedia' } })
+      decided.add(item.id)
+      return route.fulfill({ json: { data: { id: item.id } } })
     }
     if (path.endsWith('/admin/erp/relay') && request.method() === 'POST') {
       calls.relay += 1
@@ -123,6 +139,50 @@ async function approvalsPart(page: ScenarioPage, calls: Calls, results: object[]
   await page.getByRole('button', { name: 'Atur ulang filter (2)' }).click()
   await page.getByRole('button', { name: 'ADJ-1' }).waitFor()
   results.push({ step: 'reload-and-reset' })
+
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Filter (0)' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Jenis').selectOption('adjustment')
+  await dialog.getByLabel('Outlet').selectOption(OUTLET_A)
+  check(!hasFilter(new URLSearchParams(page.url().split('?')[1])), 'a phone filter draft is not applied while editing')
+  await dialog.getByRole('button', { name: 'Terapkan' }).click()
+  await page.getByRole('button', { name: 'OPN-1' }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'ADJ-1' }).click()
+  await dialog.getByText(/Stok akan menjadi -1 unit setelah disetujui/).waitFor()
+  await dialog.getByRole('button', { name: 'Tolak', exact: true }).click()
+  const reason = dialog.getByLabel('Alasan penolakan')
+  await reason.fill('   ')
+  const reject = dialog.getByRole('button', { name: 'Ya, tolak' })
+  await reject.click()
+  await dialog.getByText('Isi alasan penolakan.').waitFor()
+  check(!calls.decisions.length, 'whitespace does not submit')
+  await reason.fill('  Hitung ulang  ')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Lanjut edit', exact: true }).click()
+  await reject.dblclick()
+  await dialog.getByText(/Hasil belum dapat dipastikan/).waitFor()
+  check(calls.decisions.length === 1 && await reason.inputValue() === '  Hitung ulang  ', 'one failed write preserves the reason')
+  await reject.click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.getByText('ADJ-1 ditolak.').waitFor()
+  await page.getByLabel('2 menunggu persetujuan').waitFor({ state: 'attached' })
+  const [first, retry] = calls.decisions
+  check(calls.decisions.length === 2 && !!first.key && first.key === retry.key && retry.note === 'Hitung ulang'
+    && retry.path.endsWith('/adjustment-requests/' + APPROVALS[0].id + '/reject'), 'retry sends the same trimmed reason and key')
+  await page.getByRole('button', { name: 'Filter (2)' }).click()
+  await dialog.getByRole('button', { name: 'Atur ulang' }).click()
+  await dialog.getByRole('button', { name: 'Terapkan' }).click()
+  if (viewport) await page.setViewportSize(viewport)
+  await page.getByRole('button', { name: 'OPN-1' }).click()
+  await dialog.getByRole('button', { name: 'Setujui', exact: true }).click()
+  await dialog.getByLabel('Catatan (opsional)').fill('OK')
+  await dialog.getByRole('button', { name: 'Ya, setujui' }).dblclick()
+  await page.getByText('OPN-1 disetujui.').waitFor()
+  check(calls.decisions.length === 3 && calls.decisions[2].note === 'OK' && !!calls.decisions[2].key
+    && calls.decisions[2].path.endsWith('/stock-counts/' + APPROVALS[1].id + '/approve'), 'one keyed approval after confirmation')
+  results.push({ step: 'phone-filters-and-keyed-decisions' })
 }
 
 async function erpPart(page: ScenarioPage, calls: Calls, results: object[], setRelay: (m: RelayMode) => void) {
@@ -139,12 +199,19 @@ async function erpPart(page: ScenarioPage, calls: Calls, results: object[], setR
   await page.reload()
   await page.getByRole('button', { name: 'ADJ-9' }).waitFor()
   check((await page.getByRole('tab', { name: 'Semua', exact: true }).getAttribute('aria-selected')) === 'true', '"Semua" survives a reload')
+  await page.getByRole('combobox', { name: 'Jenis dokumen' }).selectOption('adjust')
+  await page.waitForFunction(() => location.hash.includes('jenis=adjust'))
+  await page.getByRole('button', { name: 'ADJ-9' }).waitFor()
+  check(calls.erpLists.some(p => !p.has('status') && p.get('kind') === 'adjust'), 'kind filters all statuses')
+  await page.getByRole('button', { name: 'Atur ulang jenis' }).click()
+  await page.waitForFunction(() => !location.hash.includes('jenis=') && location.hash.includes('status=semua'))
   results.push({ step: 'status-url-and-names' })
 
   // Kirim sekarang: Batal sends nothing, a double click on the confirm sends one run
   const runDialog = page.getByRole('alertdialog', { name: 'Kirim dokumen ke ERP sekarang?' })
   await page.getByRole('button', { name: 'Kirim sekarang', exact: true }).click()
   await runDialog.waitFor()
+  check((await runDialog.innerText()).includes('semua outlet dan gudang'), 'relay explains its scope')
   await runDialog.getByRole('button', { name: 'Batal', exact: true }).click()
   await runDialog.waitFor({ state: 'detached' })
   check(calls.relay === 0, 'Batal sends no relay run')
@@ -175,6 +242,13 @@ async function erpPart(page: ScenarioPage, calls: Calls, results: object[], setR
   // Kirim ulang: Batal sends nothing, a double click on the confirm retries once
   const retryDialog = page.getByRole('alertdialog', { name: 'Kirim ulang ADJ-9?' })
   await page.getByRole('button', { name: 'ADJ-9' }).click()
+  const detail = page.getByRole('dialog', { name: 'Detail dokumen' })
+  await detail.waitFor()
+  check(!(await detail.innerText()).includes('ERP down (uji)'), 'raw server details are collapsed')
+  await detail.locator('summary').click()
+  await detail.getByText('ERP down (uji)').waitFor()
+  await detail.getByText('Payload', { exact: true }).waitFor()
+  await detail.locator('summary').click()
   await page.getByRole('button', { name: 'Kirim ulang', exact: true }).click()
   await retryDialog.waitFor()
   check((await retryDialog.textContent())?.includes('Isi yang sama dikirim lagi ke ERP.') === true, 'the dialog says the same body is resent')

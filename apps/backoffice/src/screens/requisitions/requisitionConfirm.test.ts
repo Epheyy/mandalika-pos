@@ -3,7 +3,7 @@ import { requisitionConfirm } from './requisitionConfirm'
 
 describe('requisitionConfirm', () => {
   it('asks a question naming the requisition for each action', () => {
-    for (const action of ['submit', 'cancel', 'fulfil', 'approve'] as const) {
+    for (const action of ['submit', 'cancel', 'fulfil', 'approve', 'reject'] as const) {
       const c = requisitionConfirm(action, { number: 'PB-9' })
       expect(c.title).toContain('PB-9')
       expect(c.title.endsWith('?')).toBe(true)
@@ -11,7 +11,8 @@ describe('requisitionConfirm', () => {
     }
   })
 
-  it('only the cancel is a danger action, and its confirm differs from its back button', () => {
+  it('cancel and rejection distinguish the destructive action from going back', () => {
+    expect(requisitionConfirm('reject', { number: 'PB-9' })).toMatchObject({ tone: 'danger', confirmLabel: 'Tolak permintaan' })
     expect(requisitionConfirm('cancel', { number: 'PB-9' }).tone).toBe('danger')
     expect(requisitionConfirm('cancel', { number: 'PB-9' }).cancelLabel).toBe('Kembali')
     expect(requisitionConfirm('submit', { number: 'PB-9' }).tone).toBeUndefined()

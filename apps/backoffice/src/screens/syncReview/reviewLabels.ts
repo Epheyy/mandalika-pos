@@ -1,5 +1,4 @@
-import { format, parseISO } from 'date-fns'
-import { id } from 'date-fns/locale'
+import type { SyncReviewItem } from '@mandalika/api'
 import { SYNC_REVIEW_REASON } from '../../lib/labels/review'
 import { methodLabel } from '../../lib/splitPayment'
 import { voidModeLabel, voidReasonLabel } from '../../lib/labels/void'
@@ -91,15 +90,7 @@ export function isStale(lastReportedAt: string, now: number = Date.now()): boole
   return now - Date.parse(lastReportedAt) > STALE_AFTER_MS
 }
 
-/** Browser-local time; the backoffice runs in WIB (same convention as ErrorLogs). */
-export function fmtWib(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    return format(parseISO(iso), 'dd MMM yyyy HH:mm', { locale: id })
-  } catch {
-    return iso
-  }
-}
+export { fmtWib } from '../../lib/fmtWib'
 
 const idr = (n: unknown) =>
   typeof n === 'number' ? n.toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }) : '—'
@@ -159,7 +150,7 @@ export function payloadSummary(type: string, p: Record<string, unknown>): Array<
         ['Struk', str(p.orderNumber)],
         ['Barang', refundItemsLine(p.items)],
         [p.refundAmount != null ? 'Jumlah diklaim tablet' : 'Jumlah', idr(p.refundAmount ?? p.total)],
-        ['Metode', str(p.paymentMethod)],
+        ['Metode', typeof p.paymentMethod === 'string' && p.paymentMethod.trim() ? methodLabel(p.paymentMethod) : '—'],
         ...(typeof p.payoutMethod === 'string' && p.payoutMethod.trim() ? [['Dikembalikan lewat', methodLabel(p.payoutMethod)] as [string, string]] : []),
         ['Alasan', str(p.reason)],
       ]
@@ -202,4 +193,17 @@ export function payloadSummary(type: string, p: Record<string, unknown>): Array<
  *  another user): step back instead of showing an empty state next to a non-zero open count. */
 export function shouldStepBack(s: { loading: boolean; error: string | null; rowCount: number; page: number }): boolean {
   return !s.loading && !s.error && s.rowCount === 0 && s.page > 1
+}
+
+/**
+ * How an opened item compares with the answer the list has now. A heartbeat can move the times without invalidating a
+ * note; a different reason, payload or resolution needs a fresh review (`changed`). An item the list does not have is
+ * `unknown`: it may have moved to another page, or the list is still loading. It is not known to be resolved.
+ */
+export function reviewFreshness(item: SyncReviewItem, current: SyncReviewItem | undefined): 'same' | 'changed' | 'unknown' {
+  if (!current) return 'unknown'
+  const same = item.outletId === current.outletId && item.capturedOutletId === current.capturedOutletId && item.type === current.type &&
+    item.reviewCode === current.reviewCode && item.reviewReason === current.reviewReason && item.appliedOnServer === current.appliedOnServer &&
+    item.ownerUserId === current.ownerUserId && item.resolvedAt === current.resolvedAt && JSON.stringify(item.payload) === JSON.stringify(current.payload)
+  return same ? 'same' : 'changed'
 }

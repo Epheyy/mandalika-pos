@@ -31,6 +31,7 @@ const refundRow = (n: number, over: Record<string, unknown> = {}) => ({
 })
 const PARTIAL = refundRow(1, {
   id: uuid(401), orderNumber: 'INV-R-1001', seq: 2, scope: 'partial', amount: 50000, computedAmount: 50000, claimedAmount: 80000, amountWarning: 'over_total',
+  saleOutletId: uuid(303), saleOutletName: 'Outlet Asal',
   reason: 'Salah varian', reasonCode: 'salah_varian', items: [{ orderItemId: uuid(411), lineNo: 0, productName: 'Canvas Bag', variantSize: 'Std', quantity: 1, amount: 50000 }],
 })
 const FULL = refundRow(2, { id: uuid(402), orderNumber: 'INV-R-1002', amount: 120000, computedAmount: 120000, items: [{ orderItemId: uuid(412), lineNo: 0, productName: 'Parfum Kayu', variantSize: '', quantity: 2, amount: 120000 }] })
@@ -76,6 +77,17 @@ export const refundReportFlow = async (page: ScenarioPage) => {
   const fullText = await full.innerText()
   check(/120\.000/.test(fullText) && !/Melebihi|Jumlah beda/.test(fullText), 'full refund row has no claim and no warning')
   await page.locator('dt').getByText('Ada peringatan', { exact: true }).waitFor()
+  const opener = partial.getByRole('button', { name: /INV-R-1001/ })
+  await opener.click()
+  const detail = page.getByRole('dialog', { name: 'Detail refund' })
+  await detail.waitFor()
+  const receipt = await detail.innerText()
+  check(/Outlet Asal/.test(receipt) && /MV Outlet/.test(receipt), 'sale and payout outlets are distinguished')
+  check(/Canvas Bag/.test(receipt) && /30\.000/.test(receipt), 'line item and difference from recorded amount')
+  check(!/Proses Refund/.test(receipt), 'report is read-only')
+  await page.keyboard.press('Escape')
+  await detail.waitFor({ state: 'detached' })
+  check(await opener.evaluate(el => document.activeElement === el), 'closing restores refund row focus')
   results.push({ step: 'rows' })
 
   // paging reaches the API
@@ -97,7 +109,7 @@ export const refundReportFlow = async (page: ScenarioPage) => {
   check(download.suggestedFilename().startsWith('laporan-refund_'), `download name ${download.suggestedFilename()}`)
   check(lines[0] === 'No. struk,Refund ke-,Waktu,Hari refund,Item,Qty,Jumlah,Jumlah diklaim,Metode,Oleh,Kasir,Outlet,Penjualan di,Alasan,Kode alasan,Peringatan jumlah', `csv header ${lines[0]}`)
   check(lines.length === 61, `csv has one row per refund (${lines.length - 1})`)
-  check(lines[1].startsWith('INV-R-1001,2,') && lines[1].includes('Canvas Bag (Std) ×1,1,50000,80000,cash,MV Admin,Kasir Dua,MV Outlet,,Salah varian,salah_varian,Melebihi total'), `csv partial row ${lines[1]}`)
+  check(lines[1].startsWith('INV-R-1001,2,') && lines[1].includes('Canvas Bag (Std) ×1,1,50000,80000,cash,MV Admin,Kasir Dua,MV Outlet,Outlet Asal,Salah varian,salah_varian,Melebihi total'), `csv partial row ${lines[1]}`)
   check(lines[2].includes('Parfum Kayu ×2,2,120000,,cash'), `csv full row ${lines[2]}`)
   check(calls.some((q) => q.get('limit') === '200' && q.get('page') === '1'), 'csv pages at limit 200')
   results.push({ step: 'csv', file: download.suggestedFilename() })
@@ -107,6 +119,23 @@ export const refundReportFlow = async (page: ScenarioPage) => {
   await page.getByRole('row', { name: /INV-R-1002/ }).waitFor({ state: 'detached' })
   await partial.waitFor()
   check(calls.some((q) => q.get('flag') === 'over_total' && q.get('page') === '1'), 'flag query')
+  const viewport = page.viewportSize()
+  if (viewport) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const filter = page.getByRole('button', { name: 'Filter (2)', exact: true })
+    await filter.click()
+    await page.getByLabel('Peringatan', { exact: true }).selectOption('any')
+    await page.keyboard.press('Escape')
+    check(page.url().includes('tanda=over_total'), 'dismissing filter preserves the applied warning')
+    await filter.click()
+    await page.getByLabel('Dari', { exact: true }).fill('2099-01-01')
+    check(await page.getByRole('button', { name: 'Terapkan' }).isDisabled(), 'reversed dates cannot be applied')
+    await page.getByRole('dialog').getByRole('button', { name: 'Atur ulang' }).click()
+    await page.getByRole('button', { name: 'Terapkan' }).click()
+    await full.waitFor()
+    check(!page.url().includes('tanda='), 'reset cleared the warning')
+    await page.setViewportSize(viewport)
+  }
   results.push({ step: 'flag-filter' })
   return results
 }
@@ -149,6 +178,7 @@ export const adminPartialRefundFlow = async (page: ScenarioPage) => {
       refunded = true
       return route.fulfill({ json: { data: order() } })
     }
+    if (path.endsWith(`/orders/${uuid(1000)}`)) return route.fulfill({ json: { data: order() } }) // loaded before every refund step
     if (path.endsWith('/orders')) return route.fulfill({ json: { data: [order()], meta: { total: 1, page: 1, limit: 50 } } })
     return route.fulfill({ json: { data: [], meta: { total: 0, page: 1, limit: 50 } } })
   })

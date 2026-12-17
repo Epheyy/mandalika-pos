@@ -362,7 +362,7 @@ export interface PromoUsage {
 /** Promo usage tallied from order discount breakdowns, joined to all promotions
  *  (promotions with no usage appear with 0). Manual discounts/codes that don't
  *  match a promotion name are excluded — totals cover the listed promotions. */
-export function promoUsage(completed: Order[], promotions: Promotion[]): PromoUsage {
+export function promoUsage(completed: Order[], promotions: Promotion[] | null): PromoUsage {
   const tally = new Map<string, { count: number; amount: number }>()
   for (const o of completed) {
     const comps =
@@ -382,16 +382,18 @@ export function promoUsage(completed: Order[], promotions: Promotion[]): PromoUs
   return promoUsageFromTally(tally, promotions)
 }
 
-/** The tally joined to every listed promotion (unused ones with 0), most used first; shared with the server aggregate path. */
+/** The tally joined to every listed promotion (unused ones with 0), most used first; shared with the server aggregate path.
+ *  `null` = the promotion list did not load: every tallied label is counted instead, so usage and value still show. */
 export function promoUsageFromTally(
   tally: ReadonlyMap<string, { count: number; amount: number }>,
-  promotions: readonly Promotion[],
+  promotions: readonly Promotion[] | null,
 ): PromoUsage {
-  const rows: PromoRow[] = promotions
-    .map((p) => {
-      const t = tally.get(p.name)
-      return { name: p.name, count: t?.count ?? 0, amount: t?.amount ?? 0 }
-    })
+  const rows: PromoRow[] = (promotions
+    ? promotions.map((p) => {
+        const t = tally.get(p.name)
+        return { name: p.name, count: t?.count ?? 0, amount: t?.amount ?? 0 }
+      })
+    : [...tally].map(([name, t]) => ({ name, count: t.count, amount: t.amount })))
     .sort((a, b) => b.count - a.count || b.amount - a.amount)
   const totalCount = rows.reduce((s, r) => s + r.count, 0)
   const totalAmount = rows.reduce((s, r) => s + r.amount, 0)

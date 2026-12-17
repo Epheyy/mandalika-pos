@@ -13,6 +13,7 @@ vi.mock('../../outlet', () => ({
   useOutlet: () => ({ outletId: null, activeOutletId: null, activeOutletName: null, outlets: [] }),
   useOptionalOutlet: () => null,
 }))
+vi.mock('../../auth', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin' } }) }))
 vi.mock('../../api', () => ({ api: {} }))
 vi.mock('./ApprovalDetail', () => ({ ApprovalDetail: () => null }))
 
