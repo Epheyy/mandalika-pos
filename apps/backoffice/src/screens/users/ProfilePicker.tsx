@@ -2,11 +2,14 @@ import { Check } from 'lucide-react'
 import { Select } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
 import { ACCESS_PROFILES, profileMenus, type AccessProfile } from './accessProfiles'
+import { permissionList, type PermissionChanges } from './permissionChanges'
 import { ROLE_LABEL } from './roles'
 
 interface ProfilePickerProps {
   profile?: AccessProfile
   onChange: (profile?: AccessProfile) => void
+  /** Editing an existing account: what choosing this profile removes and adds against its stored permissions. */
+  changes?: PermissionChanges
 }
 
 function menuSummary(profile: AccessProfile) {
@@ -15,7 +18,7 @@ function menuSummary(profile: AccessProfile) {
   return menus.map(menu => menu.label).join(' · ') || 'POS saja'
 }
 
-export function ProfilePicker({ profile, onChange }: ProfilePickerProps) {
+export function ProfilePicker({ profile, onChange, changes }: ProfilePickerProps) {
   const menus = profile && profileMenus(profile)
   return (
     <div className="space-y-5">
@@ -41,9 +44,33 @@ export function ProfilePicker({ profile, onChange }: ProfilePickerProps) {
             </ul>
           ) : <p className="text-ink-900">{menuSummary(profile)}</p>}
           {profile.id !== 'spv' && <p>{profile.note}</p>}
+          {changes && <PermissionChangeList changes={changes} />}
         </div>
       ) : (
         <p className="text-xs text-ink-700">Memilih profil mengganti role dan izin di formulir ini. Periksa cakupan outlet sebelum menyimpan.</p>
+      )}
+    </div>
+  )
+}
+
+/** Words, not colour: the heading says whether a permission goes or comes. */
+function PermissionChangeList({ changes }: { changes: PermissionChanges }) {
+  const { removed, added } = changes
+  const outlets = changes.outlets ?? []
+  if (removed.length === 0 && added.length === 0 && outlets.length === 0 && !changes.allOutlets && !changes.demoted && !changes.backoffice) return <p>Izin tidak berubah.</p>
+  return (
+    <div className="space-y-1.5 border-t border-paper-2 pt-2.5">
+      {changes.demoted && <p><span className="font-semibold text-ink-900">Akses penuh Admin akan hilang.</span></p>}
+      {changes.backoffice && <p><span className="font-semibold text-ink-900">Akun ini tidak bisa lagi masuk ke Backoffice.</span></p>}
+      {removed.length > 0 && (
+        <p><span className="font-semibold text-ink-900">Izin yang akan dihapus ({removed.length}):</span> {permissionList(removed)}</p>
+      )}
+      {added.length > 0 && (
+        <p><span className="font-semibold text-ink-900">Izin yang akan ditambah ({added.length}):</span> {permissionList(added)}</p>
+      )}
+      {changes.allOutlets && <p><span className="font-semibold text-ink-900">Semua Outlet akan dilepas.</span></p>}
+      {outlets.length > 0 && (
+        <p><span className="font-semibold text-ink-900">Outlet yang akan dilepas ({outlets.length}):</span> {outlets.join(', ')}</p>
       )}
     </div>
   )

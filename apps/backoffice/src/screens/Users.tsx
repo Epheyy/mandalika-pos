@@ -24,6 +24,7 @@ import { useScreenTabs } from '../lib/router/useScreenTabs'
 import { PERMS, PermissionPicker } from './users/PermissionPicker'
 import { AccessMatrix, ProfilePicker } from './users/ProfilePicker'
 import { ACCESS_PROFILES, matchingProfile, applyProfile, type AccessProfile } from './users/accessProfiles'
+import { accessLoss, lossConsequence, permissionChanges } from './users/permissionChanges'
 import { AddUserModal, type NewUserForm } from './users/AddUserModal'
 import { RoleModal } from './users/RoleModal'
 import { ResetPasswordModal } from './users/ResetPasswordModal'
@@ -219,8 +220,25 @@ export default function Users() {
     setAddOpen(false)
   }
 
+  // Compared with the latest saved row (the list is polled), not the row from when the form opened. Everything an
+  // edit takes away is listed in one confirmation, whichever way it was made: a profile, a template, unticked boxes,
+  // another role, fewer outlets. An admin stores no permission list, so demoting one is always asked.
+  const latest = editingUser ? (users.find(u => u.id === editingUser.id) ?? editingUser) : null
+  const loss = latest ? accessLoss(latest, { role: editRole, permissions: editPerms, coverage: editCoverage }, outletNameOf) : null
+  // A profile hides the permission list, so the form says what it removes and adds.
+  const presetChanges = latest && editUser.profile
+    ? {
+        ...(editRole === 'admin' ? { removed: [], added: [] } : permissionChanges(latest.permissions ?? [], editPerms)),
+        outlets: loss?.outlets, allOutlets: loss?.allOutlets, demoted: loss?.demoted, backoffice: loss?.backoffice,
+      }
+    : undefined
+
   const saveUser = async () => {
     if (!editingUser || busy || pinError || nameError || coverageError(editRole, editCoverage)) return
+    if (loss?.any && !(await confirm({
+      title: `Lepas akses dari ${editingUser.displayName}?`, consequence: lossConsequence(loss),
+      confirmLabel: 'Simpan dan lepas akses', cancelLabel: 'Kembali', tone: 'danger',
+    })).confirmed) return
     const rename = renamePayload(editingUser.displayName, editName)
     setBusy(true)
     setSaveError(null)
@@ -460,7 +478,7 @@ export default function Users() {
             <EditIdentity user={editingUser} name={editName} error={nameError}
               onChange={value => dispatch({ type: 'SET_NAME', value })} />
           )}
-          <ProfilePicker profile={editUser.profile} onChange={value => dispatch({ type: 'SET_PROFILE', value })} />
+          <ProfilePicker profile={editUser.profile} changes={presetChanges} onChange={value => dispatch({ type: 'SET_PROFILE', value })} />
           {!editUser.profile && <Field label="Role">
             <RolePicker value={editRole} onChange={(r) => dispatch({ type: 'SET_ROLE', value: r })} />
           </Field>}

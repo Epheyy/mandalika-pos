@@ -62,6 +62,14 @@ describe('OversellDetail', () => {
     expect(out).not.toContain('5 unit')
   })
 
+  it('says a row that left the page is known only as last seen, and keeps the review form', () => {
+    const out = renderToStaticMarkup(<OversellDetail rows={[row]} stale onClose={() => {}} canAcknowledge onAcknowledge={async () => {}} />)
+    expect(out).toContain('tidak ada di halaman yang dimuat sekarang')
+    expect(out).toContain('terakhir diketahui')
+    expect(out).toContain('Tandai sudah dicek')
+    expect(html(row, true)).not.toContain('terakhir diketahui')
+  })
+
   it('shows other incidents from the same receipt without including them in the review', () => {
     const out = renderToStaticMarkup(<OversellDetail rows={[row]} sameOrder={[{ ...row, id: 'r2', productName: 'Jasmine' }]}
       onClose={() => {}} canAcknowledge onAcknowledge={async () => {}} />)

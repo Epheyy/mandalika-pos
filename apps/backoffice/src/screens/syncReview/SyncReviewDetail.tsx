@@ -8,7 +8,7 @@ import { ConfirmDialog, useConfirm } from '../../ui/ConfirmDialog'
 import { Textarea } from '../../ui/Field'
 import { MessageStrip } from '../../ui/MessageStrip'
 import { SlideOver } from '../../ui/SlideOver'
-import { fmtWib, isStale, payloadSummary, reasonLabel, refundReviewLabel, typeLabel } from './reviewLabels'
+import { fmtWib, isStale, payloadSummary, reasonLabel, refundReviewLabel, reviewFreshness, typeLabel } from './reviewLabels'
 import { SYNC_REVIEW_CHANGED } from './useSyncReviewCount'
 
 const NOTE_MAX = 500
@@ -46,13 +46,6 @@ function TechnicalDetails({ item }: { item: SyncReviewItem }) {
   )
 }
 
-// A heartbeat can update the times without invalidating a note. A different reason or payload needs a fresh review.
-function sameReview(a: SyncReviewItem, b: SyncReviewItem) {
-  return a.outletId === b.outletId && a.capturedOutletId === b.capturedOutletId && a.type === b.type &&
-    a.reviewCode === b.reviewCode && a.reviewReason === b.reviewReason && a.appliedOnServer === b.appliedOnServer &&
-    a.ownerUserId === b.ownerUserId && a.resolvedAt === b.resolvedAt && JSON.stringify(a.payload) === JSON.stringify(b.payload)
-}
-
 export function SyncReviewDetail({ item, current, loadError, onRetry, onClose, onResolved }: Props) {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
@@ -63,8 +56,11 @@ export function SyncReviewDetail({ item, current, loadError, onRetry, onClose, o
   const trimmed = note.trim()
   const length = [...trimmed].length
   const dirty = !!note
-  const changed = !current || !sameReview(item, current)
-  const blocked = changed || loadError || !!item.resolvedAt
+  // Not on the list now is unknown (another page, still loading), not resolved: the note stays editable, but nothing is
+  // sent for an item whose state we cannot see, because the server does not compare the reason or payload.
+  const freshness = reviewFreshness(item, current)
+  const changed = freshness === 'changed'
+  const blocked = freshness !== 'same' || loadError || !!item.resolvedAt
   if (confirming && blocked) setConfirming(false)
   const lastReported = current?.lastReportedAt ?? item.lastReportedAt
   const moved = item.capturedOutletName && item.capturedOutletId !== item.outletId
@@ -100,7 +96,10 @@ export function SyncReviewDetail({ item, current, loadError, onRetry, onClose, o
       footer={
         <div className="space-y-3">
           {loadError && <MessageStrip tone="error">Data terbaru gagal dimuat. <Button variant="secondary" onClick={onRetry}>Coba lagi</Button></MessageStrip>}
-          {!loadError && changed && !item.resolvedAt && <MessageStrip tone="warning">Item berubah atau keluar dari daftar. Periksa kembali dari daftar terbaru.</MessageStrip>}
+          {!loadError && changed && !item.resolvedAt && <MessageStrip tone="warning">Item berubah. Periksa kembali dari daftar terbaru.</MessageStrip>}
+          {!loadError && freshness === 'unknown' && !item.resolvedAt && <MessageStrip tone="info">
+            Item ini tidak ada di halaman yang dimuat sekarang, jadi statusnya belum diketahui. Catatan Anda tetap ada. Buka lagi item ini dari daftar terbaru sebelum menandai selesai.
+          </MessageStrip>}
           <SlideOver.Footer>
             <Button variant="secondary" disabled={saving} onClick={async () => { if (await mayLeave()) onClose() }}>{item.resolvedAt ? 'Kembali' : 'Batal'}</Button>
             {!item.resolvedAt && <Button disabled={blocked || !trimmed || length > NOTE_MAX} loading={saving}
@@ -145,7 +144,7 @@ export function SyncReviewDetail({ item, current, loadError, onRetry, onClose, o
         {!item.resolvedAt && (
           <div className="border-t border-paper-2 pt-4">
             <Textarea label={<>Catatan penyelesaian <span aria-hidden="true" className="text-danger">*</span></>} required
-              aria-label="Catatan penyelesaian" value={note} rows={3} readOnly={saving || changed}
+              aria-label="Catatan penyelesaian" value={note} rows={3} readOnly={saving}
               placeholder="Jelaskan pemeriksaan dan tindakan yang dilakukan"
               onFocus={e => e.currentTarget.scrollIntoView({ block: 'nearest' })}
               onChange={e => setNote(e.target.value)}

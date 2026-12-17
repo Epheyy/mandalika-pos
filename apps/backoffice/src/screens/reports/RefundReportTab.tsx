@@ -116,7 +116,7 @@ export function RefundReportTab({ dateFrom, dateTo, outletId, today, methods }: 
           dari: v.dateFrom === today ? '' : dayToQuery(v.dateFrom),
           sampai: v.dateTo === today ? '' : dayToQuery(v.dateTo),
           tanda: v.flag, hal: 1,
-        })} />
+        }, { replace: v.dateFrom !== dateFrom || v.dateTo !== dateTo })} />
       {error ? <p role="alert" data-testid="range-error" className="text-sm text-danger">{error}</p> : (
         <RefundResults key={JSON.stringify([dateFrom, dateTo, outletId, flag])}
           dateFrom={dateFrom} dateTo={dateTo} outletId={outletId} methods={methods} flag={flag} />

@@ -290,6 +290,48 @@
       "source": "tests/browser/backoffice-weekly-scenarios.ts"
     },
     {
+      "id": "BO-COLUMNS",
+      "finding": "redesign-review",
+      "description": "Report tables at 1366 and 1280 px with the sidebar open: Transaksi shows Pelanggan and Item, Shift shows Transaksi and Refund, Bundle shows Ukuran and Porsi pendapatan, and Refund, Pembatalan, Kode Diskon and Stok Minus show all columns, with no sideways scroll on the page or the table, no clipped cell and money on one line",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-DIGITS",
+      "finding": "redesign-review",
+      "description": "Ten 1s and ten 8s measure the same width in every Poppins weight the Backoffice uses, on screen and in a printed sheet, and letters stay in Poppins",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-DATE-HISTORY",
+      "finding": "redesign-review",
+      "description": "Editing a date on Transaksi, Refund, Pembatalan and Shift replaces the history entry: two edits leave the history length unchanged",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-ORDER-OPEN",
+      "finding": "redesign-review",
+      "description": "Transaksi: an opened order that the 12 s reload moves off the page stays open with the typed refund, shows that it is the last known copy, cannot start a new action, and after a successful refund shows the order's final state, loaded by id, when the row is gone",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-OVERSELL-OPEN",
+      "finding": "redesign-review",
+      "description": "Stok Minus shows the note about sync delay before blaming a cashier, and an opened row that leaves the page on reload stays open with its typed note and says it is the last known state",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-USER-PRESET",
+      "finding": "redesign-review",
+      "description": "Pengguna: choosing an access profile for an existing user lists the permissions it removes, saving asks first and names them, Kembali saves nothing, and confirming saves only the profile permissions",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
+      "id": "BO-ORDER-STALE",
+      "finding": "redesign-review",
+      "description": "Transaksi: a refund form for an order that left the list loads the order again, says it changed, cuts the pick to what is left, blocks Lanjut while the order cannot be loaded, and reloads the order after an uncertain timeout before another try",
+      "source": "tests/browser/backoffice-redesign-scenarios.ts"
+    },
+    {
       "id": "BO-VOID-LIST",
       "finding": "pembatalan",
       "description": "Laporan > Pembatalan shows the original and replacement, separates legacy entries, restores focus and applies the same voider, reason and after-close filters to the list and CSV.",

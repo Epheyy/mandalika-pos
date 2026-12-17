@@ -4,6 +4,7 @@ import type { OversellBreakdown, OversellRecord, OversellReport, OversellReportP
 import { api } from '../../api'
 import { usePolledQuery, type PolledQuery } from '../../hooks/usePolledQuery'
 import { buildExportName, exportToCSV } from '../../lib/csvUtils'
+import { useOpenRow } from '../../lib/openRow'
 import { useListState } from '../../lib/router/useListState'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -150,7 +151,6 @@ interface ResultProps {
 function Results({ query: rq, filters, canAcknowledge, exportLabels }: ResultProps) {
   const [, setState] = useListState(OVERSELL_SCHEMA)
   const [selected, setSelected] = useState(new Map<string, OversellRecord>())
-  const [detail, setDetail] = useState<string | null>(null)
   const [bulk, setBulk] = useState(false)
   const [showGroups, setShowGroups] = useState(false)
   const [exportNote, setExportNote] = useState('')
@@ -159,8 +159,8 @@ function Results({ query: rq, filters, canAcknowledge, exportLabels }: ResultPro
   const { data: rows = [], summary, meta } = rq.data ?? {}
   const open = rows.filter(r => !r.acknowledgedAt)
   const allSelected = open.length > 0 && open.every(r => selected.has(r.id))
-  const current = rows.find(r => r.id === detail)
-  if (detail && !current) setDetail(null)
+  // A reload can move the opened row off this page: it stays open as its last known copy (unknown, not resolved).
+  const { row: current, stale: currentStale, open: openRow, close: closeRow } = useOpenRow(rows)
   const stale = rows.filter(r => r.acknowledgedAt && selected.has(r.id))
   if (stale.length) {
     const next = new Map(selected)
@@ -180,7 +180,7 @@ function Results({ query: rq, filters, canAcknowledge, exportLabels }: ResultPro
     }
     setSelected(next)
   }
-  const close = () => { setDetail(null); setBulk(false) }
+  const close = () => { closeRow(); setBulk(false) }
   const acknowledge = async (ids: string[], note: string) => {
     const n = await api.acknowledgeOversell(ids, note || undefined)
     toast({ message: n ? count(n) + ' baris ditandai sudah dicek' : 'Baris sudah dicek sebelumnya', tone: 'ok' })
@@ -252,10 +252,15 @@ function Results({ query: rq, filters, canAcknowledge, exportLabels }: ResultPro
       </div>
     </>}
     {exportNote && <p role="status" className="text-sm text-warn-strong">{exportNote}</p>}
+    <p className="text-[13px] text-ink-700">
+      Stok sebelum dan sesudah adalah saldo server saat penjualan diterapkan, bukan angka di layar tablet.
+      Penjualan offline yang terlambat sinkron bisa tercatat kurang karena penjualan lain di antaranya;
+      lihat kolom jeda sinkron sebelum menyimpulkan kesalahan kasir.
+    </p>
     <div className="trx-table" ref={table} tabIndex={-1}>
       <DataTable title="Rincian stok minus" titleCount={meta?.total} caption="Baris stok minus"
         columns={columns} rows={rows} rowKey={r => r.id} rowHeight={68}
-        selectedKey={detail} onRowClick={r => setDetail(r.id)}
+        selectedKey={current?.id ?? null} onRowClick={openRow}
         titleActions={<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {canAcknowledge && open.length > 0 && (
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
@@ -283,7 +288,7 @@ function Results({ query: rq, filters, canAcknowledge, exportLabels }: ResultPro
     {(current || (bulk && selected.size > 0 && canAcknowledge)) && (
       <OversellDetail rows={current ? [current] : [...selected.values()]}
         sameOrder={current ? rows.filter(r => r.orderId === current.orderId && r.id !== current.id) : []}
-        onClose={close} canAcknowledge={canAcknowledge} onAcknowledge={acknowledge} />
+        stale={!!current && currentStale} onClose={close} canAcknowledge={canAcknowledge} onAcknowledge={acknowledge} />
     )}
   </>
 }

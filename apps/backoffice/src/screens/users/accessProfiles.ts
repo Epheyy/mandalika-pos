@@ -14,6 +14,9 @@ export interface AccessProfile {
 }
 
 const reporting = ['view_dashboard', 'view_transactions', 'view_reports']
+const SPV_BASE = [...reporting, 'manage_sales_staff', 'view_login_history']
+/** What the Manager Area (SPV) profile held before it also got refund, void, stock count and stock request. */
+const LEGACY_SPV_PERMISSIONS: readonly string[] = SPV_BASE
 
 // These shortcuts fill the server's existing fields. No extra role or implicit grant is persisted.
 export const ACCESS_PROFILES: readonly AccessProfile[] = [
@@ -23,7 +26,7 @@ export const ACCESS_PROFILES: readonly AccessProfile[] = [
   },
   {
     id: 'spv', label: 'Manager Area (SPV)', role: 'manager',
-    permissions: [...reporting, 'manage_sales_staff', 'view_login_history'],
+    permissions: [...SPV_BASE, 'process_refund', 'void_any', 'manage_stock_count', 'request_stock'],
     scope: 'Outlet penugasan', note: 'Pilih satu atau beberapa outlet dan tetapkan outlet utama.',
   },
   {
@@ -56,14 +59,33 @@ export function profileMenus(profile: AccessProfile) {
   }))
 }
 
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const granted = new Set(a)
+  return granted.size === b.length && b.every(p => granted.has(p))
+}
+
 // The API stores role, grants and coverage. Describe matching access without assuming which shortcut was used.
+// Exact sets: an account saved with an older SPV set is not recognised here, so the form opens it as "Atur manual"
+// with its real permissions.
 export function matchingProfile(user: User) {
   const coverage = coverageFromUser(user)
   return ACCESS_PROFILES.find(profile => {
     if (user.role !== profile.role) return false
     if (user.role === 'admin') return true
     if (coverage.mode !== 'specific' || coverageError(profile.role, coverage)) return false
-    const granted = new Set(user.permissions)
-    return granted.size === profile.permissions.length && profile.permissions.every(p => granted.has(p))
+    return sameSet(user.permissions, profile.permissions)
   })
+}
+
+/**
+ * Which profile's Ringkasan layout an account gets: its matching profile, or SPV for an account still saved with the
+ * older five-permission SPV set. Only the layout follows this; the Pengguna form and list still use `matchingProfile`.
+ */
+export function layoutProfileId(user: User): AccessProfile['id'] | undefined {
+  const match = matchingProfile(user)
+  if (match) return match.id
+  const coverage = coverageFromUser(user)
+  const legacySpv = user.role === 'manager' && coverage.mode === 'specific' && !coverageError('manager', coverage) &&
+    sameSet(user.permissions, LEGACY_SPV_PERMISSIONS)
+  return legacySpv ? 'spv' : undefined
 }

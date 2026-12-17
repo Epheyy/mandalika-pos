@@ -114,7 +114,7 @@ export function VoidReportTab({ dateFrom, dateTo, today, outletId, methods }: Pr
           dari: v.dateFrom === today ? '' : dayToQuery(v.dateFrom),
           sampai: v.dateTo === today ? '' : dayToQuery(v.dateTo),
           alasan: v.reason, oleh: isAdmin ? v.voider : '', tutup: v.afterClose ? '1' : '', hal: 1,
-        })}
+        }, { replace: v.dateFrom !== dateFrom || v.dateTo !== dateTo })}
         fields={(v, set) => <>
           <Select label="Alasan" value={v.reason} onChange={e => set({ ...v, reason: e.target.value })}>
             <option value="">Semua alasan</option>

@@ -8,6 +8,7 @@ import { loginHistoryFlow } from './backoffice-loginhistory-scenarios'
 import { peakHoursFlow } from './backoffice-peakhours-scenarios'
 import { periodCompareFlow } from './backoffice-periodcompare-scenarios'
 import { weeklyReportFlow, weeklyTargetFlow } from './backoffice-weekly-scenarios'
+import { reportColumnsFlow, digitsFlow, dateHistoryFlow, orderStaysOpenFlow, oversellFlow, presetConfirmFlow, staleRefundFlow } from './backoffice-redesign-scenarios'
 import { voidReportFlow } from './backoffice-void-scenarios'
 import { refundReportFlow, adminPartialRefundFlow } from './backoffice-refund-scenarios'
 import { splitOrderFlow, splitToggleFlow } from './backoffice-split-scenarios'
@@ -195,6 +196,48 @@ test('BO-PERIOD-COMPARE Bandingkan Periode sends A and B ranges, tiles go green 
 test('BO-WEEKLY Pencapaian Mingguan opens from the chooser, the matrix shows the expected target, actual and percentage, Kelompok hari, Kolom, Target and Minggu change the numbers without a new request, Atur target saves only the edited outlet with its version, CSV matches', async ({ page }, info) => {
   const result = await weeklyReportFlow(page as ScenarioPage)
   expect(result).toHaveLength(6)
+  await evidence(info, result)
+})
+
+test('BO-COLUMNS Transaksi, Shift, Bundle, Refund, Pembatalan, Kode Diskon and Stok Minus keep every column at 1366 and 1280 px with the sidebar open, with no sideways scroll and no clipped money', async ({ page }, info) => {
+  const result = await reportColumnsFlow(page as ScenarioPage)
+  expect(result).toHaveLength(14)
+  await evidence(info, result)
+})
+
+test('BO-DIGITS the digits 0-9 have one width in every weight, on screen and in a printed sheet, while letters stay in Poppins', async ({ page }, info) => {
+  const result = await digitsFlow(page as ScenarioPage)
+  expect(result).toHaveLength(1)
+  await evidence(info, result)
+})
+
+test('BO-DATE-HISTORY editing a date on Transaksi, Refund, Pembatalan and Shift replaces the history entry instead of adding one', async ({ page }, info) => {
+  const result = await dateHistoryFlow(page as ScenarioPage)
+  expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-ORDER-OPEN an opened order whose row leaves the page on the 12 s reload stays open with its typed refund, hides new actions, and shows the final state after the refund when the row is gone', async ({ page }, info) => {
+  const result = await orderStaysOpenFlow(page as ScenarioPage)
+  expect(result).toHaveLength(2)
+  await evidence(info, result)
+})
+
+test('BO-OVERSELL-OPEN Stok Minus shows the sync-delay note, and an opened row that leaves the page stays open with its typed note', async ({ page }, info) => {
+  const result = await oversellFlow(page as ScenarioPage)
+  expect(result).toHaveLength(2)
+  await evidence(info, result)
+})
+
+test('BO-USER-PRESET choosing an access profile for an existing user lists the permissions it removes, saving asks first and names them, Kembali saves nothing, confirming saves only the profile permissions, unticking in the manual list asks too', async ({ page }, info) => {
+  const result = await presetConfirmFlow(page as ScenarioPage)
+  expect(result).toHaveLength(4)
+  await evidence(info, result)
+})
+
+test('BO-ORDER-STALE a refund form for an order that left the list loads the order again: a tablet refund cuts the pick, a failed load blocks Lanjut until Coba lagi works, a timeout reloads the order before another try, a filter change closes the panel', async ({ page }, info) => {
+  const result = await staleRefundFlow(page as ScenarioPage)
+  expect(result).toHaveLength(9)
   await evidence(info, result)
 })
 

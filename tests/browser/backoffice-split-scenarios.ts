@@ -72,6 +72,8 @@ export const splitOrderFlow = async (page: ScenarioPage) => {
       payout = typeof body.payoutMethod === 'string' ? body.payoutMethod : 'tunai'
       return route.fulfill({ json: { data: splitOrder(true, payout) } })
     }
+    if (path.endsWith(`/orders/${uuid(1000)}`)) return route.fulfill({ json: { data: splitOrder(refunded, payout) } }) // loaded before every refund step
+    if (path.endsWith(`/orders/${uuid(2000)}`)) return route.fulfill({ json: { data: singleOrder() } })
     if (path.endsWith('/orders')) {
       orderCalls.push(url.searchParams)
       const rows = url.searchParams.get('paymentMethod') === 'split' ? [splitOrder(refunded, payout)] : [splitOrder(refunded, payout), singleOrder()]

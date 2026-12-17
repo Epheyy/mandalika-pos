@@ -1,3 +1,4 @@
+import type { FreshGuard } from './useFreshOrder'
 import { useEffect, useRef, useState } from 'react'
 import type { Order } from '@mandalika/api'
 import type { Customer } from '@mandalika/api'
@@ -11,6 +12,7 @@ import { Button } from '../../ui/Button'
 import { Select, Textarea, fieldClass } from '../../ui/Field'
 import { Modal } from '../../ui/Modal'
 import { useToast } from '../../ui/Toast'
+import { orderRefundSignature } from './refundSelection'
 import { customerLookupTerm, isPhoneOnlyCustomerLookup } from '../promotions/customerLookupMode'
 import {
   VOID_CHOICES, bundleBlocksPerbaiki, countedChoices, nextVoidAttempt, submitVoid, tendersFromOrder, voidAttemptKey,
@@ -27,7 +29,9 @@ interface Props {
   onBack: () => void
   methods?: Methods
   /** Called after a void, or after a failure that may have changed the order, so the caller reloads. */
-  onDone: () => Promise<void> | void
+  /** Holds every step towards a send until the order is known to be current. */
+  guard: FreshGuard
+  onDone: (result?: { completed: boolean }) => Promise<void> | void
 }
 
 function AmountField({ raw, onRaw, label }: { raw: string; onRaw: (raw: string) => void; label: string }) {
@@ -84,7 +88,7 @@ function CustomerSearch({ onPick }: { onPick: (c: Customer) => void }) {
 }
 
 /** Void (Batalkan) of a completed sale from Laporan > Transaksi (needs void_any; the server enforces it). */
-export function VoidOrderForm({ order, methods, onDone, onBack }: Props) {
+export function VoidOrderForm({ order, methods, guard, onDone, onBack }: Props) {
   const toast = useToast()
   const [reason, setReason] = useState<VoidReasonCode | null>(null)
   const [note, setNote] = useState('')
@@ -98,6 +102,8 @@ export function VoidOrderForm({ order, methods, onDone, onBack }: Props) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const attempt = useRef<VoidAttempt | null>(null)
+  // The quantities and status the person last worked with (see FreshGuard.ensure).
+  const seen = useRef(orderRefundSignature(order))
 
   const bundle = bundleBlocksPerbaiki(order)
   // Also reloaded after a failed submit: a stock count approved meanwhile adds a counted line that needs a choice.
@@ -129,7 +135,19 @@ export function VoidOrderForm({ order, methods, onDone, onBack }: Props) {
   }
   const refused = preview && !preview.eligible ? (preview.refusal ?? 'Transaksi ini tidak dapat dibatalkan.') : null
 
-  const askConfirm = () => {
+  // A copy the list no longer confirms is loaded again first, with a fresh server preview if it changed.
+  const checkFresh = async (): Promise<boolean> => {
+    const { state, signature } = await guard.ensure(seen.current)
+    seen.current = signature
+    if (state === 'ok') return true
+    setConfirming(false)
+    if (state === 'changed') void loadPreview()
+    setErr(state === 'failed' ? 'Data transaksi terbaru gagal dimuat. Tidak ada yang dikirim. Coba lagi.' : 'Transaksi berubah. Periksa lagi sebelum melanjutkan.')
+    return false
+  }
+
+  const askConfirm = async () => {
+    if (guard.blocked || !(await checkFresh())) return
     const problem = voidFormProblem(values)
     if (problem) { setErr(problem); return }
     setErr(null)
@@ -137,20 +155,22 @@ export function VoidOrderForm({ order, methods, onDone, onBack }: Props) {
   }
 
   const submit = async () => {
+    if (guard.blocked) return
     setBusy(true)
+    if (!(await checkFresh())) { setBusy(false); return }
     attempt.current = nextVoidAttempt(attempt.current, voidAttemptKey(values), () => crypto.randomUUID())
     const res = await submitVoid(api, order.id, voidRequestBody(values, attempt.current.uuid))
     setBusy(false)
     if (res.ok) {
       toast({ tone: 'ok', message: `Transaksi ${order.orderNumber} berhasil dibatalkan.` })
       onBack()
-      await onDone()
+      await onDone({ completed: true })
       return
     }
     setConfirming(false)
     setErr(res.message)
     // Picks already made stay; a newly counted line shows up defaulting to restock, and the retry key follows the body.
-    await Promise.all([loadPreview(), onDone()])
+    await Promise.all([loadPreview(), guard.refresh(), onDone()])
   }
 
   if (order.status !== 'completed') return null
@@ -251,14 +271,14 @@ export function VoidOrderForm({ order, methods, onDone, onBack }: Props) {
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <div className="flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onBack}>Batal</Button>
-        <Button variant="danger" className="flex-1" disabled={!preview || !!refused} onClick={askConfirm}>Lanjut</Button>
+        <Button variant="danger" className="flex-1" disabled={!preview || !!refused || guard.blocked} onClick={() => void askConfirm()}>Lanjut</Button>
       </div>
 
       <Modal open={confirming} onClose={() => { if (!busy) setConfirming(false) }} title="Konfirmasi pembatalan" size="sm"
         footer={
           <div className="flex gap-2 w-full">
             <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => setConfirming(false)}>Kembali</Button>
-            <Button variant="danger" className="flex-1" loading={busy} onClick={() => void submit()}>Batalkan transaksi</Button>
+            <Button variant="danger" className="flex-1" loading={busy} disabled={guard.blocked} onClick={() => void submit()}>Batalkan transaksi</Button>
           </div>
         }>
         <div className="space-y-2 text-sm">

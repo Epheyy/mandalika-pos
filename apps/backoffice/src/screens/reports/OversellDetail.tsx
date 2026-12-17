@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { Check } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
@@ -63,13 +64,15 @@ function Incident({ row, sameOrder }: { row: OversellRecord; sameOrder: readonly
 interface Props {
   rows: readonly OversellRecord[]
   sameOrder?: readonly OversellRecord[]
+  /** The list no longer has this row (a reload moved it off the page): it shows its last known state. */
+  stale?: boolean
   onClose: () => void
   canAcknowledge: boolean
   onAcknowledge: (ids: string[], note: string) => Promise<void>
 }
 
 /** Single and multi-row reviews share the same note, error and discard handling. */
-export function OversellDetail({ rows, sameOrder = [], onClose, canAcknowledge, onAcknowledge }: Props) {
+export function OversellDetail({ rows, sameOrder = [], stale = false, onClose, canAcknowledge, onAcknowledge }: Props) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -99,6 +102,9 @@ export function OversellDetail({ rows, sameOrder = [], onClose, canAcknowledge, 
         </div>
       </div>}>
       <div className="trx-receipt space-y-5 text-sm wrap-anywhere tabular-nums">
+        {stale && <MessageStrip tone="warning">
+          Baris ini tidak ada di halaman yang dimuat sekarang. Status pemeriksaan yang tampil adalah yang terakhir diketahui.
+        </MessageStrip>}
         {bulk ? (
           <ul className="max-h-[42vh] divide-y divide-paper-2 overflow-auto">
             {rows.map(r => <li key={r.id} className="py-3">

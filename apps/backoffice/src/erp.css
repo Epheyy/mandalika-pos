@@ -28,6 +28,41 @@
   src: url('/fonts/poppins-latin-700-normal.woff2') format('woff2');
 }
 
+/* Poppins has no tabular figures, so money columns do not line up. The digits 0-9 are drawn with Roboto (fixed-width
+   digits, licence in /fonts/OFL.txt) under the Poppins name, one face per weight so each weight composes with its
+   Poppins face; letters and symbols stay Poppins. Declared after Poppins so it wins for U+30-39. */
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+30-39;
+  src: url('/fonts/roboto-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+30-39;
+  src: url('/fonts/roboto-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+30-39;
+  src: url('/fonts/roboto-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+30-39;
+  src: url('/fonts/roboto-latin-wght-normal.woff2') format('woff2');
+}
+
 :root {
   --radius: 0.375rem;
 
@@ -252,8 +287,9 @@ body {
   .trx-fields { grid-template-columns: repeat(4, minmax(0, 1fr)) }
   .trx-fields > :first-child { grid-column: 1 / -1 }
 }
-@container (min-width: 63rem) {
-  .trx-fields { grid-template-columns: minmax(16rem, 1.8fr) repeat(2, minmax(10.25rem, 1fr)) minmax(10rem, 1fr) minmax(11rem, 1.15fr) }
+/* Five in a row only when the select texts ("Sebagian refund", "Semua pembayaran") fit; 1280 and 1366 px use the four-column layout. */
+@container (min-width: 66rem) {
+  .trx-fields { grid-template-columns: minmax(16rem, 1.8fr) repeat(2, minmax(10.25rem, 1fr)) minmax(11.5rem, 1fr) minmax(12.5rem, 1.15fr) }
   .trx-fields > :first-child { grid-column: auto }
 }
 .trx-table .surface-card > div:first-child { background: var(--card) }
@@ -266,6 +302,8 @@ body {
 .trx-table tr:has([aria-current=true]) td, .trx-table tr:has(button):hover td { background-color: var(--muted) }
 .trx-table td:first-child button { min-height: 44px; width: 100% }
 .trx-table td { overflow-wrap: anywhere }
+/* Money and counts (right-aligned columns) never break inside a number, even when the column is squeezed. */
+.trx-table td.text-right { white-space: nowrap; overflow-wrap: normal }
 .trx-table td:last-child { font-variant-numeric: tabular-nums }
 .trx-table .trx-compact { display: none }
 /* Leave the receipt actions available while feedback is visible. */
@@ -281,8 +319,11 @@ body:has(.trx-actions) .bo-toasts { bottom: calc(6rem + env(safe-area-inset-bott
   .bo-docked .trx-actions button { font-size: .8125rem; padding-inline: .25rem }
   .bo-docked .trx-actions button svg { display: none }
 }
+/* 1280 and 1366 px laptops with the sidebar open give the table 949 and 1035 px: keep all columns, tighten the cells. */
 @container (max-width: 68rem) {
-  .trx-table :is(th,td) { padding-inline: .75rem }
+  .trx-table :is(th,td) { padding-inline: .5rem }
+}
+@container (max-width: 56rem) {
   .trx-table :is(th,td):nth-child(3), .trx-table :is(th,td):nth-child(5) { display: none }
 }
 @container (max-width: 49rem) {

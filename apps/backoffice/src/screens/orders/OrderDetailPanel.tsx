@@ -12,12 +12,14 @@ import { canPartialRefundStatus } from './refundSelection'
 import { BRAND } from '../../lib/brand'
 import { isSplitOrder, orderMethodText, paymentLineRows } from '../../lib/splitPayment'
 import { Button } from '../../ui/Button'
+import { MessageStrip } from '../../ui/MessageStrip'
 import { refundedByLine } from '../refundDisplay'
 import { receiptTotalLine } from '../quoteDisplay'
 import { OrderRefundSection } from './OrderRefundSection'
 import { AdminRefundForm } from './AdminRefundForm'
 import { OrderReplacementInfo, OrderVoidInfo } from './OrderVoidInfo'
 import { VoidOrderForm } from './VoidOrderForm'
+import { useFreshOrder } from './useFreshOrder'
 
 type Methods = AppSettings['paymentMethods'] | undefined
 
@@ -49,14 +51,22 @@ interface Props {
   outletName?: string | null
   canRefund: boolean
   canVoid: boolean
-  /** Reload the order and the list after a refund / void. */
-  onDone: () => Promise<void>
+  /** The list no longer has this order (a reload moved it off the page): `order` is the last known copy. */
+  stale?: boolean
+  /** Reload the order and the list after a refund / void; `completed` when it succeeded. */
+  onDone: (result?: { completed: boolean }) => Promise<void>
   /** Return to the filtered list. */
   onClose: () => void
 }
 
 /** The selected order is the current server row, including changes from polling and refund/void refreshes. */
-export function OrderDetailPanel({ order: o, outletName, methods, canRefund, canVoid, onDone, onClose }: Props) {
+export function OrderDetailPanel({ order: row, outletName, methods, canRefund, canVoid, stale = false, onDone, onClose }: Props) {
+  const fresh = useFreshOrder(row, stale)
+  const o = fresh.order
+  // After a refund or void the order is loaded again, so its final state shows even when the list no longer has the row.
+  const done = async (result?: { completed: boolean }) => {
+    await Promise.all([onDone(result), result?.completed ? fresh.guard.refresh() : Promise.resolve(null)])
+  }
   const [action, setAction] = useState<'receipt' | 'refund' | 'void'>('receipt')
   const heading = useRef<HTMLHeadingElement>(null)
   const time = orderTimeLabels(o)
@@ -64,6 +74,9 @@ export function OrderDetailPanel({ order: o, outletName, methods, canRefund, can
   const previousRefund = !!o.refunds?.length || o.status === 'partially_refunded'
   const refundable = canRefund && canPartialRefundStatus(o.status) && !(legacy && previousRefund)
   const voidable = canVoid && o.status === 'completed'
+  // A refund or void is never started or sent from a copy the list no longer confirms: the order is loaded again first.
+  const canStart = !fresh.blocked
+  const lost = (action === 'refund' && !refundable) || (action === 'void' && !voidable)
   const refunding = action === 'refund' && refundable
   const voiding = action === 'void' && voidable
   const back = () => setAction('receipt')
@@ -80,14 +93,29 @@ export function OrderDetailPanel({ order: o, outletName, methods, canRefund, can
     <SlideOver open docked title={title} onClose={onClose} dirty={refunding || voiding}
       footer={!refunding && !voiding && (
         <div className="trx-actions flex flex-wrap items-center justify-end gap-2">
-          {voidable && <Button variant="ghost" className="mr-auto text-danger max-sm:w-full" icon={<Ban size={16} />}
+          {voidable && canStart && <Button variant="ghost" className="mr-auto text-danger max-sm:w-full" icon={<Ban size={16} />}
             onClick={() => setAction('void')}>Batalkan Transaksi</Button>}
           <Button variant="secondary" className="max-sm:flex-1" onClick={onClose}>Tutup rincian</Button>
-          {refundable && <Button variant="primary" className="max-sm:flex-1" icon={<RotateCcw size={16} />}
+          {refundable && canStart && <Button variant="primary" className="max-sm:flex-1" icon={<RotateCcw size={16} />}
             onClick={() => setAction('refund')}>Proses Refund</Button>}
         </div>
       )}>
       <div className="trx-receipt space-y-5 text-sm wrap-anywhere" data-testid="order-detail">
+        {(stale || fresh.status === 'error') && (
+          <MessageStrip tone="warning" id="order-stale">
+            {stale && 'Transaksi ini tidak ada di halaman yang dimuat sekarang.'}
+            {fresh.status === 'loading' ? ' Memuat data terbarunya…' : fresh.status === 'error' ? ' Data terbarunya gagal dimuat, jadi refund dan pembatalan ditahan.' : stale ? ' Data terbarunya sudah dimuat.' : ''}
+            {fresh.status === 'error' && <> <Button variant="secondary" size="sm" onClick={() => void fresh.retry()}>Coba lagi</Button></>}
+          </MessageStrip>
+        )}
+        {fresh.changed && !lost && (
+          <MessageStrip tone="warning">Transaksi berubah sejak dibuka. Periksa jumlah yang tersedia sebelum melanjutkan.</MessageStrip>
+        )}
+        {lost && (
+          <MessageStrip tone="error">
+            Transaksi berubah dan tidak bisa lagi {action === 'refund' ? 'direfund' : 'dibatalkan'}.
+          </MessageStrip>
+        )}
         <div className="border-b border-paper-2 pb-5">
           <div className="flex items-start justify-between gap-2">
             <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold text-ink-900 focus:outline-none">{o.orderNumber}</h3>
@@ -103,9 +131,9 @@ export function OrderDetailPanel({ order: o, outletName, methods, canRefund, can
           </dl>
         </div>
         {refunding ? (
-          <AdminRefundForm order={o} methods={methods} onDone={onDone} onBack={back} />
+          <AdminRefundForm order={o} methods={methods} guard={fresh.guard} onDone={done} onBack={back} />
         ) : voiding ? (
-          <VoidOrderForm order={o} methods={methods} onDone={onDone} onBack={back} />
+          <VoidOrderForm order={o} methods={methods} guard={fresh.guard} onDone={done} onBack={back} />
         ) : <>
           <section>
             <h3 className="mb-2 text-base font-semibold">Item transaksi ({o.items.reduce((n, item) => n + item.quantity, 0)})</h3>
@@ -177,7 +205,7 @@ export function OrderDetailPanel({ order: o, outletName, methods, canRefund, can
           )}
           <OrderRefundSection order={o} methods={methods} />
           <OrderReplacementInfo order={o} />
-          <OrderVoidInfo order={o} canVoid={canVoid} onDone={onDone} />
+          <OrderVoidInfo order={o} canVoid={canVoid && canStart} onDone={done} />
         </>}
       </div>
     </SlideOver>

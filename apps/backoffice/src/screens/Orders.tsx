@@ -14,6 +14,7 @@ import { useListState, type ListSchema } from '../lib/router/useListState'
 import { useRoute } from '../lib/router/useRoute'
 import { Link } from '../lib/router/Link'
 import { useLastKnown } from '../lib/useLastKnown'
+import { useOpenRow } from '../lib/openRow'
 import { backToRingkasanHash } from './dashboard/ringkasanView'
 import { Button } from '../ui/Button'
 import { TransactionFilters } from './orders/TransactionFilters'
@@ -83,7 +84,6 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
   // Typing replaces the entry (one per keystroke would bury Back). The live text feeds Export, the URL value the list.
   const [query, setQuery] = useUrlSearchText(state.q, (q) => setState({ q, hal: 1 }, { replace: true }))
   const debouncedQuery = state.q
-  const [selected, setSelected] = useState<string | null>(null)
   const [exportBusy, setExportBusy] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportCutoff, setExportCutoff] = useState<{ scope: string; label: string } | null>(null)
@@ -110,11 +110,13 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
   const payOptions = withCurrent(paymentFilterOptions(payMethods, orders, historicalPay), fPay)
 
   const outletNames = new Map(outlets.map(o => [o.id, o.name]))
-  const detail = orders.find(o => o.id === selected)
-  // A refund can remove the last matching row. Never reopen it on a later filter change.
-  if (selected && !detail) setSelected(null)
+  // The opened order outlives the 12 s reload: when a reload moves it off this page it stays open (as its last known
+  // copy, marked stale) so a typed refund or void is not lost; while the list has it, the fresh row is shown.
+  // A different filter or outlet closes it; a different page does not (the typed form is kept).
+  const { row: detail, stale: detailStale, open: openOrder, close: closeOrder } = useOpenRow(orders, filterSig)
   const canRefund = user?.role === 'admin'
   const canVoid = canVoidAny(user)
+  // After a refund or void the panel loads that order again and shows its final state, even when the row left the list.
   const reloadAfterRefund = async () => {
     await Promise.all([q.refetch(), sq.refetch()])
   }
@@ -226,7 +228,7 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
             ...(search !== undefined && { q: search }),
             ...(dateFrom !== undefined && { dari: dateFrom === defaultRange.dateFrom ? '' : dayToQuery(dateFrom) }),
             ...(dateTo !== undefined && { sampai: dateTo === defaultRange.dateTo ? '' : dayToQuery(dateTo) }),
-          })
+          }, { replace: dateFrom !== undefined || dateTo !== undefined }) // a date edit must not bury Back
         }}
       />
       {fPay.trim() !== '' && (
@@ -272,8 +274,8 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
               <EmptyState icon={<ShoppingBag />} title="Tidak ada transaksi" />
             )
           }
-          onRowClick={o => setSelected(o.id)}
-          selectedKey={selected}
+          onRowClick={openOrder}
+          selectedKey={detail?.id ?? null}
           footer={
             total > 0 ? (
               <Pagination
@@ -298,7 +300,8 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
           canRefund={canRefund}
           canVoid={canVoid}
           onDone={reloadAfterRefund}
-          onClose={() => setSelected(null)}
+          stale={detailStale}
+          onClose={closeOrder}
         />
       )}
     </div>

@@ -8,6 +8,9 @@ import { activeProducts, productCatalogue } from '../lib/productCatalogue'
 import { useCachedList } from '../hooks/useCachedList'
 import { localDay } from '../lib/businessDay'
 import { useOutlet } from '../outlet'
+import { useAuth } from '../auth'
+import { canCountWarehouse } from '../lib/navAccess'
+import { CountLocationSelect } from './stockcount/CountLocationSelect'
 import { usePolledQuery } from '../hooks/usePolledQuery'
 import { TableSkeleton } from '../components/Skeleton'
 import { completeAfterFlush, createLineSaver, type PendingEdits } from '../lib/pendingEdits'
@@ -44,6 +47,7 @@ const lineKey = (it: StockCountItem) => `${it.productId}|${it.variantSize}`
 
 export default function StockCount() {
   const { outletId, activeOutletId, activeOutletName, outlets: ctxOutlets, allowCombined } = useOutlet()
+  const { user } = useAuth()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const scq = usePolledQuery<ListResult<StockCount>>(() => api.listStockCounts(page, pageSize), [outletId, page, pageSize])
@@ -60,7 +64,9 @@ export default function StockCount() {
   const scTotalPages = Math.max(1, Math.ceil(scTotal / pageSize))
   const products = useMemo(() => activeProducts(pq.data) ?? [], [pq.data])
   const outlets = ctxOutlets.length ? ctxOutlets : ouq.data ?? []
-  const warehouses = wq.data ?? []
+  // Only inventory managers may count a warehouse; a stock-count-only manager sees outlets alone.
+  const canWarehouse = canCountWarehouse(user)
+  const warehouses = canWarehouse ? wq.data ?? [] : []
 
   const [expanded, setExpanded] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -557,15 +563,8 @@ export default function StockCount() {
         <div className="space-y-4">
           <Input label="Nama *" type="text" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
           {allowCombined && (
-            <Select label="Lokasi *" value={form.locationKey} onChange={(e) => setForm((f) => ({ ...f, locationKey: e.target.value, type: typeForLocation(f.type, allowCombined, e.target.value) }))}>
-              <option value="">Pilih lokasi...</option>
-              <optgroup label="Outlet">
-                {outlets.map((o) => <option key={o.id} value={`o:${o.id}`}>{o.name}</option>)}
-              </optgroup>
-              <optgroup label="Gudang">
-                {warehouses.map((w) => <option key={w.id} value={`w:${w.id}`}>{w.name}</option>)}
-              </optgroup>
-            </Select>
+            <CountLocationSelect outlets={outlets} warehouses={warehouses} canWarehouse={canWarehouse} value={form.locationKey}
+              onChange={(key) => setForm((f) => ({ ...f, locationKey: key, type: typeForLocation(f.type, allowCombined, key) }))} />
           )}
           {(allowCombined ? form.locationKey.startsWith('o:') : true) && (
             <Select label="Jenis opname" value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as 'regular' | 'go_live' }))}>

@@ -2,7 +2,7 @@ import type { User } from '@mandalika/api'
 import { ChartNoAxesColumn, ChartNoAxesCombined, Clock3, Download, GitCompareArrows, PackageMinus, ReceiptText } from 'lucide-react'
 import { buildHash } from '../../lib/router/hash'
 import { canSeeTab, hashFor, visibleRoutes, type NavId } from '../../lib/router/routes'
-import { matchingProfile } from '../users/accessProfiles'
+import { layoutProfileId } from '../users/accessProfiles'
 import { dashboardAggregateParams } from './dashboardView'
 import type { Period } from './metrics'
 
@@ -30,7 +30,7 @@ const analysis: Shortcut[] = ['compare', 'peak', 'refund', 'export']
 
 /** Profiles order the content. The route and tab grants independently authorize each destination. */
 export function overview(user: User | null, period: Period, now: Date) {
-  const profile = user && matchingProfile(user)?.id
+  const profile = user && layoutProfileId(user)
   const routes = visibleRoutes(user)
   const reportRoute = routes.find(r => r.id === 'reports')
   const { dateFrom, dateTo } = dashboardAggregateParams(period, now)
@@ -45,8 +45,8 @@ export function overview(user: User | null, period: Period, now: Date) {
     }
     const tab = reportRoute?.tabs?.find(t => t.key === key)
     if (!reportRoute || !tab || !canSeeTab(tab, user)) return []
-    // Stock is a current queue. Time comparisons and peak hours require a finite range.
-    const useDefault = key === 'oversell' || (period === 'all' && (key === 'compare' || key === 'peak'))
+    // Stock is a current queue. Time comparisons, peak hours and Performa Sales (by month) need a finite range.
+    const useDefault = key === 'oversell' || (period === 'all' && (key === 'compare' || key === 'peak' || key === 'sales'))
     const to = buildHash([reportRoute.path, tab.slug], useDefault ? {} : {
       ...dates, pb: key === 'compare' ? 'sebelumnya' : undefined,
     })

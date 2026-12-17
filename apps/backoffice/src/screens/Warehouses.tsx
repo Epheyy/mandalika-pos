@@ -1,3 +1,4 @@
+import { opnameIngredientsOffered } from '../lib/navAccess'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -96,7 +97,7 @@ export default function Inventori() {
           <Ingredients />
         </div>
       )}
-      {activeTab === 'opname' && canOpname && <OpnameSection recipesEnabled={recipesEnabled} />}
+      {activeTab === 'opname' && canOpname && <OpnameSection recipesEnabled={opnameIngredientsOffered(recipesEnabled, canInventory)} />}
     </div>
   )
 }

@@ -178,6 +178,7 @@ export const adminPartialRefundFlow = async (page: ScenarioPage) => {
       refunded = true
       return route.fulfill({ json: { data: order() } })
     }
+    if (path.endsWith(`/orders/${uuid(1000)}`)) return route.fulfill({ json: { data: order() } }) // loaded before every refund step
     if (path.endsWith('/orders')) return route.fulfill({ json: { data: [order()], meta: { total: 1, page: 1, limit: 50 } } })
     return route.fulfill({ json: { data: [], meta: { total: 0, page: 1, limit: 50 } } })
   })

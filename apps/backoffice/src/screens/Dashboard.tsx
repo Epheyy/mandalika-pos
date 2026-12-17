@@ -1,10 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Promotion } from '@mandalika/api'
-import {
-  ChevronRight,
-  CircleCheck,
-  TriangleAlert,
-} from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useOutlet } from '../outlet'
@@ -13,23 +8,21 @@ import { useCachedList } from '../hooks/useCachedList'
 import { productCatalogue } from '../lib/productCatalogue'
 import { BRAND } from '../lib/brand'
 import { Card } from '../ui/Card'
-import { Badge } from '../ui/Badge'
 import { PageHeader } from '../ui/PageHeader'
 import { Tabs } from '../ui/Tabs'
 import { MessageStrip } from '../ui/MessageStrip'
 import { CHART_PRIMARY } from '../ui/chartColors'
-import { Link } from '../lib/router/Link'
 import { canSeeNav } from '../lib/navAccess'
 import { canSeeTab, tabsOf } from '../lib/router/routes'
 import { formatCount } from '../lib/countLabel'
 import { overview } from './dashboard/overview'
 import { SalesKpis, DashboardActions, CashierTable, SalesDetails } from './dashboard/OverviewCards'
-import { RankedList } from './dashboard/components'
+import { CARD_TITLE, CardLink, PromoCard, StockCard } from './dashboard/RingkasanCards'
 import { ProductRanking } from './dashboard/ProductRanking'
 import { canOpenTransactions, contextLine, paymentShareRows, transactionsLink, trendTicks } from './dashboard/ringkasanView'
 import { useListState } from '../lib/router/useListState'
 import { DASHBOARD_SCHEMA, periodFromSlug, periodSlug } from './dashboard/periodRoute'
-import { type Period, PERIOD_TABS, dashboardFetchWindow, lowStock } from './dashboard/metrics'
+import { type Period, PERIOD_TABS, dashboardFetchWindow } from './dashboard/metrics'
 import { DASHBOARD_POLL_MS, dashboardView, fetchDashboard, type DashboardData } from './dashboard/fetchDashboard'
 
 const COMPARE_TEXT: Record<Period, string> = {
@@ -56,22 +49,6 @@ function ChartFallback({ height }: { height: number }) {
 /** The low-stock card reads the shared product list, at most this stale (it used to be re-read every 12 s). */
 const DASHBOARD_CATALOGUE_MAX_AGE_MS = 60_000
 const DASHBOARD_PROMO_POLL_MS = 60_000
-/** Stok produk shows this many rows; the footer counts the rest (the card grows with the page, no inner scroll). */
-const LOW_STOCK_ROWS = 12
-
-const CARD_TITLE = 'text-base font-semibold tracking-tight text-ink-900'
-const LINK_CLASS =
-  'inline-flex min-h-6 max-lg:min-h-11 items-center gap-0.5 rounded text-sm font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-strong'
-
-/** A card's top-right link ("Lihat transaksi >"). */
-function CardLink({ to, children }: { to: string; children: string }) {
-  return (
-    <Link to={to} className={LINK_CLASS}>
-      {children}
-      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-    </Link>
-  )
-}
 
 export default function Dashboard() {
   const [mode, setMode] = useState<'chart' | 'table'>('chart')
@@ -93,14 +70,14 @@ export default function Dashboard() {
   )
   // Only the low-stock card and the promo names read these: the shared product list (served for up to a minute, then
   // refreshed while the tab stays open) and the promotion list on a minute poll, so the order polls above stay the
-  // only 12 s traffic. The order numbers do not depend on either.
-  // The link lands on the Stok tab, so it follows that tab's permission.
+  // only 12 s traffic. The order numbers do not depend on either. Everyone who can open Ringkasan sees both cards;
+  // only their links follow a permission (the link lands on the Stok tab, so it follows that tab's permission).
   const stokTab = tabsOf('warehouses').find((t) => t.slug === 'stok')
   const canInventory = !!stokTab && canSeeTab(stokTab, user)
   const canPromotions = canSeeNav('promotions', 'manage_promotions', user)
 
-  const pq = useCachedList(productCatalogue, { enabled: canInventory, maxAgeMs: DASHBOARD_CATALOGUE_MAX_AGE_MS })
-  const prq = usePolledQuery<Promotion[]>(() => canPromotions ? api.listPromotions() : Promise.resolve([]), [outletId, canPromotions], DASHBOARD_PROMO_POLL_MS)
+  const pq = useCachedList(productCatalogue, { maxAgeMs: DASHBOARD_CATALOGUE_MAX_AGE_MS })
+  const prq = usePolledQuery<Promotion[]>(() => api.listPromotions(), [outletId], DASHBOARD_PROMO_POLL_MS)
 
   if (oq.loading)
     return (
@@ -131,15 +108,11 @@ export default function Dashboard() {
       </div>
     )
 
-  const products = pq.data ?? []
-  const promotions = prq.data ?? []
 
   const now = oq.data.now
-  const v = dashboardView(oq.data, period, promotions)
+  // null (count every discount label) only when the promotion list failed; while it loads the card shows no numbers.
+  const v = dashboardView(oq.data, period, prq.data ?? (prq.error ? null : []))
   const net = v.net
-  const stock = canInventory ? lowStock(products) : []
-  const outCount = stock.filter((s) => s.stock <= 0).length
-  const lowCount = stock.length - outCount
   const { trend, trendEmpty, pay, promo, cashiers } = v
   const payRows = paymentShareRows(pay)
   const compare = COMPARE_TEXT[period]
@@ -212,84 +185,8 @@ export default function Dashboard() {
     </Card>
   )
 
-  const stockCard = canInventory && (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className={CARD_TITLE}>Stok produk</h2>
-          {/* Not filtered by the period: the stock of this moment. */}
-          <p className="text-xs text-ink-500">Kondisi saat ini</p>
-        </div>
-        <CardLink to="#/inventori/stok">Inventori</CardLink>
-      </div>
-      <div className="mt-3">
-        {pq.error && pq.data && (
-          <MessageStrip tone="warning" className="mb-3">Pembaruan stok gagal; data terakhir ditampilkan.</MessageStrip>
-        )}
-        {pq.loading ? <p className="text-sm text-ink-500">Memuat stok…</p> : !pq.data ? (
-          <p className="text-sm text-ink-500">Stok belum dapat dimuat.</p>
-        ) : stock.length === 0 ? (
-          <p className="flex items-center gap-2 py-4 text-sm text-ink-700">
-            <CircleCheck className="h-5 w-5 text-ok" aria-hidden="true" />
-            Semua stok aman
-          </p>
-        ) : (
-          <>
-            <p className="flex items-center gap-2 text-sm font-bold text-ink-900">
-              <TriangleAlert className="h-4 w-4 text-warn" aria-hidden="true" />
-              {outCount} habis · {lowCount} menipis
-            </p>
-            <div className="mt-2 divide-y divide-paper-2">
-              {stock.slice(0, LOW_STOCK_ROWS).map((s) => (
-                <div key={s.name} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <span className="text-ink-700 wrap-anywhere min-w-0">{s.name}</span>
-                  {s.stock <= 0 ? <Badge tone="danger">Habis</Badge> : <Badge tone="warning">Sisa {s.stock}</Badge>}
-                </div>
-              ))}
-              {stock.length > LOW_STOCK_ROWS && (
-                <p className="py-2.5 text-xs font-bold text-ink-700">dan {stock.length - LOW_STOCK_ROWS} lainnya, lihat di Inventori</p>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </Card>
-  )
-
-  const promoCard = canPromotions && (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <h2 className={CARD_TITLE}>Promosi</h2>
-        <CardLink to="#/promosi/daftar">Daftar promosi</CardLink>
-      </div>
-      {prq.error && <MessageStrip tone="warning">Daftar nama promosi belum dapat diperbarui.</MessageStrip>}
-      {prq.loading && <p className="text-sm text-ink-500">Memuat promosi…</p>}
-      {prq.data && (
-        <>
-          <div className="flex flex-wrap gap-1 items-start justify-between mb-3">
-            <div>
-              <p className="text-xs text-ink-500 font-bold">Penggunaan</p>
-              <p className="text-lg font-semibold text-ink-900">{formatCount(promo.totalCount)}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-xs text-ink-500 font-bold">Nilai promosi</p>
-              <p className="text-lg font-semibold text-ink-900">{BRAND.currency.format(promo.totalAmount)}</p>
-            </div>
-          </div>
-          <RankedList
-            rows={promo.rows.map((r) => ({
-              name: r.name,
-              right: <span className={r.count === 0 ? 'text-ink-500' : ''}>{r.count}</span>,
-            }))}
-            empty="Belum ada promosi"
-          />
-        </>
-      )}
-    </Card>
-  )
-
   const cashierCard = (
-    <Card className={canPromotions ? 'xl:col-span-2 p-5' : 'xl:col-span-3 p-5'}>
+    <Card className="xl:col-span-2 p-5">
       <h2 className={`${CARD_TITLE} mb-4`}>Performa kasir</h2>
       {cashiers.length === 0 ? (
         <div className="h-52 flex items-center justify-center text-ink-500 text-sm">Belum ada data</div>
@@ -318,8 +215,8 @@ export default function Dashboard() {
         {paymentCard}
         <ProductRanking top={v.top} bottom={v.bottom} wide={model.supervisor} />
         {(model.supervisor || model.analyst) && <SalesDetails v={v} />}
-        {stockCard}
-        {promoCard}
+        <StockCard canOpenInventory={canInventory} products={pq.data} loading={pq.loading} error={!!pq.error} />
+        <PromoCard canOpenPromotions={canPromotions} promo={promo} error={!!prq.error && !prq.data} refreshFailed={!!prq.error && !!prq.data} loading={prq.loading && !prq.data} />
         {!model.supervisor && cashierCard}
       </div>
     </div>

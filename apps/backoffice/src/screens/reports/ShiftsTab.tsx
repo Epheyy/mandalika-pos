@@ -56,7 +56,7 @@ export function ShiftsTab(props: ShiftsTabProps) {
           dari: v.dateFrom === today ? '' : dayToQuery(v.dateFrom),
           sampai: v.dateTo === today ? '' : dayToQuery(v.dateTo),
           kasir: v.cashier, kondisi: v.view, hal: 1,
-        }, { replace: cashier !== v.cashier })}
+        }, { replace: cashier !== v.cashier || v.dateFrom !== dateFrom || v.dateTo !== dateTo })}
         fields={(v, set) => <>
           <Input label="Cari kasir" type="search" placeholder="Nama kasir" value={v.cashier}
             onChange={e => set({ ...v, cashier: e.target.value })} />

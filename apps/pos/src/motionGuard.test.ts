@@ -38,15 +38,17 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-function scan(): Record<string, number> {
+function scan(): { found: Record<string, number>; filesWalked: number } {
   const found: Record<string, number> = {}
+  let filesWalked = 0
   for (const root of SCAN_ROOTS) {
     for (const file of walk(join(REPO_ROOT, root))) {
+      filesWalked += 1
       const n = countLayoutTransitions(readFileSync(file, 'utf8'))
       if (n > 0) found[relative(REPO_ROOT, file).split(sep).join('/')] = n
     }
   }
-  return found
+  return { found, filesWalked }
 }
 
 const ALLOWED: Record<string, number> = JSON.parse(
@@ -75,11 +77,11 @@ describe('countLayoutTransitions', () => {
 
 describe('motion guard', () => {
   it('scans real files (the walker would otherwise pass vacuously)', () => {
-    expect(Object.keys(scan()).length).toBeGreaterThan(0)
+    expect(scan().filesWalked).toBeGreaterThan(0)
   })
 
   it('introduces no layout transition outside the allow-list, and the allow-list has no stale entries', () => {
-    const found = scan()
+    const { found } = scan()
     const problems: string[] = []
     for (const [file, n] of Object.entries(found)) {
       const allowed = ALLOWED[file] ?? 0

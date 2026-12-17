@@ -35,6 +35,19 @@ describe('Dashboard shortcuts', () => {
     expect(all.actions[3].to).toContain('dari=semua&sampai=semua')
   })
 
+  it('gives an account saved with the old five-permission SPV set the same supervisor layout', () => {
+    const old = { ...account('spv'), permissions: ['view_dashboard', 'view_transactions', 'view_reports', 'manage_sales_staff', 'view_login_history'] }
+    expect(overview(old, '7d', now).supervisor).toBe(true)
+    expect(overview(old, '7d', now).actions.map(a => a.key)).toEqual(['salesStaff', 'sales', 'shifts', 'loginHistory'])
+  })
+
+  it('opens Performa Sales on its own default range when the period is Semua, as compare and peak do', () => {
+    const model = overview(account('spv'), 'all', now)
+    const sales = model.actions.find(a => a.key === 'sales')!
+    expect(sales.to).toBe('#/laporan/performa-sales')
+    expect(model.actions.find(a => a.key === 'shifts')!.to).toContain('dari=semua&sampai=semua')
+  })
+
   it('filters custom grants by route and report tab, and grants nothing to POS cashiers', () => {
     const custom = { ...account('spv'), permissions: ['view_dashboard', 'view_transactions', 'view_login_history'] }
     const model = overview(custom, '7d', now)

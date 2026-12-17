@@ -133,11 +133,11 @@ export const refundFlagLabel = (flag?: string | null): string | null =>
   flag === 'amount_mismatch' ? 'Jumlah beda' : flag === 'over_total' ? 'Melebihi total' : flag ? flag : null
 
 export const UNCERTAIN_REFUND_MESSAGE =
-  'Hasil refund belum pasti: data transaksi dimuat ulang, periksa daftar refund sebelum mengulang.'
+  'Hasil refund belum pasti, jadi pilihan item dikosongkan. Data transaksi dimuat ulang. Periksa daftar refund di atas sebelum memilih lagi.'
 
-/** True when the refund outcome is unknown (network error / 5xx): the caller must reload before retrying. */
+/** True when the refund outcome is unknown (network error, 5xx, or an unreadable 2xx answer): the caller must reload before retrying. */
 export const isUncertainRefundStatus = (status: number | undefined): boolean =>
-  status === undefined || status === 0 || status >= 500
+  status === undefined || status < 400 || status >= 500
 
 /** Readable message for a failed refund call. */
 export function refundErrorMessage(status: number | undefined, message: string): string {
@@ -146,4 +146,36 @@ export function refundErrorMessage(status: number | undefined, message: string):
   if (isUncertainRefundStatus(status)) return UNCERTAIN_REFUND_MESSAGE
   if (status === 400) return message || 'Permintaan refund tidak valid.'
   return message || 'Gagal memproses refund.'
+}
+
+/** What decides whether, and how much, can still be refunded or voided: if it differs, the order changed. */
+export function orderRefundSignature(o: { status: string; refunds?: readonly unknown[] | null; items: readonly RefundableItem[] }): string {
+  const lines = o.items.map((i) => [i.lineNo ?? -1, i.refundedQty ?? 0]).sort((a, b) => a[0] - b[0] || a[1] - b[1]) // the server lists items in no fixed order
+  return JSON.stringify([o.status, o.refunds?.length ?? 0, lines])
+}
+
+/** A picked selection kept against fresher order data: each line is cut to what is still available and a line that can
+ *  no longer be picked drops out. The reason the person typed is not part of it and stays. */
+export function reconcileSelection(items: readonly RefundableItem[], sel: Selection): Selection {
+  const next: Record<number, number> = {}
+  for (const [key, qty] of Object.entries(sel)) {
+    const lineNo = Number(key)
+    const it = items.find((i) => i.lineNo === lineNo)
+    if (!it || lineLockReason(it, items) !== null) continue
+    const clamped = Math.min(remainingQty(it), qty)
+    if (clamped > 0) next[lineNo] = clamped
+  }
+  return next
+}
+
+/**
+ * The picks to use against the latest order data. Normally a pick is cut to what is left. After a refund whose result
+ * is unknown it is dropped instead: the units that are missing now may be that very refund, so a cut pick would be a
+ * different request with a new key, and the units left would be paid out as well.
+ */
+export function currentSelection(items: readonly RefundableItem[], sel: Selection, resultUnknown: boolean): Selection {
+  const next = reconcileSelection(items, sel)
+  if (!resultUnknown) return next
+  const fits = Object.entries(sel).every(([lineNo, qty]) => (next[Number(lineNo)] ?? 0) === qty)
+  return fits ? next : EMPTY_SELECTION
 }

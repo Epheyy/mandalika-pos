@@ -47,7 +47,7 @@ export function userColumns({ me, outlets, onResetPassword, onEdit }: UserColumn
     },
     {
       id: 'outlet',
-      header: 'Outlet utama', hideOnMobile: true,
+      header: 'Outlet', hideOnMobile: true,
       cell: u => outletLabel(u, outletNameOf),
     },
     { id: 'role', header: 'Role', hideOnMobile: true, cell: u => labelOf(ROLE, u.role).label },

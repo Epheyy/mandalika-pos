@@ -93,10 +93,13 @@ export function ProfileCard({ customer: c, allTags, cTags, tagBusy, toggleTag, o
         </div>
         <div className="flex flex-wrap gap-2">
           {cTags.map(t => (
-            <button type="button" key={t.id} aria-label={`Lepas ${t.name}`} disabled={tagBusy} onClick={() => toggleTag(t.id)}
-              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-paper-2 bg-paper-1 px-2.5 font-medium disabled:opacity-50">
-              {t.name}<X size={14} aria-hidden />
-            </button>
+            <span key={t.id} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-paper-2 bg-paper-1 pl-2.5 pr-1 font-medium">
+              {t.name}
+              <button type="button" aria-label={`Lepas ${t.name}`} disabled={tagBusy} onClick={() => toggleTag(t.id)}
+                className="grid size-6 shrink-0 place-items-center rounded hover:bg-paper-2 disabled:opacity-50">
+                <X size={14} aria-hidden />
+              </button>
+            </span>
           ))}
           {allTags.filter(t => !cTags.some(ct => ct.id === t.id)).map(t => (
             <button key={t.id} type="button" disabled={tagBusy} onClick={() => toggleTag(t.id)} aria-label={`Tambahkan ${t.name}`}

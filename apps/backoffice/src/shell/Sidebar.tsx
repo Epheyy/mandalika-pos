@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useFocusTrap } from '../ui/focus'
 import { Search, X } from 'lucide-react'
 import type { User } from '@mandalika/api'
@@ -8,6 +8,7 @@ import { Link } from '../lib/router/Link'
 import { hashFor, type NavId, type RouteGroup } from '../lib/router/routes'
 import { cn } from '../ui/cn'
 import type { NavBadge } from './navBadgeModel'
+import { searchShortcutLabel } from './shortcutLabel'
 
 interface SidebarProps {
   groups: readonly RouteGroup[]
@@ -52,13 +53,15 @@ export function Sidebar({ groups, activeId, badgeOf, user, onLogout, compact, op
     routes: routes.filter(route => route.label.toLocaleLowerCase('id').includes(term)),
   })).filter(group => group.routes.length) : groups
   const close = () => { setSearch(''); onClose() }
+  const Shell = open ? 'div' : 'aside'
   return (
     <>
       {open && (
         <button type="button" aria-label="Tutup menu" tabIndex={-1}
           className="fixed inset-0 z-[26] bg-ink-900/40 lg:hidden" onClick={close} />
       )}
-      <aside ref={root} id="menu-utama"
+      {/* Below lg the open menu is a modal dialog (a div: an aside may not take that role); the sidebar stays a landmark. */}
+      <Shell ref={root as RefObject<HTMLDivElement>} id="menu-utama" {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu navigasi' } : {})}
         onKeyDown={event => {
           if (event.key !== 'Escape' || root.current?.querySelector('[aria-expanded="true"]')) return
           if (search) setSearch('')
@@ -85,7 +88,7 @@ export function Sidebar({ groups, activeId, badgeOf, user, onLogout, compact, op
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-sidebar-foreground/70" aria-hidden="true" />
           <input id="menu-search" aria-keyshortcuts="Meta+k Control+k" type="search" aria-label="Cari menu" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Cari menu" className="h-11 w-full rounded-md border border-sidebar-accent/70 bg-sidebar-foreground/5 pl-9 pr-2 text-base text-sidebar-foreground placeholder:text-sidebar-foreground/70 lg:h-10 lg:text-[13px]" />
-          {!search && <kbd aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-sidebar-foreground/20 px-1.5 text-xs text-sidebar-foreground/75 lg:block">⌘ K</kbd>}
+          {!search && <kbd aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-sidebar-foreground/20 px-1.5 text-xs text-sidebar-foreground/75 lg:block">{searchShortcutLabel()}</kbd>}
         </div>
         <nav aria-label="Menu utama" className="flex-1 overflow-y-auto px-3 pb-3">
           {results.length === 0 && <p role="status" className="p-3 text-sm">{term ? 'Menu tidak ditemukan.' : 'Tidak ada menu yang dapat diakses.'}</p>}
@@ -120,7 +123,7 @@ export function Sidebar({ groups, activeId, badgeOf, user, onLogout, compact, op
           ))}
         </nav>
         <UserMenu user={user} sidebar compact={compact} onLogout={onLogout} />
-      </aside>
+      </Shell>
     </>
   )
 }
