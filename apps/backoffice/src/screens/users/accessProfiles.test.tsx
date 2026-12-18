@@ -15,7 +15,7 @@ const all: CoverageValue = { mode: 'all', homeId: '', outletIds: [] }
 describe('backoffice access profiles', () => {
   it('derives each menu and the report tabs from real routes', () => {
     expect(menus('sales')).toEqual([])
-    expect(menus('spv')).toEqual(['dashboard', 'reports', 'warehouses', 'approvals', 'requisitions', 'storeReturns', 'salesStaff', 'loginHistory'])
+    expect(menus('spv')).toEqual(['dashboard', 'reports', 'customers', 'warehouses', 'approvals', 'requisitions', 'storeReturns', 'salesStaff', 'loginHistory'])
     // Stock count opens only the Opname tab of Inventori; the other Inventori tabs need manage_inventory.
     expect(profileMenus(profile('spv')).find(r => r.id === 'warehouses')?.tabs).toEqual(['Opname'])
     expect(menus('admin')).toEqual(ROUTES.map(r => r.id))
@@ -40,10 +40,10 @@ describe('backoffice access profiles', () => {
     expect(matchingProfile({ ...user, permissions: [...user.permissions, 'manage_products'] })).toBeUndefined()
   })
 
-  it('gives Manager Area (SPV) nine permissions: the five reporting and team ones plus refund, void, stock count and stock request', () => {
+  it('gives Manager Area (SPV) ten permissions: reporting, team, customers, refund, void, stock count and stock request', () => {
     expect([...profile('spv').permissions].sort()).toEqual([
-      'manage_sales_staff', 'manage_stock_count', 'process_refund', 'request_stock', 'view_dashboard', 'view_login_history',
-      'view_reports', 'view_transactions', 'void_any',
+      'manage_customers', 'manage_sales_staff', 'manage_stock_count', 'process_refund', 'request_stock', 'view_dashboard',
+      'view_login_history', 'view_reports', 'view_transactions', 'void_any',
     ])
     expect(profile('sales').permissions).toEqual(['void_own_shift'])
     expect(profile('analyst').permissions).toEqual(['view_dashboard', 'view_transactions', 'view_reports'])
@@ -60,14 +60,26 @@ describe('backoffice access profiles', () => {
     })
     it('keeps the SPV Ringkasan layout, like an account with the new set', () => {
       expect(layoutProfileId(manager(OLD))).toBe('spv')
+      // The nine-permission set the preset had before it also got customers.
+      const NINE = [...OLD, 'process_refund', 'void_any', 'manage_stock_count', 'request_stock']
+      expect(matchingProfile(manager(NINE))).toBeUndefined()
+      expect(layoutProfileId(manager(NINE))).toBe('spv')
+      expect(layoutProfileId(manager([...NINE, 'manage_products']))).toBeUndefined()
       expect(layoutProfileId(manager(profile('spv').permissions as string[]))).toBe('spv')
       expect(layoutProfileId(manager([...OLD, 'manage_products']))).toBeUndefined()
       expect(layoutProfileId({ ...manager(OLD), outletIds: [], outletId: null } as unknown as User)).toBeUndefined()
     })
     it('gets nothing added by opening the edit form: only picking the preset lists the four new rights', () => {
       expect(permissionChanges(OLD, profile('spv').permissions)).toEqual({
-        removed: [], added: ['process_refund', 'void_any', 'manage_stock_count', 'request_stock'],
+        removed: [], added: ['manage_customers', 'process_refund', 'void_any', 'manage_stock_count', 'request_stock'],
       })
+    })
+  })
+
+  it('removes nothing from a manager who already manages customers and requests stock, as the live managers do', () => {
+    const live = ['view_dashboard', 'view_transactions', 'view_reports', 'manage_sales_staff', 'view_login_history', 'request_stock', 'manage_customers']
+    expect(permissionChanges(live, profile('spv').permissions)).toEqual({
+      removed: [], added: ['process_refund', 'void_any', 'manage_stock_count'],
     })
   })
 
@@ -80,8 +92,8 @@ describe('backoffice access profiles', () => {
 
   it('shows the allowed backoffice menu list for a scoped manager', () => {
     const form = renderToStaticMarkup(<ProfilePicker profile={profile('spv')} onChange={() => {}} />)
-    expect(form.match(/<li /g)).toHaveLength(8)
-    for (const menu of ['Inventori', 'Persetujuan Stok', 'Permintaan Barang', 'Retur ke Gudang']) expect(form).toContain(menu)
+    expect(form.match(/<li /g)).toHaveLength(9)
+    for (const menu of ['Pelanggan', 'Inventori', 'Persetujuan Stok', 'Permintaan Barang', 'Retur ke Gudang']) expect(form).toContain(menu)
     expect(form).toContain('Tim Sales')
     expect(form).toContain('Riwayat Login')
     expect(form).not.toContain('Pengaturan')

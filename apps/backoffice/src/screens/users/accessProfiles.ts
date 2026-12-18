@@ -15,8 +15,9 @@ export interface AccessProfile {
 
 const reporting = ['view_dashboard', 'view_transactions', 'view_reports']
 const SPV_BASE = [...reporting, 'manage_sales_staff', 'view_login_history']
-/** What the Manager Area (SPV) profile held before it also got refund, void, stock count and stock request. */
-const LEGACY_SPV_PERMISSIONS: readonly string[] = SPV_BASE
+const SPV_STOCK_AND_SALES = ['process_refund', 'void_any', 'manage_stock_count', 'request_stock']
+/** Earlier Manager Area (SPV) sets: the first five, then nine before customers were added. */
+const LEGACY_SPV_PERMISSIONS: readonly (readonly string[])[] = [SPV_BASE, [...SPV_BASE, ...SPV_STOCK_AND_SALES]]
 
 // These shortcuts fill the server's existing fields. No extra role or implicit grant is persisted.
 export const ACCESS_PROFILES: readonly AccessProfile[] = [
@@ -26,7 +27,7 @@ export const ACCESS_PROFILES: readonly AccessProfile[] = [
   },
   {
     id: 'spv', label: 'Manager Area (SPV)', role: 'manager',
-    permissions: [...SPV_BASE, 'process_refund', 'void_any', 'manage_stock_count', 'request_stock'],
+    permissions: [...SPV_BASE, 'manage_customers', ...SPV_STOCK_AND_SALES],
     scope: 'Outlet penugasan', note: 'Pilih satu atau beberapa outlet dan tetapkan outlet utama.',
   },
   {
@@ -79,13 +80,13 @@ export function matchingProfile(user: User) {
 
 /**
  * Which profile's Ringkasan layout an account gets: its matching profile, or SPV for an account still saved with the
- * older five-permission SPV set. Only the layout follows this; the Pengguna form and list still use `matchingProfile`.
+ * earlier SPV sets (five, then nine permissions). Only the layout follows this; the Pengguna form and list still use `matchingProfile`.
  */
 export function layoutProfileId(user: User): AccessProfile['id'] | undefined {
   const match = matchingProfile(user)
   if (match) return match.id
   const coverage = coverageFromUser(user)
   const legacySpv = user.role === 'manager' && coverage.mode === 'specific' && !coverageError('manager', coverage) &&
-    sameSet(user.permissions, LEGACY_SPV_PERMISSIONS)
+    LEGACY_SPV_PERMISSIONS.some(set => sameSet(user.permissions, set))
   return legacySpv ? 'spv' : undefined
 }
