@@ -8,6 +8,7 @@ import { bootNativeShell, hideSplash } from './native'
 import { startupOta } from './otaUpdate'
 import { installGlobalErrorHandler } from './lib/errorReporter'
 import App from './App'
+import { installStagingMarker } from './appEnv'
 import { BootError } from './BootError'
 import { bootStorage } from './bootStorage'
 import { claimActiveTab } from './tabGuard'
@@ -93,4 +94,5 @@ async function boot(): Promise<void> {
   )
 }
 
+installStagingMarker()
 void boot()
