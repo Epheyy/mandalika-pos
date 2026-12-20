@@ -39,7 +39,8 @@ source "$ROOT/scripts/lib/require-green-ci.sh"
 source "$ROOT/scripts/lib/cloudrun.sh"
 require_green_ci || exit 1
 DEPLOY_BRANCH=$(deploy_branch) || exit 1
-git merge-base --is-ancestor "$RELEASE_SHA" "origin/$DEPLOY_BRANCH" || {
+# Full ref: a local branch or tag named "origin/<x>" must not stand in for the remote one.
+git merge-base --is-ancestor "$RELEASE_SHA" "refs/remotes/origin/$DEPLOY_BRANCH" || {
   echo "deploy refused: ${RELEASE_SHA:0:7} is not on origin/$DEPLOY_BRANCH (the deploy branch)" >&2
   exit 1
 }
