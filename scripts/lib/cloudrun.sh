@@ -45,7 +45,11 @@ sa=spec.get('serviceAccountName','')
 want=os.environ['STAGING_SA']
 if sa != want+'@'+os.environ['GCP_PROJECT']+'.iam.gserviceaccount.com':
     print('deploy refused: service runs as \'%s\', not %s' % (sa, want), file=sys.stderr); sys.exit(1)
-envs=[e for c in spec.get('containers',[]) for e in c.get('env',[]) if e.get('name')=='DATABASE_URL']
+allenv=[e for c in spec.get('containers',[]) for e in c.get('env',[])]
+appenv=[e.get('value','') for e in allenv if e.get('name')=='APP_ENV']
+if appenv!=['staging']:
+    print('deploy refused: APP_ENV must be staging on this service (found %s)' % appenv, file=sys.stderr); sys.exit(1)
+envs=[e for e in allenv if e.get('name')=='DATABASE_URL']
 ref=[e.get('valueFrom',{}).get('secretKeyRef',{}).get('name','') for e in envs]
 if ref!=[os.environ['STAGING_SECRET']]:
     print('deploy refused: DATABASE_URL must map to secret %s (found %s)' % (os.environ['STAGING_SECRET'], ref), file=sys.stderr); sys.exit(1)

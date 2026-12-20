@@ -19,13 +19,14 @@ service_json() {
   python -c "
 import json,sys
 sa,secret=sys.argv[1],sys.argv[2]
-env=[{'name':'APP_ENV','value':'staging'}]
+ae=sys.argv[3] if len(sys.argv)>3 else 'staging'
+env=[{'name':'APP_ENV','value':ae}] if ae!='-' else []
 if secret: env.append({'name':'DATABASE_URL','valueFrom':{'secretKeyRef':{'name':secret,'key':'latest'}}})
 print(json.dumps({'spec':{'template':{'spec':{'serviceAccountName':sa,'containers':[{'env':env}]}}}}))
-" "$1" "$2"
+" "$1" "$2" "${3:-staging}"
 }
 check() { # name want(0|1) sa secret
-  GCLOUD_JSON=$(service_json "$3" "$4")
+  GCLOUD_JSON=$(service_json "$3" "$4" "${5:-staging}")
   gcloud() { printf '%s' "$GCLOUD_JSON"; }
   cr_target staging
   cr_assert_staging_service >/dev/null 2>&1; local rc=$?
@@ -37,6 +38,8 @@ check "old Neon secret refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.g
 check "no DATABASE_URL secret refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.gserviceaccount.com" ""
 check "default compute account refused" 1 "538849926142-compute@developer.gserviceaccount.com" DATABASE_URL_STAGING
 check "same name in another project refused" 1 "mandalika-pos-staging-run@other-project.iam.gserviceaccount.com" DATABASE_URL_STAGING
+check "APP_ENV unset refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.gserviceaccount.com" DATABASE_URL_STAGING -
+check "APP_ENV production refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.gserviceaccount.com" DATABASE_URL_STAGING production
 check "look-alike account name refused" 1 "mandalika-pos-staging-run-evil@x.iam.gserviceaccount.com" DATABASE_URL_STAGING
 cr_target staging
 cr_assert_tag stg-x1 2>/dev/null && ok "staging tag with stg- passes" || bad "staging tag with stg- passes"
