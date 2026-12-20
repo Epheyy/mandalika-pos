@@ -1,12 +1,17 @@
 import type { CapacitorConfig } from '@capacitor/cli'
+import { capacitorSettings } from '../../scripts/ci/app_env_guard.mjs'
+
+// App id, name and OTA address follow VITE_APP_ENV / VITE_API_URL (staging = a separate app next to the live one);
+// a mismatch throws, so `cap sync` fails instead of baking in the wrong server.
+const env = capacitorSettings({ appEnv: process.env.VITE_APP_ENV, apiUrl: process.env.VITE_API_URL })
 
 // Native shell for the Cashier POS (plan §6). React unchanged, wrapped via
 // Capacitor → installable iOS/Android app: no browser chrome, no accidental
 // pull-to-refresh, secure token storage (Capacitor Preferences, plan §7),
 // native BLE ESC/POS printing (plan §6). Backoffice stays a web SPA.
 const config: CapacitorConfig = {
-  appId: 'com.mandalika.pos',
-  appName: 'Mandalika POS',
+  appId: env.appId,
+  appName: env.appName,
   webDir: 'dist',
   // No `server.url` → the bundled `dist/` is served from the app, so the
   // shell never points at a dev server and cannot accidentally refresh to a
@@ -43,8 +48,8 @@ const config: CapacitorConfig = {
     },
     CapacitorUpdater: {
       // The config runs in Node at `cap sync`, so it reads the same build-time
-      // VITE_API_URL the APK workflow injects (falls back to the prod URL).
-      updateUrl: `${process.env.VITE_API_URL ?? 'https://mandalika-pos-538849926142.asia-southeast2.run.app'}/api/v1/ota/check`,
+      // VITE_API_URL the APK workflow injects (production's address when unset or empty).
+      updateUrl: env.updateUrl,
       autoUpdate: true,
     },
   },

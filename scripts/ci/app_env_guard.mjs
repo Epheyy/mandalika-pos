@@ -2,6 +2,9 @@
 // production build must never carry a staging server. Used by apps/*/vite.config.ts on `vite build`.
 export const PRODUCTION_API_MARK = 'mandalika-pos-538849926142'
 export const PRODUCTION_BACKOFFICE_HOST = 'mandalika-pos.pages.dev'
+export const PRODUCTION_API_URL = 'https://mandalika-pos-538849926142.asia-southeast2.run.app'
+export const PRODUCTION_APP_ID = 'com.mandalika.pos'
+export const STAGING_APP_ID = 'com.mandalika.pos.staging'
 
 const hostOf = (raw) => {
   try {
@@ -40,4 +43,20 @@ export function checkAppEnv({ appEnv = '', apiUrl = '', backofficeUrl = '', need
 export function assertAppEnv(input) {
   const v = checkAppEnv(input)
   if (v.length > 0) throw new Error(`app environment check failed: ${v.join('; ')}`)
+}
+
+// capacitorSettings({ appEnv, apiUrl }): the app id, name and OTA check address `cap sync` bakes into the
+// APK. An empty address counts as unset (never a relative address); a staging build needs its own
+// server address, and any environment/address mismatch throws.
+export function capacitorSettings({ appEnv = '', apiUrl = '' } = {}) {
+  const env = appEnv.trim()
+  const api = apiUrl.trim().replace(/\/+$/, '')
+  const staging = env === 'staging'
+  const base = staging ? api : api || PRODUCTION_API_URL
+  assertAppEnv({ appEnv: env, apiUrl: base })
+  return {
+    appId: staging ? STAGING_APP_ID : PRODUCTION_APP_ID,
+    appName: staging ? 'Mandalika POS Staging' : 'Mandalika POS',
+    updateUrl: `${base}/api/v1/ota/check`,
+  }
 }

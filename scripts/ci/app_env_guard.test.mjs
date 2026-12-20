@@ -53,3 +53,31 @@ test('assertAppEnv throws with the reasons', () => {
   assert.throws(() => assertAppEnv({ appEnv: 'staging', apiUrl: PROD_API }), /production server address/)
   assert.doesNotThrow(() => assertAppEnv({ apiUrl: PROD_API }))
 })
+
+import { capacitorSettings } from './app_env_guard.mjs'
+
+test('capacitorSettings: production default keeps the live app id and address', () => {
+  assert.deepEqual(capacitorSettings({}), {
+    appId: 'com.mandalika.pos',
+    appName: 'Mandalika POS',
+    updateUrl: `${PROD_API}/api/v1/ota/check`,
+  })
+})
+test('capacitorSettings: an empty address is treated as unset, never relative', () => {
+  assert.equal(capacitorSettings({ apiUrl: '' }).updateUrl, `${PROD_API}/api/v1/ota/check`)
+  assert.equal(capacitorSettings({ apiUrl: '  ' }).updateUrl, `${PROD_API}/api/v1/ota/check`)
+})
+test('capacitorSettings: staging gets its own id, name and address (trailing slash trimmed)', () => {
+  assert.deepEqual(capacitorSettings({ appEnv: 'staging', apiUrl: `${STG_API}/` }), {
+    appId: 'com.mandalika.pos.staging',
+    appName: 'Mandalika POS Staging',
+    updateUrl: `${STG_API}/api/v1/ota/check`,
+  })
+})
+test('capacitorSettings: staging with an empty or production address throws', () => {
+  assert.throws(() => capacitorSettings({ appEnv: 'staging', apiUrl: '' }), /staging server/)
+  assert.throws(() => capacitorSettings({ appEnv: 'staging', apiUrl: PROD_API }), /production server address/)
+})
+test('capacitorSettings: production app with a staging address throws', () => {
+  assert.throws(() => capacitorSettings({ apiUrl: STG_API }), /VITE_APP_ENV=staging/)
+})

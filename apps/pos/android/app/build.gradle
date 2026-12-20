@@ -14,11 +14,20 @@ def ksPass = ksProps['storePassword'] ?: System.getenv("ANDROID_KEYSTORE_PASSWOR
 def ksAlias = ksProps['keyAlias'] ?: System.getenv("ANDROID_KEY_ALIAS")
 def ksKeyPass = ksProps['keyPassword'] ?: System.getenv("ANDROID_KEY_PASSWORD")
 
+// Which app this build is: -PposAppEnv=staging builds "Mandalika POS Staging" (com.mandalika.pos.staging),
+// installable next to the live app. Default production = exactly the live app.
+def posAppEnv = (project.findProperty('posAppEnv') ?: 'production').toString()
+if (!(posAppEnv in ['production', 'staging'])) {
+    throw new GradleException("posAppEnv must be production or staging (got '${posAppEnv}')")
+}
+def posStaging = posAppEnv == 'staging'
+
 android {
     namespace = "com.mandalika.pos"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.mandalika.pos"
+        applicationId posStaging ? "com.mandalika.pos.staging" : "com.mandalika.pos"
+        manifestPlaceholders += [appLabel: posStaging ? "Mandalika POS Staging" : "Mandalika POS"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 14
