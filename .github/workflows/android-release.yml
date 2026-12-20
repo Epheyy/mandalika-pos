@@ -129,6 +129,7 @@ jobs:
       - name: Verify app id and label
         env:
           APP_ENV: ${{ inputs.app_env }}
+          API_URL: ${{ inputs.api_url }}
         run: |
           APK=apps/pos/android/app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/36.0.0)
@@ -138,6 +139,13 @@ jobs:
           if [ "$APP_ENV" = staging ]; then WANT_PKG=com.mandalika.pos.staging; WANT_LABEL="Mandalika POS Staging"; else WANT_PKG=com.mandalika.pos; WANT_LABEL="Mandalika POS"; fi
           echo "package=$PKG label=$LABEL"
           [ "$PKG" = "$WANT_PKG" ] && [ "$LABEL" = "$WANT_LABEL" ] || { echo "::error::APK is '$PKG' / '$LABEL', expected '$WANT_PKG' / '$WANT_LABEL'"; exit 1; }
+          # The web part must agree with the native app id: the bundled config carries the app id and the OTA address.
+          CFG=$(unzip -p "$APK" assets/capacitor.config.json)
+          CFG_ID=$(printf '%s' "$CFG" | jq -r '.appId')
+          CFG_UPD=$(printf '%s' "$CFG" | jq -r '.plugins.CapacitorUpdater.updateUrl')
+          echo "bundled appId=$CFG_ID"
+          [ "$CFG_ID" = "$WANT_PKG" ] || { echo "::error::bundled capacitor config appId is '$CFG_ID', expected '$WANT_PKG'"; exit 1; }
+          case "$CFG_UPD" in "$API_URL"/*) ;; *) echo "::error::bundled OTA address does not start with the api_url"; exit 1 ;; esac
 
       - name: Verify signature
         run: |
@@ -153,6 +161,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           APP_ENV: ${{ inputs.app_env }}
         run: |
+          APP_ID=com.mandalika.pos
+          [ "$APP_ENV" = staging ] && APP_ID=com.mandalika.pos.staging
           OUT=apps/pos/android/app/build/outputs/apk/release
           GRADLE=apps/pos/android/app/build.gradle
           SHA=$(sha256sum "$OUT/app-release.apk" | cut -d' ' -f1)
@@ -169,12 +179,13 @@ jobs:
             --arg run_id "${{ github.run_id }}" \
             --arg release_type "$RELEASE_TYPE" \
             --arg app_env "$APP_ENV" \
+            --arg app_id "$APP_ID" \
             --arg api_url "$API_URL" \
             --arg version_name "$VNAME" \
             --argjson version_code "$VCODE" \
             --arg apk_sha256 "$SHA" \
             --arg built_at "$BUILT_AT" \
-            '{commit:$commit, ref:$ref, run_id:$run_id, release_type:$release_type, app_env:$app_env, api_url:$api_url, version_name:$version_name, version_code:$version_code, apk_sha256:$apk_sha256, built_at:$built_at}' \
+            '{commit:$commit, ref:$ref, run_id:$run_id, release_type:$release_type, app_env:$app_env, app_id:$app_id, api_url:$api_url, version_name:$version_name, version_code:$version_code, apk_sha256:$apk_sha256, built_at:$built_at}' \
             > "$OUT/release-manifest.json"
           cat "$OUT/release-manifest.json"
           if [ "$RELEASE_TYPE" = "production" ]; then
