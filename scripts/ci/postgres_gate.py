@@ -87,6 +87,7 @@ GATES = (
     ("SR", "TestStoreReturnsPostgres", 26493, "sr"),
     ("PLY", "TestPosLayoutsPostgres", 26494, "ply"),
     ("WA", "TestWeeklyAchievementPostgres", 26495, "wa"),
+    ("AR", "TestAdminResetPasswordPostgres", 26496, "ar"),
 )
 # Fixture ports must stay below Linux's default ephemeral range (32768-60999): an earlier test's client socket can
 # be assigned a fixed port in that range and stay busy (open or TIME-WAIT) and fail the next fixture start with

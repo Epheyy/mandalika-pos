@@ -4,7 +4,7 @@ on:
   workflow_call:
   # Every gate/main push needs this baseline on the same SHA as the other gates.
   push:
-    branches: [main, 'gate/**']
+    branches: [main, staging, 'gate/**']
   pull_request:
     paths: ['backend/**', '.github/workflows/backend.yml']
 
