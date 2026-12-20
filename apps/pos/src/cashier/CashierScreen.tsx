@@ -119,6 +119,7 @@ import { useOpenCartDraft } from './useOpenCartDraft'
 import { autoReconcileFingerprint, autoRunAllowed, autoSetWouldChange, hasAutoPromotions } from './autoPromoRun'
 import { spinAutoOpenReady } from './spinAutoOpen'
 import { draftChargedSummary } from './splitDraft'
+import { BACKOFFICE_URL } from '../appEnv'
 
 type Order = components['schemas']['Order']
 type Customer = components['schemas']['Customer']
@@ -1807,7 +1808,7 @@ export default function CashierScreen() {
         onSync={() => void offlineData.resync()}
         onPrintSettings={() => openSettings('printer')}
         onProductDisplay={() => openSettings('display')}
-        onBackOffice={() => window.open('https://mandalika-pos.pages.dev', '_system')}
+        onBackOffice={() => window.open(BACKOFFICE_URL, '_system')}
         onTerminal={() => openSettings('terminal')}
         onReceiveTransfer={() => setShowReceive(true)}
         onOpenTransferHistory={() => setShowTransferHistory(true)}
