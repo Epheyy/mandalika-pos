@@ -12,11 +12,11 @@ SHA40="0123456789abcdef0123456789abcdef01234567"
 reset_stubs() {
   _rgc_tree_clean() { return 0; }
   _rgc_head_sha() { echo "$SHA40"; }
-  _rgc_branch() { echo "prod-hardening"; }
+  _rgc_branch() { echo "main"; }
   _rgc_fetch() { return 0; }
   _rgc_in_remote() { return 0; }
   _rgc_have_gh() { return 0; }
-  _rgc_remote_default() { echo "prod-hardening"; }
+  _rgc_remote_default() { echo "main"; }
   _rgc_tracking_exists() { return 0; }
   _rgc_run_state() { printf "completed|success|https://example.test/run/1
 "; }
@@ -86,7 +86,7 @@ expect "all green succeeds" 0
 # require_green_ci must run in the caller's shell for RELEASE_SHA to be exported.
 reset_stubs; require_green_ci >/dev/null 2>&1
 if [ "${RELEASE_SHA:-}" = "$SHA40" ]; then echo "PASS: RELEASE_SHA set on success"; else echo "FAIL: RELEASE_SHA not set"; FAILS=$((FAILS + 1)); fi
-case "$LAST_OUT" in *"CI green on 0123456 (prod-hardening): quality, backend, postgres, browser"*) echo "PASS: success message";; *) echo "FAIL: success message: $LAST_OUT"; FAILS=$((FAILS + 1));; esac
+case "$LAST_OUT" in *"CI green on 0123456 (main): quality, backend, postgres, browser"*) echo "PASS: success message";; *) echo "FAIL: success message: $LAST_OUT"; FAILS=$((FAILS + 1));; esac
 
 reset_stubs; _rgc_tree_clean() { return 1; }; require_green_ci >/dev/null 2>&1
 [ -z "${RELEASE_SHA:-}" ] && echo "PASS: RELEASE_SHA unset on failure" || { echo "FAIL: RELEASE_SHA set on failure"; FAILS=$((FAILS + 1)); }
@@ -109,7 +109,7 @@ expect_sha "for_sha fails when a gate failed" 1 "$SHA40"
 reset_stubs; _rgc_have_gh() { return 1; }
 expect_sha "for_sha fails without gh" 1 "$SHA40"
 
-# --- deploy_branch: origin's default branch, only main or prod-hardening ---
+# --- deploy_branch: origin's default branch, only main ---
 # expect_branch <name> <expected branch, or empty when deploy_branch must refuse>
 expect_branch() {
   local name="$1" want="$2" out rc
@@ -121,9 +121,9 @@ expect_branch() {
   fi
 }
 reset_stubs
-expect_branch "default prod-hardening is the deploy branch" prod-hardening
-reset_stubs; _rgc_remote_default() { echo main; }
 expect_branch "default main is the deploy branch" main
+reset_stubs; _rgc_remote_default() { echo prod-hardening; }
+expect_branch "the old name prod-hardening is refused after the rename" ""
 reset_stubs; _rgc_remote_default() { echo feature-x; }
 expect_branch "any other default branch is refused" ""
 reset_stubs; _rgc_remote_default() { echo main-old; }

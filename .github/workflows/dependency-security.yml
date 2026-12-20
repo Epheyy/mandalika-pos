@@ -2,11 +2,10 @@ name: dependency-security
 
 on:
   # Push only on the branches that matter: PR pushes are covered by pull_request (no double runs).
-  # require-green-ci.sh and the merge gates read PUSH runs, so prod-hardening and gate/<name> keep them.
+  # require-green-ci.sh and the merge gates read PUSH runs, so main and gate/<name> keep them.
   # Docs-only PRs skip (no branch protection exists to require these checks); push runs never skip.
   push:
-    # main is the new name of prod-hardening; both stay until the rename is finished.
-    branches: [prod-hardening, main, 'gate/**']
+    branches: [main, 'gate/**']
   pull_request:
     paths-ignore: ['**/*.md']
   workflow_call:
@@ -22,7 +21,7 @@ concurrency:
 
 jobs:
   dependency-security:
-    # Trusted runs (push on prod-hardening/gate/**, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
+    # Trusted runs (push on main/gate/**, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
     # which defaults to GitHub-hosted and must never name the trusted pool (see scripts/ci/README.md).
     runs-on: ${{ github.event_name == 'pull_request' && fromJSON(vars.CI_RUNS_ON_PR || '"ubuntu-latest"') || fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25

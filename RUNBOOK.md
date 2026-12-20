@@ -10,7 +10,7 @@ Read `HANDOFF.md` ("Now") first for the live revision and open items.
 | Backend API | Cloud Run `mandalika-pos`, `asia-southeast2` | Project `mandalika-pos`; `scripts/lib/cloudrun.sh` holds the names |
 | Postgres    | Neon, **pooled** endpoint (`-pooler`, `sslmode=require`) | `DATABASE_URL` in Secret Manager |
 | Redis       | **Optional cache** (`REDIS_URL`; set-but-empty = disabled) | Provider: see Secret Manager `REDIS_URL` (not pinned in repo; config default is localhost). A Redis outage never blocks startup or logs anyone out; Postgres is the auth authority. Redis also holds `authpv:<userId>` (rights version, 2 min TTL; `x` = deleted user) for instant permission revocation: with Redis down or disabled the check falls back to one Postgres primary-key read per active user per instance per 5 s (in-process memo), and answers 503 (`Retry-After: 2`, never 401) only if Postgres is down too. Log keys: `access_token_revoked`, `perm_version_publish_failed`, `auth_version_unavailable` |
-| Backoffice  | Cloudflare Pages `mandalika-pos.pages.dev` | Auto-deploys on push to `prod-hardening` |
+| Backoffice  | Cloudflare Pages `mandalika-pos.pages.dev` | Auto-deploys on push to `main` |
 | POS         | Signed Android APK via `android-release.yml` | Capacitor shell; OTA web-layer updates via `make ota-release` |
 
 Secrets live in GCP Secret Manager and Cloud Run env. Never commit them.
@@ -18,10 +18,10 @@ The server refuses to boot on dev defaults, non-TLS DB URLs or bad CORS.
 
 ## Backend release (gated)
 
-1. Commit, then `git push` to `prod-hardening`. CI must be green on that exact
+1. Commit, then `git push` to `main`. CI must be green on that exact
    commit: `quality.yml`, `backend.yml`, `postgres.yml`, `browser.yml`.
 2. `scripts/deploy-backend.sh <tag> [--env KEY=VALUE]`
-   - Refuses unless the tree is clean, HEAD is on origin/prod-hardening and all
+   - Refuses unless the tree is clean, HEAD is on origin/main and all
      four gates are green. Uploads a clean export of that commit.
    - Revision gets `commit-sha` and `deploy-tag` labels. **0% traffic.**
    - Prints the tag URL and the current 100% revision (your rollback target).
@@ -206,7 +206,7 @@ Default 4 × 10 = **40**. Raise `MAX_INSTANCES` only together with a matching
 
 ## Backoffice
 
-Push to `prod-hardening` → Cloudflare Pages builds and deploys. Head commits
+Push to `main` → Cloudflare Pages builds and deploys. Head commits
 starting with `[CF-Pages-Skip]` do not deploy.
 Deploy the backoffice **after** a backend that serves the API it needs.
 
@@ -240,7 +240,7 @@ Pelanggan, Produk and Bahan each have Template, Import and Export. The import is
 3. Trigger the build:
 
    ```bash
-   gh workflow run android-release.yml --ref prod-hardening \
+   gh workflow run android-release.yml --ref main \
      -f api_url=https://mandalika-pos-538849926142.asia-southeast2.run.app \
      -f release_type=test
    ```

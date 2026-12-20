@@ -104,7 +104,7 @@ carry it across. Do this at the same time you copy the keystore.
 
 `.claude/settings.local.json` **is tracked in git** and its permission allowlist
 captured literal approved commands — including two real secrets, which are
-therefore in the pushed history of `prod-hardening` (commit `34676aa`):
+therefore in the pushed history of the deploy branch `main` (then named `prod-hardening`, commit `34676aa`):
 
 - the full **Neon connection string** (password included)
 - the deployed **`SEED_ADMIN_PASSWORD`**
@@ -296,12 +296,11 @@ gh --version
 ```bash
 git clone https://github.com/Epheyy/mandalika-pos.git
 cd mandalika-pos
-git checkout prod-hardening
+git checkout main
 ```
 
-> **Why `prod-hardening` and not `main`?** `prod-hardening` is the active working
-> branch and is **ahead of** `main`. All recent work lives there. Pushing to it
-> also auto-deploys the backoffice. See [Part 7.1](#71-branches).
+> **`main` is the deploy branch:** pushing to it auto-deploys the Backoffice. It was
+> called `prod-hardening` until 2026-12-20; older notes use that name. See [Part 7.1](#71-branches).
 
 **Avoid a path with spaces** if you can — clone to something like `C:\dev\mandalika-pos`.
 It sidesteps the Android/Gradle problem in [2.3](#23-only-if-you-want-to-build-the-android-apk-locally)
@@ -491,7 +490,7 @@ corepack pnpm --filter @mandalika/printer test
 
 ## Part 6 — The daily development loop
 
-1. `git pull` on `prod-hardening`.
+1. `git pull` on `main`.
 2. Start the three terminals ([Part 4](#part-4--run-it-locally)).
 3. Make your change.
 4. **If you touched `backend/api/openapi.yaml`** → regenerate, see [7.2](#72-changing-the-api-shape).
@@ -536,9 +535,8 @@ debugging session.
 
 ### 7.1 Branches
 
-- **`prod-hardening`** — the active branch. Work here.
-- **`main`** — the default branch, behind `prod-hardening`.
-- Pushing to `prod-hardening` **auto-deploys the backoffice** to Cloudflare Pages.
+- **`main`** — the default and deploy branch. Work on short branches off it.
+- Pushing to `main` **auto-deploys the backoffice** to Cloudflare Pages.
   Nothing else auto-deploys.
 - The backend **never** auto-deploys. It's always a manual `gcloud run deploy`.
 
@@ -632,7 +630,7 @@ The APK workflow builds from **origin**, not your local working tree. Forgetting
 | Backend API | Google Cloud Run, service `mandalika-pos`, region `asia-southeast2` (Jakarta) | **manual** `gcloud run deploy` |
 | Database | Neon (managed PostgreSQL, pooled, TLS) | — |
 | Redis | Upstash | — |
-| Backoffice | Cloudflare Pages → `mandalika-pos.pages.dev` | **auto** on push to `prod-hardening` |
+| Backoffice | Cloudflare Pages → `mandalika-pos.pages.dev` | **auto** on push to `main` |
 | POS app | signed Android APK | **manual** GitHub Actions dispatch |
 | POS web layer | Capgo OTA, bundles in `gs://mandalika-pos-ota` | **manual** `make ota-release` |
 
@@ -656,7 +654,7 @@ Logs: `gcloud run services logs read mandalika-pos --region asia-southeast2`
 
 ### 8.2 Deploy the backoffice
 
-Just `git push` to `prod-hardening`. Cloudflare Pages picks it up. Then **check the
+Just `git push` to `main`. Cloudflare Pages picks it up. Then **check the
 Cloudflare dashboard that the build went green** — see [7.4](#74-touching-any-packagejson).
 
 ### 8.3 Build a new POS APK
@@ -665,7 +663,7 @@ Needed whenever the POS changes in a way OTA can't deliver — see [8.4](#84-shi
 
 ```bash
 git push                                    # MUST come first — CI builds from origin
-gh workflow run android-release.yml --ref prod-hardening \
+gh workflow run android-release.yml --ref main \
   -f api_url=https://mandalika-pos-538849926142.asia-southeast2.run.app
 ```
 
@@ -934,8 +932,8 @@ being asked** — the deployed test environment is the verification surface, not
 local diff.
 
 1. Commit per logical cluster (both apps `tsc -b` + `pnpm -r build` green first).
-2. `git push origin prod-hardening` → auto-deploys the backoffice.
-3. If `apps/pos` changed → `gh workflow run android-release.yml --ref prod-hardening`.
+2. `git push origin main` → auto-deploys the backoffice.
+3. If `apps/pos` changed → `gh workflow run android-release.yml --ref main`.
    Monitor to success, report the run id and the `gh run download <id>` command (it unpacks into `mandalika-pos-<versionName>-build<versionCode>-<release_type>-<sha7>/` with the APK and `release-manifest.json`).
 4. If `backend/**` changed → `gcloud run deploy`.
 5. Report what deployed, plus a short on-device test checklist for any money-path
@@ -1041,7 +1039,7 @@ Each of these cost a real debugging session. They're one file each under
 - [ ] Git, Docker Desktop, Go 1.26, Node 22, pnpm 9.15.0 installed
 - [ ] `gcloud auth login` + `gcloud config set project mandalika-pos`
 - [ ] `gh auth login`
-- [ ] repo cloned, on branch `prod-hardening`
+- [ ] repo cloned, on branch `main`
 - [ ] `backend/.env` created from `.env.example` with `SEED_ADMIN_PASSWORD` set
 - [ ] `corepack pnpm install` succeeded
 - [ ] `docker compose up -d` → both containers healthy
