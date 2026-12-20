@@ -5,7 +5,7 @@ on:
   # require-green-ci.sh and the merge gates read PUSH runs, so main and gate/<name> keep them.
   # Docs-only PRs skip (no branch protection exists to require these checks); push runs never skip.
   push:
-    branches: [main, 'gate/**']
+    branches: [main, staging, 'gate/**']
   pull_request:
     paths-ignore: ['**/*.md']
   workflow_call:

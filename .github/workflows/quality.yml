@@ -6,7 +6,7 @@ on:
   # require-green-ci.sh and the merge gates read PUSH runs, so main and gate/<name> keep them.
   # Docs-only PRs skip (no branch protection exists to require these checks); push runs never skip.
   push:
-    branches: [main, 'gate/**']
+    branches: [main, staging, 'gate/**']
   pull_request:
     paths-ignore: ['**/*.md']
   workflow_call:
@@ -48,4 +48,6 @@ jobs:
         run: bash scripts/dsn-label.test.sh
       - name: Release-gate helper tests (git and gh stubbed)
         run: bash scripts/lib/require-green-ci.test.sh
+      - name: Cloud Run target helper tests (gcloud stubbed)
+        run: bash scripts/lib/cloudrun.test.sh
       # React Doctor is a separate advisory workflow, not this blocking gate.
