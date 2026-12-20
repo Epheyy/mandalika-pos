@@ -6,7 +6,8 @@
 # --env values land in PLAIN Cloud Run env vars (never pass secrets; no commas allowed).
 # The build context is a clean export of the tested commit (not the working tree) and the
 # revision is labelled commit-sha=<sha>, which promote-backend.sh re-verifies against CI.
-# Deploys only from commits on origin/prod-hardening.
+# Deploys only from commits on the deploy branch: origin's default branch, main (prod-hardening
+# before its rename).
 #
 # Gate (A34): refuses unless HEAD is a clean, pushed commit whose four CI gates passed.
 # This script never shifts traffic; promote with scripts/promote-backend.sh <tag> after
@@ -37,8 +38,10 @@ source "$ROOT/scripts/lib/require-green-ci.sh"
 # shellcheck source=lib/cloudrun.sh
 source "$ROOT/scripts/lib/cloudrun.sh"
 require_green_ci || exit 1
-git merge-base --is-ancestor "$RELEASE_SHA" origin/prod-hardening || {
-  echo "deploy refused: ${RELEASE_SHA:0:7} is not on origin/prod-hardening (the deploy branch)" >&2
+DEPLOY_BRANCH=$(deploy_branch) || exit 1
+# Full ref: a local branch or tag named "origin/<x>" must not stand in for the remote one.
+git merge-base --is-ancestor "$RELEASE_SHA" "refs/remotes/origin/$DEPLOY_BRANCH" || {
+  echo "deploy refused: ${RELEASE_SHA:0:7} is not on origin/$DEPLOY_BRANCH (the deploy branch)" >&2
   exit 1
 }
 
