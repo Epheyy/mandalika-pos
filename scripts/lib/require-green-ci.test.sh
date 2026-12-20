@@ -133,5 +133,37 @@ expect_branch "unreadable default branch is refused" ""
 reset_stubs; _rgc_remote_default() { echo main; }; _rgc_tracking_exists() { return 1; }
 expect_branch "missing origin/<branch> tracking ref is refused" ""
 
+# --- target_branch / require_sha_on_target ---
+expect_target() {
+  local name="$1" want="$2" target="$3" out rc
+  out=$(target_branch "$target" 2>/dev/null); rc=$?
+  if { [ -n "$want" ] && [ $rc -eq 0 ] && [ "$out" = "$want" ]; } || { [ -z "$want" ] && [ $rc -ne 0 ] && [ -z "$out" ]; }; then
+    echo "PASS: $name"
+  else
+    echo "FAIL: $name (rc=$rc, out='$out')"; FAILS=$((FAILS + 1))
+  fi
+}
+reset_stubs
+expect_target "production target is main" main production
+expect_target "staging target is staging" staging staging
+expect_target "unknown target refused" "" prod
+expect_target "empty target refused" "" ""
+reset_stubs; _rgc_tracking_exists() { [ "$1" != staging ]; }
+expect_target "staging refused when origin/staging is missing" "" staging
+expect_target "production still works without origin/staging" main production
+reset_stubs; _rgc_remote_default() { echo feature-x; }
+expect_target "production refused when the default branch is not main" "" production
+expect_target "staging does not depend on the default branch" staging staging
+
+# ancestry: only origin/<target branch> counts; the ref passed to git is the full remote ref
+reset_stubs; _rgc_is_ancestor() { [ "$2" = "refs/remotes/origin/main" ]; }
+require_sha_on_target "$SHA40" production >/dev/null 2>&1 && echo "PASS: production sha on origin/main passes" || { echo "FAIL: production sha on origin/main"; FAILS=$((FAILS + 1)); }
+require_sha_on_target "$SHA40" staging >/dev/null 2>&1 && { echo "FAIL: a main-only sha passed for staging"; FAILS=$((FAILS + 1)); } || echo "PASS: a main-only sha is refused for staging"
+reset_stubs; _rgc_is_ancestor() { [ "$2" = "refs/remotes/origin/staging" ]; }
+require_sha_on_target "$SHA40" staging >/dev/null 2>&1 && echo "PASS: staging sha on origin/staging passes" || { echo "FAIL: staging sha on origin/staging"; FAILS=$((FAILS + 1)); }
+require_sha_on_target "$SHA40" production >/dev/null 2>&1 && { echo "FAIL: a staging-only sha passed for production"; FAILS=$((FAILS + 1)); } || echo "PASS: a staging-only sha is refused for production"
+reset_stubs; _rgc_is_ancestor() { return 1; }
+require_sha_on_target "$SHA40" bogus >/dev/null 2>&1 && { echo "FAIL: bogus target passed"; FAILS=$((FAILS + 1)); } || echo "PASS: bogus target refused"
+
 [ "$FAILS" -eq 0 ] || { echo "$FAILS failure(s)"; exit 1; }
 echo "all passed"

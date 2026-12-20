@@ -36,7 +36,7 @@ _rgc_gates_green() {
       return 1
     fi
     if [ -z "$state" ]; then
-      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to main (the deploy branch) or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
+      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to main (the deploy branch), staging or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
       return 1
     fi
     IFS='|' read -r status conclusion url <<<"$state"
@@ -107,4 +107,33 @@ deploy_branch() {
   done
   echo "deploy refused: origin's default branch '$b' is not a deploy branch ($DEPLOY_BRANCHES)" >&2
   return 1
+}
+
+# --- release target (production | staging) ---------------------------------
+# Production releases come from main (origin's default branch); staging from the staging branch.
+_rgc_is_ancestor() { git merge-base --is-ancestor "$1" "$2"; }
+
+# target_branch <production|staging>: prints the branch a release for that target must be on.
+target_branch() {
+  case "${1:-}" in
+    production) deploy_branch ;;
+    staging)
+      if ! _rgc_tracking_exists staging; then
+        echo "deploy refused: origin/staging is missing locally (fetch origin first, or the staging branch does not exist yet)" >&2
+        return 1
+      fi
+      echo staging ;;
+    *) echo "unknown target '${1:-}' (use production or staging)" >&2; return 1 ;;
+  esac
+}
+
+# require_sha_on_target <sha> <target>: the commit must be an ancestor of origin's branch for the
+# target. A full ref is used so a local branch or tag named "origin/<x>" cannot stand in for it.
+require_sha_on_target() {
+  local sha="$1" target="$2" branch
+  branch=$(target_branch "$target") || return 1
+  _rgc_is_ancestor "$sha" "refs/remotes/origin/$branch" || {
+    echo "release refused: ${sha:0:7} is not on origin/$branch (the $target branch)" >&2
+    return 1
+  }
 }
