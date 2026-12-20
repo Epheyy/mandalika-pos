@@ -1,6 +1,6 @@
 # Plan: staging environment
 
-Date: 2026-12-20. Status: **draft for the owner's approval.** Owner's answers to the first four decisions are built in; the questions under "Open questions for the owner" remain. Part 1 (the branch rename) is done; see `docs/plans/2026-12-18-main-and-staging-plan.md`.
+Date: 2026-12-20. Status: **all owner decisions answered 2026-12-20; waiting for the go-ahead to build.** Part 1 (the branch rename) is done; see `docs/plans/2026-12-18-main-and-staging-plan.md`.
 
 ## Overview
 
@@ -26,7 +26,7 @@ may go straight to `main` with the owner's OK.
 | POS app | `com.mandalika.pos`, "Mandalika POS" | `com.mandalika.pos.staging`, "Mandalika POS Staging", STAGING ribbon |
 | OTA bucket | `gs://mandalika-pos-ota` (`ota-release.sh:33`) | `gs://mandalika-pos-ota-staging`, public read like production |
 | ERP pull | staging ERP host, incremental every 15 min | the same host, jobs and schedule |
-| ERP relay | ON since 2026-11-24 (`HANDOFF.md:678`), last restated 2026-12-02 (`HANDOFF.md:197`) | OFF at first (section 2) |
+| ERP relay | ON since 2026-11-24 (`HANDOFF.md:678`), last restated 2026-12-02 (`HANDOFF.md:197`) | ON, sending to the same staging ERP as production (owner, 2026-12-20); copied undelivered documents are deleted first (section 1) |
 | Scheduler | Cloud Scheduler HTTP jobs, header `X-Scheduler-Secret` | same jobs with `-staging` suffix and own token |
 | Sentry | environment = `ENV` (`cmd/server/main.go:34`) | same project, `SENTRY_ENVIRONMENT=staging` |
 | Identity | none | new `APP_ENV=staging` (slice S2); the staging guards key off it |
@@ -115,32 +115,34 @@ reconnects by itself); then resume the jobs.
 pair feeds the pull (`handlers/erp_catalog_pull.go:32`, `cmd/erp-catalog-pull/main.go:90`), the relay
 (`config/erp_relay.go:44-47`, `cmd/erp-relay/main.go:86-87`) and the outlet push (`erp_catalog_pull.go:41-42`).
 
-**Why staging must not send to the same staging ERP as production:**
+**Owner decision (2026-12-20): staging sends to the same staging ERP as production** ("the ERP we use is a staging ERP, so it's fine"). What that means:
 
 - New staging sales get new ids, so their Idempotency-Key (`document_id`, a hash of the document key,
   `ledger/ledger.go:102-108`) is new: no clash there.
-- **Copied open documents do clash.** Their keys come from copied ids: transfers (`write/transfer_ledger.go:24`),
+- **Copied open documents would clash, so the copy step deletes them** (section 1, `erp_outbox` row; check: 0
+  undelivered rows). Without that step: Their keys come from copied ids: transfers (`write/transfer_ledger.go:24`),
   stock in/out (`write/stockio_post.go:276`), stock counts (`write/stockcount.go:711-713`), store returns
   (`write/warehouse.go:587`). A transfer in transit, received on both, sends `transfer_in:<id>` twice with the
   same key and different contents.
   The ERP answers `409 IDEMPOTENCY_CONFLICT` to the second one and the relay marks it `dead`
   (`HANDOFF.md:463-466`). If staging is first, **production's real document dies**.
-- Staging sales would move stock in the same ERP ledger production uses, so ERP stock is wrong for both.
-- Receipt and document numbers repeat (section 1.2), and the ERP cannot tell the two systems apart.
+- Staging sales move stock in the same ERP ledger production uses, so the ERP's stock and reports mix both
+  systems' test data. **Accepted by the owner** (test ERP, pre-launch).
+- Receipt and document numbers would repeat; the copy step gives staging its own device code (`STA`) and moves
+  every document sequence up by 90000 (section 1.2), so staging's numbers stay apart from production's.
 
-**Proposal: same pull, sending kept apart.**
+**Options considered** (C chosen, with the copied undelivered documents deleted):
 
-| | A (recommended now) | B (later, optional) | C (rejected) |
+| | A (relay off) | B (send to the stand-in ERP) | C (CHOSEN: send to the shared staging ERP) |
 |---|---|---|---|
 | Pull | staging ERP, same key, jobs, schedule | same | same |
-| Relay | `ERP_RELAY_ENABLED=false`; the staging relay job still runs and gets "ERP_RELAY_ENABLED is off" (`handlers/erp_outbox.go:24,62-68`) | sends to the erpstub through new `ERP_RELAY_BASE_URL` / `ERP_RELAY_API_KEY` (slice S6) | sends to the shared staging ERP |
+| Relay | `ERP_RELAY_ENABLED=false`; the staging relay job still runs and gets "ERP_RELAY_ENABLED is off" (`handlers/erp_outbox.go:24,62-68`) | sends to the erpstub through new `ERP_RELAY_BASE_URL` / `ERP_RELAY_API_KEY` (slice S6) | `ERP_RELAY_ENABLED` as in production (ON), same key and address |
 | Outlet push | `ERP_OUTLET_PUSH_ENABLED=false`, set explicitly (it writes to the ERP) | same | |
-| Same as production | everything up to sending: outbox rows are written in the stock transaction (`ledger/outbox.go:37-43`) and wait as `pending` | also claim, lease, frozen payload, send, answer handling | all, but it breaks production |
+| Same as production | everything up to sending: outbox rows are written in the stock transaction (`ledger/outbox.go:37-43`) and wait as `pending` | also claim, lease, frozen payload, send, answer handling | all; safe for production only because the copied undelivered documents are deleted |
 | Cost | none | S6 code plus seeding the stub with real outlets and finished goods: it refuses unknown outlets (`erpstub/documents.go:244-256`) and fg_codes (`documents.go:465-470`), so unseeded documents end `dead`; it keeps data in memory only | |
 
-**Recommended (Q2): a separate read-only staging ERP key.** Today both systems would share one key. A relay
-switched on by mistake would then get 403 and pause (`HANDOFF.md:463-466`), and staging's reads would no longer
-count against production's limit: the ERP client honours `Retry-After` and fails fast on a long block such as
+**One shared ERP key (owner, 2026-12-20); no read-only key.** Staging sends, so it needs the same writing key.
+Watch the shared rate limit: the ERP client honours `Retry-After` and fails fast on a long block such as
 `RATE_LIMIT_BLOCKED` (`erp/client.go:302-305`; the relay too, `erp/relay.go:84`), so a shared key lets staging
 push production into a block. Until then, staging's jobs run offset from production's (table below).
 
@@ -274,7 +276,7 @@ No SPA fallback is needed (the POS has no router). Optional: an `apps/pos/public
    `VITE_APP_ENV=staging`. Preview variables apply to every preview branch, so keep the list to `staging`.
 4. Cloudflare: create the POS browser project (section 5), also after 7.3 step 5.
 5. Tablet: install the staging APK next to the live app, sign in, bind it to a test outlet.
-6. Recommended (Q2): ask the ERP developer for a read-only staging client key.
+6. (No read-only ERP key: staging sends with the shared key, owner 2026-12-20.)
 7. If wanted (Q4): create a separate free Redis for staging and put its URL into Secret Manager.
 
 **7.3 Claude actions** (each GCP or database write with the owner's typed OK)
@@ -282,7 +284,7 @@ No SPA fallback is needed (the POS has no router). Optional: an `apps/pos/public
 1. Secrets, generated and never shown: `JWT_ACCESS_SECRET_STAGING`, `JWT_REFRESH_SECRET_STAGING`
    (`scripts/gen-secrets.sh`), `SEED_ADMIN_PASSWORD_STAGING`, `ERP_SCHEDULER_TOKEN_STAGING`, and
    `REDIS_URL_STAGING` if the owner adds a staging Redis. Shared with production: Sentry DSN, Cloudinary, and the
-   ERP key until a read-only staging key exists.
+   ERP key (staging sends with it, owner 2026-12-20).
 2. **Dedicated runtime service account** `mandalika-pos-staging-run`: secret-level `secretAccessor` only on the
    `*_STAGING` secrets and the shared ones above, never on `DATABASE_URL_SUPABASE`, `DATABASE_URL`,
    `SEED_ADMIN_PASSWORD` or production's JWT and scheduler secrets. Production's secret references are never
@@ -297,7 +299,7 @@ No SPA fallback is needed (the POS has no router). Optional: an `apps/pos/public
    `_STAGING` secrets under their normal names, and plain env `APP_ENV=staging`, `ENV=production`,
    `SENTRY_ENVIRONMENT=staging`, `CORS_ORIGINS`, `PUBLIC_LINK_BASE_URL` = staging address, `TRUSTED_PROXY_HOPS=1`,
    `DB_MAX_CONNS=3`, `REDIS_URL` (staging's own instance, or empty if the owner declines),
-   `ERP_INTEGRATION_ENABLED=true`, `ERP_RELAY_ENABLED=false`, `ERP_OUTLET_PUSH_ENABLED=false`, `ERP_BASE_URL`
+   `ERP_INTEGRATION_ENABLED=true`, `ERP_RELAY_ENABLED` = production's value (ON; checked during setup), `ERP_OUTLET_PUSH_ENABLED` = production's value (off), `ERP_BASE_URL`
    (staging ERP), `ERP_BRAND`, `SEED_ADMIN_EMAIL` as in production, plus every other plain variable production
    has (**unknown** list: reading it needs `gcloud run services describe` with the owner's OK). Smoke: `/readyz`,
    `/livez` 200, the log shows no new migration, a sign-in works. Later deploys use
@@ -349,14 +351,11 @@ No SPA fallback is needed (the POS has no router). Optional: an `apps/pos/public
 - The staging Data API is switched off; production's project is checked for the same exposure during setup.
 - Staff passwords stay as copied (test data); only the admin password is reset.
 
-### Open questions for the owner
+### Owner's answers (all questions answered 2026-12-20)
 
-1. **ERP sending on staging.** (A) Relay off: staging builds the same ERP documents in the same transactions and
-   queues them, but never sends; the pull is fully 1:1. (B) Send to the stand-in ERP (needs slice S6 and seeding
-   the stub with the real outlets and products): the sending code also runs 1:1, against a fake ERP. Never the
-   shared staging ERP (section 2). Recommended: A now, B only if sending must be tested.
-2. **Read-only staging ERP key:** may we ask the ERP developer for one? Recommended: it stops staging from ever
-   writing to the ERP and keeps staging's reads out of production's rate limit.
+1. **ERP sending on staging: DECIDED (owner, 2026-12-20): send to the same staging ERP as production**, after the
+   copy step deletes the copied undelivered documents (section 2). Slice S6 is not needed.
+2. **Read-only staging ERP key: DECIDED (owner, 2026-12-20): not needed;** staging uses the shared key.
 3. **Customer phone numbers: DECIDED (owner, 2026-12-20): not masked.** Staging is used by internal employees,
    mostly with their own numbers.
 4. **A separate free Redis for staging: DECIDED (owner, 2026-12-20): yes,** staging's own instance, never
@@ -374,8 +373,10 @@ ON on 2026-12-02).
 1. **A staging app syncing to production**, through copied `ota_releases` or a bundle built without the staging
    variables. Mitigation: delete the rows; separate bucket; OTA built per target (S1); S4 refuses a mismatched
    `api_url`; S3 fails a staging build that carries the production address; `cap sync` guard for an empty address.
-2. **Staging sending to the shared ERP** (409 kills production documents; double stock). Mitigation: relay and
-   outlet push off; read-only key (also keeps staging out of production's ERP rate limit); offset schedules; S6 guard keyed on `APP_ENV`.
+2. **Staging sending to the shared ERP** (a copied document would 409-kill production's copy; both systems' stock
+   in one ERP ledger). Mitigation: the copy step deletes every undelivered `erp_outbox` row and checks for 0; own
+   device code and +90000 sequences; offset schedules for the shared key's rate limit. Mixed ERP test data is
+   accepted by the owner.
 3. **Restoring or neutralising the wrong database.** Mitigation: S5 hash guard against both production secrets;
    no `db-restore.sh --clean`; the label typed back.
 4. **Staging customer links pointing at production** (empty `PUBLIC_LINK_BASE_URL` means production). Mitigation:
