@@ -7,6 +7,16 @@ on:
         description: "VITE_API_URL the APK points at"
         required: true
         default: "https://mandalika-pos-538849926142.asia-southeast2.run.app"
+      app_env:
+        description: "production = the live app (com.mandalika.pos); staging = Mandalika POS Staging (com.mandalika.pos.staging), needs the staging api_url"
+        type: choice
+        options: [production, staging]
+        default: production
+        required: true
+      backoffice_url:
+        description: "Staging only: Backoffice address for the cashier menu link"
+        required: false
+        default: "https://staging.mandalika-pos.pages.dev"
       release_type:
         description: "test = keeps debug settings (polishing builds); production = fails on any debug setting"
         type: choice
@@ -38,6 +48,20 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: App environment matches the server address
+        env:
+          APP_ENV: ${{ inputs.app_env }}
+          API_URL: ${{ inputs.api_url }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$APP_ENV:$API_URL" in
+            staging:*mandalika-pos-staging-*|production:*mandalika-pos-538849926142.asia-southeast2.run.app*) ;;
+            *) echo "::error::app_env=$APP_ENV does not match api_url (staging needs the mandalika-pos-staging server, production the live one)"; exit 1 ;;
+          esac
+          if [ "$APP_ENV" = production ] && [ "$REF_NAME" = staging ]; then
+            echo "::error::a production app is never built from the staging branch"; exit 1
+          fi
+
       - name: Release debug gate (production only)
         if: inputs.release_type == 'production'
         run: node scripts/ci/release_debug_gate_cli.mjs
@@ -58,6 +82,8 @@ jobs:
       - name: Build POS web bundle
         env:
           VITE_API_URL: ${{ github.event.inputs.api_url }}
+          VITE_APP_ENV: ${{ inputs.app_env }}
+          VITE_BACKOFFICE_URL: ${{ inputs.app_env == 'staging' && inputs.backoffice_url || '' }}
         run: corepack pnpm --filter @mandalika/pos build
 
       - name: Setup JDK 21
@@ -82,6 +108,7 @@ jobs:
       - name: Capacitor sync (android)
         env:
           VITE_API_URL: ${{ github.event.inputs.api_url }}
+          VITE_APP_ENV: ${{ inputs.app_env }}
         run: corepack pnpm --filter @mandalika/pos exec cap sync android
 
       - name: Decode keystore
@@ -97,7 +124,20 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon -PposAppEnv="${{ inputs.app_env }}"
+
+      - name: Verify app id and label
+        env:
+          APP_ENV: ${{ inputs.app_env }}
+        run: |
+          APK=apps/pos/android/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/36.0.0)
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          PKG=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          LABEL=$(printf '%s\n' "$BADGING" | sed -n "s/^application-label:'\(.*\)'$/\1/p")
+          if [ "$APP_ENV" = staging ]; then WANT_PKG=com.mandalika.pos.staging; WANT_LABEL="Mandalika POS Staging"; else WANT_PKG=com.mandalika.pos; WANT_LABEL="Mandalika POS"; fi
+          echo "package=$PKG label=$LABEL"
+          [ "$PKG" = "$WANT_PKG" ] && [ "$LABEL" = "$WANT_LABEL" ] || { echo "::error::APK is '$PKG' / '$LABEL', expected '$WANT_PKG' / '$WANT_LABEL'"; exit 1; }
 
       - name: Verify signature
         run: |
@@ -111,6 +151,7 @@ jobs:
           RELEASE_TYPE: ${{ inputs.release_type }}
           API_URL: ${{ github.event.inputs.api_url }}
           REF_NAME: ${{ github.ref_name }}
+          APP_ENV: ${{ inputs.app_env }}
         run: |
           OUT=apps/pos/android/app/build/outputs/apk/release
           GRADLE=apps/pos/android/app/build.gradle
@@ -127,12 +168,13 @@ jobs:
             --arg ref "$REF_NAME" \
             --arg run_id "${{ github.run_id }}" \
             --arg release_type "$RELEASE_TYPE" \
+            --arg app_env "$APP_ENV" \
             --arg api_url "$API_URL" \
             --arg version_name "$VNAME" \
             --argjson version_code "$VCODE" \
             --arg apk_sha256 "$SHA" \
             --arg built_at "$BUILT_AT" \
-            '{commit:$commit, ref:$ref, run_id:$run_id, release_type:$release_type, api_url:$api_url, version_name:$version_name, version_code:$version_code, apk_sha256:$apk_sha256, built_at:$built_at}' \
+            '{commit:$commit, ref:$ref, run_id:$run_id, release_type:$release_type, app_env:$app_env, api_url:$api_url, version_name:$version_name, version_code:$version_code, apk_sha256:$apk_sha256, built_at:$built_at}' \
             > "$OUT/release-manifest.json"
           cat "$OUT/release-manifest.json"
           if [ "$RELEASE_TYPE" = "production" ]; then
@@ -150,6 +192,7 @@ jobs:
             echo "| ref | $REF_NAME |"
             echo "| run_id | ${{ github.run_id }} |"
             echo "| api_url | $API_URL |"
+            echo "| app_env | $APP_ENV |"
             echo "| versionName | $VNAME |"
             echo "| versionCode | $VCODE |"
             echo "| APK SHA-256 | \`$SHA\` |"
@@ -164,7 +207,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: mandalika-pos-${{ steps.manifest.outputs.version_name }}-build${{ steps.manifest.outputs.version_code }}-${{ inputs.release_type }}-${{ steps.manifest.outputs.sha7 }}
+          name: mandalika-pos-${{ steps.manifest.outputs.version_name }}-build${{ steps.manifest.outputs.version_code }}-${{ inputs.release_type }}-${{ inputs.app_env }}-${{ steps.manifest.outputs.sha7 }}
           path: |
             apps/pos/android/app/build/outputs/apk/release/app-release.apk
             apps/pos/android/app/build/outputs/apk/release/release-manifest.json
