@@ -31,7 +31,7 @@ func main() {
 		slog.Warn("TRUSTED_PROXY_HOPS is unusually high; verify the proxy chain",
 			"hops", cfg.TrustedProxyHops)
 	}
-	sentry, err := observability.NewSentry(cfg.SentryDSN, cfg.Env, "mandalika-pos")
+	sentry, err := observability.NewSentry(cfg.SentryDSN, cfg.SentryEnvironment(), "mandalika-pos")
 	if err != nil {
 		log.Fatalf("sentry: %v", err)
 	}

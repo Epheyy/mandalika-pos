@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,10 @@ import (
 )
 
 func main() {
+	// -reset-admin-password: set SEED_ADMIN_PASSWORD on the existing admin and sign it out
+	// everywhere. Used only by scripts/staging/copy-prod-to-staging.sh after a data copy.
+	resetAdmin := flag.Bool("reset-admin-password", false, "reset the existing admin's password to SEED_ADMIN_PASSWORD (signs it out)")
+	flag.Parse()
 	cfg := config.Load()
 	ctx := context.Background()
 
@@ -28,6 +33,15 @@ func main() {
 	defer database.Close()
 	if err := database.Migrate(ctx); err != nil {
 		log.Fatalf("migrate: %v", err)
+	}
+
+	if *resetAdmin {
+		store := auth.NewStore(database.Pool)
+		if _, err := store.ResetPasswordByEmail(ctx, cfg.SeedAdminEmail, cfg.SeedAdminPass); err != nil {
+			log.Fatalf("reset admin password: %v", err)
+		}
+		log.Printf("admin password reset: %s", cfg.SeedAdminEmail)
+		return
 	}
 
 	var existing string

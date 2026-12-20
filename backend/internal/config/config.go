@@ -17,11 +17,29 @@ import (
 // higher is clearly a misconfiguration.
 const MaxTrustedProxyHops = 10
 
+// Deployment identity (env APP_ENV): which deployment this server is, separate from ENV, which
+// switches the boot safety checks. Unset means production, so nothing changes for the live service.
+const (
+	AppEnvProduction = "production"
+	AppEnvStaging    = "staging"
+)
+
 type Config struct {
-	Port        string
-	Env         string
-	CORSOrigins []string
-	DatabaseURL string
+	Port string
+	Env  string
+	// AppEnv is APP_ENV (production when unset). The staging guards in Validate key off it, never
+	// off SENTRY_ENVIRONMENT or ENV. appEnvSet records an explicit value (it names the Sentry
+	// environment); appEnvBad is set for any value other than production or staging.
+	AppEnv    string
+	appEnvSet bool
+	appEnvBad string
+	// sentryEnv is SENTRY_ENVIRONMENT when set.
+	sentryEnv string
+	// publicLinkUnset is true when PUBLIC_LINK_BASE_URL was blank: the link origin then silently
+	// falls back to production's address, which a staging server must refuse.
+	publicLinkUnset bool
+	CORSOrigins     []string
+	DatabaseURL     string
 	// RedisURL: unset = local dev default; set-but-empty = Redis disabled (the
 	// cache is optional; Postgres is the auth authority).
 	RedisURL string
@@ -213,6 +231,34 @@ func parseXOLookup(limitV, windowV string) (limit int, window time.Duration, bad
 // run.app URL; a custom domain later only changes this variable).
 const DefaultPublicLinkBaseURL = "https://mandalika-pos-538849926142.asia-southeast2.run.app"
 
+// parseAppEnv reads APP_ENV: blank = production (not explicit); production or staging (case-insensitive);
+// anything else is bad, and the returned bad value names it for the Validate message.
+func parseAppEnv(raw string) (env string, set bool, bad string) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return AppEnvProduction, false, ""
+	case AppEnvProduction, AppEnvStaging:
+		return v, true, ""
+	}
+	return AppEnvProduction, true, raw
+}
+
+// IsStaging reports a server deployed as staging (APP_ENV=staging).
+func (c *Config) IsStaging() bool { return c.AppEnv == AppEnvStaging }
+
+// SentryEnvironment names the Sentry environment: SENTRY_ENVIRONMENT, else an explicit APP_ENV,
+// else ENV (the behaviour before APP_ENV existed).
+func (c *Config) SentryEnvironment() string {
+	if c.sentryEnv != "" {
+		return c.sentryEnv
+	}
+	if c.appEnvSet && c.appEnvBad == "" {
+		return c.AppEnv
+	}
+	return c.Env
+}
+
 // parsePublicLinkBase validates PUBLIC_LINK_BASE_URL. Blank uses the default. https only; plain http
 // is accepted for localhost outside production (local smoke). The result has no trailing slash.
 // bad names the problem ("" when fine).
@@ -260,6 +306,7 @@ func Load() *Config {
 	dbMaxConns, dbMaxConnsOK := parseDBMaxConns(os.Getenv("DB_MAX_CONNS"))
 	xoLimit, xoWindow, xoBad := parseXOLookup(os.Getenv("XO_LOOKUP_LIMIT"), os.Getenv("XO_LOOKUP_WINDOW_SECONDS"))
 	envName := getenv("ENV", "development")
+	appEnv, appEnvSet, appEnvBad := parseAppEnv(os.Getenv("APP_ENV"))
 	linkBase, linkBad := parsePublicLinkBase(os.Getenv("PUBLIC_LINK_BASE_URL"), strings.EqualFold(envName, "production"))
 	erpEnabled, erpEnabledOK := parseERPEnabled(os.Getenv("ERP_INTEGRATION_ENABLED"))
 	erpPush, erpPushOK := parseERPEnabled(os.Getenv("ERP_OUTLET_PUSH_ENABLED"))
@@ -269,6 +316,11 @@ func Load() *Config {
 		XOLookupLimit:     xoLimit,
 		XOLookupWindow:    xoWindow,
 		xoLookupBad:       xoBad,
+		AppEnv:            appEnv,
+		appEnvSet:         appEnvSet,
+		appEnvBad:         appEnvBad,
+		sentryEnv:         strings.TrimSpace(os.Getenv("SENTRY_ENVIRONMENT")),
+		publicLinkUnset:   strings.TrimSpace(os.Getenv("PUBLIC_LINK_BASE_URL")) == "",
 		PublicLinkBaseURL: linkBase,
 		publicLinkBad:     linkBad,
 		Port:              getenv("PORT", "8080"),
@@ -365,6 +417,15 @@ func (c *Config) Validate() error {
 	}
 	if c.publicLinkBad != "" {
 		return errors.New("invalid config: " + c.publicLinkBad)
+	}
+	if c.appEnvBad != "" {
+		return fmt.Errorf("invalid config: APP_ENV must be production or staging (got %q)", c.appEnvBad)
+	}
+	if c.IsStaging() {
+		// A staging server's customer links must never point at production (blank means production).
+		if c.publicLinkUnset || c.PublicLinkBaseURL == DefaultPublicLinkBaseURL {
+			return errors.New("invalid config: APP_ENV=staging needs PUBLIC_LINK_BASE_URL set to the staging address (not production's)")
+		}
 	}
 	if err := c.validateERP(); err != nil {
 		return err
