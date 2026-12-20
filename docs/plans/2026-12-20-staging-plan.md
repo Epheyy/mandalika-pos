@@ -357,11 +357,10 @@ No SPA fallback is needed (the POS has no router). Optional: an `apps/pos/public
    shared staging ERP (section 2). Recommended: A now, B only if sending must be tested.
 2. **Read-only staging ERP key:** may we ask the ERP developer for one? Recommended: it stops staging from ever
    writing to the ERP and keeps staging's reads out of production's rate limit.
-3. **Customer phone numbers:** keep them as copied, or mask them on staging? (A WhatsApp hand-off from staging
-   opens a real chat; nothing is sent automatically.)
-4. **A separate free Redis for staging:** production uses `REDIS_URL` for the read cache, the rights-version memo
-   and rate limits. 1:1 needs staging's own instance (never production's). Without it staging runs without Redis
-   (Postgres fallback, in-memory limits): a recorded gap.
+3. **Customer phone numbers: DECIDED (owner, 2026-12-20): not masked.** Staging is used by internal employees,
+   mostly with their own numbers.
+4. **A separate free Redis for staging: DECIDED (owner, 2026-12-20): yes,** staging's own instance, never
+   production's.
 
 ### Unknowns, checked during setup
 
