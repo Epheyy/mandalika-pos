@@ -4,7 +4,7 @@
 export type AppEnv = 'production' | 'staging'
 
 export function resolveAppEnv(raw: string | undefined): AppEnv {
-  return raw === 'staging' ? 'staging' : 'production'
+  return raw?.trim() === 'staging' ? 'staging' : 'production'
 }
 
 export const APP_ENV: AppEnv = resolveAppEnv(import.meta.env.VITE_APP_ENV)

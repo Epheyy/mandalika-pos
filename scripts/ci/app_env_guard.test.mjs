@@ -30,6 +30,17 @@ test('staging build linking to the production Backoffice fails, when the app use
   assert.equal(checkAppEnv({ ...base, backofficeUrl: '' }).length, 1)
   assert.deepEqual(checkAppEnv({ ...base, needsBackofficeUrl: false }), [])
 })
+test('staging build needs staging-named addresses, not just not-production', () => {
+  assert.equal(checkAppEnv({ appEnv: 'staging', apiUrl: 'https://api.example.com' }).length, 1)
+  const base = { appEnv: 'staging', apiUrl: STG_API, needsBackofficeUrl: true }
+  assert.equal(checkAppEnv({ ...base, backofficeUrl: 'https://main.mandalika-pos.pages.dev' }).length, 1)
+  assert.deepEqual(checkAppEnv({ ...base, backofficeUrl: 'https://staging.mandalika-pos.pages.dev' }), [])
+})
+test('production build with a stray staging Backoffice link fails; production or unset passes', () => {
+  assert.equal(checkAppEnv({ apiUrl: PROD_API, backofficeUrl: 'https://staging.mandalika-pos.pages.dev' }).length, 1)
+  assert.deepEqual(checkAppEnv({ apiUrl: PROD_API, backofficeUrl: 'https://mandalika-pos.pages.dev' }), [])
+  assert.deepEqual(checkAppEnv({ apiUrl: PROD_API, backofficeUrl: '' }), [])
+})
 test('production build with a staging server fails', () => {
   assert.equal(checkAppEnv({ apiUrl: STG_API }).length, 1)
   assert.equal(checkAppEnv({ appEnv: 'production', apiUrl: STG_API }).length, 1)

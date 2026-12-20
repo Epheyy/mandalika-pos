@@ -24,6 +24,7 @@ describe('appEnv', () => {
     expect(resolveAppEnv('')).toBe('production')
     expect(resolveAppEnv('production')).toBe('production')
     expect(resolveAppEnv('Staging')).toBe('production')
+    expect(resolveAppEnv(' staging ')).toBe('staging')
   })
 
   it('prefixes the title once on staging and never in production', () => {

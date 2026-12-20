@@ -23,13 +23,16 @@ export function checkAppEnv({ appEnv = '', apiUrl = '', backofficeUrl = '', need
   if (env === 'staging') {
     if (!apiHost) v.push('a staging build needs VITE_API_URL set to the staging server')
     else if (apiHost.includes(PRODUCTION_API_MARK)) v.push('a staging build must not use the production server address')
+    else if (!apiHost.includes('mandalika-pos-staging')) v.push('a staging build needs the mandalika-pos-staging server address')
     if (needsBackofficeUrl) {
       const bo = hostOf(backofficeUrl)
       if (!bo) v.push('a staging build needs VITE_BACKOFFICE_URL set to the staging Backoffice')
-      else if (bo === PRODUCTION_BACKOFFICE_HOST) v.push('a staging build must not link to the production Backoffice')
+      else if (!bo.includes('staging')) v.push('a staging build must link to a staging Backoffice address (production and its branch aliases are refused)')
     }
-  } else if (apiHost.includes('staging')) {
-    v.push('a build with a staging server address must set VITE_APP_ENV=staging')
+  } else {
+    if (apiHost.includes('staging')) v.push('a build with a staging server address must set VITE_APP_ENV=staging')
+    const bo = hostOf(backofficeUrl)
+    if (bo && bo !== PRODUCTION_BACKOFFICE_HOST) v.push('a production build must link to the production Backoffice (or leave VITE_BACKOFFICE_URL unset)')
   }
   return v
 }
