@@ -244,6 +244,17 @@ func parseAppEnv(raw string) (env string, set bool, bad string) {
 	return AppEnvProduction, true, raw
 }
 
+// isDefaultLinkHost reports whether raw is on production's link host (case, a default port or a path
+// do not make it a different host).
+func isDefaultLinkHost(raw string) bool {
+	u, err := url.Parse(raw)
+	d, derr := url.Parse(DefaultPublicLinkBaseURL)
+	if err != nil || derr != nil {
+		return true // unreadable: fail closed
+	}
+	return strings.EqualFold(u.Hostname(), d.Hostname())
+}
+
 // IsStaging reports a server deployed as staging (APP_ENV=staging).
 func (c *Config) IsStaging() bool { return c.AppEnv == AppEnvStaging }
 
@@ -423,7 +434,7 @@ func (c *Config) Validate() error {
 	}
 	if c.IsStaging() {
 		// A staging server's customer links must never point at production (blank means production).
-		if c.publicLinkUnset || c.PublicLinkBaseURL == DefaultPublicLinkBaseURL {
+		if c.publicLinkUnset || isDefaultLinkHost(c.PublicLinkBaseURL) {
 			return errors.New("invalid config: APP_ENV=staging needs PUBLIC_LINK_BASE_URL set to the staging address (not production's)")
 		}
 	}

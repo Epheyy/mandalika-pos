@@ -22,6 +22,9 @@ func main() {
 	cfg := config.Load()
 	ctx := context.Background()
 
+	if *resetAdmin && !cfg.IsStaging() {
+		log.Fatal("-reset-admin-password only runs with APP_ENV=staging (it is for the staging data copy)")
+	}
 	if cfg.SeedAdminPass == "" {
 		log.Fatal("SEED_ADMIN_PASSWORD not set")
 	}

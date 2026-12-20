@@ -51,6 +51,18 @@ func TestValidateAppEnv(t *testing.T) {
 			c.AppEnv = AppEnvStaging
 			c.PublicLinkBaseURL = DefaultPublicLinkBaseURL
 		}, "PUBLIC_LINK_BASE_URL"},
+		{"staging with an upper-case production host is refused", func(c *Config) {
+			c.AppEnv = AppEnvStaging
+			c.PublicLinkBaseURL = "https://MANDALIKA-POS-538849926142.asia-southeast2.run.app"
+		}, "PUBLIC_LINK_BASE_URL"},
+		{"staging with production's host and port is refused", func(c *Config) {
+			c.AppEnv = AppEnvStaging
+			c.PublicLinkBaseURL = "https://mandalika-pos-538849926142.asia-southeast2.run.app:443"
+		}, "PUBLIC_LINK_BASE_URL"},
+		{"staging with production's host and a path is refused", func(c *Config) {
+			c.AppEnv = AppEnvStaging
+			c.PublicLinkBaseURL = DefaultPublicLinkBaseURL + "/x"
+		}, "PUBLIC_LINK_BASE_URL"},
 		{"production with the default link still passes", func(c *Config) {
 			c.PublicLinkBaseURL = DefaultPublicLinkBaseURL
 			c.publicLinkUnset = true
