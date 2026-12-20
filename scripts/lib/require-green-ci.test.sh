@@ -16,6 +16,8 @@ reset_stubs() {
   _rgc_fetch() { return 0; }
   _rgc_in_remote() { return 0; }
   _rgc_have_gh() { return 0; }
+  _rgc_remote_default() { echo "prod-hardening"; }
+  _rgc_tracking_exists() { return 0; }
   _rgc_run_state() { printf "completed|success|https://example.test/run/1
 "; }
   unset RELEASE_SHA
@@ -106,6 +108,30 @@ reset_stubs; _rgc_run_state() { [ "$1" = quality.yml ] && printf "completed|fail
 expect_sha "for_sha fails when a gate failed" 1 "$SHA40"
 reset_stubs; _rgc_have_gh() { return 1; }
 expect_sha "for_sha fails without gh" 1 "$SHA40"
+
+# --- deploy_branch: origin's default branch, only main or prod-hardening ---
+# expect_branch <name> <expected branch, or empty when deploy_branch must refuse>
+expect_branch() {
+  local name="$1" want="$2" out rc
+  out=$(deploy_branch 2>/dev/null); rc=$?
+  if { [ -n "$want" ] && [ $rc -eq 0 ] && [ "$out" = "$want" ]; } || { [ -z "$want" ] && [ $rc -ne 0 ] && [ -z "$out" ]; }; then
+    echo "PASS: $name"
+  else
+    echo "FAIL: $name (rc=$rc, out='$out')"; FAILS=$((FAILS + 1))
+  fi
+}
+reset_stubs
+expect_branch "default prod-hardening is the deploy branch" prod-hardening
+reset_stubs; _rgc_remote_default() { echo main; }
+expect_branch "default main is the deploy branch" main
+reset_stubs; _rgc_remote_default() { echo feature-x; }
+expect_branch "any other default branch is refused" ""
+reset_stubs; _rgc_remote_default() { echo main-old; }
+expect_branch "a name that only starts with main is refused" ""
+reset_stubs; _rgc_remote_default() { return 1; }
+expect_branch "unreadable default branch is refused" ""
+reset_stubs; _rgc_remote_default() { echo main; }; _rgc_tracking_exists() { return 1; }
+expect_branch "missing origin/<branch> tracking ref is refused" ""
 
 [ "$FAILS" -eq 0 ] || { echo "$FAILS failure(s)"; exit 1; }
 echo "all passed"

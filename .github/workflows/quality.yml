@@ -6,7 +6,8 @@ on:
   # require-green-ci.sh and the merge gates read PUSH runs, so prod-hardening and gate/<name> keep them.
   # Docs-only PRs skip (no branch protection exists to require these checks); push runs never skip.
   push:
-    branches: [prod-hardening, 'gate/**']
+    # main is the new name of prod-hardening; both stay until the rename is finished.
+    branches: [prod-hardening, main, 'gate/**']
   pull_request:
     paths-ignore: ['**/*.md']
   workflow_call:

@@ -4,7 +4,8 @@ on:
   workflow_call:
   # Every gate/prod-hardening push needs this baseline on the same SHA as the other gates.
   push:
-    branches: [prod-hardening, 'gate/**']
+    # main is the new name of prod-hardening; both stay until the rename is finished.
+    branches: [prod-hardening, main, 'gate/**']
   pull_request:
     paths: ['backend/**', '.github/workflows/backend.yml']
 

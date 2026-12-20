@@ -9,10 +9,17 @@ REQUIRED_CI_WORKFLOWS="quality.yml backend.yml postgres.yml browser.yml"
 _rgc_tree_clean() { git diff --quiet && git diff --cached --quiet; }  # tracked files only
 _rgc_head_sha() { git rev-parse HEAD; }
 _rgc_branch() { git rev-parse --abbrev-ref HEAD; }  # display only ("HEAD" when detached)
-_rgc_fetch() { git fetch --quiet origin; }
+# --prune: a branch deleted or renamed on origin must stop counting as "pushed".
+_rgc_fetch() { git fetch --quiet --prune origin; }
 # Pushed = contained in at least one remote-tracking branch (works for detached HEAD / older commits).
 _rgc_in_remote() { [ -n "$(git branch -r --contains "$1" 2>/dev/null)" ]; }
 _rgc_have_gh() { command -v gh >/dev/null 2>&1; }
+# origin's default branch as GitHub reports it (e.g. "main"); nothing when it cannot be read.
+_rgc_remote_default() {
+  git ls-remote --symref origin HEAD 2>/dev/null |
+    awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2 }'
+}
+_rgc_tracking_exists() { git rev-parse --verify --quiet "refs/remotes/origin/$1" >/dev/null; }
 # Prints "<status>|<conclusion>|<url>" for the latest PUSH-event run of workflow file $1 on
 # commit $2 (PR runs must not mask push runs); nothing when there is no run.
 _rgc_run_state() {
@@ -29,7 +36,7 @@ _rgc_gates_green() {
       return 1
     fi
     if [ -z "$state" ]; then
-      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to prod-hardening or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
+      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to the deploy branch (main, or prod-hardening before its rename) or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
       return 1
     fi
     IFS='|' read -r status conclusion url <<<"$state"
@@ -77,4 +84,28 @@ require_green_ci_for_sha() {
   _rgc_have_gh || { echo "release refused: the GitHub CLI (gh) is required to verify CI" >&2; return 1; }
   _rgc_gates_green "$sha" || return 1
   echo "CI green on ${sha:0:7}: quality, backend, postgres, browser"
+}
+
+# The deploy branch is origin's GitHub default branch, and it must be one of these names.
+# Both names are accepted while prod-hardening is renamed to main; the follow-up change
+# after the rename drops prod-hardening. Prints the name; refuses anything else.
+DEPLOY_BRANCHES="main prod-hardening"
+deploy_branch() {
+  local b allowed
+  b=$(_rgc_remote_default) || b=""
+  if [ -z "$b" ]; then
+    echo "deploy refused: could not read origin's default branch" >&2
+    return 1
+  fi
+  for allowed in $DEPLOY_BRANCHES; do
+    [ "$b" = "$allowed" ] || continue
+    if ! _rgc_tracking_exists "$b"; then
+      echo "deploy refused: origin/$b is missing locally (fetch origin first)" >&2
+      return 1
+    fi
+    echo "$b"
+    return 0
+  done
+  echo "deploy refused: origin's default branch '$b' is not a deploy branch ($DEPLOY_BRANCHES)" >&2
+  return 1
 }
