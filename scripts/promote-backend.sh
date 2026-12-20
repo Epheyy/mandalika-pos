@@ -27,6 +27,7 @@ source "$ROOT/scripts/lib/cloudrun.sh"
 source "$ROOT/scripts/lib/require-green-ci.sh"
 
 cr_target "$TARGET_ARG" || exit 1
+cr_assert_tag "$TAG" || exit 1
 
 TAG_URL=$(cr_field url "$TAG")
 [ -n "$TAG_URL" ] || { echo "no revision is tagged '$TAG'" >&2; exit 1; }

@@ -45,6 +45,7 @@ source "$ROOT/scripts/lib/require-green-ci.sh"
 # shellcheck source=lib/cloudrun.sh
 source "$ROOT/scripts/lib/cloudrun.sh"
 cr_target "$TARGET_ARG" || exit 1
+cr_assert_tag "$TAG" || exit 1
 require_green_ci || exit 1
 # Full ref inside: a local branch or tag named "origin/<x>" must not stand in for the remote one.
 require_sha_on_target "$RELEASE_SHA" "$TARGET" || exit 1

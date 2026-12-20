@@ -36,7 +36,14 @@ check "production secret refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam
 check "old Neon secret refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.gserviceaccount.com" DATABASE_URL
 check "no DATABASE_URL secret refused" 1 "mandalika-pos-staging-run@mandalika-pos.iam.gserviceaccount.com" ""
 check "default compute account refused" 1 "538849926142-compute@developer.gserviceaccount.com" DATABASE_URL_STAGING
+check "same name in another project refused" 1 "mandalika-pos-staging-run@other-project.iam.gserviceaccount.com" DATABASE_URL_STAGING
 check "look-alike account name refused" 1 "mandalika-pos-staging-run-evil@x.iam.gserviceaccount.com" DATABASE_URL_STAGING
+cr_target staging
+cr_assert_tag stg-x1 2>/dev/null && ok "staging tag with stg- passes" || bad "staging tag with stg- passes"
+cr_assert_tag wc1217 2>/dev/null && bad "staging tag without stg- refused" || ok "staging tag without stg- refused"
+cr_target production
+cr_assert_tag wc1217 2>/dev/null && ok "production tag passes" || bad "production tag passes"
+cr_assert_tag stg-x1 2>/dev/null && bad "production refuses stg- tag" || ok "production refuses stg- tag"
 gcloud() { return 1; }; cr_target staging
 cr_assert_staging_service >/dev/null 2>&1 && bad "missing service refused" || ok "missing service refused"
 

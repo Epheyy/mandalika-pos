@@ -22,7 +22,7 @@
 # staging uses the staging server, bucket, app id and admin secret, builds with the staging
 # web variables, and needs a commit on origin/staging; production needs a commit on origin/main.
 #
-# Optional overrides: OTA_API_URL, OTA_ADMIN_EMAIL, NATIVE_VERSION_CODE, OTA_RELEASE_TYPE,
+# Optional overrides: OTA_API_URL, OTA_BACKOFFICE_URL (staging), OTA_ADMIN_EMAIL, NATIVE_VERSION_CODE, OTA_RELEASE_TYPE,
 # APK_BUILD_SHA, OTA_JOURNAL_CHANGE_ACK.
 set -euo pipefail
 
@@ -41,11 +41,18 @@ case "$TARGET" in
     BUCKET_NAME="mandalika-pos-ota"
     APP_ID="com.mandalika.pos"                    # matches apps/pos/capacitor.config.ts
     ADMIN_SECRET="SEED_ADMIN_PASSWORD"
-    BUILD_ENV=()
+    # Explicit, so stray VITE_* variables left in the shell never reach a production build.
+    BUILD_ENV=(VITE_APP_ENV=production VITE_BACKOFFICE_URL=https://mandalika-pos.pages.dev)
+    case "$BASE" in
+      *staging*) echo "production OTA refused: the server address looks like staging ('$BASE')" >&2; exit 1 ;;
+    esac
     ;;
   staging)
     BASE="${OTA_API_URL:-https://mandalika-pos-staging-538849926142.asia-southeast2.run.app}"
-    [ "$BASE" != "$PROD_BASE" ] || { echo "staging OTA refused: the server address is production's" >&2; exit 1; }
+    case "$BASE" in
+      https://mandalika-pos-staging-*|https://stg---mandalika-pos-staging-*) ;;
+      *) echo "staging OTA refused: the server address must be the mandalika-pos-staging service (got '$BASE')" >&2; exit 1 ;;
+    esac
     BUCKET_NAME="mandalika-pos-ota-staging"
     APP_ID="com.mandalika.pos.staging"
     ADMIN_SECRET="SEED_ADMIN_PASSWORD_STAGING"

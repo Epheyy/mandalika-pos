@@ -18,6 +18,17 @@ cr_target() {
   esac
 }
 
+# cr_assert_tag <tag>: staging tags start with "stg-", production tags never do. Traffic tags are per
+# service and never removed, so a forgotten --target can never promote an old production revision that
+# happens to carry the same tag name as a staging deploy.
+cr_assert_tag() {
+  case "$TARGET:$1" in
+    staging:stg-*|production:stg-*)
+      [ "$TARGET" = staging ] || { echo "refused: tags starting with stg- are for --target staging" >&2; return 1; } ;;
+    staging:*) echo "refused: staging tags must start with stg- (got '$1')" >&2; return 1 ;;
+  esac
+}
+
 # cr_assert_staging_service: refuse unless the service exists, runs as the dedicated staging
 # service account and maps DATABASE_URL to the staging secret (never a production secret).
 cr_assert_staging_service() {
@@ -26,13 +37,13 @@ cr_assert_staging_service() {
     echo "deploy refused: Cloud Run service $SERVICE does not exist yet (the first staging deploy is done by hand)" >&2
     return 1
   }
-  printf '%s' "$json" | STAGING_SA="$STAGING_SERVICE_ACCOUNT_NAME" STAGING_SECRET="$STAGING_DB_SECRET" python -c "
+  printf '%s' "$json" | GCP_PROJECT="$PROJECT" STAGING_SA="$STAGING_SERVICE_ACCOUNT_NAME" STAGING_SECRET="$STAGING_DB_SECRET" python -c "
 import sys,json,os
 d=json.load(sys.stdin)
 spec=d.get('spec',{}).get('template',{}).get('spec',{})
 sa=spec.get('serviceAccountName','')
 want=os.environ['STAGING_SA']
-if not sa.startswith(want+'@'):
+if sa != want+'@'+os.environ['GCP_PROJECT']+'.iam.gserviceaccount.com':
     print('deploy refused: service runs as \'%s\', not %s' % (sa, want), file=sys.stderr); sys.exit(1)
 envs=[e for c in spec.get('containers',[]) for e in c.get('env',[]) if e.get('name')=='DATABASE_URL']
 ref=[e.get('valueFrom',{}).get('secretKeyRef',{}).get('name','') for e in envs]
