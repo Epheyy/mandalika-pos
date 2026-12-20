@@ -5,6 +5,15 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
+-- Only a database that scripts/staging/copy-prod-to-staging.sh restore filled carries this marker;
+-- production never has it, so this file cannot run there even if pointed at it by mistake.
+DO $$
+BEGIN
+  IF to_regclass('public._staging_copy') IS NULL THEN
+    RAISE EXCEPTION 'public._staging_copy is missing: this is not a restored staging copy, refusing';
+  END IF;
+END $$;
+
 -- Already neutralised? (sequence rows move to 90000+; running again would add 90000 a second time.)
 DO $$
 BEGIN
@@ -12,6 +21,18 @@ BEGIN
     RAISE EXCEPTION 'doc_sequences already moved up by 90000: this database was neutralised before (refresh the copy first)';
   END IF;
 END $$;
+
+-- Open documents would post to the shared ERP under the SAME document ids production uses (they derive
+-- from the copied ids), and the ERP answers 409 to whichever system sends second. Close every open
+-- document with plain SQL (no ledger rows, so nothing is enqueued). Stock quantities of the copy stay as
+-- copied; it is test data.
+UPDATE transfers SET status = 'cancelled', cancelled_at = now() WHERE status IN ('draft', 'in_transit');
+UPDATE ingredient_transfers SET status = 'cancelled' WHERE status IN ('draft', 'in_transit');
+UPDATE stock_io_documents SET status = 'cancelled', cancelled_at = now() WHERE status IN ('draft', 'pending_approval');
+UPDATE stock_counts SET status = 'cancelled' WHERE status IN ('planned', 'in_progress', 'pending_approval');
+UPDATE store_returns SET status = 'cancelled', cancelled_at = now() WHERE status IN ('draft', 'submitted', 'approved', 'sent');
+UPDATE stock_requisitions SET status = 'cancelled', cancelled_at = now() WHERE status IN ('draft', 'submitted', 'approved');
+UPDATE stock_adjustment_requests SET status = 'cancelled' WHERE status = 'pending_approval';
 
 -- Top risk: copied OTA rows point at production bundles built with production's API address.
 DELETE FROM ota_releases;
@@ -38,6 +59,12 @@ SELECT k.kind, y.year, 90000
   CROSS JOIN (VALUES (2026), (2027)) AS y(year)
 ON CONFLICT (kind, year) DO NOTHING;
 
+-- Number sequences that live outside doc_sequences (transfer TRF-, ingredient transfer ITRF-, the short
+-- order number fallback MND-): move staging's counters apart from production's too.
+SELECT setval('transfer_no_seq', nextval('transfer_no_seq') + 90000);
+SELECT setval('ingredient_transfer_no_seq', nextval('ingredient_transfer_no_seq') + 90000);
+SELECT setval('order_no_seq', nextval('order_no_seq') + 90000);
+
 -- A production customer's receipt link would open on staging too (ratings keep, link_id becomes NULL).
 DELETE FROM receipt_links;
 DELETE FROM receipt_test_prints;
@@ -55,6 +82,18 @@ BEGIN
   IF n <> 0 THEN RAISE EXCEPTION 'undelivered erp_outbox rows left (%)', n; END IF;
   SELECT count(*) INTO n FROM receipt_links;
   IF n <> 0 THEN RAISE EXCEPTION 'receipt_links not empty (%)', n; END IF;
+  SELECT count(*) INTO n FROM receipt_test_prints;
+  IF n <> 0 THEN RAISE EXCEPTION 'receipt_test_prints not empty (%)', n; END IF;
+  SELECT count(*) INTO n FROM error_logs;
+  IF n <> 0 THEN RAISE EXCEPTION 'error_logs not empty (%)', n; END IF;
+  SELECT (SELECT count(*) FROM transfers WHERE status IN ('draft', 'in_transit'))
+       + (SELECT count(*) FROM ingredient_transfers WHERE status IN ('draft', 'in_transit'))
+       + (SELECT count(*) FROM stock_io_documents WHERE status IN ('draft', 'pending_approval'))
+       + (SELECT count(*) FROM stock_counts WHERE status IN ('planned', 'in_progress', 'pending_approval'))
+       + (SELECT count(*) FROM store_returns WHERE status IN ('draft', 'submitted', 'approved', 'sent'))
+       + (SELECT count(*) FROM stock_requisitions WHERE status IN ('draft', 'submitted', 'approved'))
+       + (SELECT count(*) FROM stock_adjustment_requests WHERE status = 'pending_approval') INTO n;
+  IF n <> 0 THEN RAISE EXCEPTION 'open documents left (%)', n; END IF;
   IF (SELECT code FROM pos_devices ORDER BY length(code) DESC, code DESC LIMIT 1) IS DISTINCT FROM 'STA' THEN
     RAISE EXCEPTION 'highest device code is not STA';
   END IF;
