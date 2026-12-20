@@ -50,7 +50,7 @@ on the same host because their fixed guarded ports intentionally collide.
 unit tests cover parser, environment, redaction, cleanup failure and Docker command
 contracts; these mocks do not replace PostgreSQL integration verification.
 
-`.github/workflows/postgres.yml` runs on push (only `prod-hardening` and `gate/**`), PR and reusable workflow calls.
+`.github/workflows/postgres.yml` runs on push (only `main` and `gate/**`), PR and reusable workflow calls.
 Android build/signing needs JS/TS quality, this database workflow, the existing
 backend gen/vet/fmt/build/race workflow, and the synthetic Chromium browser gate
 at the caller commit (see `tests/browser/README.md`). No signing secrets
@@ -70,7 +70,7 @@ Both repository variables hold JSON (a bare `ubuntu-latest` or `[]` breaks every
 
 | Variable | Used by | Unset means |
 |---|---|---|
-| `CI_RUNS_ON` | trusted runs: push on `prod-hardening` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
+| `CI_RUNS_ON` | trusted runs: push on `main` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
 | `CI_RUNS_ON_PR` | `pull_request` runs (untrusted: branch code, Dependabot) | GitHub-hosted `ubuntu-latest` |
 
 Trusted pool: `gh variable set CI_RUNS_ON -R <owner/repo> --body '["self-hosted","linux","mandalika"]'`.
@@ -79,7 +79,7 @@ runners' GitHub credentials) that later `gate/` runs inherit, and `require-green
 merges are gated by `gate/<name>` push runs, so leaving PRs on hosted runners (they wait while minutes are exhausted) costs the
 release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedback on a runner is wanted.
 **Fall back** with `gh variable delete CI_RUNS_ON -R <owner/repo>`. Branches cut before this change still say
-`runs-on: ubuntu-latest`: rebase them onto `prod-hardening`. `react-doctor.yml` and the signing `build` job in
+`runs-on: ubuntu-latest`: rebase them onto `main`. `react-doctor.yml` and the signing `build` job in
 `android-release.yml` always use GitHub-hosted runners. The repo setting "Run workflows from fork pull requests" must stay off
 (it is the real control for fork PRs; the workflow expression is not, as a fork can edit it).
 
@@ -121,8 +121,8 @@ project for the VM, harden the idle check against a job faking `Runner.Worker`.
 
 ## Dedupe rules
 
-`push` triggers only on `prod-hardening` and `gate/**`; PR pushes run once via `pull_request`. PR runs cancel the superseded
+`push` triggers only on `main` and `gate/**`; PR pushes run once via `pull_request`. PR runs cancel the superseded
 run of the same PR (`cancel-in-progress`); push and gate runs never cancel. Docs-only PRs (`**/*.md`) skip the gates; push runs
 never skip, so `require-green-ci.sh` (newest PUSH run per workflow for the sha) is unchanged: a release sha must have been pushed
-to `prod-hardening` or a `gate/<name>` branch. Branch protection is unavailable on these private free-plan repos (API 403), so
+to `main` or a `gate/<name>` branch. Branch protection is unavailable on these private free-plan repos (API 403), so
 no check is "required" and skipping docs-only PRs cannot block a merge.

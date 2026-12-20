@@ -31,7 +31,7 @@ Done 2026-10-21: org `mandalika-ci`, repo `mandalika-ci/mandalika-pos-ci`, remot
 ```bash
 cd "C:/Users/MyBook Hype AMD/Downloads/mandalika-pos"
 git remote add ci https://github.com/<org>/mandalika-pos-ci.git
-git push ci prod-hardening
+git push ci main
 ```
 
 The first push uploads the full history (about a minute). Every later push to `ci` runs the five gates on the mirror.
@@ -44,18 +44,18 @@ matters for smoke tests.
 Watch the runs:
 
 ```bash
-gh run list -R <org>/mandalika-pos-ci --branch prod-hardening --limit 10
+gh run list -R <org>/mandalika-pos-ci --branch main --limit 10
 ```
 
 ## 4. Rules while the mirror is in use
 
-- Push code merges to **both** remotes: `git push origin prod-hardening && git push ci prod-hardening`. Origin keeps
+- Push code merges to **both** remotes: `git push origin main && git push ci main`. Origin keeps
   the history that Cloudflare and collaborators see; `ci` runs the gates.
 - Docs-only commits carry `[CF-Pages-Skip]` **and** `[skip ci]` in the message so neither Cloudflare nor Actions
   spends anything on them.
 - CI results live on the mirror, so when a release note cites "CI green on <sha>", cite the mirror run id.
 - Never add secrets, deploy credentials or the Android keystore to the mirror. The APK workflow is dispatched on
-  origin only (`gh workflow run android-release.yml --ref prod-hardening -R Epheyy/mandalika-pos`) and only after
+  origin only (`gh workflow run android-release.yml --ref main -R Epheyy/mandalika-pos`) and only after
   origin's minutes reset.
 - The mirror's own 2,000 minutes also run out. Current burn is roughly all five gates per push; keep pushes to merges.
 

@@ -6,8 +6,7 @@
 # --env values land in PLAIN Cloud Run env vars (never pass secrets; no commas allowed).
 # The build context is a clean export of the tested commit (not the working tree) and the
 # revision is labelled commit-sha=<sha>, which promote-backend.sh re-verifies against CI.
-# Deploys only from commits on the deploy branch: origin's default branch, main (prod-hardening
-# before its rename).
+# Deploys only from commits on the deploy branch, main (origin's default branch).
 #
 # Gate (A34): refuses unless HEAD is a clean, pushed commit whose four CI gates passed.
 # This script never shifts traffic; promote with scripts/promote-backend.sh <tag> after

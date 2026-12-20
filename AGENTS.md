@@ -63,14 +63,15 @@ The Sep 2026 Codex audit is kept as a **backlog, not a process**:
 
 ## Branches and deployment
 
-- `prod-hardening` — the deploy branch (Cloudflare Pages backoffice auto-deploys on push;
-  backend on Cloud Run; Neon Postgres; Android APK via `android-release.yml`).
-- `audit/hosted-proof-20260922` — Codex audit work, **fast-forwarded into `prod-hardening`
-  on 2026-10-10** after an Opus review. Work on `prod-hardening` (or short branches off it)
-  from now on. Live backend and backoffice both run the merged code (see `HANDOFF.md`).
+- `main` — the deploy branch (renamed from `prod-hardening` on 2026-12-20; older dated docs
+  still say `prod-hardening`, read it as `main`). Cloudflare Pages backoffice auto-deploys on push;
+  backend on Cloud Run; Neon Postgres; Android APK via `android-release.yml`.
+- `audit/hosted-proof-20260922` — history: Codex audit work, fast-forwarded into the deploy
+  branch (then named `prod-hardening`) on 2026-10-10 after an Opus review. Work on `main` (or
+  short branches off it) from now on. Live backend and backoffice both run the merged code (see `HANDOFF.md`).
 - APK builds use the code on **origin**: push before triggering a build.
 - Commits that must not trigger a Cloudflare deploy start with `[CF-Pages-Skip]`.
-- Deploys, APK builds, OTA releases and pushes to `prod-hardening` need the owner's go-ahead
+- Deploys, APK builds, OTA releases and pushes to `main` need the owner's go-ahead
   unless the owner has said otherwise for the current batch.
 
 ## Commands

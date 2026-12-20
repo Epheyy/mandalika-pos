@@ -36,7 +36,7 @@ _rgc_gates_green() {
       return 1
     fi
     if [ -z "$state" ]; then
-      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to the deploy branch (main, or prod-hardening before its rename) or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
+      echo "release refused: no $wf push run for ${sha:0:7} yet (CI not started or the sha was never pushed to main (the deploy branch) or a gate/<name> branch, the only branches that start push runs; push it to gate/<name>, then retry when it is done)" >&2
       return 1
     fi
     IFS='|' read -r status conclusion url <<<"$state"
@@ -86,10 +86,9 @@ require_green_ci_for_sha() {
   echo "CI green on ${sha:0:7}: quality, backend, postgres, browser"
 }
 
-# The deploy branch is origin's GitHub default branch, and it must be one of these names.
-# Both names are accepted while prod-hardening is renamed to main; the follow-up change
-# after the rename drops prod-hardening. Prints the name; refuses anything else.
-DEPLOY_BRANCHES="main prod-hardening"
+# The deploy branch is origin's GitHub default branch, and it must be one of these names
+# (main; called prod-hardening until 2026-12-20). Prints the name; refuses anything else.
+DEPLOY_BRANCHES="main"
 deploy_branch() {
   local b allowed
   b=$(_rgc_remote_default) || b=""

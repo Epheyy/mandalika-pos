@@ -2,10 +2,9 @@ name: backend
 
 on:
   workflow_call:
-  # Every gate/prod-hardening push needs this baseline on the same SHA as the other gates.
+  # Every gate/main push needs this baseline on the same SHA as the other gates.
   push:
-    # main is the new name of prod-hardening; both stay until the rename is finished.
-    branches: [prod-hardening, main, 'gate/**']
+    branches: [main, 'gate/**']
   pull_request:
     paths: ['backend/**', '.github/workflows/backend.yml']
 
@@ -20,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    # Trusted runs (push on prod-hardening/gate/**, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
+    # Trusted runs (push on main/gate/**, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
     # which defaults to GitHub-hosted and must never name the trusted pool (see scripts/ci/README.md).
     runs-on: ${{ github.event_name == 'pull_request' && fromJSON(vars.CI_RUNS_ON_PR || '"ubuntu-latest"') || fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 120  # includes time queued on the host-wide heavy-gate lock
