@@ -4,7 +4,7 @@
 #
 #   copy-prod-to-staging.sh inspect              read-only on production: version, size, extensions
 #   copy-prod-to-staging.sh dump <file>          read-only on production: pg_dump of schema public
-#   EXT_SCHEMA=<schema> copy-prod-to-staging.sh restore <file>   WRITES staging: extensions, then the dump (single transaction)
+#   TRGM_SCHEMA=<s> CRYPTO_SCHEMA=<s> copy-prod-to-staging.sh restore <file>   WRITES staging: extensions, then the dump (single transaction)
 #   copy-prod-to-staging.sh neutralise           WRITES staging: neutralise.sql, then read-back
 #   copy-prod-to-staging.sh reset-admin          WRITES staging: admin password = SEED_ADMIN_PASSWORD_STAGING
 #   copy-prod-to-staging.sh counts <prod|staging> order/product/shift/user counts, to compare after a restore
@@ -72,13 +72,16 @@ case "$cmd" in
     dump="${2:?usage: restore <file>}"
     [ -f "$dump" ] || { echo "no such dump: $dump" >&2; exit 1; }
     # The dump's index definitions name pg_trgm's schema, so staging must create the extensions in the
-    # same schema as production first. Read it with `inspect` and pass it: EXT_SCHEMA=public|extensions.
-    ext="${EXT_SCHEMA:?set EXT_SCHEMA to the schema production keeps pg_trgm in (see inspect)}"
-    [[ "$ext" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "EXT_SCHEMA must be a plain schema name" >&2; exit 1; }
+    # same schemas as production first. Read them with `inspect` and pass them:
+    # TRGM_SCHEMA (pg_trgm, e.g. public) and CRYPTO_SCHEMA (pgcrypto, e.g. extensions).
+    trgm="${TRGM_SCHEMA:?set TRGM_SCHEMA to the schema production keeps pg_trgm in (see inspect)}"
+    crypto="${CRYPTO_SCHEMA:?set CRYPTO_SCHEMA to the schema production keeps pgcrypto in (see inspect)}"
+    [[ "$trgm" =~ ^[a-z_][a-z0-9_]*$ && "$crypto" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "TRGM_SCHEMA and CRYPTO_SCHEMA must be plain schema names" >&2; exit 1; }
     "${PSQL[@]}" "$STAGING_URL" -v ON_ERROR_STOP=1 -q \
-      -c "CREATE SCHEMA IF NOT EXISTS $ext" \
-      -c "CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA $ext" \
-      -c "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA $ext"
+      -c "CREATE SCHEMA IF NOT EXISTS $crypto" \
+      -c "CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA $crypto" \
+      -c "CREATE SCHEMA IF NOT EXISTS $trgm" \
+      -c "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA $trgm"
     list="$(mktemp)"; trap 'rm -f "$list"' EXIT
     # Supabase already has schema public: drop its CREATE SCHEMA entry from the restore list.
     pg_restore -l "$dump" | grep -v -e ' SCHEMA - public ' -e ' COMMENT - SCHEMA public ' >"$list"
