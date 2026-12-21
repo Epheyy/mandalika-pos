@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFirstManualPrintPending, manualPrintJobs, printButtonLabel, shouldAutoPrint } from './afterSalePrint'
+import { isFirstManualPrintPending, manualPrintJobs, printButtonLabel, shouldAutoPrint, slipPrintMode } from './afterSalePrint'
 
 describe('shouldAutoPrint', () => {
   it.each([[true, true], [false, false], [undefined, false], [null, false]] as const)('autoPrint %s with a printer -> %s', (autoPrint, want) => {
@@ -34,6 +34,21 @@ describe('manualPrintJobs', () => {
   it('later presses are receipt only, even for void-and-replace', () => {
     expect(manualPrintJobs(false, true)).toEqual(['receipt'])
     expect(manualPrintJobs(false, false)).toEqual(['receipt'])
+  })
+})
+
+describe('slipPrintMode', () => {
+  it('no printer paired: none, whatever the switch says', () => {
+    for (const autoPrint of [true, false, undefined, null]) expect(slipPrintMode({ autoPrint }, false)).toBe('none')
+  })
+  it('paired and explicitly ON: auto', () => {
+    expect(slipPrintMode({ autoPrint: true }, true)).toBe('auto')
+  })
+  it.each([[false], [undefined], [null]] as const)('paired and autoPrint %s: ask', (autoPrint) => {
+    expect(slipPrintMode({ autoPrint }, true)).toBe('ask')
+  })
+  it('missing settings: ask when paired', () => {
+    expect(slipPrintMode(undefined, true)).toBe('ask')
   })
 })
 

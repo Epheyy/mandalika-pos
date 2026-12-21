@@ -11,6 +11,13 @@ export function shouldAutoPrint(receipt: AutoPrintSetting, isPaired: boolean): b
   return isPaired && receipt?.autoPrint === true
 }
 
+/** Slips saved by an action (void-only, refund): print by itself, offer a print, or stay silent. */
+export type SlipPrintMode = 'auto' | 'ask' | 'none'
+export function slipPrintMode(receipt: AutoPrintSetting, isPaired: boolean): SlipPrintMode {
+  if (!isPaired) return 'none'
+  return shouldAutoPrint(receipt, isPaired) ? 'auto' : 'ask'
+}
+
 /** The first manual press is still owed when a printer is paired but auto-print did not run. */
 export function isFirstManualPrintPending(receipt: AutoPrintSetting, isPaired: boolean): boolean {
   return isPaired && !shouldAutoPrint(receipt, isPaired)

@@ -20,6 +20,19 @@ describe('CashierScreen after-sale print wiring', () => {
     expect(src).toMatch(/pendingFirstPrint\?\.orderUuid\s*===\s*state\.lastOrderId/)
   })
 
+  it('the void-only slip and both refund slips follow the switch through slipPrintMode', () => {
+    const at = src.indexOf('printSlip: async')
+    expect(at).toBeGreaterThan(-1)
+    expect(src.slice(at, at + 700)).toContain('slipPrintMode(settings.receipt, printer.isPaired)')
+    const cross = between('const crossRefund = useCrossOutletRefund', 'const handleRefundConfirm')
+    expect(cross).toContain('slipPrintMode(settings.receipt, printer.isPaired)')
+    expect(cross).toMatch(/slipMode === 'auto'/)
+    const local = between('const handleRefundConfirm', 'A08: only called after')
+    expect(local).toContain('slipPrintMode(settings.receipt, printer.isPaired)')
+    expect(local).toMatch(/slipMode === 'auto'/)
+    expect(local).toMatch(/slipMode === 'ask'/)
+  })
+
   it('the pending first print is cleared on new sale, close and the back gesture', () => {
     expect(src).toMatch(/setPendingFirstPrint\(null\);\s*dispatch\(\{ type: 'RESET_SALE' \}\)/)
     expect(src).toMatch(/onClose=\{\(\) => \{\s*setPendingFirstPrint\(null\);\s*dispatch\(\{ type: 'CLOSE_SUCCESS' \}\)/)
