@@ -1,5 +1,8 @@
 # HANDOFF: "Now" and "Next" sections as of 2026-10-26
 
+> **Do not run the commands below as written:** they use the Neon-era secret names. Production's database secret is
+> now `DATABASE_URL_SUPABASE` (staging: `DATABASE_URL_STAGING`); the secret named `DATABASE_URL` is the retired Neon DB.
+
 Moved verbatim from HANDOFF.md on 2026-12-21 (they described the state of 2026-10-26 and had gone stale). The live state is
 the Progress board in HANDOFF.md. Content below is history: do not follow its instructions without re-checking them.
 
