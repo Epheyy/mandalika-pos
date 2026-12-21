@@ -24,6 +24,19 @@ Service environment variables: `APP_ENV=staging`, `ENV=production` (the boot saf
 when `ENV=production`), `SENTRY_ENVIRONMENT=staging`, `PUBLIC_LINK_BASE_URL` set to the staging
 address above, `ERP_OUTLET_PUSH_ENABLED=false`.
 
+## Cloudflare
+
+- Backoffice: Pages project `mandalika-pos`. Preview builds are on for the `staging` branch only; the Preview
+  variables are `VITE_API_URL` (staging server) and `VITE_APP_ENV=staging`. Preview variables apply to every
+  preview branch, so keep the branch list to `staging`.
+- Browser POS: Pages project `mandalika-kasir-staging`, production branch `staging`, preview builds off, with
+  `VITE_API_URL`, `VITE_APP_ENV=staging` and `VITE_BACKOFFICE_URL=https://staging.mandalika-pos.pages.dev`.
+- A staging build fails (by design) when `VITE_APP_ENV=staging` comes with production's server address, so a
+  wrong variable shows up as a failed build, not as a staging screen talking to production.
+- A merge into `staging` builds both sites unless the head commit carries `[CF-Pages-Skip]`.
+- Check after a change: the page title starts with `STAGING · `, a STAGING label sits at the top, and a
+  wrong sign-in from the page returns 401 from the staging server.
+
 ## Release flow
 
 Staging first for server, database and POS changes. Backoffice-only fixes and docs go straight
