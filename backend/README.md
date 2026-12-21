@@ -6,8 +6,8 @@ integration, OTA. Status, releases and runbooks: `../HANDOFF.md`, `../RUNBOOK.md
 ## Quick start
 
 ```bash
-cp .env.example .env          # edit secrets + SEED_ADMIN_PASSWORD
-docker compose up -d          # Postgres :5432, Redis :6379
+# create .env (no example file in the repo): see ONBOARDING.md 3.3 for the four lines
+docker compose up -d          # Postgres on host :5433, Redis :6379
 go mod tidy
 go run ./cmd/seed             # creates bootstrap admin (runs migrations too)
 go run ./cmd/server           # http://localhost:8080

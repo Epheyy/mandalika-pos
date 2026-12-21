@@ -6,14 +6,16 @@ receipt printing. Backoffice stays a web SPA.
 
 ## Layout
 
-- `capacitor.config.ts` — appId `com.mandalika.pos`, `webDir: dist`, SplashScreen
+- `capacitor.config.ts` — app id, name and OTA address follow `VITE_APP_ENV` (production
+  `com.mandalika.pos`, staging `com.mandalika.pos.staging`, via `scripts/ci/app_env_guard.mjs`), `webDir: dist`, SplashScreen
   + BLE display strings. No `server.url` → the bundled `dist/` is served from
   the app (cannot refresh out to a browser).
 - `src/native.ts` — status bar, Android back-button guard (minimize, never exit
   mid-sale), splash hide once first sync settles.
 - `src/printer.tsx` — printer context: pair/reprint/test, paired id in secure KV.
-- `@mandalika/printer` — `buildReceipt` (ESC/POS, 58 mm / 32 col) →
-  `PrinterTransport` (`CapacitorBleTransport` | `NoopTransport`).
+- `@mandalika/printer` — `buildReceipt` (ESC/POS, 58 or 80 mm) →
+  `PrinterTransport` (`CapacitorBleTransport`, `ClassicSppTransport` for Bluetooth Classic,
+  `AutoBluetoothTransport`, `NoopTransport`). (Updated 2026-12-21; the rest of this file is the Phase E record.)
 - Secure storage — `@mandalika/sync` `initSecureKV()` swaps the KV seam to
   Capacitor Preferences on native (refresh token, outbox, device id, snapshot);
   localStorage stays on web. Booted in `main.tsx` before React reads state.

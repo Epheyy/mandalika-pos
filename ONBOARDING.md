@@ -69,7 +69,7 @@ write-only, you cannot read them back out.
 ### 0.2 `backend/.env` — your local secrets file
 
 Not in git. You will recreate it in [Part 3](#part-3--clone-and-first-time-setup)
-from the committed `backend/.env.example`. Nothing irreplaceable here (local dev
+by hand (there is no `.env.example` in the repo since c8a0a860). Nothing irreplaceable here (local dev
 values only), but note the old laptop's `.env` holds the local admin password you
 have been logging in with.
 
@@ -295,19 +295,19 @@ into the repo root. It stays gitignored — that's correct, leave it that way.
 
 ### 3.3 Create `backend/.env`
 
-```bash
-cd backend
-cp .env.example .env
-```
-
-Now open `backend/.env` and set **one** value — pick any local dev password:
+There is no `.env.example` in the repo (removed in c8a0a860). Create `backend/.env`
+with these four lines; pick any local dev password:
 
 ```
+DATABASE_URL=postgres://mandalika:mandalika@localhost:5433/mandalika_pos?sslmode=disable
+REDIS_URL=redis://localhost:6379/0
+CORS_ORIGINS=http://localhost:5173,http://localhost:5174
 SEED_ADMIN_PASSWORD=<your-local-dev-password>
 ```
 
-Everything else in `.env.example` already points at the local Docker containers
-and works as-is. Leave `CLOUDINARY_*` and `SENTRY_DSN` empty for local work —
+The values match `backend/docker-compose.yml` (Postgres on host port 5433, Redis on 6379) and let
+both local frontends (POS :5173, Backoffice :5174) call the API. Every other setting has a dev
+default in `backend/internal/config/config.go`. Leave `CLOUDINARY_*` and `SENTRY_DSN` empty for local work —
 image upload and error reporting simply no-op.
 
 Full variable reference:
@@ -317,7 +317,7 @@ Full variable reference:
 | `PORT` | listen port | no | `8080` |
 | `ENV` | `development` / `production` | no | `development` |
 | `CORS_ORIGINS` | comma-separated allowed browser origins | no | `http://localhost:5173` |
-| `DATABASE_URL` | Postgres connection string | yes (`.env.example` is correct) | — |
+| `DATABASE_URL` | Postgres connection string | yes (use the 3.3 line; the built-in default uses port 5432) | — |
 | `REDIS_URL` | Redis connection string. Optional cache: set but empty = Redis disabled; Redis down never blocks startup or logs anyone out | no | `redis://localhost:6379/0` when unset |
 | `REDIS_DIAL_TIMEOUT_MS` | Redis dial timeout | no | `1000` |
 | `REDIS_OP_TIMEOUT_MS` | Redis per-operation timeout (also the read/write timeout) | no | `500` |
@@ -369,7 +369,7 @@ Starts PostgreSQL 16 and Redis 7 in containers.
 
 > **Why port 5433 and not 5432?** The original dev machine already had a
 > PostgreSQL installed on the standard 5432. The container is deliberately
-> remapped to **5433** to avoid the clash. `.env.example` already accounts for
+> remapped to **5433** to avoid the clash. The `DATABASE_URL` in 3.3 already accounts for
 > this. If you connect with `psql` by hand, remember `-p 5433`.
 
 Check they're healthy:
@@ -1027,7 +1027,7 @@ Each of these cost a real debugging session. They're one file each under
 - [ ] `gcloud auth login` + `gcloud config set project mandalika-pos`
 - [ ] `gh auth login`
 - [ ] repo cloned, on branch `main`
-- [ ] `backend/.env` created from `.env.example` with `SEED_ADMIN_PASSWORD` set
+- [ ] `backend/.env` created as in 3.3, with `SEED_ADMIN_PASSWORD` set
 - [ ] `corepack pnpm install` succeeded
 - [ ] `docker compose up -d` → both containers healthy
 - [ ] `go run ./cmd/seed` → then `go run ./cmd/server`
