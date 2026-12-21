@@ -79,7 +79,7 @@ The code is portable; the accounts are not. Make sure you can still log in to:
 
 | Service | What it holds | You need |
 |---|---|---|
-| **GitHub** (`Epheyy/mandalika-pos`) | the code, CI, Actions secrets | account + `gh` CLI auth |
+| **GitHub** (`mandalikaitdeveloper/mandalika-pos`, moved there 2026-12-21; admin settings need that account) | the code, CI, Actions secrets | account + `gh` CLI auth |
 | **Google Cloud** (project `mandalika-pos`) | backend hosting, all prod secrets, OTA bucket | `gcloud auth login` |
 | **Neon** | the PostgreSQL database (all test data) | dashboard login |
 | **Upstash** | Redis | dashboard login |
@@ -294,7 +294,7 @@ gh --version
 ### 3.1 Clone
 
 ```bash
-git clone https://github.com/Epheyy/mandalika-pos.git
+git clone https://github.com/mandalikaitdeveloper/mandalika-pos.git
 cd mandalika-pos
 git checkout main
 ```

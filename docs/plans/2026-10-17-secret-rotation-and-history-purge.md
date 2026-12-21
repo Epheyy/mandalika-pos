@@ -70,3 +70,6 @@ SHAs. Request text:
 > been rotated. The old commits a595fc6 and 34676aa are no longer reachable from any branch but are still served by SHA
 > (for example /contents/.claude/settings.local.json?ref=34676aa). Please run garbage collection on the repository and purge
 > cached views and pull-request refs so these objects are no longer retrievable.
+
+Note (2026-12-21): the repository was transferred to `mandalikaitdeveloper/mandalika-pos` and is public. If the
+request has not been sent yet, name the new location (and mention the transfer) instead of `Epheyy/mandalika-pos (private)`.

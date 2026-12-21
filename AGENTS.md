@@ -63,6 +63,10 @@ The Sep 2026 Codex audit is kept as a **backlog, not a process**:
 
 ## Branches and deployment
 
+- Repository: `mandalikaitdeveloper/mandalika-pos` (public; moved from `Epheyy/mandalika-pos` on
+  2026-12-21, old links redirect). It is a personal account: Epheyy has write access only, so repo
+  settings, rulesets, secrets, collaborators and the Cloudflare GitHub app are changed signed in as
+  `mandalikaitdeveloper`.
 - `main` — the deploy branch (renamed from `prod-hardening` on 2026-12-20; older dated docs
   still say `prod-hardening`, read it as `main`). Cloudflare Pages backoffice auto-deploys on push;
   backend on Cloud Run; Neon Postgres; Android APK via `android-release.yml`.
