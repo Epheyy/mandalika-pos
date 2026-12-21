@@ -16,6 +16,16 @@ Read `HANDOFF.md` ("Now") first for the live revision and open items.
 Secrets live in GCP Secret Manager and Cloud Run env. Never commit them.
 The server refuses to boot on dev defaults, non-TLS DB URLs or bad CORS.
 
+## Staging environment
+
+Staging is a separate Cloud Run service, database and OTA bucket, fed from branch `staging`.
+Operator guide: [`docs/runbooks/staging.md`](docs/runbooks/staging.md).
+
+- Server, database and POS changes go to `staging` first; production is fast-forwarded only after the staging test.
+- Staging tags start with `stg-`; production tags must not.
+- Refresh staging data only with `scripts/staging/copy-prod-to-staging.sh`; the dump holds customer data.
+- Staging uses the same ERP and key as production (relay ON), so production and staging documents share the ERP.
+
 ## Backend release (gated)
 
 1. Commit, then `git push` to `main`. CI must be green on that exact
