@@ -272,7 +272,7 @@ export default function CashierScreen() {
   const lastCorrection = useRef(0)
   const [printError, setPrintError] = useState<string | null>(null)
   /** Auto-print OFF with a printer paired: this sale's first manual print is still owed (its void slip is kept for this sale only). */
-  const [pendingFirstPrint, setPendingFirstPrint] = useState<null | { voidSlip: VoidSlipData | null }>(null)
+  const [pendingFirstPrint, setPendingFirstPrint] = useState<null | { orderUuid: string; voidSlip: VoidSlipData | null }>(null)
   /** R11 F36: when the sale just made was captured (the engine's stored time). One value feeds the on-screen receipt and the printed slip. */
   const [saleTime, setSaleTime] = useState<Date | null>(null)
   // K3 toast (one viewport, timer reset per toast, a warning is never replaced by an info toast). The cashier tree
@@ -1123,13 +1123,13 @@ export default function CashierScreen() {
       const voidSlip: VoidSlipData | null = voidDraft?.kind === 'void_and_replace'
         ? { ...voidSlipData({ draft: voidDraft, voidedBy: user?.displayName ?? 'Kasir', replacementRef: orderNo, at: saleAt }), outlet: receiptOutlet(snapshot) }
         : null
-      setPendingFirstPrint(isFirstManualPrintPending(settings.receipt, printer.isPaired) ? { voidSlip } : null)
+      setPendingFirstPrint(isFirstManualPrintPending(settings.receipt, printer.isPaired) ? { orderUuid, voidSlip } : null)
       if (shouldAutoPrint(settings.receipt, printer.isPaired)) void runPrintJobs(receipt, orderNo, manualPrintJobs(true, voidSlip !== null), voidSlip, 'auto')
     } catch { dispatch({ type: 'SET_PROCESSING', processing: false }) }
   }
 
   /** Void slip (if any), then the receipt; a failure is shown and reported but never stops the next job. */
-  const runPrintJobs = async (receipt: ReceiptData, orderNo: string, jobs: PrintJob[], voidSlip: VoidSlipData | null, mode: 'auto' | 'manual') => {
+  const runPrintJobs = async (receipt: ReceiptData, orderNo: string, jobs: PrintJob[], voidSlip: VoidSlipData | null, mode: 'auto' | 'first' | 'again') => {
     const fail = (action: string) => (e: unknown) => {
       const msg = e instanceof Error ? e.message : 'Gagal mencetak'
       setPrintError(msg)
@@ -1139,10 +1139,13 @@ export default function CashierScreen() {
       if (job === 'voidSlip' && voidSlip) {
         await printer.printVoidSlip(voidSlip, settings.receipt, receiptLayout).catch(fail(`Cetak slip pembatalan ${voidSlip.orderRef}`))
       } else if (job === 'receipt') {
-        await printer.print(receipt, settings.receipt, false, receiptLayout).catch(fail(mode === 'auto' ? `Cetak struk ${orderNo}` : 'Cetak ulang struk'))
+        await printer.print(receipt, settings.receipt, false, receiptLayout).catch(fail(mode === 'again' ? 'Cetak ulang struk' : `Cetak struk ${orderNo}`))
       }
     }
   }
+
+  /** The owed first print, honoured only for the sale on screen. */
+  const pendingForSale = pendingFirstPrint?.orderUuid === state.lastOrderId ? pendingFirstPrint : null
 
   const handleReprint = () => {
     if (!lastReceipt.current) {
@@ -1153,9 +1156,9 @@ export default function CashierScreen() {
     }
     setPrintError(null)
     const receipt = lastReceipt.current
-    const pending = pendingFirstPrint
+    const pending = pendingForSale
     setPendingFirstPrint(null)
-    void runPrintJobs(receipt, receipt.orderRef, manualPrintJobs(pending !== null, pending?.voidSlip != null), pending?.voidSlip ?? null, 'manual')
+    void runPrintJobs(receipt, receipt.orderRef, manualPrintJobs(pending !== null, pending?.voidSlip != null), pending?.voidSlip ?? null, pending ? 'first' : 'again')
   }
 
   // Reprint a receipt kept on this tablet (A41) from its stored snapshot, with the REPRINT marker. Never queues
@@ -1409,7 +1412,7 @@ export default function CashierScreen() {
       }
       if (voidFlow.target) { if (!voidFlow.isProcessing) voidFlow.close(); return true }
       if (layer === 'close-picker') { setPendingFulfillment(null); return true }
-      if (layer === 'close-success') { dispatch({ type: 'CLOSE_SUCCESS' }); return true }
+      if (layer === 'close-success') { setPendingFirstPrint(null); dispatch({ type: 'CLOSE_SUCCESS' }); return true }
       if (layer === 'close-checkout') {
         // D-63: Back is the same exit as Kembali, so entered payment lines ask first.
         if (state.splitMode && state.tenders.length > 0) {
@@ -1736,8 +1739,8 @@ export default function CashierScreen() {
         orderState={state.isSuccessOpen ? orderStateFor(engine.localReceipts(), state.lastOrderId) : 'unknown'}
         onPairPrinter={() => openSettings('printer')}
         canReprint={printer.isPaired} printError={printError}
-        onReprint={handleReprint} printLabel={printButtonLabel(pendingFirstPrint !== null)}
-        onClose={() => dispatch({ type: 'CLOSE_SUCCESS' })}
+        onReprint={handleReprint} printLabel={printButtonLabel(pendingForSale !== null)}
+        onClose={() => { setPendingFirstPrint(null); dispatch({ type: 'CLOSE_SUCCESS' }) }}
         onNewSale={() => { setPendingFirstPrint(null); dispatch({ type: 'RESET_SALE' }) }}
         onSendWa={state.lastOrderId ? () => setWaSheet({ orderUuid: state.lastOrderId as string, phone: state.selectedCustomer?.phone ?? '' }) : undefined}
       />
