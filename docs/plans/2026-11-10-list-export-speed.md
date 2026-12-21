@@ -1,4 +1,5 @@
 # List and export speed: orders and customers (id-first pages, same-statement count, keyset export)
+> **Status (2026-12-21):** LIVE — merge d60ffd09 (PR #140), HANDOFF 2026-11 entries (id-first pages, keyset export).
 
 Date 2026-11-10 · base `origin/prod-hardening` @ `bc5b98da` (backend = `49506706`, the load-tested code) · status: PLAN (not started) · author: Opus planner
 Source: `docs/qa/2026-11-10-load-test-local.md` on `origin/loadtest/step1-local`, "Slow statements and fixes" 1 and statement 3.

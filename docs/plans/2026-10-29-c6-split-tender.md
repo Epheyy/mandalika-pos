@@ -1,4 +1,5 @@
 # C6 split tender: implementation plan
+> **Status (2026-12-21):** LIVE — C6b merged 1a3ccbf5, POS OTA 2.5.0 live (HANDOFF commit a83ef723).
 
 Date 2026-10-29 · base `prod-hardening` adb07723 (live: backend `00147-giy`, migrations to 0078, POS OTA 2.4.0) · planner: Opus (read-only, plan only, no code changed).
 Source rows: UX plan `docs/plans/2026-10-27-pos-ux-direction.md` Fase C row C6 (`:514`), W2 Bayar (`:331-357`), D-6 (`:568`, split tender = C6 after the window), D-3 cash chips (`:565`), D-21 reference number (`:583`). Audit: A09 (`AUDIT_REPORT.md:232-242`; tracker `docs/AUDIT_COVERAGE_TRACKER.md:1113-1123`; slice 8/8c plan `docs/plans/2026-10-11-p0-slice8-a09-tender-rules.md`).

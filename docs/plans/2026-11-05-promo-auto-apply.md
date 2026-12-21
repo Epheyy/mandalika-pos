@@ -1,4 +1,5 @@
 # Promo auto-apply (per-promotion setting): plan
+> **Status (2026-12-21):** LIVE — auto-apply S1-S4 released, backend `00167-cel` and POS OTA 2.7.0 (HANDOFF commit 5725ea19).
 
 Date: 2026-11-05. Status: plan only, no code. Branch `docs/promo-auto-apply-plan` off `prod-hardening` `d474f4fb`.
 Source: QA item P-21 (`docs/design-kaca/QA-FINDINGS.md`, in git history: `git show 9e781db3:docs/design-kaca/QA-FINDINGS.md`): the backoffice says promos are "Diskon otomatis di kasir", but the cashier has to tap

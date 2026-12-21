@@ -1,4 +1,5 @@
 # A29 client half: deadlines, Retry-After, "no internet" vs "server problem"
+> **Status (2026-12-21):** LIVE — merge bdbfba05 (PR #167), HANDOFF commit 245a2a63.
 
 Status: PLAN (Opus, 2026-11-24). Base: `origin/prod-hardening` fc6985a8. Branch `a29-tablet-half`.
 Server half is live since 2026-10-22 (`00126-seh`): sanitised errors, Retry-After on 429/503, request

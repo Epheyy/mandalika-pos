@@ -1,5 +1,7 @@
 # Pre-re-audit status (verified 2026-10-20, Opus read-only review + main-session spot checks)
 
+> **Dated snapshot (2026-12-21 note):** this is the status as of its date, not a live source. Current status: HANDOFF.md Progress board and `docs/handoff-history/`; findings: `docs/AUDIT_COVERAGE_TRACKER.md`.
+
 Supersedes the Totals line of `2026-10-14-audit-status-sweep.md` and the September statuses in `docs/AUDIT_COVERAGE_TRACKER.md` (both stale). Derived from HANDOFF, git log, plan docs and source; no tests were run by the reviewer. SHAs older than 2026-10-17 are invalid (history rewritten).
 
 Release state: release 8 (backend `00118-gup`, migrations through 0063, OTA 2.1.3, backoffice) is live and contains every slice through A08/A41/A30/A05/A27 T7. Release 9 (2026-10-20, live: backoffice + OTA 2.1.4) shipped: pagefix (backoffice list/export fix, `03726cf`) and autopull (POS auto-pull of reference data, `b06846e`; OTA only).

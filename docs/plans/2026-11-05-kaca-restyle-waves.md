@@ -1,4 +1,5 @@
 # Kertas & Emas · Kaca restyle: waves and slices
+> **Status (2026-12-21):** SUPERSEDED — Backoffice look replaced by the blue redesign live 2026-12-17 (PR #217, commit a3855d64).
 
 Date 2026-11-05 · base `prod-hardening` `d474f4fb` (live: backend `00163-deb`, backoffice `824a38aa`, POS OTA 2.6.0) · planner: Opus (plan only, no app code changed).
 

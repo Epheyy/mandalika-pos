@@ -1,4 +1,5 @@
 # Instant permission revocation (rights version in the access token, Redis-cached)
+> **Status (2026-12-21):** LIVE — merge 39ef5ec5 (PR #138), backend 00179-duv (HANDOFF commit 56614271).
 
 Date 2026-11-10 · base `origin/prod-hardening` @ `fe40c69c` · status: PLAN (not started) · author: Opus planner
 Source: `docs/qa/2026-11-10-role-test-local.md` finding 2 (commit `8202cb05`); owner: "revoke immediately through Redis" (HANDOFF:32).

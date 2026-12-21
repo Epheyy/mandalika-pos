@@ -1,4 +1,5 @@
 # Fase D backoffice: implementation plan
+> **Status (2026-12-21):** SUPERSEDED — Backoffice look replaced by the blue redesign live 2026-12-17 (PR #217, commit a3855d64).
 
 Date 2026-11-02 · base `prod-hardening` 0425f838 (live: backend `00149-xiz`, backoffice `1a3ccbf5`, POS OTA 2.5.0, "Bayar terpisah" on) · planner: Opus (plan only, no app code changed).
 

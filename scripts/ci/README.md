@@ -50,7 +50,7 @@ on the same host because their fixed guarded ports intentionally collide.
 unit tests cover parser, environment, redaction, cleanup failure and Docker command
 contracts; these mocks do not replace PostgreSQL integration verification.
 
-`.github/workflows/postgres.yml` runs on push (only `main` and `gate/**`), PR and reusable workflow calls.
+`.github/workflows/postgres.yml` runs on push (only `main`, `staging` and `gate/**`), PR and reusable workflow calls.
 Android build/signing needs JS/TS quality, this database workflow, the existing
 backend gen/vet/fmt/build/race workflow, and the synthetic Chromium browser gate
 at the caller commit (see `tests/browser/README.md`). No signing secrets
@@ -58,9 +58,11 @@ are forwarded to quality jobs. Hosted execution, branch protection and business
 concurrency scenarios remain separate qualifications: the six current fixtures
 exercise sequential transactions/replays, not A13/A42 overlapping operations.
 
-# CI runners: self-hosted GCP VM (primary) with GitHub-hosted fallback
+# CI runners: GitHub-hosted on the public origin; self-hosted GCP VM only for the private mirror
 
-Why: GitHub-hosted minutes for the private repos ran out (2026-11-05) and the owner declined GitHub Team.
+Why: GitHub-hosted minutes for the then-private repo ran out (2026-11-05) and the owner declined GitHub Team. The repo is
+public (hosted runners are free there); since PR #232 (2026-12-21) the origin uses GitHub-hosted runners; the self-hosted VM
+below serves only the private mirror (a backup). Read the rest of this section with that in mind.
 
 ## How a workflow picks its runner
 
@@ -70,7 +72,7 @@ Both repository variables hold JSON (a bare `ubuntu-latest` or `[]` breaks every
 
 | Variable | Used by | Unset means |
 |---|---|---|
-| `CI_RUNS_ON` | trusted runs: push on `main` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
+| `CI_RUNS_ON` | trusted runs: push on `main` / `staging` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
 | `CI_RUNS_ON_PR` | `pull_request` runs (untrusted: branch code, Dependabot) | GitHub-hosted `ubuntu-latest` |
 
 Trusted pool, **private mirror only**: `gh variable set CI_RUNS_ON -R mandalika-ci/mandalika-pos-ci --body '["self-hosted","linux","mandalika"]'`.

@@ -1,4 +1,5 @@
 # Kaca design-fidelity audit: mocks vs what is live
+> **Status (2026-12-21):** SUPERSEDED — Backoffice look replaced by the blue redesign live 2026-12-17 (PR #217, commit a3855d64).
 
 Date 2026-11-06 · base `prod-hardening` `460fa704` · auditor: Claude (Opus 5.5), docs only, no app code changed.
 

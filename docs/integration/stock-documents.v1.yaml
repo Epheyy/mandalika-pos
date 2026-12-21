@@ -3,7 +3,7 @@ info:
   title: ERP Integration API v1 — stock documents (proposed by POS Mandalika)
   version: 1.0.0-draft.3
   description: |
-    Proposed write endpoint for the ERP (erp-flamboyan) Integration API v1, written by the POS team from the
+    Proposed write endpoint for the ERP (erp-mwsh, formerly erp-flamboyan) Integration API v1, written by the POS team from the
     handoff `docs/integration/2026-10-21-serah-terima-erp-pos.md` §4.3, §4.4, §4.6 and §10. It is a fragment:
     merge it into the ERP's generated `openapi.v1.json` when the ERP implements the endpoint.
 

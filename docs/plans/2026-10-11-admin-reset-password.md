@@ -1,4 +1,5 @@
 # Admin reset password (plan, 2026-10-11)
+> **Status (2026-12-21):** LIVE — admin reset password live (backend 00088-qoh), HANDOFF commit 7ccb4d1c.
 
 Planned by the Opus planner (read-only) against `prod-hardening` @ `11b4d7a`. Owner decisions:
 admin types the new password (same strength rule as user creation); no forced change at next login;

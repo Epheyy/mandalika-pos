@@ -7,7 +7,7 @@ Use installed Go tooling from `backend` to build `./cmd/promotion-key-preflight`
 Set `PROMOTION_PREFLIGHT_DSN` explicitly to the reviewed target through the normal
 secret-handling mechanism, preferably using a database role with SELECT access.
 Run the compiled executable and retain its JSON output with target/date/HEAD evidence.
-Do not put a password in a review packet. No .env, default target, migration or write
+Do not put a password in the evidence you keep (the old review-packet process was retired 2026-10-09). No .env, default target, migration or write
 path is used. A 30-second context bounds the scan, in a READ ONLY / REPEATABLE READ
 transaction. All bundle/BXGY rows are read, including inactive rules.
 

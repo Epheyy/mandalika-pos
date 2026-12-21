@@ -1,4 +1,4 @@
-// Package erp is the POS side of the ERP (erp-flamboyan) integration: the
+// Package erp is the POS side of the ERP (erp-mwsh) integration: the
 // catalog pull, the stock-document outbox relay and the HTTP client wrapper
 // around the generated erpapi package.
 //

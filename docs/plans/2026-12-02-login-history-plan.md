@@ -1,4 +1,5 @@
 # Riwayat Login Implementation Plan
+> **Status (2026-12-21):** PARTLY SUPERSEDED — Backoffice parts replaced by the blue redesign live 2026-12-17 (PR #217); server and POS parts live (Riwayat Login LIVE, HANDOFF commit ad254fd3).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -1,5 +1,7 @@
 # Codex QA findings: what is deliberately left as-is
 
+> **Superseded (2026-12-21):** record of the 2026-11-10 Codex R12 sweep; the builds and fixes it lists are outdated (see `HANDOFF.md`). Not a live brief unless the owner asks for a new sweep.
+
 For the Codex QA agent before the next retest. It covers the findings in
 `Mandalika-QA-Report-2026-11-07.md` (F01-F33, W01), `Mandalika-QA-Retest-R10-2026-11-09.md` and
 `Mandalika-QA-Retest-R11-2026-11-09.md` (F34-F36 added). It also covers what Claude found and fixed on
