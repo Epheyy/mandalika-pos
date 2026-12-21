@@ -1,5 +1,7 @@
 # Audit status sweep — 2026-10-14 (HEAD 33557cb)
 
+> **Dated snapshot (2026-12-21 note):** this is the status as of its date, not a live source. Current status: HANDOFF.md Progress board and `docs/handoff-history/`; findings: `docs/AUDIT_COVERAGE_TRACKER.md`.
+
 Read-only re-check of every open Codex finding (A05–A44) against current code, by three Sonnet sweeps;
 controller spot-checked A14 (confirmed: `write/stockcount.go` CompleteStockCount has no already-completed guard),
 A33 (refresh-token validity lives in Redis) and A36 (no backup workflow). P0s A01–A04/A06/A09/A11/A13 and A31

@@ -1,4 +1,5 @@
 # Arah UI/UX POS Mandalika — dokumen arah desain (2026-10-27)
+> **Status (2026-12-21):** PARTLY SUPERSEDED — Backoffice parts replaced by the blue redesign live 2026-12-17 (PR #217, commit a3855d64); POS parts still hold.
 
 Status: **direction approved by the owner on 2026-10-27 with amendments (see the D-register), no code changed.** Branch `claude/pos-ux-direction-2026-10-27` (off `prod-hardening`). Nothing is built before the ERP demo on 2026-11-02; the owner has a **POS polish window of 2026-11-02 to 2026-11-07** if the POS is not part of the 2 Nov demo, and wants the items that this document first deferred ("No", "Skip in v1", "Later") pulled into that window.
 

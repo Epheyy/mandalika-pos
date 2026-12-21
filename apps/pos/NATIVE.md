@@ -6,14 +6,16 @@ receipt printing. Backoffice stays a web SPA.
 
 ## Layout
 
-- `capacitor.config.ts` — appId `com.mandalika.pos`, `webDir: dist`, SplashScreen
+- `capacitor.config.ts` — app id, name and OTA address follow `VITE_APP_ENV` (production
+  `com.mandalika.pos`, staging `com.mandalika.pos.staging`, via `scripts/ci/app_env_guard.mjs`), `webDir: dist`, SplashScreen
   + BLE display strings. No `server.url` → the bundled `dist/` is served from
   the app (cannot refresh out to a browser).
 - `src/native.ts` — status bar, Android back-button guard (minimize, never exit
   mid-sale), splash hide once first sync settles.
 - `src/printer.tsx` — printer context: pair/reprint/test, paired id in secure KV.
-- `@mandalika/printer` — `buildReceipt` (ESC/POS, 58 mm / 32 col) →
-  `PrinterTransport` (`CapacitorBleTransport` | `NoopTransport`).
+- `@mandalika/printer` — `buildReceipt` (ESC/POS, 58 or 80 mm) →
+  `PrinterTransport` (`CapacitorBleTransport`, `ClassicSppTransport` for Bluetooth Classic,
+  `AutoBluetoothTransport`, `NoopTransport`). (Updated 2026-12-21; the rest of this file is the Phase E record.)
 - Secure storage — `@mandalika/sync` `initSecureKV()` swaps the KV seam to
   Capacitor Preferences on native (refresh token, outbox, device id, snapshot);
   localStorage stays on web. Booted in `main.tsx` before React reads state.
@@ -24,7 +26,9 @@ Target hardware confirmed with operator: **I-Ware C5813** (58 mm Bluetooth
 ESC/POS, generic serial profile). No published GATT UUIDs → the transport
 auto-discovers the first writable characteristic and prefers known vendor
 service UUIDs. `app_settings.receipt.autoPrint`/`copies` (Backoffice-owned)
-drive post-order printing; works on offline-queued orders too (printing is
+drive post-order printing (only an explicit autoPrint=true prints after the sale; otherwise
+the success panel's "Cetak Struk" button prints, void slip included). The void-only and refund slips follow the same switch: with it OFF a
+"Cetak" confirm is offered after the action is saved; works on offline-queued orders too (printing is
 local BLE, independent of sync). HTML `ReceiptPreview` remains the on-screen
 fallback + manual reprint.
 

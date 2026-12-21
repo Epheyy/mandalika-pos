@@ -72,7 +72,7 @@ cat >/opt/mandalika-ci/register.sh <<'REG'
 # process list of an idle VM and expires within an hour.
 set -euo pipefail
 inst="$1" url="$2" label="$3"
-[[ "$inst" =~ ^[a-z]+-[0-9]+$ ]] || { echo "bad instance name" >&2; exit 2; }
+[[ "$inst" =~ ^mirror-[0-9]+$ ]] || { echo "bad instance name: only mirror-N (the public origin never gets runners)" >&2; exit 2; }
 if [ -n "${4:-}" ]; then token="$4"; else IFS= read -r token; fi
 token="${token%$'
 '}"
@@ -142,8 +142,9 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now mandalika-idle.timer
-# Start every already-registered instance (units are condition-guarded on .runner).
-for d in /home/runner/*-[0-9]*; do
+# Start every already-registered mirror instance (units are condition-guarded on .runner). Only mirror-N: the
+# public origin repo never gets runners, so an older origin-N directory on a reused disk is never started.
+for d in /home/runner/mirror-[0-9]*; do
   if [ -f "$d/.runner" ]; then systemctl enable --now "mandalika-runner@$(basename "$d").service" || true; fi
 done
 echo "== provision done"

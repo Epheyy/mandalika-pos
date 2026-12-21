@@ -1,14 +1,14 @@
 # Mandalika POS — Production Runbook
 
 How to release the backend, backoffice and POS, roll back, and handle tablets.
-Read `HANDOFF.md` ("Now") first for the live revision and open items.
+Read `HANDOFF.md` (Progress board) first for the live revision and open items.
 
 ## Architecture (current)
 
 | Component   | Where                                   | Notes |
 |-------------|-----------------------------------------|-------|
 | Backend API | Cloud Run `mandalika-pos`, `asia-southeast2` | Project `mandalika-pos`; `scripts/lib/cloudrun.sh` holds the names |
-| Postgres    | Neon, **pooled** endpoint (`-pooler`, `sslmode=require`) | `DATABASE_URL` in Secret Manager |
+| Postgres    | Supabase (since 2026-11-20), **session pooler** (port 5432, `sslmode=require`) | Secret `DATABASE_URL_SUPABASE`, mapped to the server's `DATABASE_URL` env. The old `DATABASE_URL` secret is the retired Neon DB: never use it. Staging: `DATABASE_URL_STAGING` |
 | Redis       | **Optional cache** (`REDIS_URL`; set-but-empty = disabled) | Provider: see Secret Manager `REDIS_URL` (not pinned in repo; config default is localhost). A Redis outage never blocks startup or logs anyone out; Postgres is the auth authority. Redis also holds `authpv:<userId>` (rights version, 2 min TTL; `x` = deleted user) for instant permission revocation: with Redis down or disabled the check falls back to one Postgres primary-key read per active user per instance per 5 s (in-process memo), and answers 503 (`Retry-After: 2`, never 401) only if Postgres is down too. Log keys: `access_token_revoked`, `perm_version_publish_failed`, `auth_version_unavailable` |
 | Backoffice  | Cloudflare Pages `mandalika-pos.pages.dev` | Auto-deploys on push to `main` |
 | POS         | Signed Android APK via `android-release.yml` | Capacitor shell; OTA web-layer updates via `make ota-release` |
@@ -42,7 +42,7 @@ Operator guide: [`docs/runbooks/staging.md`](docs/runbooks/staging.md).
    `/livez` (Cloud Run reserves `/healthz`: Google answers 404 there) and the sync path you changed.
 4. `scripts/promote-backend.sh <tag>` — re-checks the commit-sha label is CI-green
    and `/readyz` is 200, then moves 100% traffic to the tag.
-5. Record the new revision in `HANDOFF.md` "Now".
+5. Record the new revision on the `HANDOFF.md` Progress board.
 
 **Rollback** (the deploy script prints the exact previous revision):
 
@@ -117,7 +117,7 @@ gcloud run services update-traffic mandalika-pos --region asia-southeast2 \
 - **Synthetic-line rule.** An order with **no** `order_tenders` row (every pre-C6a order, and any order written by an
   older revision after 0079 ran) is read everywhere as one line `(orders.payment_method, orders.total)`. There is no
   backfill and none is needed; do not add one.
-- **Release order:** merge -> Neon read-only checks (plan section 5; one read-only transaction, secrets from Secret
+- **Release order:** merge -> production DB read-only checks (plan section 5; one read-only transaction, secrets from Secret
   Manager) -> `scripts/deploy-backend.sh c6a` (0079 runs at revision start) -> smoke (`/readyz`, one normal sale on the
   tag, settings read shows `splitTenderEnabled:false`) -> `scripts/promote-backend.sh c6a` -> **24 h soak** -> C6b POS
   OTA -> C6c backoffice -> fleet check (every active tablet reports >= the C6b version in the `/ota/check` logs) ->
@@ -210,8 +210,9 @@ gcloud run services update-traffic mandalika-pos --region asia-southeast2 \
 
 Each instance holds up to `DB_MAX_CONNS` pooled connections (default **10**,
 valid 1–100; `backend/internal/config`). Budget:
-`MAX_INSTANCES × DB_MAX_CONNS ≤ Neon pooled client limit`.
-Default 4 × 10 = **40**. Raise `MAX_INSTANCES` only together with a matching
+`MAX_INSTANCES × DB_MAX_CONNS ≤ Supabase session-pooler client limit` (15 on the Nano plan; production runs
+`DB_MAX_CONNS=3`, max 4 instances = 12, HANDOFF 2026-11-20).
+The code default 4 × 10 = **40** would exceed that, so keep the `--env DB_MAX_CONNS=3` override. Raise `MAX_INSTANCES` only together with a matching
 `--env DB_MAX_CONNS=n` that keeps the product within the limit.
 
 ## Backoffice
@@ -335,8 +336,8 @@ handled, by the previous bundle and by the APK's builtin.
 
 ## Backups and restore
 
-- Neon: automated history and point-in-time restore via the Neon console.
-- Portable copy: `DATABASE_URL=<prod> ./scripts/db-backup.sh`, restore with
+- Supabase: check the plan's backup and point-in-time options in the Supabase dashboard (free tier: none promised); the portable copy below is the safe path. (Neon history applied to the retired Neon DB only.)
+- Portable copy: `DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE --project mandalika-pos)" ./scripts/db-backup.sh`, restore with
   `TARGET_DATABASE_URL=<target> ./scripts/db-restore.sh <dump>`. Compare the
   printed row counts. Backups hold PII and stay out of git.
 - `db-restore.sh` logs only host/port/database for a URL DSN and a fixed placeholder for anything else, never the connection string (`scripts/dsn-label.test.sh` proves it with fake DSNs).
@@ -356,7 +357,7 @@ tracked `.claude/settings.local.json`, `.env`/`.env.*` (except `*.example`/`*.sa
 - **Allowlist**: add `path-glob | rule | reason` to `scripts/ci/secret_scan.allowlist`. The
   reason is mandatory. Only for synthetic fixtures and documented local-dev values, never a
   real credential.
-- **If a secret was committed**: rotate it first (Neon password, `SEED_ADMIN_PASSWORD`, tokens),
+- **If a secret was committed**: rotate it first (Supabase database password, `SEED_ADMIN_PASSWORD`, tokens),
   because history and clones already hold it. Then remove it from the tree, and purge history
   only afterwards if wanted (`git filter-repo`, force-push needs the owner's go-ahead).
 
@@ -403,7 +404,7 @@ new review.
      `SET refresh_revoked_before:<user_id> <unix seconds of refresh_revoked_before + 2> EX 31536000`.
   Use the Redis console you already have; no new tool is needed. Do not roll back past the
   cleanup release that removes the mirror.
-- PostgreSQL gates: 18 (OS `TestOversellPostgres` on port 26457 is the newest; 26456 is reserved).
+- PostgreSQL gates: 58 fixtures on ports 26439-26496 (the list and the newest port are in `scripts/ci/postgres_gate.py`).
 - Logs: `gcloud run services logs read mandalika-pos --region asia-southeast2`.
 
 ---

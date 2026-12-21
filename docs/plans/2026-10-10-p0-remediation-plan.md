@@ -1,4 +1,5 @@
 # P0 remediation plan (A01–A13) — 2026-10-10
+> **Status (2026-12-21):** LIVE — all 8 P0s done, see docs/handoff-history/progress-board-to-2026-11-16.md:809 ("8 of 8 P0s done").
 
 Planner: Opus (high), read-only. Citations are to `prod-hardening` @ `ebceb46` unless
 marked "audit". Spot-checked by the main session: A13 `transfer.go:98-103` (no `FOR UPDATE`),

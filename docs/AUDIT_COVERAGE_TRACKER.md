@@ -2,7 +2,7 @@
 
 > **2026-11-05:** the evidence files this tracker cites (`docs/A2*`–`docs/A34*`, `docs/PRODUCTION_READINESS_*`, `docs/PROGRAMME_*`, ingress packets, relay-era root packets) were removed from the tree. Read any of them with `git show 0fa804c9:<path>`.
 
-> **2026-10-20:** release 8 is live (A28, A27 incl. T7, A05, A30, A41, A08 + A29/A26/A10/A23). Where a row below still says 'revalidation' or 'NOT pushed/released', it is stale. Current truth: `docs/audits/2026-10-20-pre-reaudit-status.md`.
+> **2026-10-20:** release 8 is live (A28, A27 incl. T7, A05, A30, A41, A08 + A29/A26/A10/A23). Where a row below still says 'revalidation' or 'NOT pushed/released', it is stale. `docs/audits/2026-10-20-pre-reaudit-status.md` is a dated snapshot of 2026-10-20, not a source of truth. For anything later use the HANDOFF Progress board and `docs/handoff-history/`. 2026-12-21: rows that still say 'not pushed or deployed' for work now on `main` are history; the live status is on the Progress board.
 
 ## A34 release gates — implemented 2026-10-12 (Claude workflow)
 
@@ -931,15 +931,15 @@ original audit paragraph plus the refined A04/A14 contracts, not just test IDs.
 
 | ID | Original priority | Slice | Disposition | Tests |
 |---|---|---|---|---|
-| A01 | P0 | S1 | PARTIAL 2026-10-10 (`afc1b91`,`4c42dbe`; APK 1.1): awaited fail-loud outbox writes + quarantine; still OPEN — Preferences apply() not yet on disk; needs SQLite journal (slice 9) | T01 |
-| A02 | P0 | S0a | Open; A02-export scoped review accepted; retry/retention gaps remain | T02 (export subset only verified) |
-| A03 | P0 | S1 | Source-confirmed open; runtime unverified | T03 |
-| A04 | P0 | S1 | Needs current behavioral revalidation; source matches audit; clarified design / owner decisions pending | T04a–T04e |
+| A01 | P0 | S1 | DONE (2026-12-21 note: slice 9 SQLite journal, APK 1.7, emulator-verified; progress-board history P0 table). Earlier: PARTIAL 2026-10-10 (`afc1b91`,`4c42dbe`; APK 1.1): awaited fail-loud outbox writes + quarantine; still OPEN — Preferences apply() not yet on disk; needs SQLite journal (slice 9) | T01 |
+| A02 | P0 | S0a | DONE (2026-12-21 note: slice 5, APK 1.2+; progress-board history P0 table). Earlier: Open; A02-export scoped review accepted; retry/retention gaps remain | T02 (export subset only verified) |
+| A03 | P0 | S1 | DONE (2026-12-21 note: slices 3+5; transfer receive not yet run on a device; progress-board history P0 table). Earlier: source-confirmed open; runtime unverified | T03 |
+| A04 | P0 | S1 | DONE (2026-12-21 note: slice 6; legacy-envelope cutoff not set, device registration slice 10 open; progress-board history P0 table). Earlier: needs current behavioral revalidation; source matches audit; clarified design / owner decisions pending | T04a–T04e |
 | A05 | P1 | S1 | Needs current behavioral revalidation; source matches audit see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T05 |
-| A06 | P0 | S0b | Open; permission-parity subtask reviewed/accepted within E08 limits | T06 (containment subset only) |
+| A06 | P0 | S0b | DONE (2026-12-21 note: slice 7, emulator-verified same-shift refund; progress-board history P0 table). Earlier: Open; permission-parity subtask reviewed/accepted within E08 limits | T06 (containment subset only) |
 | A07 | P1 | S1 | Needs current behavioral revalidation; source matches audit | T05 |
-| A08 | P1 | S1 | Fixed locally 2026-10-20 (merge `d794fdb`, migrations 0062 + 0063 PIN wipe, PG gate RA; NOT pushed or deployed); see docs/plans/2026-10-20-a08-receive-stepup.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T06 |
-| A09 | P0 | S0c | Open; input/numeric containment scoped review accepted | T07 (C01–C12 bounded evidence) |
+| A08 | P1 | S1 | Fixed locally 2026-10-20 (merge `d794fdb`, migrations 0062 + 0063 PIN wipe, PG gate RA; since released: release 8 live 2026-10-20, rev `00118-gup`); see docs/plans/2026-10-20-a08-receive-stepup.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T06 |
+| A09 | P0 | S0c | DONE (2026-12-21 note: slice 8 + 8c, discount permission split to 8b; progress-board history P0 table). Earlier: Open; input/numeric containment scoped review accepted | T07 (C01–C12 bounded evidence) |
 | A10 | P1 | S1 | Needs current behavioral revalidation; source matches audit | T07 |
 | A11 | P0 | S1 | FIXED for /sync/batch 2026-10-10 (`03bc7e7`,`7c432ec`; rev 00084-rav; mig 0045): operation receipts; PG gate OR fails on old code. Direct HTTP routes + orders' processed_keys fingerprint not covered | T08 |
 | A12 | P1 | S3 | Needs current behavioral revalidation; source matches audit | T09 |
@@ -957,8 +957,8 @@ original audit paragraph plus the refined A04/A14 contracts, not just test IDs.
 | A24 | P1 | A24 guest-sale containment (S0e) | Locally verified; scoped accepted E24; parent/attachment/release open | T22 |
 | A25 | P1 | S5 | Needs current behavioral revalidation; source matches audit | T22 |
 | A26 | P1 | A26-pagination-completeness | Open; E26 scoped ChatGPT acceptance; remaining inventory/qualification | T23 |
-| A27 | P1 | A27-summary-double-subtraction | Mostly: refund-date basis (gross minus refunds on refund business day) built and merged locally 2026-10-19 (mig 0060), NOT released; Dashboard net (T7) pending owner answer; see docs/plans/2026-10-19-a27-refund-date-basis.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T24 |
-| A28 | P1 | S1 | Mostly: per-outlet timezone + stored business date (shift opening date) built and merged locally 2026-10-19 (mig 0059, gate BD), NOT released; no return deadline by owner policy; see docs/plans/2026-10-19-a28-outlet-timezone.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T24 |
+| A27 | P1 | A27-summary-double-subtraction | Mostly: refund-date basis (gross minus refunds on refund business day) built and merged locally 2026-10-19 (mig 0060), since released: release 8 live 2026-10-20, rev `00118-gup`; Dashboard net (T7) pending owner answer; see docs/plans/2026-10-19-a27-refund-date-basis.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T24 |
+| A28 | P1 | S1 | Mostly: per-outlet timezone + stored business date (shift opening date) built and merged locally 2026-10-19 (mig 0059, gate BD), since released: release 8 live 2026-10-20, rev `00118-gup`; no return deadline by owner policy; see docs/plans/2026-10-19-a28-outlet-timezone.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T24 |
 | A29 | P1 | S1 / promotion-resource-safety | Open; resource/error direction recorded, implementation unverified | T25 |
 | A30 | P1 | S1 | Needs current behavioral revalidation; source matches audit see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T04a–T04e,T06 |
 | A31 | P2 | A31-polling containment (S0g) | Resolved; E30 ChatGPT acceptance of original stale-scope race | T26 |
@@ -967,14 +967,16 @@ original audit paragraph plus the refined A04/A14 contracts, not just test IDs.
 | A34 | P1 | A34a–e14c accepted; e15 client-IP trust FIXED 2026-10-10 (rev 00078-yey, no LB) | Open (CI-enforcement parent); ingress sub-item closed, X01–X06 no longer blocking; release gates remain | T29 |
 | A35 | P1 | S6 | Needs current behavioral revalidation; source matches audit | T29,T30 |
 | A36 | P1 | S6 | Needs current behavioral revalidation; source matches audit | T31 |
-| A37 | P1 | S0i | Needs current behavioral revalidation; source matches audit | T32 |
+| A37 | P1 | S0i | Merged to main (merge `fe88c48c`: error-log redaction TS+Go fail-closed, 60-day retention, EL gate); live since the 2026-10 releases (2026-12-21 note; HANDOFF progress-board history). Earlier: needed revalidation | T32 |
 | A38 | P2 | A34e–e14c scoped progress; e15b design accepted only; e15c facts | Open; active6/4 retained, no fresh scan; chi trust resolved 2026-10-10 (RealIP removed); OpenPGP/rgbcolor unresolved | T33 |
-| A39 | P2 | S0j | Built 2026-10-16 on a local branch (server-side import, PG gate IM, formula-safe export); not pushed or deployed | T32 |
+| A39 | P2 | S0j | Merged to main (merge `6c463af6`, mig 0056, gate IM) and live: release 5 on revision `00110-cis` (`1d43e4a2`; 2026-12-21 note). Built 2026-10-16: server-side import, formula-safe export | T32 |
 | A40 | P3 | S0docs | Documentation improved; broader documentation acceptance not closed | A40 audit acceptance (no dedicated T ID) |
-| A41 | P1 | S2 | Fixed locally 2026-10-20 (merge `a163d61`, NO migration; local receipt archive + linked offline refunds + backend uuid resolution; PG gate OF); NOT pushed or deployed; see docs/plans/2026-10-20-a41-local-receipts.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T30 |
+| A41 | P1 | S2 | Fixed locally 2026-10-20 (merge `a163d61`, NO migration; local receipt archive + linked offline refunds + backend uuid resolution; PG gate OF); since released: release 8 live 2026-10-20, rev `00118-gup`; see docs/plans/2026-10-20-a41-local-receipts.md see docs/audits/2026-10-20-pre-reaudit-status.md (2026-10-20). | T30 |
 | A42 | P1 | S1 | Needs current behavioral revalidation; source matches audit | T34 |
 | A43 | P1 | S0d-shift-decode / batch-envelope | Open; outer-envelope correction scoped accepted; readback/broader intake remain | T25 |
 | A44 | P1 | S1 | Needs current behavioral revalidation; source matches audit | T07 |
+
+2026-12-21 note: the paragraph below is the 2026-09/10 state and is superseded. All eight original P0s (**A01 A02 A03 A04 A06 A09 A11 A13**) are done per the progress-board history table; the notes below are kept as history.
 
 The original P0 set is **A01 A02 A03 A04 A06 A09 A11 A13**. A02-export is contained
 and locally verified; the parent A02 retry/retention requirements remain open.

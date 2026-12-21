@@ -1,4 +1,5 @@
 # A14 — product stock count: lifecycle guard + difference apply
+> **Status (2026-12-21):** LIVE — A14 DONE per HANDOFF (A14 difference apply; commits a6d5b9d7, 0e028fc5).
 
 Date: 2026-10-14. Owner decision (HANDOFF 2026-10-14): add an already-completed guard; stock moving during a count
 must not block operations; apply the difference, `final = current + (counted − frozen)`. Owner example: frozen 15,

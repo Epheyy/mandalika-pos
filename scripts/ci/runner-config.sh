@@ -9,5 +9,8 @@ RUNNER_MACHINE="${RUNNER_MACHINE:-e2-standard-4}"
 RUNNER_DISK_GB="${RUNNER_DISK_GB:-100}"
 RUNNER_LABEL="${RUNNER_LABEL:-mandalika}"                # extra label; GitHub adds self-hosted, Linux, X64
 RUNNER_INSTANCES_PER_REPO="${RUNNER_INSTANCES_PER_REPO:-2}"
-# "<key> <owner/repo>": key names the runner directory/service instance (origin-1, mirror-2, ...).
-RUNNER_REPOS=("origin Epheyy/mandalika-pos" "mirror mandalika-ci/mandalika-pos-ci")
+# "<key> <owner/repo>": key names the runner directory/service instance (mirror-1, mirror-2, ...).
+# Only the PRIVATE mirror gets self-hosted runners. The origin repo (mandalikaitdeveloper/mandalika-pos) is
+# public: fork pull requests run their own (editable) workflows there, so a fork could target this pool. Never
+# add the origin here; it uses GitHub-hosted runners, which are free for public repos.
+RUNNER_REPOS=("mirror mandalika-ci/mandalika-pos-ci")

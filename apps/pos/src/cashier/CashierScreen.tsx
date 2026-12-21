@@ -6,9 +6,10 @@
 import { use, useReducer, useRef, useState, useEffect, useLayoutEffect, useMemo } from 'react'
 import type { components } from '@mandalika/api'
 import { normalizePhone, uuid, type LocalReceipt } from '@mandalika/sync'
+import { type PrintJob, shouldAutoPrint, isFirstManualPrintPending, manualPrintJobs, printButtonLabel, slipPrintMode } from './afterSalePrint'
 import { resolveSelectedSalesman, salesPickList } from './salesPicker'
 import { canRefund, canRequestStock, isCashMethod, variantLabel } from '@mandalika/types'
-import type { ReceiptData } from '@mandalika/printer'
+import type { ReceiptData, VoidSlipData } from '@mandalika/printer'
 import { SyncContext, SyncReceiveRejectedRefContext, SyncReceiveAcceptedRefContext } from './SyncProvider'
 import { useAutoPullGate } from './autoPullGate'
 import { TandaTerimaPrompt } from './transfers/TandaTerimaPrompt'
@@ -270,6 +271,8 @@ export default function CashierScreen() {
   /** The Penyesuaian koreksi of the sale just made (ORDER_SUCCESS drops the void draft the live value comes from). */
   const lastCorrection = useRef(0)
   const [printError, setPrintError] = useState<string | null>(null)
+  /** Auto-print OFF with a printer paired: this sale's first manual print is still owed (its void slip is kept for this sale only). */
+  const [pendingFirstPrint, setPendingFirstPrint] = useState<null | { orderUuid: string; voidSlip: VoidSlipData | null }>(null)
   /** R11 F36: when the sale just made was captured (the engine's stored time). One value feeds the on-screen receipt and the printed slip. */
   const [saleTime, setSaleTime] = useState<Date | null>(null)
   // K3 toast (one viewport, timer reset per toast, a warning is never replaced by an info toast). The cashier tree
@@ -420,7 +423,7 @@ export default function CashierScreen() {
 
   // Pending picker context has no effect on the sale until confirmed.
   // Open confirm dialog (customer change, Kosongkan); Back and Batal dismiss it.
-  const [confirm, setConfirm] = useState<{ message: string; confirmLabel: string; tone: 'danger' | 'primary'; run: () => void; onCancel?: () => void } | null>(null)
+  const [confirm, setConfirm] = useState<{ message: string; confirmLabel: string; tone: 'danger' | 'primary'; run: () => void; onCancel?: () => void; cancelLabel?: string } | null>(null)
   const [pendingFulfillment, setPendingFulfillment] = useState<PendingFulfillment | null>(null)
   // Background reference pull (auto-pull): the engine may swap the catalog only while nothing is in flight.
   useAutoPullGate(engine, {
@@ -502,7 +505,13 @@ export default function CashierScreen() {
     getGate: () => voidGateInputs(false), getPreview: (id) => api.getVoidPreview(id),
     ensureShift, offlineLock, askConfirm: (c) => setConfirm(c), showToast,
     closePanels: () => { setShowHistory(false); setShowLocalReceipts(false) },
-    printSlip: async (data) => { if (printer.isPaired) await printer.printVoidSlip({ ...data, outlet: receiptOutlet(snapshot) }, settings.receipt, receiptLayout) },
+    printSlip: async (data) => {
+      const mode = slipPrintMode(settings.receipt, printer.isPaired)
+      const print = () => printer.printVoidSlip({ ...data, outlet: receiptOutlet(snapshot) }, settings.receipt, receiptLayout)
+      if (mode === 'auto') await print()
+      // Auto-print OFF: offer the slip once the void is saved; a failure is a warning toast, never an undo.
+      else if (mode === 'ask') setConfirm({ message: 'Pembatalan tersimpan. Cetak slip pembatalan?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: () => { print().catch((e: unknown) => showToast(e instanceof Error ? e.message : 'Gagal mencetak slip pembatalan', 'warn')) } })
+    },
   })
 
   // C6 D-62: an unfinished split payment survives an app kill (the draft owns the sale's order uuid).
@@ -1115,29 +1124,34 @@ export default function CashierScreen() {
       setPrintError(null)
       dispatch({ type: 'ORDER_SUCCESS', orderId: orderUuid, orderNumber: orderNo })
       // Local BLE print — works offline, independent of sync (§6).
-      // Auto-print on every successful sale when a printer is paired.
-      if (printer.isPaired) {
-        const printReceipt = () => printer
-          .print(receipt, settings.receipt, false, receiptLayout)
-          .catch((e: unknown) => {
-            const msg = e instanceof Error ? e.message : 'Gagal mencetak'
-            setPrintError(msg)
-            void reportErrors([{ source: 'print', kind: 'receipt', action: `Cetak struk ${orderNo}`, message: msg, outletName: snapshot.outletName }])
-          })
-        // Void: the DIBATALKAN slip first (only now that the void is saved), then the replacement receipt.
-        if (voidDraft?.kind === 'void_and_replace') {
-          printer
-            .printVoidSlip({ ...voidSlipData({ draft: voidDraft, voidedBy: user?.displayName ?? 'Kasir', replacementRef: orderNo, at: saleAt }), outlet: receiptOutlet(snapshot) }, settings.receipt, receiptLayout)
-            .catch((e: unknown) => {
-              const msg = e instanceof Error ? e.message : 'Gagal mencetak'
-              setPrintError(msg)
-              void reportErrors([{ source: 'print', kind: 'receipt', action: `Cetak slip pembatalan ${voidDraft.orderNumber}`, message: msg, outletName: snapshot.outletName }])
-            })
-            .finally(() => { void printReceipt() })
-        } else void printReceipt()
-      }
+      // Auto-print after the sale only when the Backoffice switch is ON and a printer is paired; with the switch
+      // OFF the success panel's print button runs the same sequence on its first press.
+      const voidSlip: VoidSlipData | null = voidDraft?.kind === 'void_and_replace'
+        ? { ...voidSlipData({ draft: voidDraft, voidedBy: user?.displayName ?? 'Kasir', replacementRef: orderNo, at: saleAt }), outlet: receiptOutlet(snapshot) }
+        : null
+      setPendingFirstPrint(isFirstManualPrintPending(settings.receipt, printer.isPaired) ? { orderUuid, voidSlip } : null)
+      if (shouldAutoPrint(settings.receipt, printer.isPaired)) void runPrintJobs(receipt, orderNo, manualPrintJobs(true, voidSlip !== null), voidSlip, 'auto')
     } catch { dispatch({ type: 'SET_PROCESSING', processing: false }) }
   }
+
+  /** Void slip (if any), then the receipt; a failure is shown and reported but never stops the next job. */
+  const runPrintJobs = async (receipt: ReceiptData, orderNo: string, jobs: PrintJob[], voidSlip: VoidSlipData | null, mode: 'auto' | 'first' | 'again') => {
+    const fail = (action: string) => (e: unknown) => {
+      const msg = e instanceof Error ? e.message : 'Gagal mencetak'
+      setPrintError(msg)
+      void reportErrors([{ source: 'print', kind: 'receipt', action, message: msg, outletName: snapshot.outletName }])
+    }
+    for (const job of jobs) {
+      if (job === 'voidSlip' && voidSlip) {
+        await printer.printVoidSlip(voidSlip, settings.receipt, receiptLayout).catch(fail(`Cetak slip pembatalan ${voidSlip.orderRef}`))
+      } else if (job === 'receipt') {
+        await printer.print(receipt, settings.receipt, false, receiptLayout).catch(fail(mode === 'again' ? 'Cetak ulang struk' : `Cetak struk ${orderNo}`))
+      }
+    }
+  }
+
+  /** The owed first print, honoured only for the sale on screen. */
+  const pendingForSale = pendingFirstPrint?.orderUuid === state.lastOrderId ? pendingFirstPrint : null
 
   const handleReprint = () => {
     if (!lastReceipt.current) {
@@ -1147,13 +1161,10 @@ export default function CashierScreen() {
       return
     }
     setPrintError(null)
-    printer
-      .print(lastReceipt.current, settings.receipt, false, receiptLayout)
-      .catch((e: unknown) => {
-        const msg = e instanceof Error ? e.message : 'Gagal mencetak'
-        setPrintError(msg)
-        void reportErrors([{ source: 'print', kind: 'receipt', action: 'Cetak ulang struk', message: msg, outletName: snapshot.outletName }])
-      })
+    const receipt = lastReceipt.current
+    const pending = pendingForSale
+    setPendingFirstPrint(null)
+    void runPrintJobs(receipt, receipt.orderRef, manualPrintJobs(pending !== null, pending?.voidSlip != null), pending?.voidSlip ?? null, pending ? 'first' : 'again')
   }
 
   // Reprint a receipt kept on this tablet (A41) from its stored snapshot, with the REPRINT marker. Never queues
@@ -1242,13 +1253,12 @@ export default function CashierScreen() {
       // Only the dialog of the sent sale is reset; another sale open in the dialog keeps its state.
       if (refundOrder?.id === sent.orderId) crossRefund.reset()
       // A replay must be read, not glanced at: a blocking acknowledgement instead of a toast.
-      if (replayed) setConfirm({ message, confirmLabel: 'Mengerti', tone: 'primary', run: () => {} })
-      else kitToast.showToast(message, { tone: 'ok' })
-      void shift.refreshShift()
-      void printRefundSlipSafely({
+      const at = new Date()
+      const slipMode = slipPrintMode(settings.receipt, printer.isPaired)
+      const printSlip = () => void printRefundSlipSafely({
         isPaired: printer.isPaired,
         build: () => buildCrossOutletSlipData({
-          result, methods: settings.paymentMethods, cashierName: user?.displayName ?? 'Kasir', sentReason: sent.reason, at: new Date(), outlet: receiptOutlet(snapshot),
+          result, methods: settings.paymentMethods, cashierName: user?.displayName ?? 'Kasir', sentReason: sent.reason, at, outlet: receiptOutlet(snapshot),
         }),
         print: (data) => printer.printRefundSlip(data, settings.receipt, receiptLayout),
         orderRef: sent.orderNumber || result.order.order.orderNumber,
@@ -1256,6 +1266,18 @@ export default function CashierScreen() {
         onFailure: (msg) => showToast(msg),
         report: (r) => { void reportErrors([r]) },
       })
+      const askPrint = slipMode === 'ask'
+      // A replay must be read, not glanced at: a blocking acknowledgement instead of a toast. With auto-print OFF the
+      // print offer is folded into that same dialog, so only one dialog shows.
+      if (replayed) setConfirm(askPrint
+        ? { message: `${message} Cetak struk refund?`, confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip }
+        : { message, confirmLabel: 'Mengerti', tone: 'primary', run: () => {} })
+      else {
+        kitToast.showToast(message, { tone: 'ok' })
+        if (askPrint) setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip })
+      }
+      void shift.refreshShift()
+      if (slipMode === 'auto') printSlip()
     },
     onOrderRefreshed: (o) => setRefundOrder(o),
   })
@@ -1315,11 +1337,12 @@ export default function CashierScreen() {
     kitToast.showToast(`Refund${refundedNumber ? ` ${refundedNumber}` : ''} diproses — stok dipulihkan saat terkirim`, { tone: 'ok' })
     // Print the REFUND slip only now that the refund is saved. Not awaited: it never blocks, delays or undoes the refund.
     if (slipOrder) {
-      void printRefundSlipSafely({
+      const at = new Date()
+      const printSlip = () => void printRefundSlipSafely({
         isPaired: printer.isPaired,
         build: () => buildRefundSlipData({
           order: slipOrder, payload: plan.payload, cache: slipCache, methods: settings.paymentMethods,
-          cashierName: user?.displayName ?? 'Kasir', at: new Date(), outlet: receiptOutlet(snapshot),
+          cashierName: user?.displayName ?? 'Kasir', at, outlet: receiptOutlet(snapshot),
         }),
         print: (data) => printer.printRefundSlip(data, settings.receipt, receiptLayout),
         orderRef: slipOrder.orderNumber,
@@ -1327,6 +1350,9 @@ export default function CashierScreen() {
         onFailure: (msg) => showToast(msg),
         report: (r) => { void reportErrors([r]) },
       })
+      const slipMode = slipPrintMode(settings.receipt, printer.isPaired)
+      if (slipMode === 'auto') printSlip()
+      else if (slipMode === 'ask') setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip })
     }
   }
 
@@ -1407,7 +1433,7 @@ export default function CashierScreen() {
       }
       if (voidFlow.target) { if (!voidFlow.isProcessing) voidFlow.close(); return true }
       if (layer === 'close-picker') { setPendingFulfillment(null); return true }
-      if (layer === 'close-success') { dispatch({ type: 'CLOSE_SUCCESS' }); return true }
+      if (layer === 'close-success') { setPendingFirstPrint(null); dispatch({ type: 'CLOSE_SUCCESS' }); return true }
       if (layer === 'close-checkout') {
         // D-63: Back is the same exit as Kembali, so entered payment lines ask first.
         if (state.splitMode && state.tenders.length > 0) {
@@ -1734,9 +1760,9 @@ export default function CashierScreen() {
         orderState={state.isSuccessOpen ? orderStateFor(engine.localReceipts(), state.lastOrderId) : 'unknown'}
         onPairPrinter={() => openSettings('printer')}
         canReprint={printer.isPaired} printError={printError}
-        onReprint={handleReprint}
-        onClose={() => dispatch({ type: 'CLOSE_SUCCESS' })}
-        onNewSale={() => dispatch({ type: 'RESET_SALE' })}
+        onReprint={handleReprint} printLabel={printButtonLabel(pendingForSale !== null)}
+        onClose={() => { setPendingFirstPrint(null); dispatch({ type: 'CLOSE_SUCCESS' }) }}
+        onNewSale={() => { setPendingFirstPrint(null); dispatch({ type: 'RESET_SALE' }) }}
         onSendWa={state.lastOrderId ? () => setWaSheet({ orderUuid: state.lastOrderId as string, phone: state.selectedCustomer?.phone ?? '' }) : undefined}
       />
 
@@ -1925,6 +1951,7 @@ export default function CashierScreen() {
         message={confirm?.message ?? ''}
         confirmLabel={confirm?.confirmLabel ?? ''}
         tone={confirm?.tone}
+        cancelLabel={confirm?.cancelLabel}
         onCancel={dismissConfirm}
         onConfirm={() => { const run = confirm?.run; setConfirm(null); run?.() }}
       />

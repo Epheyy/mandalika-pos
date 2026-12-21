@@ -1,4 +1,4 @@
-// High-level print orchestration (plan §6: wire `receipt.autoPrint`/`copies`).
+// High-level print orchestration (plan §6: streams `receipt.copies`; the POS decides on `receipt.autoPrint`).
 // Builds the ESC/POS buffer once and streams it `copies` times over whatever
 // transport is wired; the no-hardware path stays the HTML preview fallback.
 

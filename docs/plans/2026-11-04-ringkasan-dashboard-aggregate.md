@@ -1,4 +1,5 @@
 # Ringkasan server aggregate: `GET /api/v1/reports/dashboard`
+> **Status (2026-12-21):** LIVE — merge 0ab648fc (#62, `GET /reports/dashboard` with client fallback), follow-up 9e8ba714 (#63).
 
 Date: 2026-11-04. Status: plan, critiqued by the Opus `planner` (section 9 lists what changed). Branch `perf/ringkasan-dashboard-aggregate`
 off `prod-hardening` (after #61). Scope: backend read endpoint + OpenAPI + generated types + Ringkasan reads it (fallback to today's client math)

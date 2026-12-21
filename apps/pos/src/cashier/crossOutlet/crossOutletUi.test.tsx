@@ -108,6 +108,9 @@ describe('CashierScreen wiring', () => {
   it('hides a cross error from other dialogs, ignores Back mid-send and acknowledges a replay', () => {
     expect(src).toContain("(routeRefund(refundOrder, authStore.outletId) === 'cross' ? crossRefund.error : null) ?? refundError")
     expect(src).toContain('if (!(crossRefund.busy || isRefunding)) { setRefundOrder(null); setRefundSale(null); crossRefund.reset() }')
-    expect(src).toContain("if (replayed) setConfirm({ message, confirmLabel: 'Mengerti'")
+    expect(src).toContain('if (replayed) setConfirm(askPrint')
+    expect(src).toContain("{ message, confirmLabel: 'Mengerti'")
+    // The folded print offer still carries the replay message itself.
+    expect(src).toContain('{ message: `${message} Cetak struk refund?`')
   })
 })

@@ -1,10 +1,13 @@
 # ERP catalog sync runbook (plan step 4)
 
-The ERP (erp-flamboyan) is the catalog master. The POS pulls finished goods (one ERP FG = one POS product
+The ERP (erp-mwsh, formerly erp-flamboyan) is the catalog master. The POS pulls finished goods (one ERP FG = one POS product
 variant) and outlets from the ERP Integration API v1 and keys them on the ERP's stable `slug`. Code:
 `backend/internal/integration/erp` (`catalog.go`, `catalog_store.go`, `mapping.go`, `client.go`).
 
-Nothing in this runbook runs by itself. Every step below is an owner action on deploy day.
+Status 2026-12-21: this was written as a deploy-day plan. The pull and the Scheduler jobs are live on production
+(`erp-catalog-pull-incremental` every 15 min, HANDOFF progress board 2026-10-26 and later); staging has its own
+`-staging` copy (`docs/runbooks/staging.md`). The steps below stay as the recipe for a rebuild or a fresh
+environment; the database is Supabase since 2026-11-20 (secret `DATABASE_URL_SUPABASE`; staging `DATABASE_URL_STAGING`).
 
 ## 1. What the pull does (mapping v3, 2026-10-26)
 
@@ -56,7 +59,7 @@ Status: `SELECT * FROM integration_watermarks;` and
 Existing POS variants must be linked to their ERP FG first, or the first pull creates duplicates (it never
 links variants by SKU on its own; an unlinked variant whose SKU equals an FG code is reported as a conflict).
 
-1. **Read-only duplicate count on Neon** (owner OK needed; DSN from Secret Manager, never pasted):
+1. **Read-only duplicate count on the production DB** (owner OK needed; DSN from Secret Manager, never pasted):
    ```sql
    SELECT sku, count(*) FROM product_variants GROUP BY sku HAVING count(*) > 1;
    SELECT count(*) FROM product_variants WHERE sku LIKE 'SKU-%';
@@ -136,10 +139,13 @@ Rare edge: if a push succeeds but its reply is lost, and the ERP then changes th
 pull, the pull can create a duplicate POS outlet (switched off, setup pending). An admin resolves it by hand.
 
 First full run: use the CLI from a trusted machine, from `backend/`, with a long budget (an HTTP-triggered
-run is capped at 20 s). The CLI never runs migrations. Inject the Neon DSN from Secret Manager explicitly:
-`config.Load` also reads `backend/.env`, which points at the LOCAL database.
+run is capped at 20 s). The CLI never runs migrations. Inject the production DSN from Secret Manager explicitly (staging: `DATABASE_URL_STAGING`):
+`config.Load` also reads `backend/.env`, which points at the LOCAL database. Use the same `ERP_BASE_URL` and ERP key
+secret that the live service maps (today production and staging both map the key from `ERP_STAGING_API_KEY`;
+check with `gcloud run services describe <service> --region asia-southeast2`) and put that secret name in the
+`--secret=` below:
 ```bash
-DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL --project mandalika-pos)" \
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE --project mandalika-pos)" \
 ERP_BASE_URL="https://<erp-host>/api/integration/v1" \
 ERP_API_KEY="$(gcloud secrets versions access latest --secret=ERP_API_KEY --project mandalika-pos)" \
 go run ./cmd/erp-catalog-pull -mode full -budget 5m
@@ -148,9 +154,9 @@ Exit 0 = completed, partial or skipped_locked; 1 = failed. Later manual runs can
 `POST /api/v1/admin/erp/catalog-pull?mode=full` (admin JWT; default mode full) and
 `GET /api/v1/admin/erp/sync-runs` to read the run rows.
 
-## 4. Cloud Scheduler jobs (deploy day; not created by any code)
+## 4. Cloud Scheduler jobs (not created by any code; live on production since 2026-10-26)
 
-Incremental every 15 min and full daily at 02:07 WIB. The full job must NOT share a minute with the
+Live today: `erp-catalog-pull-incremental` (every 15 min) on production, and `erp-catalog-pull-incremental-staging` (`7-59/15 * * * *`) on staging. The `erp-catalog-pull-full` job below is not confirmed to exist: check `gcloud scheduler jobs list --project mandalika-pos --location asia-southeast2` before creating it. The recipe: incremental every 15 min and full daily at 02:07 WIB. The full job must NOT share a minute with the
 incremental one: whichever takes the lock first wins and the other answers 200 `skipped_locked`, which
 Cloud Scheduler does not retry, so a 02:00 full run could be skipped every night. First confirm the region:
 `gcloud scheduler locations list --project mandalika-pos` (it must list `asia-southeast2`; otherwise use the
@@ -177,7 +183,7 @@ demo (plan D15). Rotating the token = new secret version, a Cloud Run revision, 
 
 ## 5. Migration 0067 (global SKU uniqueness) — a separate, later deploy
 
-Only after §2 step 1 returns 0 duplicates on Neon (migrations run at boot; a duplicate would crash-loop
+Only after §2 step 1 returns 0 duplicates on the production DB (migrations run at boot; a duplicate would crash-loop
 the revision). Add `backend/internal/db/migrations/0067_variant_sku_global_unique.sql`:
 ```sql
 SET LOCAL lock_timeout = '5s';

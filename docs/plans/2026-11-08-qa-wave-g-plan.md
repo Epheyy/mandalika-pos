@@ -1,4 +1,5 @@
 # QA wave G plan (2026-11-08): F19 stock-pending honesty, F22/W01 single-tab guard
+> **Status (2026-12-21):** LIVE — QA waves G/F/C/D live, HANDOFF commit d067193d (POS OTA 2.13.0).
 
 ## F19 — "Online · Tersinkron" hides a stale stock snapshot
 Keep every throttle (STOCK_FLOOR_MS 300 s, caps, gate). Make the UI say what is true.

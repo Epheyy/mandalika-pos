@@ -1,4 +1,5 @@
 # Performance follow-ups, wave 2: order search, reports, remaining lists and quick wins
+> **Status (2026-12-21):** LIVE — wave 2 slices merged: 8f256bb3 (slice A), ffcb8daa (PR #141, slice C), 0b76f41d (reports); HANDOFF 2026-11-24 entries.
 
 Date 2026-11-11 - base `origin/prod-hardening` @ `e7e8d2d4` (#140 live: backend 00181-yus, Backoffice 685633a1) - status: PLAN (not started) - author: Opus planner
 Source: `docs/qa/2026-11-10-load-test-local.md` (`origin/loadtest/step1-local`) and the "Follow-ups" of `docs/plans/2026-11-10-list-export-speed.md`.

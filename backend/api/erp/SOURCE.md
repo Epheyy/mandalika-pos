@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Source repo | erp-flamboyan (separate developer) |
+| Source repo | erp-mwsh (renamed from erp-flamboyan; separate developer) |
 | Source file | `docs/integration/openapi.v1.json` |
 | Source commit | `main` @ `1c1d08f5` |
 | Git blob | `e4e8829f09d6712b478c65661d342d3c3501966e` (identical bytes) |
@@ -15,6 +15,10 @@ commit, update this table, and regenerate `internal/integration/erp/erpapi/erp.g
 The ERP generates this file from `@erp/shared/integration/*`. It covers the read API only
 (`/catalog/finished-goods`, `/catalog/outlets`, `/outlets/{code}/stock`). The POS-to-ERP write endpoint
 `POST /stock-documents` is not in it yet; its proposed contract is `docs/integration/stock-documents.v1.yaml`.
+
+> **Note (2026-12-21):** the paragraph above is true of this snapshot (2026-10-21) only. The POS has sent stock
+> documents to the ERP's write endpoint since the write cutover (HANDOFF, 2026-10-26 and later; contract
+> `docs/integration/stock-documents.v1.yaml`); this snapshot has not been refreshed since.
 
 ## `openapi.v1.as30.json`: the codegen input (OpenAPI 3.0 down-conversion)
 

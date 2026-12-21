@@ -1,4 +1,5 @@
 # Backend reorganisation + ERP demo: execution plan (2026-10-22 to 2026-11-02)
+> **Status (2026-12-21):** PARTLY LIVE — reorg step 1 (R7-R11) merged as d013abc8 (HANDOFF 055a6cde); later steps not traced here.
 
 Status: **PLAN, owner decisions D1, D2, D3, D4, D5, D7, D9 and D10 DECIDED 2026-10-21** (owner: "go with your recommendation on
 D1, D2, D3, D10"; D4, D5, D7 and D9 take the recommended option under the owner's standing instruction for routine

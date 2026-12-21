@@ -10,7 +10,7 @@ python3 -B scripts/ci/postgres_gate.py --output artifacts/postgres/result.json
 The default runner requires a working Docker engine and Go. It pulls
 `postgres:18.3` (official image pinned by content digest `IMAGE_DIGEST`, pulled by digest from the first mirror in `IMAGE_MIRRORS` that serves it — `mirror.gcr.io`, then AWS ECR Public — so quota errors or hung pulls fall through and no mirror can substitute different bytes), records the resolved image ID/digest, and creates each container
 using that immutable ID. Eight fixtures run sequentially, one fresh tmpfs cluster
-per named Go integration test. Ports 26439–26483 (below the Linux ephemeral range 32768–60999, so outgoing client sockets never take them as local ports; the workflow also reserves the block via ip_local_reserved_ports) must be unused. Only
+per named Go integration test. Ports 26439–26496 (58 fixtures) (below the Linux ephemeral range 32768–60999, so outgoing client sockets never take them as local ports; the workflow also reserves the block via ip_local_reserved_ports) must be unused. Only
 `127.0.0.1` is published. Each fixture has its own generated synthetic password,
 exact database/user, and explicit unique PGDATA. There is no `.env`, live DSN,
 shared database, or provider-secret fallback.
@@ -50,7 +50,7 @@ on the same host because their fixed guarded ports intentionally collide.
 unit tests cover parser, environment, redaction, cleanup failure and Docker command
 contracts; these mocks do not replace PostgreSQL integration verification.
 
-`.github/workflows/postgres.yml` runs on push (only `main` and `gate/**`), PR and reusable workflow calls.
+`.github/workflows/postgres.yml` runs on push (only `main`, `staging` and `gate/**`), PR and reusable workflow calls.
 Android build/signing needs JS/TS quality, this database workflow, the existing
 backend gen/vet/fmt/build/race workflow, and the synthetic Chromium browser gate
 at the caller commit (see `tests/browser/README.md`). No signing secrets
@@ -58,9 +58,11 @@ are forwarded to quality jobs. Hosted execution, branch protection and business
 concurrency scenarios remain separate qualifications: the six current fixtures
 exercise sequential transactions/replays, not A13/A42 overlapping operations.
 
-# CI runners: self-hosted GCP VM (primary) with GitHub-hosted fallback
+# CI runners: GitHub-hosted on the public origin; self-hosted GCP VM only for the private mirror
 
-Why: GitHub-hosted minutes for the private repos ran out (2026-11-05) and the owner declined GitHub Team.
+Why: GitHub-hosted minutes for the then-private repo ran out (2026-11-05) and the owner declined GitHub Team. The repo is
+public (hosted runners are free there); since PR #232 (2026-12-21) the origin uses GitHub-hosted runners; the self-hosted VM
+below serves only the private mirror (a backup). Read the rest of this section with that in mind.
 
 ## How a workflow picks its runner
 
@@ -70,18 +72,22 @@ Both repository variables hold JSON (a bare `ubuntu-latest` or `[]` breaks every
 
 | Variable | Used by | Unset means |
 |---|---|---|
-| `CI_RUNS_ON` | trusted runs: push on `main` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
+| `CI_RUNS_ON` | trusted runs: push on `main` / `staging` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
 | `CI_RUNS_ON_PR` | `pull_request` runs (untrusted: branch code, Dependabot) | GitHub-hosted `ubuntu-latest` |
 
-Trusted pool: `gh variable set CI_RUNS_ON -R <owner/repo> --body '["self-hosted","linux","mandalika"]'`.
+Trusted pool, **private mirror only**: `gh variable set CI_RUNS_ON -R mandalika-ci/mandalika-pos-ci --body '["self-hosted","linux","mandalika"]'`.
+The origin repo `mandalikaitdeveloper/mandalika-pos` is public: never register runners to it and never set `CI_RUNS_ON` or
+`CI_RUNS_ON_PR` there. It uses GitHub-hosted runners, which are free for public repos.
 **Never point `CI_RUNS_ON_PR` at the trusted pool**: PR code could then plant state (toolchain/go caches, docker images, the
 runners' GitHub credentials) that later `gate/` runs inherit, and `require-green-ci.sh` trusts those runs. PR runs gate nothing:
 merges are gated by `gate/<name>` push runs, so leaving PRs on hosted runners (they wait while minutes are exhausted) costs the
 release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedback on a runner is wanted.
 **Fall back** with `gh variable delete CI_RUNS_ON -R <owner/repo>`. Branches cut before this change still say
 `runs-on: ubuntu-latest`: rebase them onto `main`. `react-doctor.yml` and the signing `build` job in
-`android-release.yml` always use GitHub-hosted runners. The repo setting "Run workflows from fork pull requests" must stay off
-(it is the real control for fork PRs; the workflow expression is not, as a fork can edit it).
+`android-release.yml` always use GitHub-hosted runners. On the private mirror, the repo setting "Run workflows from fork pull
+requests" must stay off (it is the real control for fork PRs; the workflow expression is not, as a fork can edit it). That
+setting does not exist for public repos: on the public origin any fork PR runs its own edited workflow (first-time
+contributors need approval), which is why the origin never gets self-hosted runners.
 
 ## The VM (`mandalika-ci-runner`, project `mandalika-pos`, `asia-southeast2-a`)
 
@@ -93,14 +99,18 @@ release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedba
   containers and root are not covered; the service account has no permissions anyway).
 - **The VM does hold long-lived runner credentials** (`/home/runner/<instance>/.credentials*`, an RSA key that lets its holder
   impersonate that runner). All instances run as one uid in the docker group (root-equivalent), so any job on this pool can read
-  them. This is why only trusted runs go on the pool. After any suspected compromise: delete the runners in both repos, delete the
+  them. This is why only trusted runs go on the pool. After any suspected compromise: delete the mirror's runners, delete the
   VM disk contents (recreate the VM), re-register. Follow-up that removes the exposure: ephemeral JIT runners.
-- Four runner processes (2 per repo: `origin-1/2` for `Epheyy/mandalika-pos`, `mirror-1/2` for `mandalika-ci/mandalika-pos-ci`),
+  The provision script only registers and starts `mirror-N` instances. Never reuse a disk from before 2026-12-21 that may
+  hold `origin-N` runners: create a fresh VM and register new mirror runners instead. (Checked 2026-12-21: no runner VM
+  exists, the mirror has no registered runner, and the origin had none when checked just before the transfer.)
+- Two runner processes (`mirror-1/2` for the private mirror `mandalika-ci/mandalika-pos-ci`; the public origin
+  `mandalikaitdeveloper/mandalika-pos` has none, see above),
   labels `self-hosted, linux, mandalika`, systemd `mandalika-runner@<instance>` (`KillMode=control-group`); a job hook wipes the
   workspace before and after every job. Persistent tool caches are not wiped.
 - Host-wide heavy-gate lock (`flock /tmp/mandalika-ci-heavy.lock`): the quality `pnpm quality:ci` step, the backend `go test -race` step, the Postgres runner unit tests and gate
-  (fixed ports 26439-26483; leftover gate containers removed under the lock) and the browser gate (ports 5183/5184) run one at a
-  time across all four runners and both repos. Run concurrently on 4 vCPUs they starve each other and trip timing-sensitive
+  (fixed ports 26439-26496; leftover gate containers removed under the lock) and the browser gate (ports 5183/5184) run one at a
+  time across the runners. Run concurrently on 4 vCPUs they starve each other and trip timing-sensitive
   tests (observed: Go `redact` scaling test, JS `redact` 250 ms budget, browser scenarios, fixture-port unit tests), so they are
   serialised; only dependency-security runs alongside. Expect roughly 25 min of heavy work per gate set; job timeouts (120 min) include the lock wait.
 - A systemd timer powers the VM off after 30 minutes with no running job (a stopped VM costs only its disk).
@@ -108,7 +118,7 @@ release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedba
 ## Operating it
 
 ```sh
-scripts/ci/runner-up.sh            # start the VM and wait until runners are online in both repos (run before pushing gate/<name>)
+scripts/ci/runner-up.sh            # start the VM and wait until the mirror's runners are online (run before pushing to the mirror)
 scripts/ci/runner-up.sh --status   # report only
 ```
 

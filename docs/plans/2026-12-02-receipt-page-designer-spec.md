@@ -1,4 +1,5 @@
 # Slice 3 spec: digital receipt page designer ("Halaman Struk Digital")
+> **Status (2026-12-21):** LIVE — HANDOFF commit a0c94380 (receipt page designer LIVE, 2026-12-03; PR #191).
 
 Date: 2026-12-02. Status: waiting for the owner's approval. Parent spec:
 `2026-12-02-digital-receipt-page-spec.md` (slices 1-2 live). Mock:

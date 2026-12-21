@@ -1,8 +1,12 @@
 # CI mirror on a free GitHub organization
 
+> **Status (2026-12-21):** the origin is now public, so its gates run on free GitHub-hosted runners and this mirror is
+> only a backup (self-hosted runners register on the mirror only, PR #232). The text below is the private-repo-era
+> setup and stays as the recipe for rebuilding the mirror.
+
 Why: the personal account's 2,000 included Actions minutes for private repos are exhausted (October 2026) and no
 payment method can be attached. A free organization has its own included minutes. The mirror repo exists only to run
-the five push-triggered gates; `origin` (Epheyy/mandalika-pos) stays the source of truth for Cloudflare, collaborators,
+the five push-triggered gates; `origin` (mandalikaitdeveloper/mandalika-pos, moved from Epheyy/mandalika-pos on 2026-12-21) stays the source of truth for Cloudflare, collaborators,
 the APK workflow and deploys.
 
 The gates need no repository secrets (verified 2026-10-21: `quality.yml`, `postgres.yml`, `browser.yml`,
@@ -55,7 +59,7 @@ gh run list -R <org>/mandalika-pos-ci --branch main --limit 10
   spends anything on them.
 - CI results live on the mirror, so when a release note cites "CI green on <sha>", cite the mirror run id.
 - Never add secrets, deploy credentials or the Android keystore to the mirror. The APK workflow is dispatched on
-  origin only (`gh workflow run android-release.yml --ref main -R Epheyy/mandalika-pos`) and only after
+  origin only (`gh workflow run android-release.yml --ref main -R mandalikaitdeveloper/mandalika-pos`) and only after
   origin's minutes reset.
 - The mirror's own 2,000 minutes also run out. Current burn is roughly all five gates per push; keep pushes to merges.
 

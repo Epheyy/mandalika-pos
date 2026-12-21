@@ -1,5 +1,9 @@
 # React Doctor cleanup — session handoff
 
+> **Note (2026-12-21):** a dated snapshot. The branch it calls `prod-hardening` is `main` since 2026-12-20, the "not yet
+> pushed" commits below are history (check `git log` before trusting any push state), and the "Neon" connection-limit
+> remark refers to the old test database (Supabase since 2026-11-20). Counts are as of the last session, not today.
+
 **Status: 587 → 233 → 143 → 123 → 120 → 115 → 105 issues** (score 41 → improving). Branch `prod-hardening`. Both apps `tsc -b` + `pnpm -r build` green after every commit.
 
 **ALL ACTIONABLE WORK IS DONE.** The remaining ~105 are documented false positives or judged-cohesive leaves: `prefer-useReducer ×30` (pure count, 3 genuine already converted), effect-family ×27 (all FP — data-fetch/external-sub/in-flight-flag effects), `prefer-tag-over-role ×7`, `no-giant-component ×8` (money-path/cohesive leaves), `no-gray-on-colored ×5` (contrast verified passing), `unused-dependency ×5` (Capacitor native), `rerender-state ×3` (render-reachable/auth), `no-adjust ×6` (data-fetch), `prefer-html-dialog ×1`/`prefer-dynamic-import ×1`/`jsx-no-jsx-as-prop ×1`/`js-set-map-lookups ×1`/`rendering-hydration ×1`/`unused-file ×1`/`control-has-associated-label ×2` (all FP), plus the **only genuinely-deferred real work: `async-await-in-loop ×7` + `async-parallel ×1`** (risky — Neon free-tier connection limits; see item 3). Optionally tune `react-doctor rules` to suppress the pure-count FP rules so the score reflects reality (ask user first).
