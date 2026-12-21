@@ -2,7 +2,7 @@
 # One-time (and after a runner is deleted): register the VM's runner instances with BOTH repos.
 # Registration tokens come from `gh api` at runtime and travel over IAP SSH (stdin; on Windows, where plink drops
 # stdin, as an argument to the idle VM). Never written to disk locally, never printed. Needs `gh` with repo admin
-# on both repos and gcloud IAP SSH access. The VM must be running (runner-up.sh starts it).
+# on the private mirror and gcloud IAP SSH access. The VM must be running (runner-up.sh starts it).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=runner-config.sh
