@@ -10,4 +10,4 @@ RUNNER_DISK_GB="${RUNNER_DISK_GB:-100}"
 RUNNER_LABEL="${RUNNER_LABEL:-mandalika}"                # extra label; GitHub adds self-hosted, Linux, X64
 RUNNER_INSTANCES_PER_REPO="${RUNNER_INSTANCES_PER_REPO:-2}"
 # "<key> <owner/repo>": key names the runner directory/service instance (origin-1, mirror-2, ...).
-RUNNER_REPOS=("origin Epheyy/mandalika-pos" "mirror mandalika-ci/mandalika-pos-ci")
+RUNNER_REPOS=("origin mandalikaitdeveloper/mandalika-pos" "mirror mandalika-ci/mandalika-pos-ci")

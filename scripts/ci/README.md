@@ -95,7 +95,7 @@ release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedba
   impersonate that runner). All instances run as one uid in the docker group (root-equivalent), so any job on this pool can read
   them. This is why only trusted runs go on the pool. After any suspected compromise: delete the runners in both repos, delete the
   VM disk contents (recreate the VM), re-register. Follow-up that removes the exposure: ephemeral JIT runners.
-- Four runner processes (2 per repo: `origin-1/2` for `Epheyy/mandalika-pos`, `mirror-1/2` for `mandalika-ci/mandalika-pos-ci`),
+- Four runner processes (2 per repo: `origin-1/2` for `mandalikaitdeveloper/mandalika-pos`, `mirror-1/2` for `mandalika-ci/mandalika-pos-ci`),
   labels `self-hosted, linux, mandalika`, systemd `mandalika-runner@<instance>` (`KillMode=control-group`); a job hook wipes the
   workspace before and after every job. Persistent tool caches are not wiped.
 - Host-wide heavy-gate lock (`flock /tmp/mandalika-ci-heavy.lock`): the quality `pnpm quality:ci` step, the backend `go test -race` step, the Postgres runner unit tests and gate
