@@ -404,7 +404,7 @@ new review.
      `SET refresh_revoked_before:<user_id> <unix seconds of refresh_revoked_before + 2> EX 31536000`.
   Use the Redis console you already have; no new tool is needed. Do not roll back past the
   cleanup release that removes the mirror.
-- PostgreSQL gates: 18 (OS `TestOversellPostgres` on port 26457 is the newest; 26456 is reserved).
+- PostgreSQL gates: 58 fixtures on ports 26439-26496 (the list and the newest port are in `scripts/ci/postgres_gate.py`).
 - Logs: `gcloud run services logs read mandalika-pos --region asia-southeast2`.
 
 ---
