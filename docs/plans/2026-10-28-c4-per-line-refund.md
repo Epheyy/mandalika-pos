@@ -1,4 +1,5 @@
 # C4 per-line refund: implementation plan
+> **Status (2026-12-21):** LIVE — C4a live (commit d3ac8c48, backend 00145-laq, mig 0077); C4b memory hotfix merged e357e76d (2.4.1).
 
 Date 2026-10-28 · base `prod-hardening` 4d4e4fd2 · planner: Opus (read-only, plan only, no code changed).
 Source rows: UX plan `docs/plans/2026-10-27-pos-ux-direction.md` friction 9 (`:91`), pattern P14 (`:160`), wireframe W4 (`:378-411`), Fase C row C4 (`:512`), D-14 (`:576`).

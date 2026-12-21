@@ -16,6 +16,10 @@ The ERP generates this file from `@erp/shared/integration/*`. It covers the read
 (`/catalog/finished-goods`, `/catalog/outlets`, `/outlets/{code}/stock`). The POS-to-ERP write endpoint
 `POST /stock-documents` is not in it yet; its proposed contract is `docs/integration/stock-documents.v1.yaml`.
 
+> **Note (2026-12-21):** the paragraph above is true of this snapshot (2026-10-21) only. The POS has sent stock
+> documents to the ERP's write endpoint since the write cutover (HANDOFF, 2026-10-26 and later; contract
+> `docs/integration/stock-documents.v1.yaml`); this snapshot has not been refreshed since.
+
 ## `openapi.v1.as30.json`: the codegen input (OpenAPI 3.0 down-conversion)
 
 The pinned `go tool oapi-codegen` (v2.7.2, go.mod `tool` directive) cannot read 3.1 type arrays. It fails on

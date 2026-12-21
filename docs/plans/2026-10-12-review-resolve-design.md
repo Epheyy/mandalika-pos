@@ -1,4 +1,5 @@
 # Head-office review resolve screen — design
+> **Status (2026-12-21):** LIVE — review resolve live (backend 00096-neh, mig 0048), HANDOFF commit a7228dc3.
 
 Status: design approved in chat 2026-10-12 (owner), spec awaiting owner review.
 Next step after approval: implementation plan (`docs/plans/2026-10-12-review-resolve-plan.md`).

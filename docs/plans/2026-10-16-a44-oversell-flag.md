@@ -1,4 +1,5 @@
 # A44 — Oversell flag and report ("Stok Minus") — implementation plan
+> **Status (2026-12-21):** LIVE — merge 4267c284 (mig 0055), release 4 live on rev 00108-naz (e8a1807c).
 
 Date: 2026-10-16 · Author: Claude (Opus 5.5, planner) · Branch: `prod-hardening` · Status: PLAN (not started)
 

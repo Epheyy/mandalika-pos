@@ -39,8 +39,8 @@ Pick the reviewer by what the change **touches**, not by its size.
 - **End every reply with a short progress summary** from the `HANDOFF.md` "Progress board"
   (P0 status + what's next), and update the board whenever a slice moves (owner request).
 - **Start every session by reading `HANDOFF.md`** (short, current state). Update it at each
-  milestone and before context compaction. `SESSION_HANDOFF.md` is the old Codex-era log:
-  read it by section only, never whole.
+  milestone and before context compaction. The old Codex-era `SESSION_HANDOFF.md`
+  is gone from the tree; read it with `git show c8a0a860^:SESSION_HANDOFF.md`, by section only, never whole.
 - Advisor (`/advisor`): recommended `advisorModel: opus`. Best value is a Sonnet 5.5 main
   session with the Opus advisor for implementation work; use an Opus main session for
   planning. Don't use a Fable advisor by default (bills usage credits). Ask for an advisor
@@ -51,8 +51,8 @@ Pick the reviewer by what the change **touches**, not by its size.
 The Sep 2026 Codex audit is kept as a **backlog, not a process**:
 
 - Findings: `AUDIT_REPORT.md` (A01–A44). Status: `docs/AUDIT_COVERAGE_TRACKER.md`.
-- Priority: the eight P0s (A01, A02, A03, A04, A06, A09, A11, A13) are unresolved and
-  come first. A31 is the only resolved finding.
+- Priority: all eight P0s (A01, A02, A03, A04, A06, A09, A11, A13) are done (progress board,
+  `docs/handoff-history/progress-board-to-2026-11-16.md`); the remaining findings are in the tracker.
 - A34 client-IP spoofing is **fixed** (2026-10-10, no load balancer). The A34 parent
   (CI enforcement) is still open. Client IP comes only from `internal/clientip`; never
   re-add chi `RealIP` (a test guards this). `TRUSTED_PROXY_HOPS` must equal the number of
@@ -69,12 +69,14 @@ The Sep 2026 Codex audit is kept as a **backlog, not a process**:
   `mandalikaitdeveloper`.
 - `main` — the deploy branch (renamed from `prod-hardening` on 2026-12-20; older dated docs
   still say `prod-hardening`, read it as `main`). Cloudflare Pages backoffice auto-deploys on push;
-  backend on Cloud Run; Neon Postgres; Android APK via `android-release.yml`.
+  backend on Cloud Run; Supabase Postgres (moved from Neon 2026-11-20, secret `DATABASE_URL_SUPABASE`); Android APK via `android-release.yml`.
 - `audit/hosted-proof-20260922` — history: Codex audit work, fast-forwarded into the deploy
   branch (then named `prod-hardening`) on 2026-10-10 after an Opus review. Work on `main` (or
   short branches off it) from now on. Live backend and backoffice both run the merged code (see `HANDOFF.md`).
 - APK builds use the code on **origin**: push before triggering a build.
 - Commits that must not trigger a Cloudflare deploy start with `[CF-Pages-Skip]`.
+- Staging exists (branch `staging`, own Cloud Run service, database and OTA bucket): server, database and POS
+  changes go to `staging` first, then production; see `RUNBOOK.md` and `docs/runbooks/staging.md`.
 - Deploys, APK builds, OTA releases and pushes to `main` need the owner's go-ahead
   unless the owner has said otherwise for the current batch.
 

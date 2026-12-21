@@ -1,4 +1,5 @@
 # A33 (+ A07 overlap): Postgres is the auth authority, Redis is optional
+> **Status (2026-12-21):** PARTLY SUPERSEDED — by instant permission revocation (PR #138, merge 39ef5ec5; commit 986179de "supersedes A33 D1").
 
 Date 2026-10-15 · branch `prod-hardening` · status: PLAN (not started) · author: Opus planner
 

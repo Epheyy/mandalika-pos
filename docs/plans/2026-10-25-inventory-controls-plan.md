@@ -1,4 +1,5 @@
 # Inventory controls (auditor): spec and slice plan
+> **Status (2026-12-21):** PARTLY SUPERSEDED — requisitions part (D-C) replaced by the 2026-11-30 owner decision that a separate logistics app handles transfers and requisitions (see docs/plans/2026-11-30-auditor-mockup-gap.md).
 
 Date: 2026-10-25. Base: `prod-hardening` @ 461eeea (worktree `bold-perlman-cfdc21`). This is a plan only. No code, no deploy.
 Path references are relative to the repo root. "unverified" means I did not confirm the item against code or data.

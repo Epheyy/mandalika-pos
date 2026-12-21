@@ -81,7 +81,7 @@ The code is portable; the accounts are not. Make sure you can still log in to:
 |---|---|---|
 | **GitHub** (`mandalikaitdeveloper/mandalika-pos`, moved there 2026-12-21; admin settings need that account) | the code, CI, Actions secrets | account + `gh` CLI auth |
 | **Google Cloud** (project `mandalika-pos`) | backend hosting, all prod secrets, OTA bucket | `gcloud auth login` |
-| **Neon** | the PostgreSQL database (all test data) | dashboard login |
+| **Supabase** | the PostgreSQL database (all test data; project `mandalika-pos-test`, moved from Neon on 2026-11-20; staging has its own project) | dashboard login |
 | **Upstash** | Redis | dashboard login |
 | **Cloudflare** | backoffice hosting (Pages) | dashboard login |
 | **Sentry** | error tracking | dashboard login (optional) |
@@ -100,45 +100,27 @@ none of it.
 See [Part 12](#part-12--the-claude-code-setup) for the full inventory and how to
 carry it across. Do this at the same time you copy the keystore.
 
-### 0.5 ⚠️ Rotate the leaked credentials first
+### 0.5 Leaked credentials: rotated and purged (history, 2026-10-17)
 
-`.claude/settings.local.json` **is tracked in git** and its permission allowlist
-captured literal approved commands — including two real secrets, which are
-therefore in the pushed history of the deploy branch `main` (then named `prod-hardening`, commit `34676aa`):
-
-- the full **Neon connection string** (password included)
-- the deployed **`SEED_ADMIN_PASSWORD`**
-
-The repo is private, which is the only reason this isn't critical.
-
-> **DECISION (2026-07-18): accepted, not actioned.** Solo-dev project, private
-> repo, no outside collaborators — the owner has knowingly deferred rotation.
-> **Do not re-raise this as an open task.** Revisit on either trigger:
-> (a) the first additional person is granted repo access — they inherit the Neon
-> test-DB password and the admin password, or (b) the repo is ever made public.
-
-If/when you do action it: rotation is the real fix (the values are already
-pushed, so scrubbing history alone does not undo the exposure):
-
-1. **Rotate both.** Neon console → reset password → update the `DATABASE_URL`
-   secret in Secret Manager → `gcloud run deploy`. Same for
-   `SEED_ADMIN_PASSWORD`. **Rotation is the actual fix** — the values are already
-   pushed, so scrubbing history alone does not undo the exposure.
-2. Untrack the file (`.claude` is already gitignored, this was an oversight):
-   ```bash
-   git rm --cached .claude/settings.local.json
-   git commit -m "chore: untrack .claude/settings.local.json (contained secrets)"
-   ```
-3. Optional: scrub history with `git filter-repo` or BFG. Lower priority once
-   rotated.
+`.claude/settings.local.json` was once tracked in git and its permission allowlist captured literal
+approved commands, including the old Neon connection string and the deployed `SEED_ADMIN_PASSWORD`.
+**Status (verified against HANDOFF.md, 2026-10-17 and 2026-10-21 entries):** both secrets were rotated
+on 2026-10-17, the file was removed from all history on origin, and `scripts/ci/secret_scan.py` now
+guards pushes. The database has since moved to Supabase, so the Neon one is retired. Only a GitHub
+Support purge of unreachable objects remains (owner action; request text in
+`docs/plans/2026-10-17-secret-rotation-and-history-purge.md`). The repo is now public: never put a
+secret in a file or an approved command.
 
 **Why it happened, so it doesn't happen again:** every `Bash(export SECRET=...)`
 command you approve is written verbatim into that allowlist. Never inline a
-secret into a command you approve — inject it from Secret Manager instead:
+secret into a command you approve; inject it from Secret Manager instead:
 
 ```bash
-DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL)" go run ./cmd/x
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE)" go run ./cmd/x
 ```
+
+(`DATABASE_URL_SUPABASE` is the production secret; staging uses `DATABASE_URL_STAGING`. The secret
+named plain `DATABASE_URL` is the retired Neon database: never use it.)
 
 ---
 
@@ -421,7 +403,7 @@ docker exec -i backend-postgres-1 psql -U mandalika -d mandalika_pos < sample_se
 `backend/internal/db/migrations/`, embedded into the binary at compile time, and
 applied **automatically on every boot** in filename order. Each applied file is
 recorded in a `schema_migrations` table and skipped thereafter. There's no
-separate migration tool and no `migrate up` command. Currently at `0044`.
+separate migration tool and no `migrate up` command. Currently at `0118` (check the newest file in `backend/internal/db/migrations/`).
 
 ### Terminal 3 — a frontend
 
@@ -538,7 +520,7 @@ debugging session.
 - **`main`** — the default and deploy branch. Work on short branches off it.
 - Pushing to `main` **auto-deploys the backoffice** to Cloudflare Pages.
   Nothing else auto-deploys.
-- The backend **never** auto-deploys. It's always a manual `gcloud run deploy`.
+- The backend **never** auto-deploys. It's always manual: `scripts/deploy-backend.sh`, then `scripts/promote-backend.sh`.
 
 ### 7.2 Changing the API shape
 
@@ -627,8 +609,8 @@ The APK workflow builds from **origin**, not your local working tree. Forgetting
 
 | Component | Host | Deploys how |
 |---|---|---|
-| Backend API | Google Cloud Run, service `mandalika-pos`, region `asia-southeast2` (Jakarta) | **manual** `gcloud run deploy` |
-| Database | Neon (managed PostgreSQL, pooled, TLS) | — |
+| Backend API | Google Cloud Run, service `mandalika-pos`, region `asia-southeast2` (Jakarta) | **manual**: `scripts/deploy-backend.sh` then `scripts/promote-backend.sh` (see 8.1) |
+| Database | Supabase (managed PostgreSQL, session pooler, TLS); staging has its own project | — |
 | Redis | Upstash | — |
 | Backoffice | Cloudflare Pages → `mandalika-pos.pages.dev` | **auto** on push to `main` |
 | POS app | signed Android APK | **manual** GitHub Actions dispatch |
@@ -639,10 +621,15 @@ API URL: `https://mandalika-pos-538849926142.asia-southeast2.run.app`
 ### 8.1 Deploy the backend
 
 ```bash
-gcloud run deploy mandalika-pos --source backend --region asia-southeast2 --quiet
+scripts/deploy-backend.sh <tag> [--target production|staging]   # new revision at 0% traffic
+# smoke the tag URL (/readyz, /livez), then:
+scripts/promote-backend.sh <tag> [--target production|staging]  # moves 100% traffic
 ```
 
-Takes ~4–6 minutes. Migrations apply automatically when the new container boots.
+The deploy script refuses unless the commit is pushed and its four CI gates passed. Migrations apply
+automatically when the new revision boots (so a 0% revision already migrates the shared DB). Server,
+database and POS changes go through staging first: see `RUNBOOK.md` ("Backend release") and
+`docs/runbooks/staging.md`.
 
 Verify with **`/readyz`**, not `/healthz` — Google's edge swallows `/healthz`:
 
@@ -702,12 +689,12 @@ config, splash/icon changes, Capacitor version bumps. Those need a full APK.
 ### 8.5 Database backup / restore
 
 ```bash
-DATABASE_URL='<connection string>' ./scripts/db-backup.sh    # → backups/, keeps last 14
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE)" ./scripts/db-backup.sh    # → backups/, keeps last 14
 TARGET_DATABASE_URL='<...>' ./scripts/db-restore.sh <dump>   # ⚠️ DESTRUCTIVE
 ```
 
-Neon also keeps its own automated history — restore via the console
-("Branches → Restore to timestamp").
+Supabase's own backup / point-in-time options depend on the plan (the free tier promises none), so
+the dump above is the safe path. (The old Neon history applied to the retired Neon DB only.)
 
 ### 8.6 The other scripts
 
@@ -727,7 +714,7 @@ mandalika-pos/
 ├── README.md                ← ⚠️ stock Vite template, ignore it
 ├── RUNBOOK.md               deploy / rollback / restore / rotate secrets
 ├── PHASE_HANDOFF.md         historical phase notes + session start commands
-├── SESSION_HANDOFF.md       most recent session state — read when resuming
+├── HANDOFF.md               current state + Progress board — read when resuming
 ├── Makefile                 `make ota-release`
 │
 ├── backend/                 Go API — the authority on all business rules
@@ -797,7 +784,7 @@ mandalika-pos/
 | APK has old code | built before pushing | `git push`, re-dispatch the workflow |
 | Android won't install the update | APK signed with a different key | you must use the original `mandalika-release.jks` |
 | Local Gradle release build fails | space in the repo path | build via GitHub Actions, or clone to a space-free path |
-| **First** DB write after idle returns HTTP 400 | Neon free-tier stale pooled connection — **not a bug in your code** | retry; it passes when warm |
+| **First** DB write after idle returns HTTP 400 | free-tier stale pooled connection (seen on Neon; Supabase's pooler can do it too) — **not a bug in your code** | retry; it passes when warm |
 | `corepack enable` → EPERM | Windows permissions | skip it; prefix commands with `corepack` |
 
 ---
@@ -811,7 +798,7 @@ Things in this repo that will mislead you. Trust this list over the documents.
 
 2. **`RUNBOOK.md` describes Fly.io as the production host.** That's historical.
    The real deployment is the **"Free-tier test cutover"** section (line ~167
-   onward): Cloud Run + Neon + Upstash + Cloudflare Pages. `backend/fly.toml`
+   onward): Cloud Run + Supabase (Neon until 2026-11-20) + Upstash + Cloudflare Pages. `backend/fly.toml`
    was removed on 2026-11-05. **Do not follow the Fly.io sections.**
 
 3. **Vercel is not used.** The old Vercel project was deleted on 2026-11-05 and the
@@ -852,7 +839,7 @@ the project.
 | **Project memories** (18 files) | `~/.claude/projects/C--Users-<user>-Downloads-mandalika-pos/memory/` | ❌ user-level |
 | Plan docs | `.claude/plans/` | ❌ gitignored |
 | Project skill (`react-doctor`) | `.claude/skills/react-doctor/` | ❌ gitignored |
-| Permissions + auto-deploy authorization | `.claude/settings.local.json` | ✅ tracked (see [0.5](#05-️-rotate-the-leaked-credentials-first)) |
+| Permissions + auto-deploy authorization | `.claude/settings.local.json` | ❌ gitignored, not tracked (see [0.5](#05-leaked-credentials-rotated-and-purged-history-2026-10-17)) |
 | MCP servers (28) + their API keys | `~/.claude/mcp-configs/mcp-servers.json` | ❌ user-level |
 | Plugins, hooks, effort level | `~/.claude/settings.json` | ❌ user-level |
 | Global rules | `~/.claude/rules/` | ❌ user-level |
@@ -935,24 +922,24 @@ local diff.
 2. `git push origin main` → auto-deploys the backoffice.
 3. If `apps/pos` changed → `gh workflow run android-release.yml --ref main`.
    Monitor to success, report the run id and the `gh run download <id>` command (it unpacks into `mandalika-pos-<versionName>-build<versionCode>-<release_type>-<sha7>/` with the APK and `release-manifest.json`).
-4. If `backend/**` changed → `gcloud run deploy`.
+4. If `backend/**` changed → `scripts/deploy-backend.sh`, smoke, `scripts/promote-backend.sh` (staging first for server, database and POS changes).
 5. Report what deployed, plus a short on-device test checklist for any money-path
    or visual change.
 
-### 12.5 Verifying against the real (Neon) database
+### 12.5 Verifying against the real (Supabase) database
 
-The deployed backend runs on Neon; local dev runs on Docker Postgres. A test that
+The deployed backend runs on Supabase (since 2026-11-20); local dev runs on Docker Postgres. A test that
 *looks* like it hit production may not have.
 
 **The trap:** `config.Load()` uses `godotenv`, which does **not** override an
 already-set variable. So injecting `DATABASE_URL` correctly wins over
 `backend/.env` — but **forget to inject and the test silently runs against local
-Postgres and still passes.** This has already produced a false "verified on Neon"
+Postgres and still passes.** This has already produced a false "verified on the real DB"
 result.
 
 ```bash
 cd backend
-DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL)" go run ./cmd/<throwaway>
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE)" go run ./cmd/<throwaway>
 ```
 
 Rules for these throwaway harnesses:
@@ -962,13 +949,13 @@ Rules for these throwaway harnesses:
   silently fall back.
 - Be **zero-residue** — defer cleanup, then self-check that no `E2E-*` rows
   remain. This is the live test database the deployed backend serves.
-- Do **not** call `database.Migrate` against Neon; it is already migrated.
+- Do **not** call `database.Migrate` against the real DB; it is already migrated.
 - **For a migration-bearing change, deploy first**, then run the test — otherwise
-  Neon lacks the new column and you get `column ... does not exist`.
+  the DB lacks the new column and you get `column ... does not exist`.
 - Delete the harness afterward; never commit it.
-- Confirm you actually hit Neon by printing the host non-secretly.
+- Confirm you actually hit the real DB by printing the host non-secretly.
 
-Authorization: the user authorized Neon verification, **per-request for writes**
+Authorization: the user authorized real-DB verification, **per-request for writes**
 unless they say standing. Reads and authenticated smoke tests are lower stakes.
 
 ### 12.6 Environment and tooling
@@ -1002,9 +989,9 @@ Each of these cost a real debugging session. They're one file each under
 | **APK builds from origin** | `gh workflow run` builds from origin, not your working tree. Push first or ship stale code. |
 | **Cloudflare frozen lockfile** | Any `package.json` change without regenerating `pnpm-lock.yaml` breaks the Pages build — and backend CI stays green, so you won't notice. |
 | **OpenAPI `nullable` + `$ref`** | `openapi-typescript` silently drops `nullable: true` on `$ref` schemas. TS sees `T \| undefined`. Use `undefined`/omit, not `null`. |
-| **Neon stale connection** | An HTTP 400 on the *first* DB write after idle is a free-tier pooled-connection artifact, not a logic bug. Retry warm. |
+| **Stale DB connection** | (seen on Neon; may recur on any free-tier pooler) An HTTP 400 on the *first* DB write after idle is a free-tier pooled-connection artifact, not a logic bug. Retry warm. |
 | **Adding a column** | Trace OpenAPI → write struct → INSERT → **UPDATE** → read JSON → form → form-open path. Missing the UPDATE or the open path fails silently. |
-| **Deployment is a test env** | Cloud Run/Neon/Cloudflare holds test data, pre-launch. Deploys and flag toggles are low-stakes; act directly, no disaster-grade ceremony. |
+| **Deployment is a test env** | Cloud Run/Supabase/Cloudflare holds test data, pre-launch. Deploys and flag toggles are low-stakes; act directly, no disaster-grade ceremony. |
 | **Scale target** | Engineer for 30k–500k customers — that's the design target, not current reality. |
 
 ---
@@ -1022,7 +1009,7 @@ Each of these cost a real debugging session. They're one file each under
 | **Backoffice** | the admin web app (`apps/backoffice`). |
 | **oapi-codegen** | generates Go server types from `openapi.yaml`. |
 | **openapi-typescript** | generates the TS client types from the same spec. |
-| **Neon** | the managed PostgreSQL host. |
+| **Supabase** | the managed PostgreSQL host (Neon until 2026-11-20). |
 | **Upstash** | the managed Redis host. |
 | **Capgo** | the OTA update system, self-hosted here (bundles in a GCS bucket). |
 | **Slice / SP-x** | one feature increment, each with a design doc in `docs/plans/` (older ones in git history under `docs/superpowers/plans/`). |
@@ -1031,10 +1018,10 @@ Each of these cost a real debugging session. They're one file each under
 
 ## First-day checklist
 
-- [ ] **Confirm the [0.5](#05-️-rotate-the-leaked-credentials-first) deferred-rotation decision still holds** — rotation was knowingly deferred on 2026-07-18; action it only if a collaborator has since been added or the repo went public
+- [ ] Read [0.5](#05-leaked-credentials-rotated-and-purged-history-2026-10-17): the leaked credentials were rotated 2026-10-17; never put a secret in a file or an approved command
 - [ ] `mandalika-release.jks` copied off the old laptop and backed up
 - [ ] `~/.claude/` copied across (memories + MCP configs) — see [Part 12](#part-12--the-claude-code-setup)
-- [ ] account access confirmed: GitHub, GCP, Neon, Upstash, Cloudflare
+- [ ] account access confirmed: GitHub, GCP, Supabase, Upstash, Cloudflare
 - [ ] old laptop's `git status` is clean (nothing uncommitted left behind)
 - [ ] Git, Docker Desktop, Go 1.26, Node 22, pnpm 9.15.0 installed
 - [ ] `gcloud auth login` + `gcloud config set project mandalika-pos`
@@ -1048,4 +1035,4 @@ Each of these cost a real debugging session. They're one file each under
 - [ ] logged into the backoffice at :5174
 - [ ] logged into the POS at :5173 and rang up a test sale
 - [ ] `go test ./...` and the vitest suites pass
-- [ ] read `SESSION_HANDOFF.md` to see where work left off
+- [ ] read `HANDOFF.md` (Progress board) to see where work left off

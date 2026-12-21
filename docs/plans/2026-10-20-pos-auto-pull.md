@@ -1,4 +1,5 @@
 # Plan: automatic background pull of POS reference data
+> **Status (2026-12-21):** LIVE — release 9 live, OTA 2.1.4, auto-pull verified (HANDOFF commit 1bcec7af).
 
 Date 2026-10-20 · base `prod-hardening` 030527b · planner: Opus (read-only), saved by the main session. Owner request 2026-10-20: the POS should pull new data automatically instead of waiting for a tap on the 'Pembaruan tersedia' chip.
 

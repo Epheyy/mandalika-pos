@@ -1,4 +1,5 @@
 # Sales staff list ("Tim Sales") — design spec
+> **Status (2026-12-21):** LIVE — HANDOFF commit 804f57ea (backend 00232-gem, mig 0104, OTA 2.25.0; PRs #177-#179).
 
 Date: 2026-11-27. Status: draft for owner approval. Approach A (below) chosen by Claude under the
 owner's standing "follow my recommendation" preference; the six policy answers are the owner's

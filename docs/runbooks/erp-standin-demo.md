@@ -1,5 +1,13 @@
 # Runbook: ERP stand-in (erpstub) for the 2 Nov demo
 
+> **Status (2026-12-21):** history. Written for the 2 Nov demo, when the test database was Neon. **Do not
+> re-run it against production:** a rerun goes to staging (`deploy-backend.sh --target staging`, DSN from secret
+> `DATABASE_URL_STAGING` wherever a step below says `DATABASE_URL_SUPABASE` or "Neon"). The database has been
+> Supabase since 2026-11-20 (live Cloud Run config: production maps `DATABASE_URL` from secret
+> `DATABASE_URL_SUPABASE`, staging from `DATABASE_URL_STAGING`); the old secret named `DATABASE_URL` is the
+> retired Neon DB. The Scheduler jobs exist and run live (see `erp-relay.md`, `erp-catalog-sync.md`); the real
+> ERP now has a write endpoint (HANDOFF, ERP write cutover 2026-10-26). Revision names below are as of the demo.
+
 The real ERP (erp-flamboyan) has no hosted instance and no write endpoint yet. This runbook puts the
 contract-faithful stub `backend/cmd/erpstub` on Cloud Run as its own service, `mandalika-erpstub`, and
 switches the POS integration on against it in the **test** environment. The relay and the catalog pull
@@ -151,7 +159,7 @@ Since the relay matches the merged ERP (2026-10-26), every warehouse document is
 warehouse → outlet transfer as a held `transfer_out` plus a delivered `transfer_in`. The SQL below is kept only
 for reference; skip it. The outlet is linked and the variants are created by the catalog pull (B6).
 ```sql
--- DSN from Secret Manager (DATABASE_URL), never pasted. Check first:
+-- DSN from Secret Manager (DATABASE_URL_SUPABASE), never pasted. Check first:
 SELECT id, name, erp_slug FROM warehouses WHERE id = '<WAREHOUSE_ID>';
 UPDATE warehouses SET erp_slug = 'gudang-pusat' WHERE id = '<WAREHOUSE_ID>' AND erp_slug IS NULL;
 ```

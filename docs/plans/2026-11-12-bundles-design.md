@@ -1,4 +1,5 @@
 # Bundles: POS flow, Backoffice settings and bundle promotions — design
+> **Status (2026-12-21):** LIVE — all bundle phases merged, e.g. ab7ccb2a (PR #147, phase 4); HANDOFF 2026-11-13.
 
 Date: 2026-11-12. Status: draft, waiting for the owner's approval. Next step after
 approval: an implementation plan (superpowers:writing-plans).

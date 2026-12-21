@@ -1,4 +1,5 @@
 # S6: Permintaan Barang on the POS tablet (cashier requisitions): plan
+> **Status (2026-12-21):** SUPERSEDED — replaced by the 2026-11-30 owner decision that a separate logistics app handles transfers and requisitions (see docs/plans/2026-11-30-auditor-mockup-gap.md).
 
 Date: 2026-10-26. Base: branch `inv-integration` @ 2710d54, which holds S0–S5. It is local only and not deployed. This is a plan only: no code, no deploy.
 Every path is relative to the repo root, and every `file:line` was read on `inv-integration`. "Unverified" means I did not confirm the item against code.

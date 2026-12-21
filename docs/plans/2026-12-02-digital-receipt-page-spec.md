@@ -1,4 +1,5 @@
 # Digital receipt page: low-star tags, Riwayat number default, page designer (spec)
+> **Status (2026-12-21):** LIVE — receipt page designer and rating/Riwayat slices live per HANDOFF commit a0c94380 (2026-12-03).
 
 Date: 2026-12-02. Status: slice 1 waiting for the owner's approval; slices 2 and 3 are outlines.
 Owner feedback 2026-12-02: (1) the rating page feels "too positive" because the same four praise

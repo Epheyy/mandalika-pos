@@ -1,4 +1,5 @@
 # ERP outlet sync (both directions) - design
+> **Status (2026-12-21):** LIVE — merge 76879262 (PR #170); the POS-to-ERP push half is built but OFF behind ERP_OUTLET_PUSH_ENABLED (HANDOFF, 2026-11-24 entry).
 
 Date: 2026-11-24. Status: owner-approved behaviour ("A, go with your picks"; names: "Keep POS names"), design doc awaiting owner approval.
 

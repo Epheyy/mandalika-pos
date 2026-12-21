@@ -1,4 +1,5 @@
 # A36 backups: build plan (2026-10-15)
+> **Status (2026-12-21):** NOT BUILT — written for the old Neon database; production moved to Supabase on 2026-11-20, so this plan needs redoing before any build.
 
 Status: **plan, nothing built.** Inputs:
 - Research: `docs/plans/2026-10-15-a36-backup-research.md`.

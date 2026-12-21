@@ -1,4 +1,5 @@
 # Plan: staging environment
+> **Status (2026-12-21):** LIVE — staging set up and first release through staging done 2026-12-21 (HANDOFF commit d69410b9; production backend 00276-yup).
 
 Date: 2026-12-20. Status: **all owner decisions answered 2026-12-20; waiting for the go-ahead to build.** Part 1 (the branch rename) is done; see `docs/plans/2026-12-18-main-and-staging-plan.md`.
 

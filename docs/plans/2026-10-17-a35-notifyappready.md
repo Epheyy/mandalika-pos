@@ -1,4 +1,5 @@
 # A35 plan — OTA readiness, rollback safety, journal-compat rule, staged rollout
+> **Status (2026-12-21):** LIVE — merged 2026-10-17 (merge 2e20ea31; the A15 phase A merge is 9ab68160).
 
 Date: 2026-10-17 · Author: Claude (Opus 5.5, planner) · Status: PLAN ONLY, no code written.
 Sources: `docs/audits/2026-10-14-audit-status-sweep.md` §A35 (l.388), `AUDIT_REPORT.md` §A35 (l.544),

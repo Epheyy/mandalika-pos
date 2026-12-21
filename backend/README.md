@@ -1,8 +1,7 @@
 # Mandalika POS — Backend (Go + PostgreSQL + Redis)
 
-Phase A foundation: config, schema migrations, argon2id+JWT auth, RBAC + outlet
-middleware, Redis (refresh store / rate limit / idempotency primitives), health,
-seed-admin CLI, OpenAPI skeleton. See `../.claude/plans/so-this-entire-thing-mellow-lake.md`.
+Go API for the POS and Backoffice: auth and RBAC, outlet-scoped sync and reports, stock ledger, ERP
+integration, OTA. Status, releases and runbooks: `../HANDOFF.md`, `../RUNBOOK.md`, `../ONBOARDING.md`.
 
 ## Quick start
 
@@ -28,28 +27,17 @@ curl localhost:8080/api/v1/auth/me -H "Authorization: Bearer <access>"
 ## Layout
 
 ```
-cmd/server   HTTP entrypoint (graceful shutdown, auto-migrate)
-cmd/seed     bootstrap admin CLI
-internal/
-  config     env/.env loader
-  db         pgx pool + embedded sequential migration runner
-  cache      Redis (get/set/setnx/incr)
-  domain     (Phase B) structs mirroring src/types/index.ts
-  auth       argon2id, JWT (access+refresh+rotation), user store, handlers
-  middleware RequireAuth / RequireRole / RequirePermission (+ X-Outlet-Id)
-  httpx      JSON envelope {data,error,meta}
-  server     chi router, CORS, health, /api/v1
-api/openapi.yaml  contract (source of truth; codegen in Phase B)
-internal/db/migrations/0001_init.sql  full schema (tenancy + sync/idempotency)
+cmd/server        HTTP entrypoint (graceful shutdown, auto-migrate)
+cmd/seed          bootstrap admin CLI (also runs migrations)
+cmd/erp-*, ...    ERP pull/relay/stub/rehearsal and one-off tools
+internal/         config, db (pgx pool + migration runner), auth, middleware, sync, write/read,
+                  ledger, integration/erp, bundles, ota, server (chi router), ... one package per feature
+api/openapi.yaml  contract (source of truth; Go and TS types are generated from it)
+internal/db/migrations/  embedded SQL migrations (currently 0001 to 0118)
 ```
 
 ## Migrations
 
-Embedded; applied in lexical filename order, tracked in `schema_migrations`.
-Add `0002_*.sql` etc. Re-running is safe (idempotent check per file).
-
-## Status / next (Phase B)
-
-- Generate Go DTOs + TS client from `api/openapi.yaml` (oapi-codegen / openapi-typescript)
-- Read endpoints for all resources (outlet-scoped) + reports aggregation
-- Redis read-cache; users CRUD; scaffold `apps/pos` (Capacitor) + `apps/backoffice`
+Embedded; applied in lexical filename order at every server boot (and by `cmd/seed`), tracked in
+`schema_migrations`; an applied file is skipped. Migrations are forward-only: add the next numbered
+`NNNN_*.sql` file (see the newest one in `internal/db/migrations/`). Never edit an applied file.

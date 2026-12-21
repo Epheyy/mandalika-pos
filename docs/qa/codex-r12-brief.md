@@ -1,5 +1,7 @@
 # Codex QA sweep R12: brief (prepared 2026-11-10)
 
+> **Superseded (2026-12-21):** record of the 2026-11-10 Codex R12 sweep; the builds and fixes it lists are outdated (see `HANDOFF.md`). Not a live brief unless the owner asks for a new sweep.
+
 For the Codex QA agent. Read this first, then `docs/qa/codex-deliberate-leftovers.md`. That doc tells you what
 not to re-flag (section A), what is fixed and how it should behave now (section B), and what is still open
 (section C).

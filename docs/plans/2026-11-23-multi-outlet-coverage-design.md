@@ -1,4 +1,5 @@
 # Multi-outlet coverage for Manajer users — design
+> **Status (2026-12-21):** LIVE — merges 404c9ebb / a93cdf18 / 6c375a5b (PRs #162-#164), HANDOFF 2026-11-24.
 
 Status: draft for owner approval (2026-11-23). Brainstormed with the owner in session
 "multi-outlet coverage"; decisions below are the owner's unless marked **(Claude's call)**.

@@ -10,7 +10,7 @@ in `erp-standin-demo.md`. Each row: what to do, what must happen, and where to s
       runbook B6). Keep its output open: it is the evidence table.
 - [ ] Scheduler jobs `erp-relay` and `erp-catalog-pull-incremental` **paused** during the demo, so every
       relay run and pull happens on screen ("Kirim sekarang" in the backoffice, `pull` in the terminal). Resume after.
-- [ ] Tablet (APK 2.1 / OTA 2.1.5) logged in at the demo outlet, shift open, "Sinkron" done.
+- [ ] Tablet (APK 2.1 / OTA 2.1.5 at the time of this checklist, 2026-11-02; current versions: see HANDOFF) logged in at the demo outlet, shift open, "Sinkron" done.
 - [ ] Backoffice open on **Integrasi ERP** (outbox/dead-letter view with "Kirim sekarang"; per-document
       "Kirim ulang" in the detail) and on the product list. There is no catalog-pull button or sync-run
       view in the backoffice yet: pulls and run rows come from the terminal (`pull`, `runs` below).

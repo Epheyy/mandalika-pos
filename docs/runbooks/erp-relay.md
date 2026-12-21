@@ -37,7 +37,7 @@ gcloud run services update mandalika-pos --region asia-southeast2 --project mand
 - **Cloud Scheduler** every 2 minutes: `POST /api/v1/internal/erp/relay` with header
   `X-Scheduler-Secret`. One run claims at most 50 due documents and stops after 20 s.
 - **Backoffice** "Integrasi ERP" screen, "Kirim sekarang" (admin): `POST /api/v1/admin/erp/relay`.
-- **CLI** for manual runs (DSN from `DATABASE_URL`, same env as the server):
+- **CLI** for manual runs (DSN: the server reads env `DATABASE_URL`, which production maps from secret `DATABASE_URL_SUPABASE` and staging from `DATABASE_URL_STAGING`; inject it from Secret Manager, never the old secret named `DATABASE_URL`, which is the retired Neon DB):
   `go run ./cmd/erp-relay` from `backend/` (one run, prints the report as JSON).
   `go run ./cmd/erp-relay -retry <outbox id>` re-queues one dead/held/delivered/replayed
   document first. The CLI does not use or validate `ERP_SCHEDULER_TOKEN`.
@@ -46,7 +46,10 @@ gcloud run services update mandalika-pos --region asia-southeast2 --project mand
 Concurrent runs are safe: rows are claimed with `FOR UPDATE SKIP LOCKED` under a per-run
 lease token, so two runs never send the same document.
 
-## Scheduler job (deploy day; needs the owner's go-ahead; not created by the code)
+## Scheduler job (needs the owner's go-ahead; not created by the code)
+
+Status 2026-12-21: live. Production job `erp-relay` runs every 2 minutes (`*/2 * * * *`); staging has
+`erp-relay-staging` (`1-59/2 * * * *`, `docs/runbooks/staging.md`). The recipe below is for a rebuild.
 
 Run once, after the new revision serves 100% and `ERP_RELAY_ENABLED=true` is set. The
 header value is read from Secret Manager, never pasted. Note that the header value is
