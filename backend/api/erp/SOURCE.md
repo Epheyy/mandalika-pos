@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Source repo | erp-flamboyan (separate developer) |
+| Source repo | erp-mwsh (renamed from erp-flamboyan; separate developer) |
 | Source file | `docs/integration/openapi.v1.json` |
 | Source commit | `main` @ `1c1d08f5` |
 | Git blob | `e4e8829f09d6712b478c65661d342d3c3501966e` (identical bytes) |

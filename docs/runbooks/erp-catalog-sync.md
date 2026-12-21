@@ -1,6 +1,6 @@
 # ERP catalog sync runbook (plan step 4)
 
-The ERP (erp-flamboyan) is the catalog master. The POS pulls finished goods (one ERP FG = one POS product
+The ERP (erp-mwsh, formerly erp-flamboyan) is the catalog master. The POS pulls finished goods (one ERP FG = one POS product
 variant) and outlets from the ERP Integration API v1 and keys them on the ERP's stable `slug`. Code:
 `backend/internal/integration/erp` (`catalog.go`, `catalog_store.go`, `mapping.go`, `client.go`).
 
