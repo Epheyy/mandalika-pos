@@ -99,6 +99,9 @@ contributors need approval), which is why the origin never gets self-hosted runn
   impersonate that runner). All instances run as one uid in the docker group (root-equivalent), so any job on this pool can read
   them. This is why only trusted runs go on the pool. After any suspected compromise: delete the mirror's runners, delete the
   VM disk contents (recreate the VM), re-register. Follow-up that removes the exposure: ephemeral JIT runners.
+  The provision script only registers and starts `mirror-N` instances. Never reuse a disk from before 2026-12-21 that may
+  hold `origin-N` runners: create a fresh VM and register new mirror runners instead. (Checked 2026-12-21: no runner VM
+  exists, the mirror has no registered runner, and the origin had none when checked just before the transfer.)
 - Two runner processes (`mirror-1/2` for the private mirror `mandalika-ci/mandalika-pos-ci`; the public origin
   `mandalikaitdeveloper/mandalika-pos` has none, see above),
   labels `self-hosted, linux, mandalika`, systemd `mandalika-runner@<instance>` (`KillMode=control-group`); a job hook wipes the
