@@ -423,7 +423,7 @@ export default function CashierScreen() {
 
   // Pending picker context has no effect on the sale until confirmed.
   // Open confirm dialog (customer change, Kosongkan); Back and Batal dismiss it.
-  const [confirm, setConfirm] = useState<{ message: string; confirmLabel: string; tone: 'danger' | 'primary'; run: () => void; onCancel?: () => void } | null>(null)
+  const [confirm, setConfirm] = useState<{ message: string; confirmLabel: string; tone: 'danger' | 'primary'; run: () => void; onCancel?: () => void; cancelLabel?: string } | null>(null)
   const [pendingFulfillment, setPendingFulfillment] = useState<PendingFulfillment | null>(null)
   // Background reference pull (auto-pull): the engine may swap the catalog only while nothing is in flight.
   useAutoPullGate(engine, {
@@ -510,7 +510,7 @@ export default function CashierScreen() {
       const print = () => printer.printVoidSlip({ ...data, outlet: receiptOutlet(snapshot) }, settings.receipt, receiptLayout)
       if (mode === 'auto') await print()
       // Auto-print OFF: offer the slip once the void is saved; a failure is a warning toast, never an undo.
-      else if (mode === 'ask') setConfirm({ message: 'Pembatalan tersimpan. Cetak slip pembatalan?', confirmLabel: 'Cetak', tone: 'primary', run: () => { print().catch((e: unknown) => showToast(e instanceof Error ? e.message : 'Gagal mencetak slip pembatalan', 'warn')) } })
+      else if (mode === 'ask') setConfirm({ message: 'Pembatalan tersimpan. Cetak slip pembatalan?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: () => { print().catch((e: unknown) => showToast(e instanceof Error ? e.message : 'Gagal mencetak slip pembatalan', 'warn')) } })
     },
   })
 
@@ -1253,11 +1253,12 @@ export default function CashierScreen() {
       // Only the dialog of the sent sale is reset; another sale open in the dialog keeps its state.
       if (refundOrder?.id === sent.orderId) crossRefund.reset()
       // A replay must be read, not glanced at: a blocking acknowledgement instead of a toast.
+      const at = new Date()
       const slipMode = slipPrintMode(settings.receipt, printer.isPaired)
       const printSlip = () => void printRefundSlipSafely({
         isPaired: printer.isPaired,
         build: () => buildCrossOutletSlipData({
-          result, methods: settings.paymentMethods, cashierName: user?.displayName ?? 'Kasir', sentReason: sent.reason, at: new Date(), outlet: receiptOutlet(snapshot),
+          result, methods: settings.paymentMethods, cashierName: user?.displayName ?? 'Kasir', sentReason: sent.reason, at, outlet: receiptOutlet(snapshot),
         }),
         print: (data) => printer.printRefundSlip(data, settings.receipt, receiptLayout),
         orderRef: sent.orderNumber || result.order.order.orderNumber,
@@ -1269,11 +1270,11 @@ export default function CashierScreen() {
       // A replay must be read, not glanced at: a blocking acknowledgement instead of a toast. With auto-print OFF the
       // print offer is folded into that same dialog, so only one dialog shows.
       if (replayed) setConfirm(askPrint
-        ? { message: `${message} Cetak struk refund?`, confirmLabel: 'Cetak', tone: 'primary', run: printSlip }
+        ? { message: `${message} Cetak struk refund?`, confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip }
         : { message, confirmLabel: 'Mengerti', tone: 'primary', run: () => {} })
       else {
         kitToast.showToast(message, { tone: 'ok' })
-        if (askPrint) setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', tone: 'primary', run: printSlip })
+        if (askPrint) setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip })
       }
       void shift.refreshShift()
       if (slipMode === 'auto') printSlip()
@@ -1336,11 +1337,12 @@ export default function CashierScreen() {
     kitToast.showToast(`Refund${refundedNumber ? ` ${refundedNumber}` : ''} diproses — stok dipulihkan saat terkirim`, { tone: 'ok' })
     // Print the REFUND slip only now that the refund is saved. Not awaited: it never blocks, delays or undoes the refund.
     if (slipOrder) {
+      const at = new Date()
       const printSlip = () => void printRefundSlipSafely({
         isPaired: printer.isPaired,
         build: () => buildRefundSlipData({
           order: slipOrder, payload: plan.payload, cache: slipCache, methods: settings.paymentMethods,
-          cashierName: user?.displayName ?? 'Kasir', at: new Date(), outlet: receiptOutlet(snapshot),
+          cashierName: user?.displayName ?? 'Kasir', at, outlet: receiptOutlet(snapshot),
         }),
         print: (data) => printer.printRefundSlip(data, settings.receipt, receiptLayout),
         orderRef: slipOrder.orderNumber,
@@ -1350,7 +1352,7 @@ export default function CashierScreen() {
       })
       const slipMode = slipPrintMode(settings.receipt, printer.isPaired)
       if (slipMode === 'auto') printSlip()
-      else if (slipMode === 'ask') setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', tone: 'primary', run: printSlip })
+      else if (slipMode === 'ask') setConfirm({ message: 'Refund tersimpan. Cetak struk refund?', confirmLabel: 'Cetak', cancelLabel: 'Tanpa cetak', tone: 'primary', run: printSlip })
     }
   }
 
@@ -1949,6 +1951,7 @@ export default function CashierScreen() {
         message={confirm?.message ?? ''}
         confirmLabel={confirm?.confirmLabel ?? ''}
         tone={confirm?.tone}
+        cancelLabel={confirm?.cancelLabel}
         onCancel={dismissConfirm}
         onConfirm={() => { const run = confirm?.run; setConfirm(null); run?.() }}
       />

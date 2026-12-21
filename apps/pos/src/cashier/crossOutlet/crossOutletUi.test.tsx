@@ -110,5 +110,7 @@ describe('CashierScreen wiring', () => {
     expect(src).toContain('if (!(crossRefund.busy || isRefunding)) { setRefundOrder(null); setRefundSale(null); crossRefund.reset() }')
     expect(src).toContain('if (replayed) setConfirm(askPrint')
     expect(src).toContain("{ message, confirmLabel: 'Mengerti'")
+    // The folded print offer still carries the replay message itself.
+    expect(src).toContain('{ message: `${message} Cetak struk refund?`')
   })
 })
