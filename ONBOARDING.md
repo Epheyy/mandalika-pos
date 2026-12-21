@@ -106,10 +106,10 @@ carry it across. Do this at the same time you copy the keystore.
 approved commands, including the old Neon connection string and the deployed `SEED_ADMIN_PASSWORD`.
 **Status (verified against HANDOFF.md, 2026-10-17 and 2026-10-21 entries):** both secrets were rotated
 on 2026-10-17, the file was removed from all history on origin, and `scripts/ci/secret_scan.py` now
-guards pushes. The database has since moved to Supabase, so the Neon one is retired. Only a GitHub
-Support purge of unreachable objects remains (owner action; request text in
-`docs/plans/2026-10-17-secret-rotation-and-history-purge.md`). The repo is now public: never put a
-secret in a file or an approved command.
+guards pushes. The database has since moved to Supabase, so the Neon one is retired. No GitHub
+Support purge of unreachable objects is needed: the leaked database is retired and the admin password
+was rotated (owner decision, 2026-12-21). The repo is now public: never put a secret in a file or an
+approved command.
 
 **Why it happened, so it doesn't happen again:** every `Bash(export SECRET=...)`
 command you approve is written verbatim into that allowlist. Never inline a
