@@ -51,8 +51,9 @@ build (about 46 KB total); that is accepted rather than adding per-brand dynamic
 
 - `requisitions`: Permintaan Barang entry in `MenuDrawer`.
 - `loyalty`: the Hadiah & Poin block in `CheckoutPanel`.
-- `giveaway`, `customerProfile`: declared but **not wired** yet (the customer profile screen does not exist;
-  the promo giveaway pickers are priced server-side, so hiding them needs a backend counterpart first).
+- `giveaway`: the outlet giveaway setup in `CashierScreen` (off = no giveaway pickers for the cashier).
+- `customerProfile`: the customer profile entry points in `CashierScreen` (open profile from the attached
+  customer and from the customer sheet, plus its recent-customers list).
 
 Flags change only what the cashier sees. A hidden feature still exists server-side.
 
