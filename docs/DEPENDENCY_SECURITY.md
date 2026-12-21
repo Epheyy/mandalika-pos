@@ -23,7 +23,8 @@ no invented license-family deny list. Named SPDX expressions are reported for
 policy review, not organizational approval. Multiple detected Go terms are
 conservatively represented with AND; upstream npm declarations remain unchanged.
 
-The checked-in exceptions register starts empty. Its JSON schema documents the
+The checked-in exceptions register started empty (2026-09-22); it now holds a few dated
+entries, so read `scripts/ci/dependency-exceptions.json` for the current list. Its JSON schema documents the
 shape; the Python validator additionally checks exact package/advisory/scope/
 reachability, semver range, dates, accountable review and matching evidence.
 Expired, unmatched, broad `*`, malformed or duplicate exceptions fail. No scan
