@@ -1,4 +1,5 @@
 # Secret rotation + git history purge (plan, 2026-10-17)
+> **Status (2026-12-21):** DONE — both secrets rotated 2026-10-17 and the file removed from history on origin; the GitHub Support purge is not needed because the leaked Neon database is retired (owner decision 2026-12-21).
 
 Trigger: owner found `.claude/settings.local.json` in pushed history. Verified (masked scans, values never printed):
 
