@@ -48,6 +48,8 @@ interface ReceiptPreviewProps {
   canReprint: boolean
   printError: string | null
   onReprint: () => void
+  /** Print button text; defaults to the reprint wording. */
+  printLabel?: string
   onClose: () => void
   onNewSale: () => void
   /** Opens the WhatsApp receipt sheet for this sale; the button shows only when given. */
@@ -79,6 +81,7 @@ export const ReceiptPreview = memo(function ReceiptPreview({
   canReprint,
   printError,
   onReprint,
+  printLabel = 'Cetak Ulang Struk',
   onClose,
   onNewSale,
   onSendWa,
@@ -267,7 +270,7 @@ export const ReceiptPreview = memo(function ReceiptPreview({
         {canReprint && (
           <div className="px-5 pb-2 flex-shrink-0">
             <Button variant="secondary" fullWidth onClick={onReprint} leading={<IconPrinter size={14} />}>
-              Cetak Ulang Struk
+              {printLabel}
             </Button>
           </div>
         )}

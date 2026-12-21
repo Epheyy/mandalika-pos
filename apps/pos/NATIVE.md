@@ -26,7 +26,8 @@ Target hardware confirmed with operator: **I-Ware C5813** (58 mm Bluetooth
 ESC/POS, generic serial profile). No published GATT UUIDs → the transport
 auto-discovers the first writable characteristic and prefers known vendor
 service UUIDs. `app_settings.receipt.autoPrint`/`copies` (Backoffice-owned)
-drive post-order printing; works on offline-queued orders too (printing is
+drive post-order printing (only an explicit autoPrint=true prints after the sale; otherwise
+the success panel's "Cetak Struk" button prints, void slip included); works on offline-queued orders too (printing is
 local BLE, independent of sync). HTML `ReceiptPreview` remains the on-screen
 fallback + manual reprint.
 

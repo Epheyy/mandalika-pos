@@ -17,7 +17,7 @@ describe('CashierScreen passes the receipt layout to every print', () => {
 
   it('every receipt print (sale, retry, reprints) passes receiptLayout', () => {
     const prints = callsOf('.print(')
-    expect(prints).toHaveLength(4) // the sale, handleReprint, reprintLocal, reprintOrder
+    expect(prints).toHaveLength(3) // runPrintJobs (sale + first/later manual press), reprintLocal, reprintOrder
     for (const l of prints) expect(l).toContain('receiptLayout')
   })
 
