@@ -81,7 +81,7 @@ What is still stale (listed for a repo fix; this handbook follows the code):
 | `scripts/ci/README.md` | Gives the PostgreSQL fixture ports as 26439-26483; there are 58 fixtures on 26439-26496 |
 | `RUNBOOK.md` "Monitoring" | Says "PostgreSQL gates: 18"; it is 58 |
 | `docs/runbooks/brand-builds.md` | Says the giveaway and customerProfile flags are not wired; they are |
-| `scripts/deploy-backend.sh`, `scripts/db-backup.sh`, `backend/internal/db/db.go` | Comments describe Neon (and Fly) behaviour |
+| `scripts/deploy-backend.sh`, `backend/internal/db/db.go` | Comments describe Neon (and Fly) behaviour |
 | `scripts/gen-secrets.sh` | Usage comment pipes to `fly secrets set` |
 | `backend/internal/config/config.go` | The `DBMaxConns` comment budgets against the Neon pooled endpoint ("4 x 10 = 40") |
 | `backend/internal/server/server.go` | A comment says the default deadline is 15 seconds; the code uses 25 |

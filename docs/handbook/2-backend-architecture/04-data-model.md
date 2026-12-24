@@ -142,7 +142,8 @@ with a new file; do not edit the failed one if it already ran anywhere.
 - Direct database writes (data fixes, restores) need the System Analyst's go-ahead. A staging data refresh goes
   through `scripts/staging/copy-prod-to-staging.sh` (chapter 8). Read-only checks use a single read-only transaction
   with the connection string injected from Secret Manager, never pasted into chat or files.
-- `scripts/db-backup.sh` and `scripts/db-restore.sh` make and restore a portable custom-format dump. They read the
-  environment variables `DATABASE_URL` (backup source) and `TARGET_DATABASE_URL` (restore target); fill them from the
-  two secrets above, never from the secret named `DATABASE_URL`. Dumps hold customer data: keep them outside the repo
-  and delete them after use.
+- `scripts/db-backup.sh` and `scripts/db-restore.sh` make and restore a portable backup file. The backup reads the
+  environment variable `DATABASE_URL`; fill it from one of the two secrets above, never from the secret named
+  `DATABASE_URL`. The restore reads `TARGET_DATABASE_URL`, which must be a new, empty database: it refuses anything
+  else. Backup files hold customer data: keep them private and outside the repo. Steps: `RUNBOOK.md`, "Backups and
+  restore".

@@ -44,6 +44,9 @@ Operator guide: [`docs/runbooks/staging.md`](docs/runbooks/staging.md).
    and `/readyz` is 200, then moves 100% traffic to the tag.
 5. Record the new revision on the `HANDOFF.md` Progress board.
 
+A release that adds a secret: the server's own account must be allowed to read it first
+([`docs/runbooks/runtime-account.md`](docs/runbooks/runtime-account.md)).
+
 **Rollback** (the deploy script prints the exact previous revision):
 
 ```bash
@@ -53,7 +56,7 @@ gcloud run services update-traffic mandalika-pos --region asia-southeast2 \
 
 ### Schema compatibility (expand/contract)
 
-- Migrations cannot be rolled back; restore from backup instead (see below).
+- Migrations cannot be rolled back; restore a backup into a new database instead (see "Backups and restore").
 - New code must tolerate the old schema only where a rollback is planned.
 - The previous revision must tolerate new **additive** columns (it ignores
   them). Do not drop or rename a column while an older revision can still
@@ -336,14 +339,56 @@ handled, by the previous bundle and by the APK's builtin.
 
 ## Backups and restore
 
-- Supabase: check the plan's backup and point-in-time options in the Supabase dashboard (free tier: none promised); the portable copy below is the safe path. (Neon history applied to the retired Neon DB only.)
-- Portable copy: `DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE --project mandalika-pos)" ./scripts/db-backup.sh`, restore with
-  `TARGET_DATABASE_URL=<target> ./scripts/db-restore.sh <dump>`. Compare the
-  printed row counts. Backups hold PII and stay out of git.
-- `db-restore.sh` logs only host/port/database for a URL DSN and a fixed placeholder for anything else, never the connection string (`scripts/dsn-label.test.sh` proves it with fake DSNs).
-- **After ANY database restore, advance `outlet_stock_seq` past its pre-restore maximum** (A15 Phase B, migration 0057). A restore that lowers the counter makes clients turn seq rules off and pull once, but a counter that climbs back past an old tablet value could still retire a low-range own sale wrongly.
-- Off-host, scheduled, locked backups are **not built yet**: see
-  `docs/plans/2026-10-15-a36-backup-build-plan.md`.
+Both scripts need the PostgreSQL client programs, version 17 or newer, on PATH (Git Bash on Windows, for example:
+`export PATH="/c/Program Files/PostgreSQL/18/bin:$PATH"`). They show which database they talk to, never the password.
+
+**Backup** (only reads the database; use a private folder outside the repo):
+
+```bash
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE --project mandalika-pos)" \
+  ./scripts/db-backup.sh <folder>
+```
+
+- Never use the secret named `DATABASE_URL`: it is the retired Neon database.
+- The result is `mandalika_<database>_<UTC time>_<checksum>.dump`; `<database>` is the Supabase project. The file gets
+  that name only after the script has read its data back in full, so an interrupted run never looks like a backup (at
+  most it leaves a `.partial` file). Do not rename the file: the checksum in the name shows later damage.
+- It keeps every backup of the newest 14 days that have one and removes older days of the same database.
+- The file holds customer data and stays out of git. Keep a copy on another machine.
+
+**Restore** goes into a new, empty database, never into one that is in use:
+
+```bash
+TARGET_DATABASE_URL=<new empty database> ./scripts/db-restore.sh <file>
+```
+
+- It refuses a target that already holds tables, so it cannot overwrite the live database. It checks the whole file
+  before it touches the target, loads everything in one transaction (all or nothing) and then compares the number of
+  rows in every table with the file.
+- Do not start the server on the new database before the restore: it creates its tables at start, and then the restore
+  refuses.
+- A new Supabase project: switch its Data API off, as in production. The script stops once and prints a few
+  `ALTER DEFAULT PRIVILEGES` lines; run them on the target and start it again. Without them Supabase's web roles could
+  read every restored table.
+- Use the session pooler address (port 5432). The target needs the same PostgreSQL version as the source, or a newer one.
+- Use this script, not plain `pg_restore`: a backup made on Supabase contains a private Supabase column setting that
+  every other PostgreSQL refuses.
+- No room for a new project? The free plan allows two active projects, and production and staging use both.
+  [Paused projects do not count](https://supabase.com/docs/guides/platform/billing-on-supabase): pause the staging
+  project, not the damaged one.
+
+**After a restore the shop is not back yet.** Keep the damaged database until all of this is done:
+
+- **Advance `outlet_stock_seq` past its pre-restore maximum** (A15 Phase B, migration 0057). It is a table with one row
+  per outlet; read the old numbers from the damaged database. A restore that lowers the counter makes clients turn seq
+  rules off and pull once, but a counter that climbs back past an old tablet value could still retire a low-range own
+  sale wrongly.
+- There is no tested procedure yet for the rest: the other counters, the ERP queue, tablets with waiting sales, and
+  pointing the server at the new database. Plan these steps before the server uses a restored database.
+
+Nothing runs the backup by itself yet, and there is no copy off the machine that made it. Supabase's own backups depend
+on the plan (the free plan promises none). The plan for scheduled, encrypted copies was written for Neon and has to be
+redone: `docs/plans/2026-10-15-a36-backup-build-plan.md`.
 
 ## Secret hygiene
 
