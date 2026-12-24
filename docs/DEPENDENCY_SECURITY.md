@@ -202,3 +202,17 @@ actual install, requires 4.6.6 or later within the parent range, requires a sing
 entry in pnpm-lock.yaml and the override, checks that zod-validation-error resolves the
 same zod, runs a strict-object parse, a failing safeParse and its formatted message, and
 loads the plugin's rules-of-hooks and exhaustive-deps rules.
+
+## es-toolkit consumer regression
+
+The exact recharts@3.8.1>es-toolkit override pins 1.53.1 inside recharts' `^1.39.3` range,
+fixing GHSA-mc5p-3gj7-h877 (CVE-2026-144776, high; affected >=1.26.0 <1.53.1), which
+dependency-security reported as a runtime blocker on 2026-12-25. No recharts release helps:
+the latest (3.11.3) still declares `^1.39.3`. es-toolkit reaches the repo only through
+recharts, used by the Backoffice charts; no app or package imports es-toolkit and no root
+es-toolkit dependency is added. The related GHSA-9v68-h8q2-7w96 was withdrawn upstream on
+2026-12-22 as a duplicate. Canonical quality runs scripts/ci/es-toolkit-consumer-test.cjs
+after installation; it resolves es-toolkit from recharts' actual install, requires 1.53.1
+or later within the parent range, requires a single es-toolkit entry in pnpm-lock.yaml and
+the override, resolves every es-toolkit path recharts' built files import, checks the
+behaviour of those functions and loads recharts.
