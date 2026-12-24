@@ -228,7 +228,7 @@ corepack pnpm install     # instead of: pnpm install
 |---|---|
 | **gcloud CLI** ([install](https://cloud.google.com/sdk/docs/install)) | deploy the backend, read secrets, publish OTA |
 | **GitHub CLI `gh`** ([install](https://cli.github.com/)) | trigger the APK build |
-| **psql** (PostgreSQL client tools) | optional — inspect the database directly |
+| **PostgreSQL client tools** (`psql`, `pg_dump`, `pg_restore`, version 17 or newer) | back up and restore the database, or inspect it directly |
 
 Then authenticate once each:
 
@@ -689,12 +689,12 @@ config, splash/icon changes, Capacitor version bumps. Those need a full APK.
 ### 8.5 Database backup / restore
 
 ```bash
-DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE)" ./scripts/db-backup.sh    # → backups/, keeps last 14
-TARGET_DATABASE_URL='<...>' ./scripts/db-restore.sh <dump>   # ⚠️ DESTRUCTIVE
+DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPABASE)" ./scripts/db-backup.sh <private folder>    # keeps the newest 14 days
+TARGET_DATABASE_URL='<new, empty database>' ./scripts/db-restore.sh <file>    # refuses a database that holds tables
 ```
 
 Supabase's own backup / point-in-time options depend on the plan (the free tier promises none), so
-the dump above is the safe path. (The old Neon history applied to the retired Neon DB only.)
+the backup above is the safe path. Details, and what a restore does not solve yet: `RUNBOOK.md`, "Backups and restore".
 
 ### 8.6 The other scripts
 

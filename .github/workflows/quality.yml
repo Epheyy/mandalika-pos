@@ -52,4 +52,6 @@ jobs:
         run: bash scripts/lib/require-green-ci.test.sh
       - name: Cloud Run target helper tests (gcloud stubbed)
         run: bash scripts/lib/cloudrun.test.sh
+      - name: Runtime account check tests (made-up answers, Google is not asked)
+        run: python3 -m unittest discover -s scripts -p test_check_runtime_account.py
       # React Doctor is a separate advisory workflow, not this blocking gate.

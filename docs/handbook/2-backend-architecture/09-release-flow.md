@@ -50,7 +50,8 @@ Figure 1: the release path for a server, database or POS change. A Backoffice-on
 | `scripts/ota-release.sh` (`make ota-release`) | Builds, zips, uploads and registers a POS web-layer bundle |
 | `scripts/lib/ota-journal-guard.sh` | Refuses journal-adjacent changes since the APK build unless acknowledged |
 | `scripts/staging/copy-prod-to-staging.sh`, `guard.sh`, `neutralise.sql` | Staging data copy (chapter 8.4) |
-| `scripts/db-backup.sh`, `scripts/db-restore.sh` | Portable dump and restore (env `DATABASE_URL` / `TARGET_DATABASE_URL`; fill from `DATABASE_URL_SUPABASE` or `DATABASE_URL_STAGING`, never the secret `DATABASE_URL`) |
+| `scripts/db-backup.sh`, `scripts/db-restore.sh` | Portable backup, and a restore that only fills a new, empty database (`RUNBOOK.md`, "Backups and restore") |
+| `scripts/check_runtime_account.py [--target staging]` | Reads whether a server's own Google account has exactly the rights it needs (`docs/runbooks/runtime-account.md`) |
 | `scripts/gen-secrets.sh` | Strong JWT secrets and a seed password |
 | `scripts/smoke/` | Node smoke scripts for a tag URL or the live URL |
 | `.github/workflows/android-release.yml` | APK build and signing (manual dispatch only) |

@@ -52,6 +52,16 @@ jobs:
           else
             grep -q 26439-26483 /proc/sys/net/ipv4/ip_local_reserved_ports
           fi
+      - name: Backup and restore scripts on a throwaway PostgreSQL 18.3
+        # The same pinned image as the fixtures below, without network. The tests make their own server inside it.
+        # The time limit sits inside the container, so that a hung test also ends the container.
+        run: |
+          image="$(cd scripts/ci && python3 -c 'import postgres_gate; print(postgres_gate.pull_image()["source"])')"
+          for script in backup restore; do
+            flock /tmp/mandalika-ci-heavy.lock docker run --rm --init --label mandalika-ci=backup-scripts --network none \
+              --user postgres --mount "type=bind,source=$PWD,target=/repo,readonly" --workdir /repo "$image" \
+              timeout -k 15 600 bash "scripts/db-$script.test.sh"
+          done
       - name: Forty-five mandatory fresh PostgreSQL 18.3 fixtures (race enabled)
         # Fixture ports 26439-26483 are host-global and the gate is CPU-heavy: one host-wide flock serialises it with the other
         # heavy gates across every runner process on the self-hosted VM (both repos). No contention on GitHub-hosted runners.

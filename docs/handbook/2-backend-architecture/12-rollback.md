@@ -115,12 +115,11 @@ not verified. A Backoffice rollback never needs a backend rollback if the backen
 
 - **Stance.** Forward-only. There are no down migrations. To undo data, restore from a backup or fix with a reviewed
   statement.
-- **Backups.** `scripts/db-backup.sh` makes a portable custom-format dump with a restore listing check and keeps the last 14
-  in the target folder; `scripts/db-restore.sh` restores one and prints row counts to compare. The backup reads the environment
-  variable `DATABASE_URL` and the restore reads `TARGET_DATABASE_URL`; fill them from the secret `DATABASE_URL_SUPABASE`
-  (production) or `DATABASE_URL_STAGING` (staging), never from the secret named `DATABASE_URL` (the retired Neon
-  database). Double-check the restore target: it overwrites that database. Dumps hold personal data and stay out of git. The RUNBOOK backup section was fixed on 2026-12-21 (PR #233). What Supabase backups or
-  point-in-time recovery exist for the production and staging projects is **not verified**. Off-host, scheduled, locked
+- **Backups.** `scripts/db-backup.sh` makes one backup file, reads it back in full and keeps the newest 14 days in the
+  target folder. `scripts/db-restore.sh` checks the whole file, fills a new, empty database (all or nothing) and compares
+  the number of rows in every table. It refuses a database that already holds tables. Commands: `RUNBOOK.md`, "Backups and
+  restore". Backup files hold personal data and stay out of git. What Supabase backups
+  or point-in-time recovery exist for the production and staging projects is **not verified**. Off-host, scheduled, locked
   backups are not built yet (`docs/plans/2026-10-15-a36-backup-build-plan.md`). The databases hold test data today.
 - **After any restore**, advance `outlet_stock_seq` past its pre-restore maximum (migration 0057). Otherwise a counter
   that climbs back past an old tablet value could retire a low-range own sale wrongly. Tablets also need to pull.

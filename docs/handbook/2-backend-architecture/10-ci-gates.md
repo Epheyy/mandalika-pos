@@ -12,9 +12,9 @@ All files are in `.github/workflows/`.
 
 | Workflow | Name in GitHub | Triggers | What it does |
 |---|---|---|---|
-| `quality.yml` | JS/TS Quality | Push on `main`, `staging`, `gate/**`; pull request (docs-only skipped); reusable call | Secret scan and its unit tests; Node 22 and pnpm 9.15.0; `corepack pnpm quality:ci` (vendor byte check, frozen install, dependency consumer tests, release-debug and app-env guard tests, app and package tests, type checks for apps, packages and tests, builds of POS and Backoffice, OpenAPI TypeScript drift check); then the DSN-label, staging copy guard, release-gate and Cloud Run helper shell tests |
+| `quality.yml` | JS/TS Quality | Push on `main`, `staging`, `gate/**`; pull request (docs-only skipped); reusable call | Secret scan and its unit tests; Node 22 and pnpm 9.15.0; `corepack pnpm quality:ci` (vendor byte check, frozen install, dependency consumer tests, release-debug and app-env guard tests, app and package tests, type checks for apps, packages and tests, builds of POS and Backoffice, OpenAPI TypeScript drift check); then the DSN-label, staging copy guard, release-gate and Cloud Run helper shell tests and the runtime account check tests |
 | `backend.yml` | backend | Same; pull requests only when `backend/**` or the workflow changed | Go 1.26.12: `make gen-check` (OpenAPI drift), `go vet`, gofmt, `go build`, the codegen and contract gate, bounded x/mod consumer regressions, `go test ./... -race` |
-| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
+| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`), then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
 | `browser.yml` | Mandatory Chromium browser gate | Same as quality | Vendor verification, frozen install, Chromium install, `typecheck:browser`, required synthetic Chromium scenarios (`browser:ci`) |
 | `dependency-security.yml` | dependency-security | Same as quality | Pinned parsers and Go scanners, a policy check with dated exceptions, full baseline and PR delta, evidence upload |
 | `react-doctor.yml` | React Doctor | Pull requests only | Advisory scan for React issues; not blocking |
@@ -46,6 +46,7 @@ gated once, then one fast-forward push.
 | Codegen and contract gate | Pins the exact set of generation tests and proves deterministic output |
 | `go test -race` | Data races in the sync and ledger paths |
 | PostgreSQL fixtures | Locking, transactions, migrations and idempotency against a real database |
+| Backup and restore tests | A finished backup is complete, a restore never overwrites and is all or nothing, and the app's real migrations survive the round trip |
 | Chromium scenarios | Backoffice and POS flows in a real browser |
 | `archtest` | Backend import direction |
 | Release debug gate | A production APK or OTA bundle must not enable debug settings |
@@ -60,6 +61,8 @@ gated once, then one fast-forward push.
 - PostgreSQL: `python3 -B scripts/ci/postgres_gate.py --output artifacts/postgres/result.json` needs Docker. A native
   PostgreSQL 18.3 adapter exists (`--runtime native --pg-bin <path> --no-race`) but does not prove Docker or Linux
   success. To get race coverage without CI, `--go-runner docker` runs inside a pinned `golang:1.26.12` image.
+- Backup and restore scripts: `bash scripts/db-backup.test.sh` and `bash scripts/db-restore.test.sh` (needs the PostgreSQL
+  17+ programs, no Docker; `PG_BIN` names their folder when they are not on PATH). They may run side by side.
 - JavaScript: `corepack pnpm quality:ci` and `corepack pnpm browser:ci`.
 - Do not run PostgreSQL fixtures concurrently on one host: the fixed ports collide by design.
 
