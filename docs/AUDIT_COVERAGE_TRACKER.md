@@ -966,7 +966,7 @@ original audit paragraph plus the refined A04/A14 contracts, not just test IDs.
 | A33 | P1 | S6 | Needs current behavioral revalidation; source matches audit | T28 |
 | A34 | P1 | A34a–e14c accepted; e15 client-IP trust FIXED 2026-10-10 (rev 00078-yey, no LB) | Open (CI-enforcement parent); ingress sub-item closed, X01–X06 no longer blocking; release gates remain | T29 |
 | A35 | P1 | S6 | Needs current behavioral revalidation; source matches audit | T29,T30 |
-| A36 | P1 | S6 | Needs current behavioral revalidation; source matches audit | T31 |
+| A36 | P1 | S6 | PARTLY (2026-12-25: local backup and restore scripts rebuilt and tested; scheduled off-host copies and a drill with real data still open). Earlier: needs current behavioral revalidation; source matches audit | T31 |
 | A37 | P1 | S0i | Merged to main (merge `fe88c48c`: error-log redaction TS+Go fail-closed, 60-day retention, EL gate); live since the 2026-10 releases (2026-12-21 note; HANDOFF progress-board history). Earlier: needed revalidation | T32 |
 | A38 | P2 | A34e–e14c scoped progress; e15b design accepted only; e15c facts | Open; active6/4 retained, no fresh scan; chi trust resolved 2026-10-10 (RealIP removed); OpenPGP/rgbcolor unresolved | T33 |
 | A39 | P2 | S0j | Merged to main (merge `6c463af6`, mig 0056, gate IM) and live: release 5 on revision `00110-cis` (`1d43e4a2`; 2026-12-21 note). Built 2026-10-16: server-side import, formula-safe export | T32 |
@@ -1463,6 +1463,7 @@ S3b movement intervals/revisions/receipts; S3c concurrency, POS projection and E
 ### A36 — Backup scripts are not evidence of recoverability and restore lacks guardrails
 
 - **Original priority / evidence:** P1; historical class: Confirmed script behavior; external automation unknown.
+- **Status 2026-12-25:** `scripts/db-backup.sh` and `scripts/db-restore.sh` rebuilt and tested (whole-file check, empty target only, one transaction, row counts per table; `scripts/db-backup.test.sh`, `scripts/db-restore.test.sh` in the PostgreSQL gate). Still open: scheduled, encrypted copies off the machine, a drill with real data, and the steps after a restore. The lines below describe the old scripts.
 - **Current disposition:** Needs current behavioral revalidation; source matches audit. E02 establishes file continuity only; historical diagnostics were not rerun.
 - **Current evidence:** E01/E02 (2026-09-19, local HEAD above); `scripts/db-backup.sh:17-26`; `scripts/db-restore.sh:9-23`. No relevant uncommitted application changes at entry. See E03 for selectively re-read paths.
 - **Authority / decision:** AUDIT_REPORT A36 and PLAN_ADDENDUM are analysis/proposed mechanisms; existing user-approved draft policies remain authoritative. Review packet: Q10.
