@@ -9,6 +9,10 @@ on:
   pull_request:
     paths-ignore: ['**/*.md']
   workflow_call:
+  # Weekly, so a new advisory or a passed review date shows without a push. GitHub starts it on the
+  # default branch only. The release scripts read push runs of other workflows, never this one.
+  schedule:
+    - cron: '17 1 * * 1'  # Monday 01:17 UTC = 08:17 WIB
 
 permissions:
   contents: read
@@ -21,7 +25,9 @@ concurrency:
 
 jobs:
   dependency-security:
-    # Trusted runs (push on main/gate/**, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
+    # The weekly run belongs to the origin; the private mirror (the only place CI_RUNS_ON is set) skips it.
+    if: ${{ github.event_name != 'schedule' || !vars.CI_RUNS_ON }}
+    # Trusted runs (push on main/gate/**, schedule, workflow_call) use CI_RUNS_ON. Untrusted PR code uses CI_RUNS_ON_PR,
     # which defaults to GitHub-hosted and must never name the trusted pool (see scripts/ci/README.md).
     runs-on: ${{ github.event_name == 'pull_request' && fromJSON(vars.CI_RUNS_ON_PR || '"ubuntu-latest"') || fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25

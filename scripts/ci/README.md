@@ -72,7 +72,7 @@ Both repository variables hold JSON (a bare `ubuntu-latest` or `[]` breaks every
 
 | Variable | Used by | Unset means |
 |---|---|---|
-| `CI_RUNS_ON` | trusted runs: push on `main` / `staging` / `gate/**`, and `workflow_call` (android-release) | GitHub-hosted `ubuntu-latest` |
+| `CI_RUNS_ON` | trusted runs: push on `main` / `staging` / `gate/**`, `schedule` and `workflow_call` (android-release); the weekly `dependency-security` run is skipped where this variable is set | GitHub-hosted `ubuntu-latest` |
 | `CI_RUNS_ON_PR` | `pull_request` runs (untrusted: branch code, Dependabot) | GitHub-hosted `ubuntu-latest` |
 
 Trusted pool, **private mirror only**: `gh variable set CI_RUNS_ON -R mandalika-ci/mandalika-pos-ci --body '["self-hosted","linux","mandalika"]'`.

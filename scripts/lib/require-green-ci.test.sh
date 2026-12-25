@@ -165,5 +165,13 @@ require_sha_on_target "$SHA40" production >/dev/null 2>&1 && { echo "FAIL: a sta
 reset_stubs; _rgc_is_ancestor() { return 1; }
 require_sha_on_target "$SHA40" bogus >/dev/null 2>&1 && { echo "FAIL: bogus target passed"; FAILS=$((FAILS + 1)); } || echo "PASS: bogus target refused"
 
+# --- _rgc_run_state reads push runs only: a scheduled run on the same commit is never picked ---
+out=$(
+  source "$HERE/require-green-ci.sh"
+  gh() { case " $* " in *" --event push "*) echo "completed|success|push" ;; *) echo "completed|failure|scheduled" ;; esac; }
+  _rgc_run_state quality.yml "$SHA40"
+)
+if [ "$out" = "completed|success|push" ]; then echo "PASS: only push runs are read"; else echo "FAIL: run state read '$out'"; FAILS=$((FAILS + 1)); fi
+
 [ "$FAILS" -eq 0 ] || { echo "$FAILS failure(s)"; exit 1; }
 echo "all passed"
