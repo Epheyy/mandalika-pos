@@ -29,6 +29,7 @@ vi.mock('../lib/router/useListState', () => ({ useListState: () => [h.list, () =
 vi.mock('../lib/router/useRoute', () => ({ useRoute: () => ({ path: ['pelanggan', h.view] }) }))
 vi.mock('../lib/router/useScreenTabs', () => ({ useScreenTabs: () => ({ tab: h.view, setTab: () => {} }) }))
 vi.mock('../api', () => ({ api: {} }))
+vi.mock('../auth', () => ({ useAuth: () => ({ user: { role: 'admin' } }) }))
 vi.mock('../lib/productCatalogue', () => ({ productCatalogue: {}, activeProducts: () => [] }))
 
 import Customers from './Customers'

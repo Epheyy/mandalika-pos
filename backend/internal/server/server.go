@@ -304,7 +304,7 @@ func New(cfg *config.Config, database *db.DB, c *cache.Cache, sentry *observabil
 				r.Post("/customers/import", h.ImportCustomers)
 				r.Post("/customers", h.CreateCustomer)
 				r.Put("/customers/{id}", h.UpdateCustomer)
-				r.Delete("/customers/{id}", h.DeleteCustomer)
+				r.With(handlers.RequireCustomerDeleter()).Delete("/customers/{id}", h.DeleteCustomer)
 				r.Get("/tags", h.Tags)
 				r.Post("/tags", h.CreateTag)
 				r.Put("/tags/{id}", h.UpdateTag)

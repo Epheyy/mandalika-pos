@@ -35,7 +35,7 @@ interface CustomerDetailProps {
   loyaltyEnabled: boolean
   onBack: () => void
   onEdit: (c: Customer, refresh: () => Promise<void>) => void
-  onDelete: (c: Customer) => void
+  onDelete?: (c: Customer) => void
 }
 
 const fmtDate = (d?: string | null) =>
