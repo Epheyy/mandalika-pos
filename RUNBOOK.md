@@ -355,6 +355,9 @@ DATABASE_URL="$(gcloud secrets versions access latest --secret=DATABASE_URL_SUPA
   most it leaves a `.partial` file). Do not rename the file: the checksum in the name shows later damage.
 - It keeps every backup of the newest 14 days that have one and removes older days of the same database.
 - The file holds customer data and stays out of git. Keep a copy on another machine.
+- "server closed the connection unexpectedly": the network dropped the line. Nothing is left behind, run it again. On a
+  phone hotspot this can take a few tries (2026-12-25: about every second one). A line that dies without a word ends by
+  itself after about a minute.
 
 **Restore** goes into a new, empty database, never into one that is in use:
 

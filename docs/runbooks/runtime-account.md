@@ -32,8 +32,8 @@ take the right away.
 
 ## Give a server its own account
 
-Written 2026-12-25. The options of these commands are checked against gcloud's own help; the steps have not been run
-yet. Git Bash, from the repo root:
+Run for production on 2026-12-25, as written below (version `00276-yup` to `00279-xef`); the undo has not been needed.
+Git Bash, from the repo root:
 
 ```sh
 P=mandalika-pos; R=asia-southeast2; S=mandalika-pos; SA="$S-run@$P.iam.gserviceaccount.com"
@@ -75,7 +75,7 @@ P=mandalika-pos; R=asia-southeast2; S=mandalika-pos; SA="$S-run@$P.iam.gservicea
    If it stops with "Permission denied on secret", a right does not work yet: wait and run it again. The old version
    keeps serving all the time.
 6. **Smoke the tag address** it prints: `/livez` must show the database and Redis as ok, `/readyz` must be 200, and a
-   sign-in must work. **If you stop here or at step 5 for any reason, do the undo from its second command on.** Otherwise the
+   sign-in must work. (A `POST` with curl needs `-d ''`, or Google answers 411.) **If you stop here or at step 5 for any reason, do the undo from its second command on.** Otherwise the
    next normal deploy uses the new account.
 7. **Give it the traffic.** First run the lines of step 4 again: `serving` must still be the version you saw there. Then
    `scripts/promote-backend.sh "$T"`, and the check once more. Record the version in `HANDOFF.md`.

@@ -20,6 +20,7 @@ KEEP_DAYS=14
 need pg_dump
 need pg_restore
 check_url "$DATABASE_URL"
+DATABASE_URL="$(with_line_check "$DATABASE_URL")"
 fail() { echo "BACKUP FAILED: $1. There is no new backup; older ones were not touched." >&2; exit 1; }
 
 umask 077
