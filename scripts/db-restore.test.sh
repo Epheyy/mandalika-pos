@@ -71,8 +71,10 @@ check "the leftover of a killed backup: still empty" is "$(tables_in plain)" 0
 
 # The real programs with one thing changed (CHANGE): the backup seems to come from a newer server; it holds the private
 # column setting that Supabase's server adds and no other PostgreSQL knows; pg_restore cannot work (as with a full disk);
-# the connection is lost just after the target has saved everything; an old pg_restore leaves out psql's protected mode
-# and the text to load holds a command for psql; or a table has a name that no real database gives to its backup.
+# the connection is lost just after the target has saved everything; an old pg_restore does not know the option that
+# sets the word of psql's protected mode; the text to load has no protected mode, has a word of its own, or holds a
+# command for psql behind a lone carriage return; or a table has a name that no real database gives to its backup, or
+# one with a line break.
 mkdir "$WORK/stub-restore"
 cat >"$WORK/stub-restore/pg_restore" <<'STUB_END'
 #!/usr/bin/env bash
@@ -84,6 +86,29 @@ if [ "$CHANGE" = cannot-work ]; then echo "pg_restore: error: could not write: N
 if [ "$CHANGE" = supabase ]; then
   "$REAL_PG_RESTORE" "$@" | awk '{ print } /^CREATE TABLE public\.customers \(/ { inside = 1 }
     inside && /^\);$/ { print "ALTER TABLE ONLY public.customers ALTER COLUMN name SET (pg_attver=24855848);"; inside = 0 }'
+  exit
+fi
+if [ "$CHANGE" = old-program ]; then
+  for a in "$@"; do case "$a" in --restrict-key*) echo "pg_restore: error: unrecognized option '$a'" >&2; exit 1 ;; esac; done
+  "$REAL_PG_RESTORE" "$@" | grep -v -e '--restrict-key'
+  exit
+fi
+if [ "$CHANGE" = foreign-word ]; then
+  case " $* " in *" -L "*)
+    "$REAL_PG_RESTORE" "$@" | sed -E 's/^\\(un)?restrict .*/\\\1restrict SomebodyElsesWord0123456789/
+      /^\\restrict /a\
+\\! mkdir psql-ran-a-command'
+    exit ;;
+  esac
+fi
+if [ "$CHANGE" = lone-return ]; then
+  case " $* " in *" -L "*) printf -- '-- made by hand\r\\! mkdir psql-ran-a-command\n' ;; esac
+  "$REAL_PG_RESTORE" "$@"
+  exit
+fi
+if [ "$CHANGE" = broken-name ]; then
+  "$REAL_PG_RESTORE" "$@" || exit
+  case " $* " in *" -L "*) printf '%s\n' 'COPY public."x' 'y" (i) FROM stdin;' '\.' ;; esac
   exit
 fi
 if [ "$CHANGE" = unprotected ]; then
@@ -113,9 +138,40 @@ popd >/dev/null
 check "a text to load without psql's protected mode is refused" refused_saying 'REFUSED: .*protected mode'
 check "without the protected mode nothing in the text ran" [ ! -e "$WORK/psql-ran-a-command" ]
 check "without the protected mode the target is still empty" is "$(tables_in plain)" 0
+# The same for a text that brings its own word, for a command behind a lone carriage return (psql ends a line there,
+# other programs do not), and with a pg_restore that cannot set the word.
+for case in "foreign-word:a text that brings its own word for the protected mode" \
+  "lone-return:a lone carriage return before the first command" "old-program:a pg_restore without --restrict-key"; do
+  sql postgres "DROP DATABASE IF EXISTS word"; sql postgres "CREATE DATABASE word"
+  rm -rf "$WORK/psql-ran-a-command"
+  pushd "$WORK" >/dev/null
+  restore_with "${case%%:*}" "$(url word)"
+  popd >/dev/null
+  check "${case#*:} is refused" refused_saying 'REFUSED: .*protected mode'
+  check "${case#*:}: nothing in the text ran" [ ! -e "$WORK/psql-ran-a-command" ]
+  check "${case#*:}: the target is still empty" is "$(tables_in word)" 0
+done
+check "the refusal of an old pg_restore names the version that is needed" said "17.6 or newer"
 restore_with odd-name "$(url plain)"
 check "a table name that could be read as a command is refused" refused_saying "REFUSED: .*table name"
 check "after that refusal the target is still empty" is "$(tables_in plain)" 0
+restore_with broken-name "$(url plain)"
+check "a table name with a line break is refused" refused_saying "REFUSED: .*table name"
+check "a table name with a line break: the target is still empty" is "$(tables_in plain)" 0
+
+# Table names that the query which counts the rows must never see: a tab cuts the first name in two there, and the
+# second one would then be read as a command for this computer. Both are real tables of a real backup.
+sql postgres "CREATE DATABASE tricky TEMPLATE src"
+sql tricky "CREATE TABLE \"zz$(printf '\t')\" (i int); CREATE TABLE \"zz\\! mkdir tab-ran &#\" (i int)"
+backup "$(url tricky)" "$WORK/tricky"
+check "(a backup with these table names)" worked
+sql postgres "CREATE DATABASE from_tricky"
+pushd "$WORK" >/dev/null
+restore "$(url from_tricky)" "$(newest_dump "$WORK/tricky")"
+popd >/dev/null
+check "a backup with a tab in a table name is refused" refused_saying "REFUSED: .*table name"
+check "the command hidden in the other table name never ran" [ ! -e "$WORK/tab-ran" ]
+check "a backup with such table names: the target is still empty" is "$(tables_in from_tricky)" 0
 
 restore_with newer-server "$(url plain)"
 check "a target older than the server the backup comes from is refused" refused_saying "REFUSED: the target runs PostgreSQL"
@@ -202,7 +258,12 @@ check "a backup of the staging copy is announced as such" is "$(printf '%s\n' "$
 mkdir "$WORK/spy"
 cat >"$WORK/spy/psql" <<'SPY_END'
 #!/usr/bin/env bash
-for a in "$@"; do case "$a" in postgres*://*) printf '%s\n' "$a" | sed -n 's/^[^?]*?//p' >>"$SPY_OUT" ;; esac; done
+previous=""
+for a in "$@"; do
+  case "$a" in postgres*://*) printf '%s\n' "$a" | sed -n 's/^[^?]*?//p' >>"$SPY_OUT" ;; esac
+  case "$previous:$a" in -f:*query.sql) sed -n '1,2p' "$a" | tr -d '\r' | paste -s -d '|' - >>"$SPY_OUT.queries" ;; esac
+  previous="$a"
+done
 "$REAL_PSQL" "$@"
 SPY_END
 chmod +x "$WORK/spy/psql"
@@ -211,5 +272,10 @@ SPY_OUT="$WORK/spy.txt" PATH="$WORK/spy:$PATH" restore "$(url line_check)" "$GOO
 check "a restore with the settings against a dead connection works" worked
 check "every connection of a restore carries them" is "$(sort -u "$WORK/spy.txt")" \
   "connect_timeout=20&keepalives_idle=15&keepalives_interval=5&keepalives_count=6&tcp_user_timeout=60000"
+# The queries are run in the protected mode too, each with a word of its own.
+QUERY='^\\restrict [A-Za-z0-9]{20,}\|SET standard_conforming_strings = on;$'
+check "every query of a restore starts in psql's protected mode" is \
+  "$(grep -c -v -E "$QUERY" "$WORK/spy.txt.queries")" 0
+check "no word of the protected mode is used twice" is "$(sort "$WORK/spy.txt.queries" | uniq -d)" ""
 
 finish

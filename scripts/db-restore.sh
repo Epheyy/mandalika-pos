@@ -21,10 +21,18 @@ TARGET_DATABASE_URL="$(with_line_check "$TARGET_DATABASE_URL")"
 refuse() { printf 'REFUSED: %s\nNothing was changed.\n' "$1" >&2; exit 1; }
 written() { printf 'RESTORE NOT GOOD: the data WAS written, but %s\nDo not use this database. Start again with a new, empty one.\n' "$1" >&2; exit 1; }
 
+# psql's protected mode (\restrict <word>) refuses every command for psql itself until it reads \unrestrict with the same
+# word. All text that goes to psql starts in it, with a random word of our own that no backup can know.
+random_word() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+NO_PROTECTED_MODE="the text to load does not start in psql's protected mode (\\restrict), so a command hidden in a backup could run on this computer."
+NEWER_PROGRAMS="Use the PostgreSQL programs 17.6 or newer"
+
 # target <sql>: runs it on the target; one row per line, columns separated by a tab. (By file: Windows limits the
 # length of a command.)
 target() {
-  printf 'SET statement_timeout = 0;\nSET client_min_messages = error;\n%s;\n' "$1" >"$TMP/query.sql"
+  # Sent as a line of the file, not in PGOPTIONS: a connection pooler may refuse unknown start options.
+  printf '\\restrict %s\nSET standard_conforming_strings = on;\nSET statement_timeout = 0;\nSET client_min_messages = error;\n%s;\n' \
+    "$(random_word)" "$1" >"$TMP/query.sql"
   psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -f "$TMP/query.sql" "$TARGET_DATABASE_URL" | tr -d '\r'
 }
 
@@ -88,11 +96,11 @@ fi
   pg_restore --schema-only -f - "$BACKUP" | tr -d '\r' >"$TMP/schema.sql"; } || bad_file
 sed -nE 's/^CREATE EXTENSION IF NOT EXISTS ([a-z0-9_]+) WITH SCHEMA ([a-z0-9_]+);$/\1 \2/p' "$TMP/schema.sql" >"$TMP/extensions"
 [ -s "$TMP/rows" ] && [ -s "$TMP/extensions" ] || refuse "this file was not made by db-backup.sh: tables or extensions are missing in it"
-# The names go into the query that counts the rows. A real backup writes each part plain or in double quotes.
-PART='([a-z_][a-z0-9_]*|"([^"]|"")*")'
-if LC_ALL=C grep -q -v -E "^$PART\.$PART"$'\t''[0-9]+$' "$TMP/rows"; then
-  refuse "this file was not made by db-backup.sh: it holds a table name that no database gives"
-fi
+# The names go into the query that counts the rows. A real backup writes each part plain or in double quotes, and a
+# name of this app holds no backslash, single quote, tab or other control character.
+PART='([a-z_][a-z0-9_]*|"([^"\'\''[:cntrl:]]|"")*")'
+BAD_NAME="this file was not made by db-backup.sh, or was changed: it holds a table name that cannot be used safely"
+if LC_ALL=C grep -q -v -E "^$PART\.$PART"$'\t''[0-9]+$' "$TMP/rows"; then refuse "$BAD_NAME"; fi
 if grep -q ' TABLE public _staging_copy ' "$TMP/list"; then echo "NOTE: this is a backup of STAGING, not of production"; fi
 
 # ── The target, only looked at ────────────────────────────────────────────────────────────────────────
@@ -128,11 +136,19 @@ $FIXES
 # ── The restore ───────────────────────────────────────────────────────────────────────────────────────
 # Schema public exists everywhere, and a normal login role may not set the comment of an extension.
 grep -v -E ' SCHEMA - public | COMMENT - (SCHEMA public|EXTENSION) ' "$TMP/list" >"$TMP/to-restore"
-pg_restore --no-owner --no-acl -L "$TMP/to-restore" -f - "$BACKUP" | without_supabase_setting >"$TMP/restore.sql" || bad_file
-# psql's protected mode (\restrict) keeps a command that hides in a backup from running on this computer.
-FIRST="$(awk '{ sub(/\r$/, "") } /^(--|[[:space:]]*$)/ { next } { print; exit }' "$TMP/restore.sql")"
-[[ "$FIRST" =~ ^\\restrict\ [A-Za-z0-9]+$ ]] ||
-  refuse "the text to load does not start in psql's protected mode (\\restrict), so a command hidden in a backup could run on this computer. Use the PostgreSQL programs 17.6 or newer"
+case "$(pg_restore --help)" in *--restrict-key*) ;; *) refuse "$NO_PROTECTED_MODE $NEWER_PROGRAMS" ;; esac
+WORD="$(random_word)"
+[ "${#WORD}" -ge 20 ] || refuse "no random word could be made from /dev/urandom"
+pg_restore --no-owner --no-acl --restrict-key="$WORD" -L "$TMP/to-restore" -f - "$BACKUP" |
+  without_supabase_setting >"$TMP/restore.sql" || bad_file
+# Before its first command the text may hold only comments and empty lines. psql also ends a line at a carriage return
+# that stands alone and awk does not, so such a line is refused.
+FIRST="$(LC_ALL=C awk '{ sub(/\r$/, "") } /\r/ { print "a lone carriage return"; exit }
+  /^(--|[[:space:]]*$)/ { next } { print; exit }' "$TMP/restore.sql")"
+[ "$FIRST" = "\\restrict $WORD" ] || refuse "$NO_PROTECTED_MODE Its first command is not the one asked from pg_restore"
+# A table name with a line break is missing from the counted names. It shows as a COPY line that does not end.
+LC_ALL=C awk '{ sub(/\r$/, "") } copying { if ($0 == "\\.") copying = 0; next }
+  /^COPY / { if ($0 !~ / FROM stdin;$/) exit 1; copying = 1 }' "$TMP/restore.sql" || refuse "$BAD_NAME"
 echo "restoring"
 LOADING=1
 for schema in public $(cut -d ' ' -f 2 "$TMP/extensions" | sort -u); do
