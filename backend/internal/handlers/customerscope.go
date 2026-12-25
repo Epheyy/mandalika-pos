@@ -48,3 +48,20 @@ func RequireCustomerReader() func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// MsgCustomerDeleteAdminOnly is the refusal shown when a non-admin tries to delete a customer.
+const MsgCustomerDeleteAdminOnly = "Hanya admin yang bisa menghapus pelanggan."
+
+// RequireCustomerDeleter lets only the admin role through: a delete blanks a customer's
+// personal data for good, so manage_customers is not enough.
+func RequireCustomerDeleter() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if role, _ := r.Context().Value(auth.CtxRole).(string); role != "admin" {
+				httpx.Err(w, http.StatusForbidden, MsgCustomerDeleteAdminOnly)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

@@ -446,8 +446,27 @@ new review.
      `SET refresh_revoked_before:<user_id> <unix seconds of refresh_revoked_before + 2> EX 31536000`.
   Use the Redis console you already have; no new tool is needed. Do not roll back past the
   cleanup release that removes the mirror.
-- PostgreSQL gates: 58 fixtures on ports 26439-26496 (the list and the newest port are in `scripts/ci/postgres_gate.py`).
+- PostgreSQL gates: 59 fixtures on ports 26439-26499 (the list and the newest port are in `scripts/ci/postgres_gate.py`).
 - Logs: `gcloud run services logs read mandalika-pos --region asia-southeast2`.
+
+---
+
+## A sale that waits for a deleted customer
+
+A sale whose customer was deleted is stored without it (marked "Pelanggan" in Transaksi). A customer
+deleted before migration 0120 may have left no record, and then the tablet keeps retrying the sale.
+After checking that the customer really was deleted (not one the tablet has still to send), run
+`INSERT INTO customer_deletions(customer_id) VALUES ('<id>');` The tablet's next try stores the sale.
+
+The customer's personal discount codes disappear from every list and cannot be used, assigned or
+edited again. Their rows stay in `discount_codes`, switched off, with `deleted-<id>` as the text and a
+hash of the old text (`retired_code_hash`). A tablet sale made with such a code before the delete
+keeps the discount it gave and is marked for head office; a direct sale with it is refused. The same
+text can be given out again as a new code. The time of a tablet sale then decides which of the two it
+used, so a tablet that has not loaded its data since before the delete and sells afterwards with the old
+discount is booked with the new code's value. A refund, void or replacement goes back to the code the sale
+used (`orders.applied_discount_code_rows`). "Laporan" > "Kode Diskon" no longer lists the deleted code.
+Do not remove or edit these rows by hand.
 
 ---
 

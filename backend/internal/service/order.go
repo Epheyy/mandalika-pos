@@ -157,6 +157,8 @@ type CreateOrderInput struct {
 	pointsReuse int
 	// warnReason (void replacement only, never taken from the caller) is added to the discount warning.
 	warnReason string
+	// keptCodes (void replacement only) is PromoEvalContext.KeptCodeRows of the sale being replaced.
+	keptCodes map[string]string
 	// EvalTime and ClockSkew are set by the sync batch only (A05): the bounded time promo
 	// and loyalty rules run at when ClientCreated disagrees with the server's evidence.
 	// ClientCreated stays the recorded fact; EvalTime only changes the evaluation.
@@ -409,7 +411,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	if err != nil {
 		return "", false, false, err
 	}
-	promoEvalCtx := PromoEvalContext{SaleTimeLocal: saleTime.In(saleZone), OutletID: in.OutletID, Subtotal: promoSubtotal, HasCustomer: in.CustomerID != "", CustomerID: in.CustomerID}
+	promoEvalCtx := PromoEvalContext{SaleTimeLocal: saleTime.In(saleZone), OutletID: in.OutletID, Subtotal: promoSubtotal, HasCustomer: in.CustomerID != "", CustomerID: in.CustomerID, KeptCodeRows: in.keptCodes}
 
 	// SP-Promo-3a: prefer the plural lists; fall back to the singular fields so old
 	// APKs (which send only promotionId/discountCode) keep working during rollout.
@@ -420,6 +422,22 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	codes := in.DiscountCodes
 	if len(codes) == 0 && in.DiscountCode != "" {
 		codes = []string{in.DiscountCode}
+	}
+	// A deleted or refused customer must not count as the customer a code asks for. This look takes
+	// no lock (codes are locked before customers); it is confirmed under the customer lock below.
+	lookedGone := false
+	if len(codes) > 0 && in.CustomerID != "" {
+		keeper, e := resolveMergedCustomer(ctx, tx, in.CustomerID)
+		if e != nil {
+			return "", false, false, e
+		}
+		reason, e := customerGoneReason(ctx, tx, keeper)
+		if e != nil {
+			return "", false, false, e
+		}
+		if lookedGone = reason != ""; lookedGone {
+			promoEvalCtx.HasCustomer, promoEvalCtx.GoneCustomerIDs = false, []string{in.CustomerID, keeper}
+		}
 	}
 	// C1: appliedCodes is now the RESOLVED code strings returned by resolvePromos —
 	// only codes that successfully loaded are included, so refund mirrors create exactly.
@@ -534,6 +552,29 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		}
 	}
 
+	// SP-CRM-Merge: resolve a stale/tombstoned duplicate customer id (e.g. from an
+	// offline POS cache that synced late) to the terminal keeper id. All downstream
+	// writes (order row, points, aggregates) then land on the live keeper.
+	// A customer deleted since (or whose creation was refused) is cleared here, before any
+	// points are computed: the sale is stored without customer and points, keeps the name it
+	// came with, and records why. It is decided under the row lock.
+	customerWarnReason := ""
+	if in.CustomerID != "" {
+		// Resolve, lock (on EVERY customer sale, ahead of stock: the later UPDATE
+		// customers and the order insert's FK key-share would otherwise lock the
+		// customer after stock, the reverse of refund), then re-resolve under the lock.
+		keeperID, goneReason, e := lockSaleCustomer(ctx, tx, in.CustomerID)
+		if e != nil {
+			return "", false, false, e
+		}
+		// Deleted between the look above and this lock: the codes were judged with a customer.
+		if len(codes) > 0 && lookedGone != (goneReason != "") {
+			return "", false, false, apperr.Wrap(apperr.Busy, write.ErrBusy)
+		}
+		in.CustomerID = keeperID // all downstream order/points/aggregate writes target the keeper
+		customerWarnReason = goneReason
+	}
+
 	items := make([]LineItem, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = LineItem{ProductID: it.ProductID, VariantSize: it.VariantSize, Price: it.Price, Quantity: it.Quantity, Subtotal: it.Subtotal, InBundle: it.BundleGroup > 0, IsReward: it.IsReward || it.soldAsGift}
@@ -561,20 +602,6 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	// points and to the order total (can't pay a negative bill).
 	// Read the cached balance once under row-lock for any loyalty customer — used
 	// both for the redemption clamp and as balance_before for the ledger entries.
-	// SP-CRM-Merge: resolve a stale/tombstoned duplicate customer id (e.g. from an
-	// offline POS cache that synced late) to the terminal keeper id. All downstream
-	// writes (order row, points, aggregates) then land on the live keeper.
-	if in.CustomerID != "" {
-		// Resolve, lock (on EVERY customer sale, ahead of stock: the later UPDATE
-		// customers and the order insert's FK key-share would otherwise lock the
-		// customer after stock, the reverse of refund), then re-resolve under the lock.
-		keeperID, e := lockResolvedCustomer(ctx, tx, in.CustomerID)
-		if e != nil {
-			return "", false, false, e
-		}
-		in.CustomerID = keeperID // all downstream order/points/aggregate writes target the keeper
-	}
-
 	hasLoyaltyCustomer := in.CustomerID != "" && loyEnabled
 	balanceBefore, pointsDebt := 0, 0
 	var evalCust EvalCustomer
@@ -585,7 +612,8 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 			in.CustomerID).Scan(&balanceBefore, &pointsDebt, &evalCust.Birthday, &evalCust.Anniversary, &evalCust.VisitCount); e != nil {
 			// A missing customer is NOT a refusal: the POS creates customers on-device
 			// and syncs customer_create first, so a failed/late create makes this
-			// transient. Leave it unclassified (retryable internal).
+			// transient. Leave it unclassified (retryable internal). A deleted or
+			// refused one was already cleared by lockSaleCustomer.
 			return "", false, false, fmt.Errorf("load customer points: %w", e)
 		}
 	}
@@ -780,6 +808,18 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		}
 	}
 
+	// The row each applied code was taken from, for the refund, void or replacement of this sale.
+	var codeRows []byte
+	if len(appliedCodes) > 0 {
+		used := make(map[string]string, len(appliedCodes))
+		for i, code := range appliedCodes {
+			used[code] = promoCodeIDs[i]
+		}
+		if codeRows, err = json.Marshal(used); err != nil {
+			return "", false, false, fmt.Errorf("encode discount code rows: %w", err)
+		}
+	}
+
 	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (
 		  order_number, order_uuid, idempotency_key, device_id, outlet_id,
@@ -790,10 +830,11 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		  change, status, notes, shift_id, client_created_at, quoted_total,
 		  stock_warning, points_redeemed, points_redemption_amount, discount_label, discount_breakdown, points_earned, discount_warning, discount_warning_reason, applied_discount_codes, tender_warning, tender_warning_reason,
 		  receipt_snapshot, quote_warning, quote_warning_reason,
-		  replaces_order_id, business_date, correction_amount, pending_shift_open_key, points_debt_settled)
+		  replaces_order_id, business_date, correction_amount, pending_shift_open_key, points_debt_settled,
+		  customer_warning_reason, applied_discount_code_rows)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
 		        $19,$20,$21,$22,$23,$24,'completed',$25,$26,$27,$28,$29,$30,$31,$32,$33::jsonb,$34,$35,$36,$37::jsonb,$38,$39,$40::jsonb,$41,$42,
-		        $43,$44::date,$45,$46,$47)
+		        $43,$44::date,$45,$46,$47,$48,$49::jsonb)
 		RETURNING id`,
 		orderNumber, in.OrderUUID, in.IdempotencyKey, nullUUID(in.DeviceID), in.OutletID,
 		in.CashierID, in.CashierName, nullUUID(in.SalesmanID), nullStr(in.SalesmanName),
@@ -808,6 +849,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		tenderWarning, nullStr(tenderReason),
 		nullBytes(snapStored), quoteReason != "", nullStr(quoteReason),
 		nullUUID(in.ReplacesOrderID), nullStr(in.BusinessDate), correction, nullStr(in.PendingShiftOpenKey), debtSettled,
+		nullStr(customerWarnReason), nullBytes(codeRows),
 	).Scan(&orderID)
 	if err != nil {
 		if isIdempotencyConflict(err) {

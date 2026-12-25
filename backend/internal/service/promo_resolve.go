@@ -263,9 +263,23 @@ func (s *OrderService) resolvePromos(ctx context.Context, tx pgx.Tx, promoIDs, c
 		var row CodeRow
 		// FOR UPDATE: hold the row lock from validation through usage_count++ later
 		// in this same tx — makes the usage_limit check race-safe.
+		// The second arm finds the kept row of a deleted customer's code. A tablet sale (offline)
+		// already gave that discount, whoever bought; a direct sale sees the row only for its own
+		// deleted customer, to be told that the code needs a customer. The time of the sale decides
+		// which row the text named: the kept row whose owner was deleted after it, else the code in
+		// use that existed by then, else the buyer's own kept row, else the newest kept row. A void
+		// replacement names the kept row of the sale it replaces.
 		err := tx.QueryRow(ctx,
 			`SELECT id, promotion_id, type, value, start_date, end_date, min_purchase, usage_limit, usage_count, combinable, per_customer_limit, customer_id
-			   FROM discount_codes WHERE code=$1 AND is_active=true FOR UPDATE`, code).
+			   FROM discount_codes
+			  WHERE CASE WHEN $6 <> '' THEN code=$6
+			        ELSE (code=$1 AND is_active=true) OR (retired_code_hash=$2 AND ($4 OR customer_id = ANY($3::uuid[]))) END
+			  ORDER BY (SELECT c.deleted_at FROM customers c WHERE c.id = discount_codes.customer_id
+			              AND discount_codes.retired_code_hash IS NOT NULL AND c.deleted_at >= $5) ASC NULLS LAST,
+			    (retired_code_hash IS NULL AND created_at <= $5) DESC,
+			    COALESCE(customer_id = ANY($3::uuid[]), false) DESC,
+			    (retired_code_hash IS NOT NULL) DESC, created_at DESC
+			  LIMIT 1 FOR UPDATE`, code, codeHash(code), ec.GoneCustomerIDs, offline, ec.SaleTimeLocal, ec.KeptCodeRows[code]).
 			Scan(&id, &promotionID, &kind, &value, &row.StartDate, &row.EndDate, &row.MinPurchase, &row.UsageLimit, &row.UsageCount, &row.Combinable, &row.PerCustomerLimit, &row.CustomerID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if !offline {
@@ -279,6 +293,11 @@ func (s *OrderService) resolvePromos(ctx context.Context, tx pgx.Tx, promoIDs, c
 		}
 
 		codeVio := ValidateCode(row, ec)
+		// A personal code needs its customer like a capped one does: the sale of a customer who
+		// is gone is marked (or refused) as needing one.
+		if len(ec.GoneCustomerIDs) > 0 && row.CustomerID != nil && row.PerCustomerLimit == nil {
+			codeVio = append(codeVio, ViolationRequiresCustomer)
+		}
 
 		// SP-Code-3: server-only per-customer cap. (requires-customer already handled
 		// by ValidateCode above.) Counted under the FOR UPDATE code-row lock held from

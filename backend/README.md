@@ -33,7 +33,7 @@ cmd/erp-*, ...    ERP pull/relay/stub/rehearsal and one-off tools
 internal/         config, db (pgx pool + migration runner), auth, middleware, sync, write/read,
                   ledger, integration/erp, bundles, ota, server (chi router), ... one package per feature
 api/openapi.yaml  contract (source of truth; Go and TS types are generated from it)
-internal/db/migrations/  embedded SQL migrations (currently 0001 to 0118)
+internal/db/migrations/  embedded SQL migrations (currently 0001 to 0121)
 ```
 
 ## Migrations

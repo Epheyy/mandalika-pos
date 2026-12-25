@@ -335,9 +335,15 @@ func (s *OrderService) RefundLinesTx(ctx context.Context, tx pgx.Tx, in RefundIn
 		}
 		// Restore in the order the rows were locked (the database's code order, not Go's
 		// byte order); a code applied twice is restored twice, as before.
+		kept, err := keptCodeNames(ctx, tx, orderID, restore)
+		if err != nil {
+			return RefundResult{}, err
+		}
 		restoreCount := make(map[string]int, len(restore))
 		for _, code := range restore {
-			if code != "" {
+			if name, ok := kept[code]; ok {
+				restoreCount[name]++
+			} else if code != "" {
 				restoreCount[code]++
 			}
 		}

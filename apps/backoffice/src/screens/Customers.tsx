@@ -11,6 +11,8 @@ import type {
 import { fetchAllPages } from '@mandalika/api'
 import { Plus, Edit2, Trash2, Gift, Cake, CalendarHeart } from 'lucide-react'
 import { api } from '../api'
+import { useAuth } from '../auth'
+import { canDeleteCustomer } from '../lib/navAccess'
 import { activeProducts, productCatalogue } from '../lib/productCatalogue'
 import { useCachedList } from '../hooks/useCachedList'
 import { usePolledQuery } from '../hooks/usePolledQuery'
@@ -100,6 +102,7 @@ const EMPTY_COND: CondForm = {
 
 export default function Customers() {
   const toast = useToast()
+  const { user } = useAuth()
   // Everything the list shows is in the URL: search, sort, tag, segment, page and page size (defaults stay out of it).
   const [urlList, setList] = useListState(CUSTOMER_LIST_SCHEMA)
   const route = useRoute()
@@ -365,7 +368,7 @@ export default function Customers() {
           loyaltyEnabled={loyalty.enabled}
           onBack={() => { toList(); void refreshCounts() }}
           onEdit={(customer, refresh) => setEditor({ customer, refresh })}
-          onDelete={askDelete}
+          onDelete={canDeleteCustomer(user) ? askDelete : undefined}
         />
       ) : (
         <div className="bo-worklist customer-page p-4 space-y-5" data-customer-view={view}>
@@ -585,7 +588,7 @@ export default function Customers() {
             selectedId={editor?.customer?.id ?? null}
             onOpen={(c) => openCustomer(c.id)}
             onEdit={(c) => setEditor({ customer: c })}
-            onDelete={askDelete}
+            onDelete={canDeleteCustomer(user) ? askDelete : undefined}
             footer={
               total > 0 ? (
                 <Pagination
@@ -696,7 +699,7 @@ export default function Customers() {
       <ConfirmDialog
         open={delTarget !== null}
         title={delTarget ? `Hapus ${delTarget.name}?` : 'Hapus pelanggan?'}
-        consequence="Data poin dan riwayat akan terhapus permanen."
+        consequence="Telepon, email, tanggal lahir, catatan, tag, poin, dan kode diskon pribadi dihapus, juga dari data ganda yang sudah digabung. Nama tetap ada di transaksi dan struk lama. Tindakan ini tidak bisa dibatalkan."
         confirmLabel="Hapus pelanggan"
         tone="danger"
         busy={delBusy}

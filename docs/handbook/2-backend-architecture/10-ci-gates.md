@@ -14,7 +14,7 @@ All files are in `.github/workflows/`.
 |---|---|---|---|
 | `quality.yml` | JS/TS Quality | Push on `main`, `staging`, `gate/**`; pull request (docs-only skipped); reusable call | Secret scan and its unit tests; Node 22 and pnpm 9.15.0; `corepack pnpm quality:ci` (vendor byte check, frozen install, dependency consumer tests, release-debug and app-env guard tests, app and package tests, type checks for apps, packages and tests, builds of POS and Backoffice, OpenAPI TypeScript drift check); then the DSN-label, staging copy guard, release-gate and Cloud Run helper shell tests and the runtime account check tests; the backup set-up and check tests with made-up answers, `ops/backup/context.test.sh` and `ops/backup/setup.test.sh` (a dry run of the set-up against a stand-in for `gcloud`) |
 | `backend.yml` | backend | Same; pull requests only when `backend/**` or the workflow changed | Go 1.26.12: `make gen-check` (OpenAPI drift), `go vet`, gofmt, `go build`, the codegen and contract gate, bounded x/mod consumer regressions, `go test ./... -race` |
-| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`, `scripts/db-after-restore.test.sh`), then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
+| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`, `scripts/db-after-restore.test.sh`), then 59 mandatory fixtures (ports 26439 to 26499) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
 | `backup.yml` | Backup job | Same as quality; not one of the release gates of the server, but `ops/backup/setup.sh --apply` requires it | Builds the image of the backup job and runs `ops/backup/backup.test.sh` inside it, without network, with throwaway keys; no artifact |
 | `browser.yml` | Mandatory Chromium browser gate | Same as quality | Vendor verification, frozen install, Chromium install, `typecheck:browser`, required synthetic Chromium scenarios (`browser:ci`) |
 | `dependency-security.yml` | dependency-security | Same as quality, plus weekly (Monday 08:17 WIB, default branch) | Pinned parsers and Go scanners, a policy check with dated exceptions, full baseline and PR delta, evidence upload |
@@ -93,8 +93,8 @@ gated once, then one fast-forward push.
 - `main` has a ruleset: no deletion, no force push, no bypass. The retired branch name `prod-hardening` is blocked from
   being re-created. `staging` has its own ruleset.
 - Admin-only changes (settings, rulesets, secrets, collaborators, the Cloudflare GitHub app) are made signed in as the
-  organization admin account. The Android signing keystore and its passwords are repository secrets; they are used only
-  by `android-release.yml`.
+  organization admin account. The Android signing keystore and its passwords belong in the environment `android-signing`;
+  they are used only by `android-release.yml`.
 
 ## 10.7 When a gate fails
 
