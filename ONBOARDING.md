@@ -59,10 +59,10 @@ manager / encrypted backup, along with these four values:
 | keystore password | `ANDROID_KEYSTORE_PASSWORD` |
 | key alias (`mandalika`) | `ANDROID_KEY_ALIAS` |
 | key password | `ANDROID_KEY_PASSWORD` |
-| the `.jks` file itself, base64-encoded | GitHub secret `ANDROID_KEYSTORE_BASE64` |
+| the `.jks` file itself, base64-encoded | `ANDROID_KEYSTORE_BASE64` |
 
 Good news: the APK is normally built in **GitHub Actions**, which already holds
-these as repository secrets. So day-to-day APK builds keep working on a new laptop
+these as secrets of the environment `android-signing`. So day-to-day APK builds keep working on a new laptop
 without the local file. You still want the backup — GitHub secrets are
 write-only, you cannot read them back out.
 

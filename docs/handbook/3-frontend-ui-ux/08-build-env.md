@@ -93,7 +93,7 @@ Expected results:
 
 ### Android app
 
-Never build a release APK on a laptop. The release APK is built by GitHub Actions (`android-release.yml`), signed with the project keystore that only the repository secrets hold. Inputs: `api_url`, `app_env`, `backoffice_url` (staging only) and `release_type`. The workflow refuses an `app_env` that does not match the `api_url`, refuses a production app from the `staging` branch, and verifies the package id, label, bundled config and signature. Chapter 13, section 13.5 has the steps.
+Never build a release APK on a laptop. The release APK is built by GitHub Actions (`android-release.yml`), signed with the project keystore from the GitHub environment `android-signing`. Inputs: `api_url`, `app_env`, `backoffice_url` (staging only) and `release_type`. The workflow refuses an `app_env` that does not match the `api_url`, refuses a production app from the `staging` branch, and verifies the package id, label, bundled config and signature. Chapter 13, section 13.5 has the steps.
 
 ## 8.5 Where the environment is set outside the repository
 

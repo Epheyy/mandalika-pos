@@ -114,6 +114,17 @@ jobs:
           VITE_APP_ENV: ${{ inputs.app_env }}
         run: corepack pnpm --filter @mandalika/pos exec cap sync android
 
+      - name: The signing key is complete
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::the secret $name is empty (GitHub environment android-signing)"; exit 1; }
+          done
+
       - name: Decode keystore
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$GITHUB_WORKSPACE/apps/pos/android/mandalika-release.jks"
@@ -151,10 +162,16 @@ jobs:
           case "$CFG_UPD" in "$API_URL"/*) ;; *) echo "::error::bundled OTA address does not start with the api_url"; exit 1 ;; esac
 
       - name: Verify signature
+        env:
+          # Public fingerprint of the project's signing key. A tablet installs an update only over an app with the same one.
+          EXPECTED_CERT: b045cb4d1f43e569842b8087e0fe42b03ac305b68ac2843586843d48e41413cf
         run: |
           APK=apps/pos/android/app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/36.0.0)
-          "$BT/apksigner" verify --print-certs "$APK"
+          CERTS=$("$BT/apksigner" verify --print-certs "$APK")
+          echo "$CERTS"
+          [ "$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$CERTS")" = "$EXPECTED_CERT" ] ||
+            { echo "::error::this app is not signed with the project's key, tablets would refuse the update"; exit 1; }
 
       - name: Release manifest
         id: manifest

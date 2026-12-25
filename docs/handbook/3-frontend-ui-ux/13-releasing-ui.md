@@ -110,7 +110,7 @@ When in doubt, ask the SA. If an OTA must carry a journal-adjacent change, the s
 
 ## 13.5 Procedure: build and install an APK
 
-Never build the release APK on a laptop. It is built by GitHub Actions and signed with the project keystore held in repository secrets. The keystore is irreplaceable: if it is lost, installed apps cannot be updated. Never create a new keystore.
+Never build the release APK on a laptop. It is built by GitHub Actions and signed with the project keystore from the GitHub environment `android-signing`. The keystore is irreplaceable: if it is lost, installed apps cannot be updated. Never create a new keystore.
 
 1. Bump `versionCode` (and `versionName` if the SA asks) in `apps/pos/android/app/build.gradle`. Use a number that has never been used. One OTA bundle targets one `versionCode`, so reusing a code would let a bundle reach the wrong native layer.
 2. Commit, merge through the normal route, and push. The workflow builds from `origin`.
