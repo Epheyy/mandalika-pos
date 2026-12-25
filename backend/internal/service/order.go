@@ -87,6 +87,10 @@ type OrderItem struct {
 	// BXGY/bundle reward line the server honoured. Both gate order_items.reward_promotion_id.
 	spinPrize     bool
 	rewardPromoOK bool
+
+	// soldAsGift, server-internal: a rebuilt line that was a gift in the original sale. It only
+	// keeps the line out of the promotions that count units.
+	soldAsGift bool
 }
 
 // setBundleInfo is what the server resolved for a bundle piece (persisted to order_items).
@@ -532,7 +536,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 
 	items := make([]LineItem, len(in.Items))
 	for i, it := range in.Items {
-		items[i] = LineItem{ProductID: it.ProductID, VariantSize: it.VariantSize, Price: it.Price, Quantity: it.Quantity, Subtotal: it.Subtotal, InBundle: it.BundleGroup > 0}
+		items[i] = LineItem{ProductID: it.ProductID, VariantSize: it.VariantSize, Price: it.Price, Quantity: it.Quantity, Subtotal: it.Subtotal, InBundle: it.BundleGroup > 0, IsReward: it.IsReward || it.soldAsGift}
 	}
 	pricingIn := PricingInput{
 		Items: items, ManualDiscount: in.ManualValue, ManualKind: in.ManualKind,

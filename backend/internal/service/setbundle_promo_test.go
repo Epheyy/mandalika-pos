@@ -59,6 +59,34 @@ func TestPromoEligibleLinesSkipsBundlePieces(t *testing.T) {
 	}
 }
 
+func TestPromoEligibleLinesSkipsGiftLines(t *testing.T) {
+	paid := LineItem{ProductID: "A", VariantSize: "50ml", Price: 100000, Quantity: 2, Subtotal: 200000}
+	gift := LineItem{ProductID: "A", VariantSize: "50ml", Price: 50000, Quantity: 1, Subtotal: 50000, IsReward: true}
+	items := []LineItem{paid, gift}
+	bogo := &PromoSpec{Kind: DiscountPercentage, IsBOGO: true}
+	bxgy := &PromoSpec{Kind: DiscountBuyXGetY, BXGY: &BXGYConfig{BuyQuantity: 2, GetQuantity: 1}}
+	for name, p := range map[string]*PromoSpec{"BOGO": bogo, "BXGY same set": bxgy} {
+		if got := promoEligibleLines(p, items); !reflect.DeepEqual(got, []int{0}) {
+			t.Errorf("%s with a gift: %v", name, got)
+		}
+		if got := promoEligibleLines(p, items[:1]); got != nil {
+			t.Errorf("%s without gift or bundle must stay nil, got %v", name, got)
+		}
+	}
+	limited := &PromoSpec{Kind: DiscountPercentage, Value: 10, ApplicableProductIDs: []string{"A"}}
+	if got := promoEligibleLines(limited, items); !reflect.DeepEqual(got, []int{0, 1}) {
+		t.Errorf("a limited percentage keeps the gift line: %v", got)
+	}
+}
+
+func TestSizeKey(t *testing.T) {
+	for in, want := range map[string]string{"A::50ml": "A|50ml", "A|50ml": "A|50ml", "A|x::y": "A|x::y", "A": "A", "A::x::y": "A|x::y"} {
+		if got := sizeKey(in); got != want {
+			t.Errorf("sizeKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestRefundGroupsSetBundles(t *testing.T) {
 	mk := func(g int) OrderItem {
 		return OrderItem{ProductID: "A", Quantity: 1, BundleGroup: g, BundleRole: "large"}

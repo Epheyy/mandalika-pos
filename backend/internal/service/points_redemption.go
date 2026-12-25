@@ -16,6 +16,9 @@ func RedeemPoints(requested, available int, rate, total float64) (points int, am
 		return 0, 0
 	}
 	value := math.Round(float64(p) * rate)
+	if value <= 0 {
+		return 0, 0 // points worth less than Rp1 stay with the customer
+	}
 	if value >= total {
 		return min(p, int(math.Ceil(total/rate-pointsCoverEpsilon))), total
 	}

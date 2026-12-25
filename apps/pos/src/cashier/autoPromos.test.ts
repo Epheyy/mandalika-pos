@@ -68,6 +68,14 @@ describe('reconcileAutoPromos', () => {
     expect(ids(run(s, [promo('auto')], { dismissedPromotionIds: ['auto'] }))).toEqual([])
   })
 
+  it('buy one get one still applies next to a separate gift', () => {
+    const gift = bxgy('gift', ['G'])
+    const promotions = [promo('bogo', { type: 'bogo', value: 0 }), { ...gift, bxgyConfig: { ...gift.bxgyConfig!, buyQuantity: 2 } }]
+    const r = run(stateWith([line('A', 100000, 2)]), promotions)
+    expect([...ids(r)].sort()).toEqual(['bogo', 'gift'])
+    expect(total(r.next)).toBe(100000)
+  })
+
   it('is idempotent: reconciling its own output changes nothing', () => {
     const promotions = [promo('p10'), bundle('bun'), bxgy('gift', ['G'])]
     const s = stateWith([line('A', 100000, 2), line('B', 50000)])

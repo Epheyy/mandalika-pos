@@ -7,7 +7,7 @@ type Case = { name: string; requested: number; available: number; rate: number; 
 const golden: Case[] = JSON.parse(readFileSync(new URL('../../../../backend/internal/service/testdata/points_redemption_golden.json', import.meta.url), 'utf8'))
 
 describe('points redemption golden vectors (shared with Go RedeemPoints)', () => {
-  it('pins the case count', () => expect(golden).toHaveLength(17))
+  it('pins the case count', () => expect(golden).toHaveLength(19))
   it.each(golden)('$name', ({ requested, available, rate, total, expected }) => {
     expect(redeemPoints(requested, available, rate, total)).toEqual(expected)
   })

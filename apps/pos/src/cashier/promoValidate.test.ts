@@ -169,6 +169,11 @@ describe('decideApplyCode — linked codes', () => {
     expect(result.code.promotion?.applicableProductIds).toEqual(['atm'])
   })
 
+  it('linked code carries the promotion size limit', () => {
+    const result = decideApplyCode('ATM100', [linkedCode], baseCtx, [{ ...linkedPromo, applicableVariantKeys: ['a::50 ml'] }])
+    expect(result.ok && result.code.promotion?.applicableVariantKeys).toEqual(['a::50 ml'])
+  })
+
   it('linked code is rejected when the underlying promotion is expired', () => {
     const expiredPromo: components['schemas']['Promotion'] = {
       ...linkedPromo,

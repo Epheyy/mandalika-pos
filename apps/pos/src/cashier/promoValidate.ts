@@ -124,6 +124,7 @@ export interface LinkedPromotionInfo {
   type: string
   value: number
   applicableProductIds?: string[] | null
+  applicableVariantKeys?: string[] | null
   isBOGO: boolean
   /** Promotion version at selection time (A10); absent when the cached promotion predates it. */
   version?: number
@@ -190,6 +191,7 @@ export function decideApplyCode(
           type: promo.type,
           value: promo.value,
           applicableProductIds: promo.applicableProductIds,
+          applicableVariantKeys: promo.applicableVariantKeys,
           isBOGO: promo.type === 'bogo',
           ...(promo.version === undefined ? {} : { version: promo.version }),
           bxgyConfig: promo.bxgyConfig ?? null,

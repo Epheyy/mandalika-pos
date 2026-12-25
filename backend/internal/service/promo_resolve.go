@@ -111,7 +111,7 @@ func parseBundleDiscountConfig(raw []byte) (*BundleDiscountConfig, error) {
 func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID string, ec PromoEvalContext) (spec PromoSpec, combinable, codeOnly bool, vio []PromoViolation, found bool, err error) {
 	var kind string
 	var value float64
-	var ids []string
+	var ids, variantKeys []string
 	var row PromoRow
 	var bxgyRaw []byte
 	var tieredRaw []byte
@@ -119,13 +119,14 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 	e := tx.QueryRow(ctx,
 		`SELECT type, value,
 		   COALESCE(applicable_product_ids,'[]'::jsonb),
+		   COALESCE(applicable_variant_keys,'[]'::jsonb),
 		   start_date, end_date, min_purchase,
 		   COALESCE(active_from_hour,''), COALESCE(active_to_hour,''),
 		   COALESCE(active_days,'[]'::jsonb), COALESCE(outlet_ids,'[]'::jsonb),
 		   COALESCE(combinable,false), COALESCE(code_only,false), bxgy_config, tiered_config,
 		   bundle_config, bundle_discount_config, spin_wheel_config
 		   FROM promotions WHERE id=$1 AND is_active=true`, promoID).
-		Scan(&kind, &value, &ids, &row.StartDate, &row.EndDate, &row.MinPurchase,
+		Scan(&kind, &value, &ids, &variantKeys, &row.StartDate, &row.EndDate, &row.MinPurchase,
 			&row.ActiveFromHour, &row.ActiveToHour, &row.ActiveDays, &row.OutletIDs,
 			&row.Combinable, &codeOnly, &bxgyRaw, &tieredRaw, &bundleRaw, &bundleDiscRaw, &spinRaw)
 	if errors.Is(e, pgx.ErrNoRows) {
@@ -134,7 +135,7 @@ func (s *OrderService) loadPromoSpec(ctx context.Context, tx pgx.Tx, promoID str
 	if e != nil {
 		return PromoSpec{}, false, false, nil, false, fmt.Errorf("load promotion: %w", e)
 	}
-	spec = PromoSpec{Kind: DiscountKind(kind), Value: value, ApplicableProductIDs: ids, IsBOGO: kind == "bogo", ID: promoID}
+	spec = PromoSpec{Kind: DiscountKind(kind), Value: value, ApplicableProductIDs: ids, ApplicableVariantKeys: variantKeys, IsBOGO: kind == "bogo", ID: promoID}
 	if spec.Kind == DiscountBuyXGetY {
 		cfg, perr := parseBXGYConfig(bxgyRaw)
 		if perr != nil {

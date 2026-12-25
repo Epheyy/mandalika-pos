@@ -322,7 +322,7 @@ func replacementFromOriginal(ctx context.Context, tx pgx.Tx, outletID, orderID s
 
 	rows, err := tx.Query(ctx,
 		`SELECT product_id::text, product_name, variant_size, price, quantity, subtotal, is_bundle, bundle_group IS NOT NULL,
-		        COALESCE(refund_group, '')
+		        COALESCE(refund_group, ''), (reward_promotion_id IS NOT NULL OR price = 0)
 		   FROM order_items WHERE order_id=$1 ORDER BY line_no NULLS LAST, id`, orderID)
 	if err != nil {
 		return in, err
@@ -333,7 +333,7 @@ func replacementFromOriginal(ctx context.Context, tx pgx.Tx, outletID, orderID s
 		var it OrderItem
 		var inSet bool
 		var group string
-		if err := rows.Scan(&it.ProductID, &it.ProductName, &it.VariantSize, &it.Price, &it.Quantity, &it.Subtotal, &it.IsBundle, &inSet, &group); err != nil {
+		if err := rows.Scan(&it.ProductID, &it.ProductName, &it.VariantSize, &it.Price, &it.Quantity, &it.Subtotal, &it.IsBundle, &inSet, &group, &it.soldAsGift); err != nil {
 			return in, err
 		}
 		if inSet {
