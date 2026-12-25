@@ -5,6 +5,7 @@
 | Rev. | Date | Change | By |
 |---|---|---|---|
 | 00 | 2026-12-21 | First issue. Written from `main` `517044e9` and the dated entries of `HANDOFF.md`. | System Analyst, IT Dev |
+| 01 | 2026-12-25 | Dependency check also runs weekly. | IT Dev |
 
 How this part is kept current: when a release changes the architecture, the environments, the release procedure, the
 CI gates or the known limits, update the matching chapter in the same sitting, raise the revision number, and add a

@@ -18,8 +18,8 @@ goes straight to `main`, QA verifies on staging after `main` is merged back into
   `scripts/lib/require-green-ci.sh`. It refuses unless the tree is clean, HEAD is pushed, and the latest push
   runs of **four** workflows are green on that exact commit: `quality.yml`, `backend.yml`, `postgres.yml`,
   `browser.yml`. There is no bypass flag.
-- A fifth gate, `dependency-security.yml`, runs on pushes to `main`, `staging` and `gate/**`, on pull requests
-  and when called, but is **not** part of that release check.
+- A fifth gate, `dependency-security.yml`, runs on pushes to `main`, `staging` and `gate/**`, on pull requests,
+  when called and once a week on `main`, but is **not** part of that release check.
   Past release notes say "five gates green". Check the dependency gate yourself before you sign off.
 - The staging backend tag must start with `stg-`; production tags must not.
 - The deploy creates a revision with 0 percent traffic. The new revision already runs migrations on the shared

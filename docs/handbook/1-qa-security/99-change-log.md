@@ -5,6 +5,7 @@
 | Rev. | Date | Change | By |
 |---|---|---|---|
 | 00 | 2026-12-21 | First issue. Written against `main` `517044e9`. | System Analyst, IT Dev |
+| 01 | 2026-12-25 | Dependency check also runs weekly. | IT Dev |
 
 ## Related documents
 
