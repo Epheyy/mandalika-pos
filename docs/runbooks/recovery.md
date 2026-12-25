@@ -26,6 +26,7 @@ done
 ```bash
 export PATH="/c/Program Files/PostgreSQL/18/bin:$PATH"
 gcloud storage ls -l "gs://mandalika-pos-backup-daily/**" --project mandalika-pos
+mkdir -p ~/recovery
 gcloud storage cp "gs://mandalika-pos-backup-daily/<name>" ~/recovery/ --project mandalika-pos
 ops/backup/restore.sh --check <key file> ~/recovery/<name>
 ```
@@ -49,11 +50,13 @@ unset TARGET_DATABASE_URL
 
 The restore may stop once and print `ALTER DEFAULT PRIVILEGES` lines: run them on the new database and start it again.
 Without the counter step, order numbers, document numbers and tablet codes of the lost days would be given out a second
-time. It adds one placeholder tablet with a high code to the list in Pengaturan > Tablet POS; leave it there.
+time. It moves order numbers up by 1,000,000, and document and transfer numbers by 10,000: enough unless more than that
+were given out since the copy. It adds one placeholder tablet with a high code to the list in Pengaturan > Tablet POS;
+leave it there.
 **Do all of this before step 7:** a running server reads the newest version of the secret whenever an instance
 starts.
 
-**7. Put the new address into the same secret.** The backup job follows by itself. Note the version number it prints.
+**7. Put the new address into the same secret.** The backup job follows by itself.
 
 ```bash
 read -rs U; printf '%s' "$U" | gcloud secrets versions add DATABASE_URL_SUPABASE --data-file=- --project mandalika-pos; unset U
@@ -67,7 +70,7 @@ gcloud run services describe mandalika-pos --region asia-southeast2 --project ma
   --format 'value(status.latestCreatedRevisionName,status.traffic)'
 T=recovery-1
 gcloud run services update mandalika-pos --region asia-southeast2 --project mandalika-pos --no-traffic --tag $T \
-  --update-labels deploy-tag=$T --update-secrets DATABASE_URL=DATABASE_URL_SUPABASE:<version number> \
+  --update-labels deploy-tag=$T --update-secrets DATABASE_URL=DATABASE_URL_SUPABASE:latest \
   --update-env-vars ERP_RELAY_ENABLED=false
 ```
 

@@ -2,7 +2,8 @@
 """A small stand-in for the two Google addresses that upload.py uses, on 127.0.0.1, for backup.test.sh.
 
 Usage: fake_gcs.py <port> <folder>. Objects are stored as <folder>/objects/<bucket>/<name>. The file <folder>/mode
-changes how an upload ends: "503", "cut" (the line drops), "other-md5" or anything else for a normal answer.
+changes how an upload ends: "503", "503-monthly" (only the monthly bucket),
+"cut" (the line drops), "other-md5" or anything else for a normal answer.
 """
 import base64
 import hashlib
@@ -44,7 +45,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = self.rfile.read(length)
         if self.headers.get("Authorization") != "Bearer " + TOKEN:
             return self.answer(401, b"<Error><Code>AuthenticationRequired</Code></Error>")
-        if mode == "503":
+        if mode == "503" or (mode == "503-monthly" and self.path.startswith("/monthly/")):
             return self.answer(503, b"<Error><Code>SlowDown</Code></Error>")
         md5 = base64.b64encode(hashlib.md5(data).digest()).decode()
         if self.headers.get("Content-MD5") != md5:

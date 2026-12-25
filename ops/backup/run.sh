@@ -39,8 +39,13 @@ bash "$ROOT/scripts/db-backup.sh" "$WORK/dump" | sed '/\.dump$/d'
 DUMP="$(find "$WORK/dump" -maxdepth 1 -type f -name 'mandalika_*.dump')"
 [ -f "$DUMP" ] || fail "there is no dump file"
 age -R "$WORK/recipients" -o "$DUMP.age" "$DUMP" || fail "the file could not be encrypted"
+# How much the run read from the database, as SQL text: it counts as outgoing traffic there.
+echo "data read for ${DUMP##*/}.age: $(pg_restore -f - "$DUMP" | wc -c | tr -d ' ') bytes"
 rm "$DUMP" # /tmp is memory on Cloud Run
 
+# The full number of the file, to compare before a restore. Logged before the upload: a run that fails on the second
+# bucket has still stored the first copy.
+echo "sha256 $(file_sha256 "$DUMP.age")  ${DUMP##*/}.age"
 store() { "${PYTHON:-python3}" "$HERE/upload.py" "$DUMP.age" "$1" || fail "the file was not stored"; }
 store "$DAILY_BUCKET"
 WHERE="daily"
@@ -49,6 +54,4 @@ if [ "$((10#$DAY))" -le 3 ] || [ "${BACKUP_MONTHLY:-}" = always ]; then
   store "$MONTHLY_BUCKET"
   WHERE="daily and monthly"
 fi
-# The full number of the stored file, to compare before a restore.
-echo "sha256 $(file_sha256 "$DUMP.age")  ${DUMP##*/}.age"
 echo "backup stored: ${DUMP##*/}.age, $(wc -c <"$DUMP.age" | tr -d ' ') bytes, $WHERE"

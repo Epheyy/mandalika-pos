@@ -23,7 +23,7 @@ unchanged() { text_of restored "$WORK/now.txt"; cmp -s "$WORK/restored.txt" "$WO
 after restored
 check "without --apply it works" worked
 check "without --apply it says that nothing was changed" said "Nothing was changed"
-check "without --apply it shows the old and the new order number" said "order_no_seq.*1235.*11234"
+check "without --apply it shows the old and the new order number" said "order_no_seq.*1235.*1001234"
 check "without --apply the whole content is as before, counters included" unchanged
 
 high() { sql "$1" "$2"; }
@@ -36,7 +36,7 @@ higher_than_the_lost_one() { # <database> : every counter is past what a databas
 after restored --apply
 check "with --apply it works" worked
 check "stock and content counters of every outlet move past any earlier value" higher_than_the_lost_one restored
-check "the three number counters move up by 10000" is "$(sql restored "SELECT nextval('order_no_seq') || ' ' || nextval('transfer_no_seq') || ' ' || nextval('ingredient_transfer_no_seq')")" "11234 10055 10066"
+check "order numbers move up by 1000000, transfer numbers by 10000 and stay within five digits" is "$(sql restored "SELECT nextval('order_no_seq') || ' ' || nextval('transfer_no_seq') || ' ' || nextval('ingredient_transfer_no_seq')")" "1001234 10055 10066"
 check "a document counter that the backup has moves up by 10000" is "$(sql restored "SELECT next_seq FROM doc_sequences WHERE kind = 'SJ' AND year = $year")" 10500
 check "an older year stays as it was" is "$(sql restored "SELECT next_seq FROM doc_sequences WHERE kind = 'PB' AND year = 2020")" 3
 for kind in $KINDS; do

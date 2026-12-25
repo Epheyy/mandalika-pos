@@ -102,5 +102,35 @@ dry --lock-monthly
 check "--lock-monthly without --apply does not end as done" [ "$RC" -ne 0 ]
 check "--lock-monthly without --apply only reads" only_reads
 
+# --apply must not reach the set-up unless both release gates pass. The real gates ask GitHub, so this runs a copy of
+# setup.sh with stand-ins for them, for the image folder and for Python.
+FAKE="$WORK/repo"
+mkdir -p "$FAKE/ops/backup" "$FAKE/scripts/lib"
+cp "$ROOT/ops/backup/setup.sh" "$FAKE/ops/backup/"
+cat >"$FAKE/scripts/lib/require-green-ci.sh" <<'GATE_END'
+REQUIRED_CI_WORKFLOWS="quality.yml"
+RELEASE_SHA="abc"
+require_green_ci() { echo "gates $REQUIRED_CI_WORKFLOWS" >>"$STUB_GATES"; [ "$GATE_CI" = ok ]; }
+require_sha_on_target() { echo "target $1 $2" >>"$STUB_GATES"; [ "$GATE_TARGET" = ok ]; }
+GATE_END
+: >"$FAKE/ops/backup/context.sh"
+printf '#!/usr/bin/env bash\necho "setup $*" >>"$STUB_GATES"\n' >"$WORK/bin/fake-python"
+chmod +x "$WORK/bin/fake-python"
+export STUB_GATES="$WORK/gates"
+apply() { # <result of the checks> <result of the branch gate>
+  : >"$STUB_GATES"
+  OUT="$(GATE_CI="$1" GATE_TARGET="$2" PYTHON="$WORK/bin/fake-python" bash "$FAKE/ops/backup/setup.sh" --apply --alert-email alerts@example.com 2>&1)"
+  RC=$?
+  OUT="$OUT"$'\n'"$(cat "$STUB_GATES")"
+}
+apply ok ok
+check "--apply asks for green checks, backup.yml included" said "^gates quality.yml backup.yml$"
+check "--apply asks for a commit of the production branch" said "^target abc production$"
+check "--apply starts the set-up with that commit" said "^setup ops/backup/setup.py .*--commit abc$"
+apply no ok
+check "--apply stops when the checks did not pass" eval '[ "$RC" -ne 0 ] && ! said "^setup "'
+apply ok no
+check "--apply stops for a commit that is not on the production branch" eval '[ "$RC" -ne 0 ] && ! said "^setup "'
+
 [ "$FAILS" -eq 0 ] || { echo "$FAILS failure(s)"; exit 1; }
 echo "all passed"

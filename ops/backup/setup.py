@@ -54,6 +54,26 @@ def policies(channel):
             for key, (title, kind, condition) in wanted.items()}
 
 
+def alert_fits(found, wanted):
+    """Whether an alert has the wanted conditions. Google adds fields of its own and may leave out a zero value."""
+    conditions = found.get("conditions", [])
+    if len(conditions) != len(wanted["conditions"]):
+        return False
+    for condition, want in zip(conditions, wanted["conditions"]):
+        for kind, fields in want.items():
+            if kind == "displayName":
+                continue
+            there = condition.get(kind)
+            if there is None:
+                return False
+            for name, value in fields.items():
+                if name == "disableMetricValidation":  # an instruction to Google, not a part of the condition
+                    continue
+                if there.get(name, value if value in (0, "0s") else None) != value:
+                    return False
+    return True
+
+
 class Setup:
     def __init__(self, apply, folder):
         self.apply = apply
@@ -201,14 +221,20 @@ class Setup:
         have = {p.get("userLabels", {}).get("mandalika"): p
                 for p in self.listing("monitoring", "monitoring", "policies", "list")}
         for key, policy in policies(channel).items():
-            if key not in have:
+            found = have.get(key)
+            if found is None:
                 self.change("monitoring", "policies", "create",
                             "--policy-from-file=" + self.file(key + ".json", policy))
-            elif channel in have[key].get("notificationChannels", []) and have[key].get("enabled", True):
-                self.ok("alert " + key)
-            else:
+            elif channel not in found.get("notificationChannels", []) or not found.get("enabled", True):
                 self.not_right(f"the alert {key} is switched off or writes to another address; correct it in the "
                                "console, or delete it and run this again")
+            elif alert_fits(found, policy):
+                self.ok("alert " + key)
+            else:
+                # The file replaces the whole alert, so the addresses it already writes to go into it.
+                kept = {**policy, "enabled": True, "notificationChannels": found["notificationChannels"]}
+                self.change("monitoring", "policies", "update", found["name"],
+                            "--policy-from-file=" + self.file(key + ".json", kept))
 
     def job(self, source, commit):
         found = next((j for j in self.listing("run", "run", "jobs", "list", f"--region={REGION}")

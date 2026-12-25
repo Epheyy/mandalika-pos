@@ -102,7 +102,8 @@ Python on PATH (`PYTHON=<program>` names another one).
 3. Do it: `ops/backup/setup.sh --apply --alert-email <address>`. It deploys only a clean commit of `main` whose checks
    passed, `backup.yml` included. Compare the last characters of the two keys that it prints with your two files.
 4. The alert "no good run for 26 hours" must now send an e-mail, because there is no run yet. If it does not, or if Google
-   refuses its query, change `26h` to `25h` in `ops/backup/setup.py` and tell the System Analyst.
+   refuses its query, change `26h` to `25h` in `ops/backup/setup.py`, release that to `main`, run step 3 again (it updates
+   the alert) and tell the System Analyst.
 5. First run, with a monthly copy too:
    `gcloud run jobs execute mandalika-backup --region=asia-southeast2 --project=mandalika-pos --update-env-vars=BACKUP_MONTHLY=always --wait`
 6. `python ops/backup/check.py` ends with `OK`. The alert of step 4 closes.
@@ -125,7 +126,11 @@ Note down the name and the `sha256` line of this month's monthly copy (next sect
 Cloud. Google keeps the job's log for 30 days only, unless that was changed: an older copy without such a note cannot be
 compared before a restore.
 
-Also look at the usage page of Supabase: the daily copy reads all data, which counts as outgoing traffic of the plan.
+Also look at how much data a run reads: all of it counts as outgoing traffic of Supabase (the free plan has 5 GB a
+month for all projects of the organization). Each run logs a line `data read for <name>: <bytes> bytes`; the command
+under "Compare the number before a restore" shows it. Above 50 MB (about 1.5 GB a month), tell the owner, who decides
+between a paid plan and a rarer copy. Look at the usage page of Supabase too: it shows the total with the server's own
+traffic.
 
 ## Compare the number before a restore
 
@@ -139,9 +144,6 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 `restore.sh` prints the same line for the file that you have (before it opens it). The 64 characters must be the same in
 both. If they differ, do not restore that file. For a copy older than the log, compare with the note of the monthly check.
 
-There is no signature with a key in Google Cloud: only the project owner and the job can put files into the buckets, and
-whoever controls the project has the live database anyway.
-
 ## Opening and restoring a copy
 
 Needs age and the PostgreSQL programs (17.6 or newer) on PATH, in Git Bash. Use a private folder outside the repository.
@@ -149,6 +151,7 @@ Needs age and the PostgreSQL programs (17.6 or newer) on PATH, in Git Bash. Use 
 ```bash
 export PATH="/c/Program Files/PostgreSQL/18/bin:$PATH"
 gcloud storage ls -l "gs://mandalika-pos-backup-daily/**" --project mandalika-pos
+mkdir -p ~/restore-trial
 gcloud storage cp "gs://mandalika-pos-backup-daily/<name>" ~/restore-trial/ --project mandalika-pos
 ops/backup/restore.sh --check /e/mandalika-backup-primary.key ~/restore-trial/<name>
 ```
@@ -175,7 +178,8 @@ while the script runs.
 
 Causes that need a change:
 
-- The password or address in `DATABASE_URL_SUPABASE` is wrong: add a correct version of the secret.
+- The password or address in `DATABASE_URL_SUPABASE` is wrong: add a correct version of the secret. The server reads it
+  only when an instance starts, so give the server a new revision too.
 - The database server is newer than PostgreSQL 18: update the image in `ops/backup/Dockerfile`.
 - The run ran out of memory: the dump and the encrypted file live in memory. Raise `--memory` in `ops/backup/setup.py`
   (and the same value in its `job_fits`) and apply again.
@@ -197,6 +201,7 @@ for 0.1 GiB per copy. Prices and free amounts can change.
 | Schedule | 3 schedules per billing account are free; this is one more than that | 0.10 |
 | Image storage | about 0.2 GiB x 0.10 (estimate) | 0.02 |
 | Job | 30 runs x 5 minutes = 9,000 vCPU-seconds and 18,000 GiB-seconds, inside the free amount | 0 |
+| Supabase outgoing traffic | 31 runs x the data read in one run, out of 5 GB a month. At about 160 MB a run the backup alone uses all of it; the server's traffic comes on top | 0 inside the free plan |
 | **Total** | | **about 0.21 (about Rp 4,000)** |
 
 At 1 GiB per copy the total is about USD 1.00 (Rp 18,000). Google has announced a charge for alerts from 1 September 2027,

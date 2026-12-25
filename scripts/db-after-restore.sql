@@ -1,5 +1,5 @@
--- Moves every counter of a restored database past any number that the lost database can have given out, so that no
--- number is used twice. Run by db-after-restore.sh inside one transaction. Safe to run again: it only moves up.
+-- Moves every counter of a restored database past the numbers that the lost database gave out since the copy, so that
+-- no number is used twice. Run by db-after-restore.sh inside one transaction. Safe to run again: it only moves up.
 SET LOCAL lock_timeout = '10s';
 
 -- Tablets compare these two counters with the value they saw last. The time in seconds is above any earlier value: no
@@ -18,10 +18,12 @@ SELECT kind, extract(year FROM now() AT TIME ZONE 'UTC')::int, 10000
   FROM unnest(ARRAY['SJ','TT','ISJ','ITT','ADJ','PB','SMK','RT']) AS kind
 ON CONFLICT (kind, year) DO UPDATE SET next_seq = doc_sequences.next_seq + 10000;
 
--- Order and transfer numbers. Unlike setval, ALTER SEQUENCE is undone by a rollback.
+-- Order and transfer numbers. Unlike setval, ALTER SEQUENCE is undone by a rollback. The oldest copy is 24 months old,
+-- so order numbers move by more than two years of sales (1,300 a day). The step of the transfer numbers stays small:
+-- they are written with five digits.
 DO $$ DECLARE s text; n bigint; BEGIN
   FOREACH s IN ARRAY ARRAY['order_no_seq','transfer_no_seq','ingredient_transfer_no_seq'] LOOP
-    EXECUTE format('SELECT last_value + 10000 FROM %I', s) INTO n;
+    EXECUTE format('SELECT last_value + %s FROM %I', CASE s WHEN 'order_no_seq' THEN 1000000 ELSE 10000 END, s) INTO n;
     EXECUTE format('ALTER SEQUENCE %I RESTART WITH %s', s, n);
   END LOOP;
 END $$;

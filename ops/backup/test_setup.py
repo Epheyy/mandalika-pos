@@ -85,7 +85,11 @@ class FakeCloud:
             case ["monitoring", "policies", "list"]:
                 return self.policies
             case ["monitoring", "policies", "create"]:
-                self.policies.append(json.loads(Path(flags["policy-from-file"]).read_text(encoding="utf-8")))
+                name = f"projects/p/alertPolicies/{len(self.policies) + 1}"
+                self.policies.append(stored_policy(name, flags["policy-from-file"]))
+            case ["monitoring", "policies", "update", name]:
+                at = [policy["name"] for policy in self.policies].index(name)
+                self.policies[at] = stored_policy(name, flags["policy-from-file"])
             case ["run", "jobs", "list"]:
                 return self.jobs
             case ["run", "jobs", "deploy", name]:
@@ -132,13 +136,25 @@ class FakeCloud:
             found["retentionPolicy"]["isLocked"] = True
 
 
+def stored_policy(name, path):
+    """A policy as Google gives it back: with names of its own, and without the values that are zero."""
+    policy = json.loads(Path(path).read_text(encoding="utf-8"))
+    for number, condition in enumerate(policy["conditions"]):
+        condition["name"] = f"{name}/conditions/{number}"
+        for part in condition.values():
+            if isinstance(part, dict):
+                for key in [k for k, v in part.items() if v in (0, "0s")]:
+                    del part[key]
+    return {"name": name, "enabled": True, **policy}
+
+
 def job_from(name, flags):
     env = [{"name": k, "value": v} for k, v in (pair.split("=") for pair in flags["set-env-vars"].split(","))]
     variable, secret = flags["set-secrets"].split("=")
     env.append({"name": variable, "valueFrom": {"secretKeyRef": dict(zip(("name", "key"), secret.split(":")))}})
     container = {"env": env, "resources": {"limits": {"cpu": flags["cpu"], "memory": flags["memory"]}}}
     spec = {"serviceAccountName": flags["service-account"], "maxRetries": int(flags["max-retries"]),
-            "timeoutSeconds": "1200", "containers": [container]}
+            "timeoutSeconds": str(int(flags["task-timeout"].removesuffix("m")) * 60), "containers": [container]}
     return {"metadata": {"name": name, "labels": dict([flags["labels"].split("=")])},
             "spec": {"template": {"spec": {"taskCount": int(flags["tasks"]), "template": {"spec": spec}}}}}
 
@@ -193,6 +209,48 @@ class Apply(Base):
         self.assertEqual(code, 0, out)
         self.assertEqual(google.changes, [])
         self.assertNotIn("RUN gcloud", out)
+
+    def test_what_is_set_up(self):
+        self.run_setup(self.apply)
+        google = self.google
+        self.assertEqual({name: b["storageClass"] for name, b in google.buckets.items()},
+                         {cloud.DAILY: "NEARLINE", cloud.MONTHLY: "ARCHIVE"})
+        self.assertEqual((google.schedules[0]["timeZone"], google.schedules[0]["schedule"]),
+                         ("Asia/Jakarta", "30 2 * * *"))
+        self.assertEqual(google.jobs[0]["spec"]["template"]["spec"]["template"]["spec"]["timeoutSeconds"], "1200")
+        failed = google.policies[0]["conditions"][0]["conditionThreshold"]
+        self.assertIn('metric.labels.result="failed"', failed["filter"])
+        self.assertEqual(failed["comparison"], "COMPARISON_GT")
+        query = google.policies[1]["conditions"][0]["conditionPrometheusQueryLanguage"]["query"]
+        self.assertIn('result="succeeded"}[26h]', query)
+        self.assertTrue(query.endswith(" < 1"), query)
+
+    def test_a_changed_alert_is_updated_once(self):
+        self.run_setup(self.apply)
+        self.google.policies[1]["notificationChannels"].append("channels/added-by-hand")
+        with mock.patch.object(setup, "MISSING_QUERY", setup.MISSING_QUERY.replace("[26h]", "[25h]")):
+            self.google.changes.clear()
+            code, out = self.run_setup(["--alert-email", ADDRESS])
+            self.assertEqual((code, self.google.changes), (0, []), out)
+            self.assertIn("WOULD RUN gcloud monitoring policies update projects/p/alertPolicies/2", out)
+            code, out = self.run_setup(self.apply)
+            self.assertEqual(code, 0, out)
+            self.assertEqual([c[:4] for c in self.google.changes],
+                             [["monitoring", "policies", "update", "projects/p/alertPolicies/2"]])
+            found = self.google.policies[1]
+            self.assertIn("[25h]", found["conditions"][0]["conditionPrometheusQueryLanguage"]["query"])
+            self.assertEqual(found["notificationChannels"], ["channels/1", "channels/added-by-hand"])
+            self.google.changes.clear()
+            self.run_setup(self.apply)
+            self.assertEqual(self.google.changes, [])
+
+    def test_a_switched_off_alert_is_reported_and_left(self):
+        self.run_setup(self.apply)
+        self.google.policies[0]["enabled"] = False
+        self.google.changes.clear()
+        code, out = self.run_setup(self.apply)
+        self.assertEqual((code, self.google.changes), (1, []), out)
+        self.assertIn("NOT RIGHT: the alert backup-failed is switched off", out)
 
     def test_the_job_account_gets_two_kinds_of_rights_and_none_on_the_project(self):
         self.run_setup(self.apply)

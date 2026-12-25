@@ -71,6 +71,10 @@ full_sum() { "$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.ar
 SUM="$(full_sum "$GCS/objects/daily/$(stored_in daily)")"
 check "the log holds the full SHA-256 of the encrypted file" said "^sha256 $SUM  mandalika_.*\.dump\.age$"
 check "no password, token or row is printed" no_secrets
+age -d -i "$WORK/primary.key" "$GCS/objects/daily/$(stored_in daily)" >"$WORK/plain.dump"
+READ="$(pg_restore -f - "$WORK/plain.dump" | wc -c | tr -d ' ')"
+rm "$WORK/plain.dump"
+check "the log says how much data the run read from the database" said "^data read for mandalika_.*\.dump\.age: $READ bytes$"
 check "the work folder is gone after success" nothing_left
 NAME="$(stored_in daily)"
 COPY="$WORK/$NAME"
@@ -93,6 +97,11 @@ open_copy --check "$WORK/spare.key" "$COPY"
 check "restore.sh prints the same SHA-256 as the job" said "^sha256 $SUM  $NAME$"
 check "--check reads the whole copy without a database" said "^copy ok: [0-9]* tables, [0-9]* rows$"
 check "--check shows rows per table, not their content" eval 'said "public.customers" && no_secrets'
+
+mkdir "$WORK/other-sum"
+cp "$COPY" "$WORK/other-sum/${NAME%_*}_0000000000000000.dump.age"
+open_copy --check "$WORK/spare.key" "$WORK/other-sum/${NAME%_*}_0000000000000000.dump.age"
+check "--check refuses content that does not match the checksum in the name" refused_saying "REFUSED: the content does not match the checksum"
 
 sql postgres "CREATE DATABASE empty"
 into empty "$WORK/other.key" "$COPY"
@@ -157,6 +166,14 @@ for mode in 503 cut other-md5; do
   check "storage answers badly ($mode): it does not say that a backup is stored" eval '! said "backup stored"'
   check "storage answers badly ($mode): no token and no row is printed, the work folder is gone" eval 'no_secrets && nothing_left'
 done
+echo 503-monthly >"$GCS/mode"
+export BACKUP_MONTHLY=always
+job "$NOON"
+unset BACKUP_MONTHLY
+check "only the monthly upload fails: the run fails" refused_saying "BACKUP FAILED: the file was not stored"
+check "only the monthly upload fails: the daily copy stays" is "$(stored_in daily | wc -l | tr -d ' ') $(stored_in monthly | wc -l | tr -d ' ')" "1 0"
+check "only the monthly upload fails: the log holds the SHA-256 of the daily copy" said "^sha256 $(full_sum "$GCS/objects/daily/$(stored_in daily)")  "
+check "only the monthly upload fails: it does not say that a backup is stored" eval '! said "backup stored"'
 rm "$GCS/mode"
 
 printf 'first' >"$WORK/twice.dump.age"
