@@ -119,7 +119,8 @@ not a bug.
 
 Expected: the cart shows the discount and the correct total. After the sale the order shows the promotion
 breakdown. "Laporan" > "Hadiah Promo" and the order agree with the cart. A promotion outside its dates or
-for another outlet does not apply.
+for another outlet does not apply. A promotion limited to sizes ("Varian Spesifik") discounts only those sizes,
+and a fixed amount never exceeds what those lines cost.
 
 **QA-SALE-09: buy-X-get-Y, tiered and bundle promotions**
 
@@ -128,7 +129,9 @@ for another outlet does not apply.
 2. Sell the matching items.
 
 Expected: the tablet price equals the server price (they use the same rules; any difference is a bug).
-Stock drops for every unit including the free one. A bundle consumes the stock of its component variants.
+Stock drops for every unit including the free one. A bundle consumes the stock of its component variants. A gift line does not count as a bought unit for
+buy-one-get-one or for a buy-X-get-Y on the same products. Gift and bundle promotions use the outlet's own
+price where it has one.
 
 **QA-SALE-10: stacking and discount codes**
 
