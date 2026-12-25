@@ -1060,6 +1060,20 @@ func TestCustomerDeletePostgres(t *testing.T) {
 					t.Fatalf("void: %v", err)
 				}
 				usage(0, 0, "void of the second")
+
+				// A kept code made after the sale is not the one the sale used.
+				public := fmt.Sprintf("CD-PUBLIC-%d", seq.Add(1))
+				exec(`INSERT INTO discount_codes(code,type,value,is_active) VALUES($1,'fixed',10000,true)`, public)
+				early := stored(t, codeSale(t, "", public), 90000, public, "sale")
+				exec(`UPDATE orders SET applied_discount_code_rows=NULL WHERE id=$1`, early)
+				exec(`DELETE FROM discount_codes WHERE code=$1`, public)
+				third := newCustomer("Sold", phone(30))
+				exec(`INSERT INTO discount_codes(code,type,value,is_active,customer_id,usage_count) VALUES($1,'fixed',7000,true,$2,3)`, public, third)
+				del(third)
+				refund(t, early)
+				if usageOf(third) != 3 {
+					t.Errorf("a later code got the use back: %d", usageOf(third))
+				}
 			})
 
 			t.Run("customer_deleted_while_the_sale_waits", func(t *testing.T) {
