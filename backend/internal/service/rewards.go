@@ -31,16 +31,19 @@ type rewardCatalog struct {
 	found     bool
 }
 
-// loadRewardCatalog fetches the active product's name + variant price. A reward
+// loadRewardCatalog fetches the active product's name + variant price at this outlet (its own price,
+// else the general one, as the tablet's catalog shows it). A reward
 // line whose variant no longer exists (deleted/inactive) is treated as invalid.
-func loadRewardCatalog(ctx context.Context, tx pgx.Tx, productID, size string) (rewardCatalog, error) {
+func loadRewardCatalog(ctx context.Context, tx pgx.Tx, outletID, productID, size string) (rewardCatalog, error) {
 	var c rewardCatalog
 	e := tx.QueryRow(ctx, `
-		SELECT p.name, v.price
+		SELECT p.name, COALESCE(op.price, v.price)::float8
 		  FROM products p
 		  JOIN product_variants v ON v.product_id = p.id
+		  LEFT JOIN outlet_variant_price op
+		    ON op.outlet_id = $3 AND op.product_id = v.product_id AND op.variant_size = v.size
 		 WHERE p.id = $1 AND v.size = $2 AND p.is_active = true`,
-		productID, size).Scan(&c.name, &c.fullPrice)
+		productID, size, outletID).Scan(&c.name, &c.fullPrice)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return rewardCatalog{}, nil // unfulfillable, not a hard error
 	}
@@ -142,7 +145,7 @@ func (s *OrderService) resolveRewardLines(ctx context.Context, tx pgx.Tx, in *Cr
 			warns = append(warns, ViolationRewardInvalid)
 			continue
 		}
-		cat, err := loadRewardCatalog(ctx, tx, it.ProductID, it.VariantSize)
+		cat, err := loadRewardCatalog(ctx, tx, in.OutletID, it.ProductID, it.VariantSize)
 		if err != nil {
 			return nil, "", err
 		}
@@ -258,7 +261,7 @@ func (s *OrderService) resolveBundleLines(ctx context.Context, tx pgx.Tx, in *Cr
 			if !it.IsReward || it.RewardPromotionID != promoID {
 				continue
 			}
-			cat, err := loadRewardCatalog(ctx, tx, it.ProductID, it.VariantSize)
+			cat, err := loadRewardCatalog(ctx, tx, in.OutletID, it.ProductID, it.VariantSize)
 			if err != nil {
 				return nil, "", err
 			}

@@ -78,15 +78,30 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		exec(t, `INSERT INTO product_variants(product_id,size,price,stock,sku) VALUES($1,'M',$2,1000,$3)`, id, price, "SKU-"+id[len(id)-3:])
 		exec(t, `INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock) VALUES($1,$2,'M',1000)`, outlet, id)
 	}
+	// A second size of p1, and two products this outlet sells at its own price.
+	const p3, p4 = "00000000-0000-4000-8500-000000000003", "00000000-0000-4000-8500-000000000004"
+	exec(t, `INSERT INTO product_variants(product_id,size,price,stock,sku) VALUES($1,'L',150000,1000,'SKU-001L')`, p1)
+	exec(t, `INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock) VALUES($1,$2,'L',1000)`, outlet, p1)
+	for id, price := range map[string][2]float64{p3: {100000, 90000}, p4: {50000, 40000}} {
+		exec(t, `INSERT INTO products(id,name) VALUES($1::uuid,$1::text)`, id)
+		exec(t, `INSERT INTO product_variants(product_id,size,price,stock,sku) VALUES($1,'M',$2,1000,$3)`, id, price[0], "SKU-"+id[len(id)-3:])
+		exec(t, `INSERT INTO outlet_variant_stock(outlet_id,product_id,variant_size,stock) VALUES($1,$2,'M',1000)`, outlet, id)
+		exec(t, `INSERT INTO outlet_variant_price(outlet_id,product_id,variant_size,price) VALUES($1,$2,'M',$3)`, outlet, id, price[1])
+		prices[id] = price[1]
+	}
 	exec(t, `UPDATE loyalty_settings SET enabled=false`)
 	exec(t, `UPDATE app_settings SET tax_enabled=false,rounding_enabled=false`)
 
 	// A reward line carries the promotion's net price (Net) and is stamped with the promotion, as the POS does.
+	// A Gift line is only marked as a gift (isReward), also priced Net. Size defaults to "M" and Price to prices[ID].
 	type line struct {
 		ID     string
 		Qty    int
 		Reward bool
 		Net    float64
+		Size   string
+		Price  float64
+		Gift   bool
 	}
 	cases := []struct {
 		Name, PromoID, Type, Code, Scope, BXGY, Tiered, Bundle string
@@ -95,6 +110,8 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		Total, Discount                                        float64
 		Grants                                                 int
 		RewardNet                                              float64
+		VariantKeys                                            string
+		GrantFull                                              float64 // sum of the grants' full price; 0 = not checked
 	}{
 		{Name: "tiered", PromoID: "00000000-0000-4000-8500-000000000101", Type: "tiered", Code: "Raw-PL-tiered",
 			Tiered: `{"tiers":[{"minSubtotal":50000,"kind":"percentage","value":10}]}`,
@@ -117,14 +134,26 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		{Name: "bundle", PromoID: "00000000-0000-4000-8500-000000000108", Type: "bundle", Code: "Raw-PL-bundle",
 			Bundle: `{"slots":[{"productKeys":["` + p1 + `"],"quantity":1},{"productKeys":["` + p2 + `"],"quantity":1}],"bundlePrice":120000}`,
 			Cart:   []line{{ID: p1, Qty: 1}, {ID: p2, Qty: 1, Reward: true, Net: 20000}}, Total: 120000, Grants: 1, RewardNet: 20000},
+		// Listed sizes win over listed products.
+		{Name: "size_limited_percentage", PromoID: "00000000-0000-4000-8500-000000000109", Type: "percentage", Code: "Raw-PL-size", Value: 20,
+			Scope: `["` + p2 + `"]`, VariantKeys: `["` + p1 + `::M"]`,
+			Cart: []line{{ID: p1, Qty: 1}, {ID: p1, Qty: 1, Size: "L", Price: 150000}, {ID: p2, Qty: 1}}, Total: 280000, Discount: 20000},
+		{Name: "bogo_next_to_gift", PromoID: "00000000-0000-4000-8500-00000000010a", Type: "bogo", Code: "Raw-PL-bogo-gift",
+			Cart: []line{{ID: p2, Qty: 2}, {ID: p1, Qty: 1, Gift: true}}, Total: 50000, Discount: 50000},
+		{Name: "bxgy_outlet_price", PromoID: "00000000-0000-4000-8500-00000000010b", Type: "buy_x_get_y", Code: "Raw-PL-bxgy-outlet",
+			BXGY: `{"buyQuantity":1,"getQuantity":1,"buyProductIds":["` + p1 + `"],"getProductIds":["` + p4 + `"],"getDiscountKind":"percentage","getDiscountValue":50}`,
+			Cart: []line{{ID: p1, Qty: 1}, {ID: p4, Qty: 1, Reward: true, Net: 20000}}, Total: 120000, Grants: 1, RewardNet: 20000, GrantFull: 40000},
+		{Name: "bundle_outlet_price", PromoID: "00000000-0000-4000-8500-00000000010c", Type: "bundle", Code: "Raw-PL-bundle-outlet",
+			Bundle: `{"slots":[{"productKeys":["` + p3 + `"],"quantity":2}],"bundlePrice":150000}`,
+			Cart:   []line{{ID: p3, Qty: 1}, {ID: p3, Qty: 1, Reward: true, Net: 60000}}, Total: 150000, Grants: 1, RewardNet: 60000, GrantFull: 90000},
 	}
 	for _, c := range cases {
 		scope := c.Scope
 		if scope == "" {
 			scope = "[]"
 		}
-		exec(t, `INSERT INTO promotions(id,name,type,value,combinable,code_only,applicable_product_ids,bxgy_config,tiered_config,bundle_config)
-		      VALUES($1,$2,$3,$4,true,false,$5::jsonb,NULLIF($6,'')::jsonb,NULLIF($7,'')::jsonb,NULLIF($8,'')::jsonb)`, c.PromoID, c.Name, c.Type, c.Value, scope, c.BXGY, c.Tiered, c.Bundle)
+		exec(t, `INSERT INTO promotions(id,name,type,value,combinable,code_only,applicable_product_ids,bxgy_config,tiered_config,bundle_config,applicable_variant_keys)
+		      VALUES($1,$2,$3,$4,true,false,$5::jsonb,NULLIF($6,'')::jsonb,NULLIF($7,'')::jsonb,NULLIF($8,'')::jsonb,NULLIF($9,'')::jsonb)`, c.PromoID, c.Name, c.Type, c.Value, scope, c.BXGY, c.Tiered, c.Bundle, c.VariantKeys)
 		// The code's own flat value is a decoy: a linked code must price from the promotion.
 		exec(t, `INSERT INTO discount_codes(code,promotion_id,type,value,combinable) VALUES($1,$2,'fixed',987,true)`, c.Code, c.PromoID)
 	}
@@ -148,6 +177,7 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		body, key       string
 		grants          int
 		rewardNet       float64
+		grantFull       float64
 		stampedLines    int    // order_items rows carrying a reward_promotion_id
 		stampedPromos   int    // ... of which name a promotion other than the case's
 		rewardGroup     string // refund_group of the stamped line
@@ -159,15 +189,24 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		var items []map[string]any
 		var subtotal float64
 		for _, l := range cases[c].Cart {
-			price := prices[l.ID]
-			if l.Reward {
+			size, price := l.Size, l.Price
+			if size == "" {
+				size = "M"
+			}
+			if price == 0 {
+				price = prices[l.ID]
+			}
+			if l.Reward || l.Gift {
 				price = l.Net
 			}
 			sub := price * float64(l.Qty)
 			subtotal += sub
-			item := map[string]any{"productId": l.ID, "productName": l.ID, "variantSize": "M", "price": price, "quantity": l.Qty, "subtotal": sub}
+			item := map[string]any{"productId": l.ID, "productName": l.ID, "variantSize": size, "price": price, "quantity": l.Qty, "subtotal": sub}
 			if l.Reward {
 				item["isReward"], item["rewardPromotionId"] = true, cases[c].PromoID
+			}
+			if l.Gift {
+				item["isReward"] = true
 			}
 			items = append(items, item)
 		}
@@ -196,7 +235,7 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 		if err = json.Unmarshal(applied, &o.appliedCodes); err != nil {
 			t.Fatal(err)
 		}
-		if err = pool.QueryRow(ctx, `SELECT count(*),COALESCE(sum(reward_price),0) FROM promo_reward_grants WHERE order_id=(SELECT id FROM orders WHERE idempotency_key=$1)`, uuid).Scan(&o.grants, &o.rewardNet); err != nil {
+		if err = pool.QueryRow(ctx, `SELECT count(*),COALESCE(sum(reward_price),0),COALESCE(sum(full_price),0) FROM promo_reward_grants WHERE order_id=(SELECT id FROM orders WHERE idempotency_key=$1)`, uuid).Scan(&o.grants, &o.rewardNet, &o.grantFull); err != nil {
 			t.Fatal(err)
 		}
 		if err = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE reward_promotion_id IS NOT NULL),
@@ -230,6 +269,9 @@ func TestPromoLinkedParityPostgres(t *testing.T) {
 			// Reward and bundle lines: the same grants and net price whether the promotion came directly or by code.
 			if d.grants != c.Grants || d.rewardNet != c.RewardNet || l.grants != d.grants || l.rewardNet != d.rewardNet {
 				t.Fatalf("reward lines direct=%d/%v linked=%d/%v want %d/%v", d.grants, d.rewardNet, l.grants, l.rewardNet, c.Grants, c.RewardNet)
+			}
+			if c.GrantFull != 0 && (d.grantFull != c.GrantFull || l.grantFull != c.GrantFull) {
+				t.Fatalf("grant full price direct=%v linked=%v want %v", d.grantFull, l.grantFull, c.GrantFull)
 			}
 			// A honoured reward/bundle-freed line stores its promotion id and joins the refund group of
 			// its kind; every other line, and every non-reward promo, stores NULL.

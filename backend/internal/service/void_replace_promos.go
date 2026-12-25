@@ -178,7 +178,7 @@ func recoverPromotionIDs(ctx context.Context, tx pgx.Tx, soldAt time.Time, rewar
 // DROP (resolveRewardLines / resolveBundleLines): the promotion is inactive or no longer that kind,
 // the reward product or size is inactive, or the quota no longer holds under today's config. It
 // mirrors those resolvers' entitlement checks without writing anything.
-func rewardPromosStillHold(ctx context.Context, tx pgx.Tx, items []OrderItem) (map[string]bool, error) {
+func rewardPromosStillHold(ctx context.Context, tx pgx.Tx, outletID string, items []OrderItem) (map[string]bool, error) {
 	var paid []LineItem
 	byPromo := map[string][]OrderItem{}
 	var order []string
@@ -194,7 +194,7 @@ func rewardPromosStillHold(ctx context.Context, tx pgx.Tx, items []OrderItem) (m
 	}
 	broken := map[string]bool{}
 	for _, promo := range order {
-		ok, err := promoRewardsHold(ctx, tx, promo, byPromo[promo], paid)
+		ok, err := promoRewardsHold(ctx, tx, outletID, promo, byPromo[promo], paid)
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +206,7 @@ func rewardPromosStillHold(ctx context.Context, tx pgx.Tx, items []OrderItem) (m
 }
 
 // promoRewardsHold reports whether every reward line of one promotion would be kept.
-func promoRewardsHold(ctx context.Context, tx pgx.Tx, promo string, lines []OrderItem, paid []LineItem) (bool, error) {
+func promoRewardsHold(ctx context.Context, tx pgx.Tx, outletID, promo string, lines []OrderItem, paid []LineItem) (bool, error) {
 	spec, _, _, _, found, err := (*OrderService)(nil).loadPromoSpec(ctx, tx, promo, PromoEvalContext{})
 	if err != nil || !found {
 		return false, err
@@ -217,7 +217,7 @@ func promoRewardsHold(ctx context.Context, tx pgx.Tx, promo string, lines []Orde
 	honored := 0
 	var units []bundleFreedUnit
 	for _, it := range lines {
-		cat, err := loadRewardCatalog(ctx, tx, it.ProductID, it.VariantSize)
+		cat, err := loadRewardCatalog(ctx, tx, outletID, it.ProductID, it.VariantSize)
 		if err != nil || !cat.found {
 			return false, err
 		}
@@ -255,7 +255,7 @@ func applyRecoveredPromotions(ctx context.Context, tx pgx.Tx, orderID string, in
 		return in, err
 	}
 	items, unrecovered := markRewardLines(in.Items, groups, grants)
-	broken, err := rewardPromosStillHold(ctx, tx, items)
+	broken, err := rewardPromosStillHold(ctx, tx, in.OutletID, items)
 	if err != nil {
 		return in, err
 	}
