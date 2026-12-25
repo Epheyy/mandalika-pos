@@ -1,7 +1,7 @@
 # Sourced by db-backup.test.sh and db-restore.test.sh: a real PostgreSQL that the test makes itself, a source
 # database with the app's real migrations, and small check functions.
 #
-# Needs initdb, pg_ctl, psql, pg_dump and pg_restore (version 17 or newer) on PATH, or their folder in PG_BIN.
+# Needs initdb, pg_ctl, psql, pg_dump and pg_restore (version 17 or newer, for a restore 17.6 or newer) on PATH, or their folder in PG_BIN.
 # No Docker, no network, no real database: the server lives in a temp folder, listens on 127.0.0.1 with a
 # random password, and is stopped and removed when the test ends.
 unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGOPTIONS PGSERVICE PGSSLMODE DATABASE_URL TARGET_DATABASE_URL

@@ -5,7 +5,7 @@
 #
 # It never overwrites: a target that already holds tables is refused. The file is checked as a whole before the
 # target is touched, everything goes in as one transaction (all or nothing), and afterwards the number of rows in
-# every table is compared with the file. What a restore does not solve: RUNBOOK.md, "Backups and restore".
+# every table is compared with the file. Needs the PostgreSQL programs 17.6 or newer. What a restore does not solve: RUNBOOK.md, "Backups and restore".
 set -euo pipefail
 
 # shellcheck source=lib/pg-archive.sh
@@ -88,6 +88,11 @@ fi
   pg_restore --schema-only -f - "$BACKUP" | tr -d '\r' >"$TMP/schema.sql"; } || bad_file
 sed -nE 's/^CREATE EXTENSION IF NOT EXISTS ([a-z0-9_]+) WITH SCHEMA ([a-z0-9_]+);$/\1 \2/p' "$TMP/schema.sql" >"$TMP/extensions"
 [ -s "$TMP/rows" ] && [ -s "$TMP/extensions" ] || refuse "this file was not made by db-backup.sh: tables or extensions are missing in it"
+# The names go into the query that counts the rows. A real backup writes each part plain or in double quotes.
+PART='([a-z_][a-z0-9_]*|"([^"]|"")*")'
+if LC_ALL=C grep -q -v -E "^$PART\.$PART"$'\t''[0-9]+$' "$TMP/rows"; then
+  refuse "this file was not made by db-backup.sh: it holds a table name that no database gives"
+fi
 if grep -q ' TABLE public _staging_copy ' "$TMP/list"; then echo "NOTE: this is a backup of STAGING, not of production"; fi
 
 # ── The target, only looked at ────────────────────────────────────────────────────────────────────────
@@ -124,6 +129,10 @@ $FIXES
 # Schema public exists everywhere, and a normal login role may not set the comment of an extension.
 grep -v -E ' SCHEMA - public | COMMENT - (SCHEMA public|EXTENSION) ' "$TMP/list" >"$TMP/to-restore"
 pg_restore --no-owner --no-acl -L "$TMP/to-restore" -f - "$BACKUP" | without_supabase_setting >"$TMP/restore.sql" || bad_file
+# psql's protected mode (\restrict) keeps a command that hides in a backup from running on this computer.
+FIRST="$(awk '{ sub(/\r$/, "") } /^(--|[[:space:]]*$)/ { next } { print; exit }' "$TMP/restore.sql")"
+[[ "$FIRST" =~ ^\\restrict\ [A-Za-z0-9]+$ ]] ||
+  refuse "the text to load does not start in psql's protected mode (\\restrict), so a command hidden in a backup could run on this computer. Use the PostgreSQL programs 17.6 or newer"
 echo "restoring"
 LOADING=1
 for schema in public $(cut -d ' ' -f 2 "$TMP/extensions" | sort -u); do

@@ -71,7 +71,8 @@ check "the leftover of a killed backup: still empty" is "$(tables_in plain)" 0
 
 # The real programs with one thing changed (CHANGE): the backup seems to come from a newer server; it holds the private
 # column setting that Supabase's server adds and no other PostgreSQL knows; pg_restore cannot work (as with a full disk);
-# or the connection is lost just after the target has saved everything.
+# the connection is lost just after the target has saved everything; an old pg_restore leaves out psql's protected mode
+# and the text to load holds a command for psql; or a table has a name that no real database gives to its backup.
 mkdir "$WORK/stub-restore"
 cat >"$WORK/stub-restore/pg_restore" <<'STUB_END'
 #!/usr/bin/env bash
@@ -85,6 +86,16 @@ if [ "$CHANGE" = supabase ]; then
     inside && /^\);$/ { print "ALTER TABLE ONLY public.customers ALTER COLUMN name SET (pg_attver=24855848);"; inside = 0 }'
   exit
 fi
+if [ "$CHANGE" = unprotected ]; then
+  case " $* " in *" -L "*) printf '%s\n' '-- made by hand' '' '\! mkdir psql-ran-a-command' ;; esac
+  "$REAL_PG_RESTORE" "$@" | grep -v -E '^\\(un)?restrict '
+  exit
+fi
+if [ "$CHANGE" = odd-name ]; then
+  "$REAL_PG_RESTORE" "$@" || exit
+  case " $* " in *" --data-only "*) printf '%s\n' 'COPY public.x\!y FROM stdin;' '\.' ;; esac
+  exit
+fi
 "$REAL_PG_RESTORE" "$@"
 STUB_END
 cat >"$WORK/stub-restore/psql" <<'STUB_END'
@@ -94,6 +105,17 @@ case "$CHANGE:$*" in answer-lost:*--single-transaction*) echo "psql: error: conn
 STUB_END
 chmod +x "$WORK/stub-restore/pg_restore" "$WORK/stub-restore/psql"
 restore_with() { CHANGE="$1" PATH="$WORK/stub-restore:$PATH" restore "$2" "$GOOD"; }
+
+# The protected mode is what keeps a command in a manipulated backup from running on this computer.
+pushd "$WORK" >/dev/null
+restore_with unprotected "$(url plain)"
+popd >/dev/null
+check "a text to load without psql's protected mode is refused" refused_saying 'REFUSED: .*protected mode'
+check "without the protected mode nothing in the text ran" [ ! -e "$WORK/psql-ran-a-command" ]
+check "without the protected mode the target is still empty" is "$(tables_in plain)" 0
+restore_with odd-name "$(url plain)"
+check "a table name that could be read as a command is refused" refused_saying "REFUSED: .*table name"
+check "after that refusal the target is still empty" is "$(tables_in plain)" 0
 
 restore_with newer-server "$(url plain)"
 check "a target older than the server the backup comes from is refused" refused_saying "REFUSED: the target runs PostgreSQL"
