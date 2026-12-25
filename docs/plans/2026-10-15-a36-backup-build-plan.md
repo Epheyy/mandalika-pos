@@ -1,4 +1,4 @@
-# A36 backups: build plan (2026-10-15), replaced
+# Backups: build plan (2026-10-15), replaced
 
 The plan of 15 October 2026 was written for the old Neon database. Production has been on Supabase since 2026-11-20.
 
