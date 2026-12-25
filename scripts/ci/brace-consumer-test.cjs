@@ -141,6 +141,12 @@ if (option('--worker')) {
   assert.deepEqual(Object.keys(lock.packages).filter(k => k.startsWith('minimatch@')).sort(),
     Object.keys(versions).map(v => `minimatch@${v}`).sort());
   assert.deepEqual(Object.keys(lock.packages).filter(k => k.startsWith('glob@')).sort(), ['glob@14.0.6']);
+  // A current lockfile installs even when one of these overrides is changed or dropped, so they are listed here.
+  const overrides = rootRequire('./package.json').pnpm.overrides;
+  assert.deepEqual(Object.fromEntries(Object.entries(overrides).filter(([k]) => k.startsWith('minimatch@'))), {
+    'minimatch@3.1.5': '11.0.10', 'minimatch@5.1.9': '11.0.10', 'minimatch@10.2.5': '11.0.10',
+    'minimatch@11.0.7': '11.0.10', 'minimatch@11.0.10>brace-expansion': '5.0.12',
+  });
   const results = [];
   for (const name of cases) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mandalika-brace-'));

@@ -7,8 +7,9 @@ The reusable `dependency-security.yml` runs on pushes to `main`, `staging` and
 `gate/**`, on pull requests except docs-only ones, on workflow calls, and weekly on
 Monday 08:17 WIB on the default branch. GitHub pauses schedules in a public repository
 after 60 days without activity, and a failure mail goes to the person who last edited
-the schedule. The private mirror skips the weekly run. It checks out the caller SHA
-and receives no provider/signing secrets. A failed or unavailable scan fails the job. This gate does not deploy or dispatch Android.
+the schedule. The private mirror skips the weekly run while its `CI_RUNS_ON` variable is
+set. It checks out the caller SHA and receives no provider/signing secrets. A failed or
+unavailable scan fails the job. This gate does not deploy or dispatch Android.
 Android's existing four prerequisites remain unchanged until the dependency
 baseline is clean or exact reviewed exceptions exist, as required by the review.
 

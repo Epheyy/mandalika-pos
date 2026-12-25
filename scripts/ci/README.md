@@ -82,7 +82,9 @@ The origin repo `mandalikaitdeveloper/mandalika-pos` is public: never register r
 runners' GitHub credentials) that later `gate/` runs inherit, and `require-green-ci.sh` trusts those runs. PR runs gate nothing:
 merges are gated by `gate/<name>` push runs, so leaving PRs on hosted runners (they wait while minutes are exhausted) costs the
 release gate nothing. Giving PRs their own VM/pool is the follow-up if PR feedback on a runner is wanted.
-**Fall back** with `gh variable delete CI_RUNS_ON -R <owner/repo>`. Branches cut before this change still say
+**Fall back** with `gh variable delete CI_RUNS_ON -R <owner/repo>`. Without the variable the weekly
+`dependency-security` run also starts on the mirror, on GitHub-hosted runners and its private minutes.
+Branches cut before this change still say
 `runs-on: ubuntu-latest`: rebase them onto `main`. `react-doctor.yml` and the signing `build` job in
 `android-release.yml` always use GitHub-hosted runners. On the private mirror, the repo setting "Run workflows from fork pull
 requests" must stay off (it is the real control for fork PRs; the workflow expression is not, as a fork can edit it). That
