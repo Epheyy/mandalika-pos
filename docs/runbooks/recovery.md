@@ -49,6 +49,9 @@ unset TARGET_DATABASE_URL
 ```
 
 The restore may stop once and print `ALTER DEFAULT PRIVILEGES` lines: run them on the new database and start it again.
+The restore checks the rights of the login role, not its name: use the new project's own login from that address. If it
+refuses the role for its rights, stop and ask. The `createuser` steps in `backup.md` are only for a trial on your own
+computer.
 Without the counter step, order numbers, document numbers and tablet codes of the lost days would be given out a second
 time. It moves order numbers up by 1,000,000, and document and transfer numbers by 10,000: enough unless more than that
 were given out since the copy. It adds one placeholder tablet with a high code to the list in Pengaturan > Tablet POS;
