@@ -3,8 +3,12 @@
 Policy: **DEPSEC-INITIAL-20260922**. Authority: AUTH-MANDALIKA-20260919-01,
 CG-A34D-HOSTED-PROOF-20260922-01-R1. A34/A38 remain open.
 
-The reusable `dependency-security.yml` runs on every push, PR and workflow call,
-checks out the caller SHA, and receives no provider/signing secrets. A failed or
+The reusable `dependency-security.yml` runs on pushes to `main`, `staging` and
+`gate/**`, on pull requests except docs-only ones, on workflow calls, and weekly on
+Monday 08:17 WIB on the default branch. GitHub pauses schedules in a public repository
+after 60 days without activity, and a failure mail goes to the person who last edited
+the schedule. The private mirror skips the weekly run while its `CI_RUNS_ON` variable is
+set. It checks out the caller SHA and receives no provider/signing secrets. A failed or
 unavailable scan fails the job. This gate does not deploy or dispatch Android.
 Android's existing four prerequisites remain unchanged until the dependency
 baseline is clean or exact reviewed exceptions exist, as required by the review.
@@ -23,8 +27,9 @@ no invented license-family deny list. Named SPDX expressions are reported for
 policy review, not organizational approval. Multiple detected Go terms are
 conservatively represented with AND; upstream npm declarations remain unchanged.
 
-The checked-in exceptions register started empty (2026-09-22); it now holds a few dated
-entries, so read `scripts/ci/dependency-exceptions.json` for the current list. Its JSON schema documents the
+The checked-in exceptions register started empty (2026-09-22); it now holds one licence
+approval (rgbcolor 1.0.1, until 2027-06-23) and no security exception; read
+`scripts/ci/dependency-exceptions.json` for the current list. Its JSON schema documents the
 shape; the Python validator additionally checks exact package/advisory/scope/
 reachability, semver range, dates, accountable review and matching evidence.
 Expired, unmatched, broad `*`, malformed or duplicate exceptions fail. No scan
@@ -46,7 +51,7 @@ metadata, license-file hashes and advisory data are collected without executing
 package contents. Go inventory covers the selected module graph, checksums,
 source/test/codegen import evidence and toolchain license. Modules present only
 in the graph are development-only; runtime and executed codegen modules retain
-their distinct scope. Source scans use Go 1.26.8 and govulncheck v1.8.0. License
+their distinct scope. Source scans use Go 1.26.12 and govulncheck v1.8.0. License
 text classification uses licenseclassifier v2.0.0, including standard headers.
 
 The custom CycloneDX 1.6 generator is version 1.0.0, checked in with the gate.
@@ -137,7 +142,9 @@ retained. Modified timestamps alone do not decide applicability. The risk finger
 covers severity/source/scope/reachability/range/call/import/exploitation flags.
 Current evidence is compared with frozen reviewed fingerprints, never repinned from
 a fresh feed. There is no automatic HTML scrape/renewal. Re-review is required by
-2026-10-23T00:00:00Z, and changed captured publisher evidence is rejected by digest.
+2027-03-26T00:00:00Z, and changed captured publisher evidence is rejected by digest.
+The re-check of 2026-12-25 found the same two publisher advisories, 0.20.3 as the
+latest release and unchanged OSV fingerprints.
 
 `findings.json`, OSV and SBOM remain raw. New `raw-policy-result.json`,
 `assessed-findings.json` and `applicability-result.json` expose unadjusted/assessed
@@ -216,3 +223,16 @@ after installation; it resolves es-toolkit from recharts' actual install, requir
 or later within the parent range, requires a single es-toolkit entry in pnpm-lock.yaml and
 the override, resolves every es-toolkit path recharts' built files import, checks the
 behaviour of those functions and loads recharts.
+
+## glob and minimatch consumer regression
+
+The overrides pin glob 14.0.6 (under `rimraf@6.1.3`, reached through @capacitor/cli) and minimatch
+11.0.10 (every minimatch consumer), both build tools, fixing GHSA-c859-jr93-m5j4,
+GHSA-hqmv-qgp3-jx75, GHSA-3924-r96c-gp9w, GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c. Each is the
+first release with all of its fixes. Newer releases were not taken: minimatch 11.0.22 and later
+need brace-expansion `^5.1.6`, above the 5.0.12 pin, and newer glob 14 releases fix no further
+advisory. An override key names the version range a consumer asks for, so it must still overlap
+that range: glob 14.0.6 asks for minimatch `^11.0.5`, so the key is `minimatch@11.0.7`. A key that
+no longer overlaps leaves a second minimatch copy. Canonical quality runs
+scripts/ci/brace-consumer-test.cjs after installation; it requires a single minimatch, glob and
+brace-expansion entry in pnpm-lock.yaml and selects files through rimraf's glob.

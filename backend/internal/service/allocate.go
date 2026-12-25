@@ -258,39 +258,43 @@ func DiscountComponents(in PricingInput) []AllocComponent {
 }
 
 // promoEligibleLines returns the line indices a promo's discount is attributed to, or nil
-// for "every line". It uses the same predicate calcPromotionDiscount / calcBXGY use:
-//   - scoped percentage/fixed/BOGO: ApplicableProductIDs via contains(ProductID) (NOT the
-//     variant-aware keyMatchesLine: the engine matches scoped promos by product id only);
-//   - BXGY same-set (the only BXGY that discounts here): the lines calcBXGY counted into the
-//     get pool, i.e. keyMatchesLine over BuyProductIDs, or every line when that list is empty;
+// for "every line" (an empty list means none). calcPromotionDiscount prices from the same lines:
+//   - limited percentage/fixed: the lines p.scope() matches (listed sizes, else listed products);
+//   - BOGO: the unit lines (no bundle piece, no gift), within the scope when the promo is limited;
+//   - BXGY same-set (the only BXGY that discounts here): the unit lines calcBXGY counts into the
+//     get pool, i.e. keyMatchesLine over BuyProductIDs, or every unit line when that list is empty;
 //   - tiered and whole-cart promos: every line (base > 0 is implicit: weight is the base).
 func promoEligibleLines(p *PromoSpec, items []LineItem) []int {
 	switch p.Kind {
 	case DiscountBuyXGetY:
 		if p.BXGY == nil || len(p.BXGY.BuyProductIDs) == 0 {
-			return nonBundleLinesIfAny(items)
+			return unitLinesOrNil(items)
 		}
 		return matchingLines(items, func(i LineItem) bool {
-			return !i.InBundle && keyMatchesLine(p.BXGY.BuyProductIDs, i.ProductID, i.VariantSize)
+			return isUnitLine(i) && keyMatchesLine(p.BXGY.BuyProductIDs, i.ProductID, i.VariantSize)
 		})
 	case DiscountTiered, DiscountBundle, DiscountBundleDiscount:
 		return nil
 	}
-	if len(p.ApplicableProductIDs) == 0 {
-		if p.IsBOGO {
-			return nonBundleLinesIfAny(items)
+	inScope := p.scope()
+	if p.IsBOGO {
+		if inScope == nil {
+			return unitLinesOrNil(items)
 		}
+		return matchingLines(items, func(i LineItem) bool { return isUnitLine(i) && inScope(i) })
+	}
+	if inScope == nil {
 		return nil
 	}
-	return matchingLines(items, func(i LineItem) bool { return !i.InBundle && contains(p.ApplicableProductIDs, i.ProductID) })
+	return matchingLines(items, inScope)
 }
 
-// nonBundleLinesIfAny is nil ("every line") when no line is a bundle piece, else the indices of
-// the lines that are not. Used by the unscoped product-keyed promos, which never count a piece.
-func nonBundleLinesIfAny(items []LineItem) []int {
+// unitLinesOrNil is nil ("every line") when every line is a unit line, else the indices of those
+// that are. Used by the unlimited promos that count units.
+func unitLinesOrNil(items []LineItem) []int {
 	for _, i := range items {
-		if i.InBundle {
-			return matchingLines(items, func(l LineItem) bool { return !l.InBundle })
+		if !isUnitLine(i) {
+			return matchingLines(items, isUnitLine)
 		}
 	}
 	return nil

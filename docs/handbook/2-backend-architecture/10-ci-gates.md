@@ -16,7 +16,7 @@ All files are in `.github/workflows/`.
 | `backend.yml` | backend | Same; pull requests only when `backend/**` or the workflow changed | Go 1.26.12: `make gen-check` (OpenAPI drift), `go vet`, gofmt, `go build`, the codegen and contract gate, bounded x/mod consumer regressions, `go test ./... -race` |
 | `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`), then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
 | `browser.yml` | Mandatory Chromium browser gate | Same as quality | Vendor verification, frozen install, Chromium install, `typecheck:browser`, required synthetic Chromium scenarios (`browser:ci`) |
-| `dependency-security.yml` | dependency-security | Same as quality | Pinned parsers and Go scanners, a policy check with dated exceptions, full baseline and PR delta, evidence upload |
+| `dependency-security.yml` | dependency-security | Same as quality, plus weekly (Monday 08:17 WIB, default branch) | Pinned parsers and Go scanners, a policy check with dated exceptions, full baseline and PR delta, evidence upload |
 | `react-doctor.yml` | React Doctor | Pull requests only | Advisory scan for React issues; not blocking |
 | `android-release.yml` | Android Release APK | Manual dispatch only | Reuses the gates at the caller commit, builds and signs the APK (chapter 9.6) |
 

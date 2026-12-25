@@ -52,6 +52,9 @@ describe('promoProductIds', () => {
     const p = promo({ type: 'bundle', bundleConfig: { bundlePrice: 1, slots: [{ productKeys: ['a'], quantity: 1 }, { productKeys: ['a|M'], quantity: 1 }] } })
     expect(promoProductIds([p], ctx).size).toBe(0)
   })
+  it('a promo limited to sizes marks the products of those sizes, not its product list', () => {
+    expect([...promoProductIds([promo({ applicableVariantKeys: ['a::50 ml'], applicableProductIds: ['b'] })], ctx)]).toEqual(['a'])
+  })
   it('tiered is storewide', () => {
     expect(promoProductIds([promo({ type: 'tiered', tieredConfig: { tiers: [{ minSubtotal: 1, kind: 'fixed', value: 1 }] }, applicableProductIds: ['a'] })], ctx).size).toBe(0)
   })

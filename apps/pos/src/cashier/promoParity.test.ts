@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { components } from '@mandalika/api'
 import { computePricing, type PricingInput } from './pricing'
 import { decideApplyCode, type PromoEvalContext, type AppliedPromoCode } from './promoValidate'
+import { withSaleLineData } from './saleLineData'
 
 // C1: a linked code's slip row is labelled "Kode X" while a direct promotion shows its name, so parity compares the money.
 const moneyOnly = <T extends { discountParts: { amount: number }[] }>(r: T) => ({ ...r, discountParts: r.discountParts.map((d) => d.amount) })
@@ -11,12 +12,12 @@ type Promotion = components['schemas']['Promotion']
 type Code = components['schemas']['DiscountCode']
 type Golden = {
   name: string
-  cart: { productId: string; variantSize: string; price: number; quantity: number; subtotal: number }[]
+  cart: { productId: string; variantSize: string; price: number; quantity: number; subtotal: number; isReward?: boolean; bundleGroup?: number }[]
   promotions: Partial<Promotion>[]
   manual: { type: 'percentage' | 'fixed'; value: number }
   surcharge: { type: 'percentage' | 'fixed'; value: number }
   settings: { taxEnabled: boolean; taxRate: number; roundingEnabled: boolean; roundingType: string }
-  expected: { promoDiscount: number; discountAmount: number; taxAmount: number; total: number }
+  expected: { promoDiscount: number; discountAmount: number; taxAmount: number; total: number; nets?: number[] }
 }
 // Same fixture file is read by Go TestPromoParityGolden. Never edit it to match an engine.
 const golden: Golden[] = JSON.parse(readFileSync(new URL('../../../../backend/internal/service/testdata/promo_parity_golden.json', import.meta.url), 'utf8'))
@@ -43,7 +44,7 @@ function linkedCodes(g: Golden, promos: Promotion[]): AppliedPromoCode[] {
 }
 
 it('golden fixture count is pinned', () => {
-  expect(golden).toHaveLength(26)
+  expect(golden).toHaveLength(45)
 })
 
 describe('shared Go and TypeScript promo parity matrix', () => {
@@ -58,5 +59,11 @@ describe('shared Go and TypeScript promo parity matrix', () => {
       expect(r.total).toBe(g.expected.total)
     }
     expect(moneyOnly(linked)).toEqual(moneyOnly(direct))
+    if (!g.expected.nets) return
+    // The share per line decides later refunds: the same for the direct promotion and the linked code.
+    for (const applied of [{ appliedPromotions: promos, appliedPromoCodes: [] }, { appliedPromotions: [], appliedPromoCodes: linkedCodes(g, promos) }]) {
+      const lines = withSaleLineData({ ...applied, cart: input(g).cart, discountType: g.manual.type, discountRunning: g.manual.value, total: g.expected.total, knownPromotions: promos })
+      expect(lines?.map((l) => (l as { netAmount?: number }).netAmount)).toEqual(g.expected.nets)
+    }
   })
 })

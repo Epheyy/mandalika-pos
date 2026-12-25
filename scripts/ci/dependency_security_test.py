@@ -147,5 +147,19 @@ class DependencyGate(unittest.TestCase):
             Path(os.environ["DEPSEC_TEST_RESULTS"]).write_text(json.dumps({"disposable_copies": True, "results": cls.results}, indent=2) + "\n", encoding="utf-8")
 
 
+class CommittedSettings(unittest.TestCase):
+    def test_licence_reviews_end_within_180_days(self):
+        register = json.loads((HERE / "dependency-exceptions.json").read_text(encoding="utf-8"))
+        for item in register["licenses"]:
+            self.assertIn("review_by", item, item["package"])
+            days = (dt.date.fromisoformat(item["review_by"]) - dt.date.fromisoformat(item["review_date"])).days
+            self.assertTrue(0 < days <= 180, f"{item['package']}: {days} days")
+
+    def test_weekly_run_is_scheduled_and_left_to_the_origin(self):
+        workflow = (ROOT / ".github/workflows/dependency-security.yml").read_text(encoding="utf-8")
+        self.assertIn("\n  schedule:\n    - cron: '17 1 * * 1'", workflow)
+        self.assertIn("\n    if: ${{ github.event_name != 'schedule' || !vars.CI_RUNS_ON }}\n", workflow)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

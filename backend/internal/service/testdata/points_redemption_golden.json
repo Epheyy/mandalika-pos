@@ -15,5 +15,7 @@
   {"name": "requested below what covers the total", "requested": 5, "available": 100, "rate": 100, "total": 95550, "expected": {"points": 5, "amount": 500}},
   {"name": "available limits below the cover", "requested": 2000, "available": 900, "rate": 100, "total": 95550, "expected": {"points": 900, "amount": 90000}},
   {"name": "no available points", "requested": 10, "available": 0, "rate": 100, "total": 50000, "expected": {"points": 0, "amount": 0}},
-  {"name": "zero total", "requested": 10, "available": 10, "rate": 100, "total": 0, "expected": {"points": 0, "amount": 0}}
+  {"name": "zero total", "requested": 10, "available": 10, "rate": 100, "total": 0, "expected": {"points": 0, "amount": 0}},
+  {"name": "value rounding to zero spends no point", "requested": 1, "available": 1, "rate": 0.3, "total": 1000, "expected": {"points": 0, "amount": 0}},
+  {"name": "two points at rate 0.3 are worth one rupiah", "requested": 2, "available": 2, "rate": 0.3, "total": 1000, "expected": {"points": 2, "amount": 1}}
 ]

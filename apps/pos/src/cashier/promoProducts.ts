@@ -1,7 +1,8 @@
 /**
  * Products the catalogue "Promo" tab lists (F7 / W1-09). PURE, read-only, built from the promotions already on the
  * tablet. A product is listed when an active promotion explicitly targets it:
- *   - percentage / fixed / bogo: its `applicableProductIds` (empty = storewide, so it marks nothing);
+ *   - percentage / fixed / bogo: the products of its `applicableVariantKeys` when it lists sizes, else its
+ *     `applicableProductIds` (both empty = storewide, so it marks nothing);
  *   - buy_x_get_y: its buy and get keys (empty both sides = storewide);
  *   - bundle: every slot's product keys.
  * Tiered promotions are storewide spend thresholds and mark nothing. Keys are `pid` or `pid|size`; the product id is
@@ -14,6 +15,7 @@
 
 import type { components } from '@mandalika/api'
 import { promotionHasKeyOverlap } from '@mandalika/types'
+import { sizeKey } from './pricing'
 import { validatePromo, type PromoEvalContext } from './promoValidate'
 
 type Promotion = components['schemas']['Promotion']
@@ -31,8 +33,11 @@ function targetedProductIds(p: Promotion): string[] {
       return [...(p.bxgyConfig?.buyProductIds ?? []), ...(p.bxgyConfig?.getProductIds ?? [])].map(productOf)
     case 'tiered':
       return []
-    default:
-      return p.applicableProductIds ?? []
+    default: {
+      // Listed sizes win over listed products, as in pricing.
+      const sizes = p.applicableVariantKeys ?? []
+      return sizes.length > 0 ? sizes.map((k) => productOf(sizeKey(k))) : (p.applicableProductIds ?? [])
+    }
   }
 }
 

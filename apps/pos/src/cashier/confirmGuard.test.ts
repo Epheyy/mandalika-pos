@@ -70,6 +70,13 @@ describe('resolveConfirmGuard', () => {
     expect(apply(state, r.actions).appliedPromoCodes.map((c) => c.code)).toEqual(['LIVE'])
   })
 
+  it('same-set BXGY with enough paid units is kept beside a free gift', () => {
+    const bxgy = promo('BX', { type: 'buy_x_get_y', value: 0, bxgyConfig: { buyQuantity: 2, getQuantity: 1, getDiscountKind: 'percentage', getDiscountValue: 100 } })
+    const gift: CartItem = { ...line('gift', 0), isReward: true }
+    const r = run(stateWith({ cart: [line('a', 100000, 3), gift], appliedPromotions: [bxgy] }), [bxgy])
+    expect(r.drops).toEqual([])
+  })
+
   it('separate-set BXGY with unmet buy criteria: strips its reward line, keeps the other promo', () => {
     const bxgy = promo('BX', {
       type: 'buy_x_get_y', value: 0,

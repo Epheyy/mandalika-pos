@@ -320,10 +320,17 @@ func replacementFromOriginal(ctx context.Context, tx pgx.Tx, outletID, orderID s
 		in.CustomerID = *ov.CustomerID
 	}
 
+	// A Rp0 line is a gift unless the product itself sells for Rp0 at this outlet.
 	rows, err := tx.Query(ctx,
 		`SELECT product_id::text, product_name, variant_size, price, quantity, subtotal, is_bundle, bundle_group IS NOT NULL,
-		        COALESCE(refund_group, '')
-		   FROM order_items WHERE order_id=$1 ORDER BY line_no NULLS LAST, id`, orderID)
+		        COALESCE(refund_group, ''),
+		        (reward_promotion_id IS NOT NULL OR (price = 0 AND NOT EXISTS (
+		           SELECT 1 FROM product_variants v
+		             LEFT JOIN outlet_variant_price op
+		               ON op.outlet_id = $2 AND op.product_id = v.product_id AND op.variant_size = v.size
+		            WHERE v.product_id = order_items.product_id AND v.size = order_items.variant_size
+		              AND COALESCE(op.price, v.price) = 0)))
+		   FROM order_items WHERE order_id=$1 ORDER BY line_no NULLS LAST, id`, orderID, outletID)
 	if err != nil {
 		return in, err
 	}
@@ -333,7 +340,7 @@ func replacementFromOriginal(ctx context.Context, tx pgx.Tx, outletID, orderID s
 		var it OrderItem
 		var inSet bool
 		var group string
-		if err := rows.Scan(&it.ProductID, &it.ProductName, &it.VariantSize, &it.Price, &it.Quantity, &it.Subtotal, &it.IsBundle, &inSet, &group); err != nil {
+		if err := rows.Scan(&it.ProductID, &it.ProductName, &it.VariantSize, &it.Price, &it.Quantity, &it.Subtotal, &it.IsBundle, &inSet, &group, &it.soldAsGift); err != nil {
 			return in, err
 		}
 		if inSet {
