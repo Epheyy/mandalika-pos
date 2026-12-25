@@ -339,7 +339,7 @@ handled, by the previous bundle and by the APK's builtin.
 
 ## Backups and restore
 
-Both scripts need the PostgreSQL client programs, version 17 or newer, on PATH (Git Bash on Windows, for example:
+Both scripts need the PostgreSQL client programs, version 17 or newer (a restore needs 17.6 or newer), on PATH (Git Bash on Windows, for example:
 `export PATH="/c/Program Files/PostgreSQL/18/bin:$PATH"`). They show which database they talk to, never the password.
 
 **Backup** (only reads the database; use a private folder outside the repo):
@@ -380,18 +380,12 @@ TARGET_DATABASE_URL=<new empty database> ./scripts/db-restore.sh <file>
   [Paused projects do not count](https://supabase.com/docs/guides/platform/billing-on-supabase): pause the staging
   project, not the damaged one.
 
-**After a restore the shop is not back yet.** Keep the damaged database until all of this is done:
+**After a restore the shop is not back yet.** Keep the damaged database until it is. The order of the steps (tablets,
+ERP queue, counters with `scripts/db-after-restore.sh`, the secret, the server) is in `docs/runbooks/recovery.md`.
 
-- **Advance `outlet_stock_seq` past its pre-restore maximum** (A15 Phase B, migration 0057). It is a table with one row
-  per outlet; read the old numbers from the damaged database. A restore that lowers the counter makes clients turn seq
-  rules off and pull once, but a counter that climbs back past an old tablet value could still retire a low-range own
-  sale wrongly.
-- There is no tested procedure yet for the rest: the other counters, the ERP queue, tablets with waiting sales, and
-  pointing the server at the new database. Plan these steps before the server uses a restored database.
-
-Nothing runs the backup by itself yet, and there is no copy off the machine that made it. Supabase's own backups depend
-on the plan (the free plan promises none). The plan for scheduled, encrypted copies was written for Neon and has to be
-redone: `docs/plans/2026-10-15-a36-backup-build-plan.md`.
+**The daily copy off this machine** is a Cloud Run job that encrypts the database for two keys (the owner's and a spare held by a developer) and stores it
+in Google Cloud Storage: `docs/runbooks/backup.md` (set-up, monthly check, alerts, restoring a copy). It runs only after
+the set-up there has been done. Supabase's own backups depend on the plan (the free plan promises none).
 
 ## Secret hygiene
 

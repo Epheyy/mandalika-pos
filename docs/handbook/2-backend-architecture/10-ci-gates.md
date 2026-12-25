@@ -12,9 +12,10 @@ All files are in `.github/workflows/`.
 
 | Workflow | Name in GitHub | Triggers | What it does |
 |---|---|---|---|
-| `quality.yml` | JS/TS Quality | Push on `main`, `staging`, `gate/**`; pull request (docs-only skipped); reusable call | Secret scan and its unit tests; Node 22 and pnpm 9.15.0; `corepack pnpm quality:ci` (vendor byte check, frozen install, dependency consumer tests, release-debug and app-env guard tests, app and package tests, type checks for apps, packages and tests, builds of POS and Backoffice, OpenAPI TypeScript drift check); then the DSN-label, staging copy guard, release-gate and Cloud Run helper shell tests and the runtime account check tests |
+| `quality.yml` | JS/TS Quality | Push on `main`, `staging`, `gate/**`; pull request (docs-only skipped); reusable call | Secret scan and its unit tests; Node 22 and pnpm 9.15.0; `corepack pnpm quality:ci` (vendor byte check, frozen install, dependency consumer tests, release-debug and app-env guard tests, app and package tests, type checks for apps, packages and tests, builds of POS and Backoffice, OpenAPI TypeScript drift check); then the DSN-label, staging copy guard, release-gate and Cloud Run helper shell tests and the runtime account check tests; the backup set-up and check tests with made-up answers, `ops/backup/context.test.sh` and `ops/backup/setup.test.sh` (a dry run of the set-up against a stand-in for `gcloud`) |
 | `backend.yml` | backend | Same; pull requests only when `backend/**` or the workflow changed | Go 1.26.12: `make gen-check` (OpenAPI drift), `go vet`, gofmt, `go build`, the codegen and contract gate, bounded x/mod consumer regressions, `go test ./... -race` |
-| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`), then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
+| `postgres.yml` | Mandatory PostgreSQL integration | Same as quality | Runner fail-closed unit tests, the backup and restore script tests in the same pinned PostgreSQL image (`scripts/db-backup.test.sh`, `scripts/db-restore.test.sh`, `scripts/db-after-restore.test.sh`), then 58 mandatory fixtures (ports 26439 to 26496) on fresh PostgreSQL 18.3 containers with `-race` through `scripts/ci/postgres_gate.py`; sanitised evidence uploaded |
+| `backup.yml` | Backup job | Same as quality; not one of the release gates of the server, but `ops/backup/setup.sh --apply` requires it | Builds the image of the backup job and runs `ops/backup/backup.test.sh` inside it, without network, with throwaway keys; no artifact |
 | `browser.yml` | Mandatory Chromium browser gate | Same as quality | Vendor verification, frozen install, Chromium install, `typecheck:browser`, required synthetic Chromium scenarios (`browser:ci`) |
 | `dependency-security.yml` | dependency-security | Same as quality, plus weekly (Monday 08:17 WIB, default branch) | Pinned parsers and Go scanners, a policy check with dated exceptions, full baseline and PR delta, evidence upload |
 | `react-doctor.yml` | React Doctor | Pull requests only | Advisory scan for React issues; not blocking |
@@ -62,7 +63,10 @@ gated once, then one fast-forward push.
   PostgreSQL 18.3 adapter exists (`--runtime native --pg-bin <path> --no-race`) but does not prove Docker or Linux
   success. To get race coverage without CI, `--go-runner docker` runs inside a pinned `golang:1.26.12` image.
 - Backup and restore scripts: `bash scripts/db-backup.test.sh` and `bash scripts/db-restore.test.sh` (needs the PostgreSQL
-  17+ programs, no Docker; `PG_BIN` names their folder when they are not on PATH). They may run side by side.
+  17+ programs, for a restore 17.6+, no Docker; `PG_BIN` names their folder when they are not on PATH). They may run side by side. The same
+  holds for `bash scripts/db-after-restore.test.sh`.
+- Backup job: `bash ops/backup/backup.test.sh` (also needs age; `AGE_BIN` names its folder) and
+  `python3 -m unittest discover -s ops/backup -p 'test_*.py'` and `bash ops/backup/setup.test.sh`.
 - JavaScript: `corepack pnpm quality:ci` and `corepack pnpm browser:ci`.
 - Do not run PostgreSQL fixtures concurrently on one host: the fixed ports collide by design.
 

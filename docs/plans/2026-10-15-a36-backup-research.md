@@ -1,5 +1,5 @@
 # A36 backup and DR research: decision document (2026-10-15)
-> **Status (2026-12-21):** NOT BUILT — research for the old Neon database; production moved to Supabase on 2026-11-20.
+> **Status (2026-12-25):** research for the old Neon database. What was built for Supabase: `docs/runbooks/backup.md` and `docs/runbooks/recovery.md`.
 
 Status: **research, nothing built.** Owner inputs (HANDOFF, Decisions 2026-10-14):
 - Production leaves the Neon free tier.

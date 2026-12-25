@@ -146,4 +146,5 @@ with a new file; do not edit the failed one if it already ran anywhere.
   environment variable `DATABASE_URL`; fill it from one of the two secrets above, never from the secret named
   `DATABASE_URL`. The restore reads `TARGET_DATABASE_URL`, which must be a new, empty database: it refuses anything
   else. Backup files hold customer data: keep them private and outside the repo. Steps: `RUNBOOK.md`, "Backups and
-  restore".
+  restore". The daily encrypted copy in Google Cloud Storage is made by the job in `ops/backup/`
+  (`docs/runbooks/backup.md`).
