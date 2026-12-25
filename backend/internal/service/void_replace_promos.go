@@ -312,7 +312,8 @@ func codeLinkedPromotions(ctx context.Context, tx pgx.Tx, codes []string) (map[s
 	if len(codes) == 0 {
 		return out, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT promotion_id::text FROM discount_codes WHERE code = ANY($1) AND promotion_id IS NOT NULL`, codes)
+	rows, err := tx.Query(ctx, `SELECT promotion_id::text FROM discount_codes
+		WHERE (code = ANY($1) OR retired_code_hash = ANY($2)) AND promotion_id IS NOT NULL`, codes, codeHashes(codes))
 	if err != nil {
 		return nil, fmt.Errorf("load code-linked promotions: %w", err)
 	}

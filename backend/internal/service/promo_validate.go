@@ -48,6 +48,9 @@ type PromoEvalContext struct {
 	Subtotal      float64 // pre-discount sum of line subtotals
 	HasCustomer   bool
 	CustomerID    string
+	// GoneCustomerIDs is set when the customer the sale names was deleted or refused: the id it
+	// came with and the merge keeper. HasCustomer is then false.
+	GoneCustomerIDs []string
 }
 
 // PromoRow / CodeRow are the loaded gating columns (nil/empty = no constraint).

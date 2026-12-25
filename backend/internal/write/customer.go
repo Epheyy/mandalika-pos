@@ -121,8 +121,13 @@ func deleteCustomerTx(ctx context.Context, t pgx.Tx, id string) error {
 		return err
 	}
 
-	// An assigned code is deleted, never unassigned: it must not become a public code.
-	codes, err := t.Exec(ctx, `DELETE FROM discount_codes WHERE customer_id = ANY($1::uuid[])`, ids)
+	// An assigned code keeps its row, switched off and never unassigned (it must not become a public
+	// code). Its text can name the person, so only a hash of it stays: a sale rung with the code
+	// before this delete is still recognised.
+	codes, err := t.Exec(ctx,
+		`UPDATE discount_codes SET retired_code_hash=encode(sha256(convert_to(code,'UTF8')),'hex'),
+		   code='deleted-' || id::text, is_active=false, version=version+1
+		  WHERE customer_id = ANY($1::uuid[]) AND retired_code_hash IS NULL`, ids)
 	if err != nil {
 		return err
 	}

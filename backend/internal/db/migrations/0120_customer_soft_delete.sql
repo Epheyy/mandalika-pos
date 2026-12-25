@@ -1,9 +1,17 @@
 -- 0120: deleting a customer keeps an empty record. deleted_at marks it; NULL = not deleted.
 -- customer_deletions records rows removed from the table itself, so a sale that arrives later can be
--- told apart from a sale whose new customer has not arrived yet. No foreign key on purpose. Additive.
+-- told apart from a sale whose new customer has not arrived yet. No foreign key on purpose.
+-- A deleted customer's personal discount code keeps its row, switched off for good, with a placeholder
+-- as its text; retired_code_hash (SHA-256 of the old text) recognises the code on a sale made before
+-- the delete. NULL = an ordinary code. Additive.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE customers ADD COLUMN deleted_at timestamptz;
+
+ALTER TABLE discount_codes ADD COLUMN retired_code_hash text;
+ALTER TABLE discount_codes ADD CONSTRAINT discount_codes_retired_off
+  CHECK (retired_code_hash IS NULL OR (NOT is_active AND customer_id IS NOT NULL));
+CREATE INDEX idx_discount_code_retired ON discount_codes(retired_code_hash) WHERE retired_code_hash IS NOT NULL;
 
 CREATE TABLE customer_deletions (
   customer_id uuid PRIMARY KEY,

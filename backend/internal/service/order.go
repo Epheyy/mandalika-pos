@@ -417,6 +417,22 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	if len(codes) == 0 && in.DiscountCode != "" {
 		codes = []string{in.DiscountCode}
 	}
+	// A deleted or refused customer must not count as the customer a code asks for. This look takes
+	// no lock (codes are locked before customers); it is confirmed under the customer lock below.
+	lookedGone := false
+	if len(codes) > 0 && in.CustomerID != "" {
+		keeper, e := resolveMergedCustomer(ctx, tx, in.CustomerID)
+		if e != nil {
+			return "", false, false, e
+		}
+		reason, e := customerGoneReason(ctx, tx, keeper)
+		if e != nil {
+			return "", false, false, e
+		}
+		if lookedGone = reason != ""; lookedGone {
+			promoEvalCtx.HasCustomer, promoEvalCtx.GoneCustomerIDs = false, []string{in.CustomerID, keeper}
+		}
+	}
 	// C1: appliedCodes is now the RESOLVED code strings returned by resolvePromos —
 	// only codes that successfully loaded are included, so refund mirrors create exactly.
 	// M2: the old `if len(appliedCodes)==0 { appliedCodes = nil }` block is gone;
@@ -544,6 +560,10 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		keeperID, goneReason, e := lockSaleCustomer(ctx, tx, in.CustomerID)
 		if e != nil {
 			return "", false, false, e
+		}
+		// Deleted between the look above and this lock: the codes were judged with a customer.
+		if len(codes) > 0 && lookedGone != (goneReason != "") {
+			return "", false, false, apperr.Wrap(apperr.Busy, write.ErrBusy)
 		}
 		in.CustomerID = keeperID // all downstream order/points/aggregate writes target the keeper
 		customerWarnReason = goneReason
