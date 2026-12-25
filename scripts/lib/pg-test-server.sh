@@ -57,6 +57,9 @@ done
 
 url() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "${2:-super}" "$PW" "$PORT" "$1"; }   # url <database> [login role]
 sql() { psql -X -q -At -v ON_ERROR_STOP=1 "$(url "$1")" -c "$2" | tr -d '\r'; }            # sql <database> <query>
+# A restore refuses a superuser, so what it fills belongs to a normal login role.
+sql postgres "CREATE ROLE restorer LOGIN PASSWORD '$PW'"
+new_db() { sql postgres "CREATE DATABASE $1${2:+ TEMPLATE $2} OWNER restorer"; }   # new_db <name> [template]
 tables_in() { sql "$1" "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"; }
 # The whole content as text: structure, rows and counters. Two databases with the same text are the same.
 text_of() { pg_dump --no-owner --no-acl --schema=public "$(url "$1")" | tr -d '\r' | grep -v -E '^\\(un)?restrict ' >"$2"; }
@@ -87,7 +90,7 @@ psql -X -q -v ON_ERROR_STOP=1 "$(url src)" -f "$WORK/migrations.sql" >"$WORK/mig
 sql src "CREATE TABLE \"Odd name (x)\" (id int, t text);
          INSERT INTO \"Odd name (x)\" VALUES (1, E'two\nlines'), (2, E'tab\there'), (3, NULL), (4, ''), (5, E'\nCOPY public.fake (id) FROM stdin;\n\\\\.\n');
          CREATE TABLE odd_lines (line text);
-         INSERT INTO odd_lines VALUES (''), (E'\\\\.'), ('COPY public.fake (id) FROM stdin;'), ('ALTER TABLE ONLY public.customers ALTER COLUMN name SET (pg_attver=1);');
+         INSERT INTO odd_lines VALUES (''), (E'\\\\.'), ('COPY public.fake (id) FROM stdin;'), ('ALTER TABLE ONLY public.customers ALTER COLUMN name SET (pg_attver=1);'), ('COPY of \"it');
          INSERT INTO customers (name, phone) SELECT 'Test ' || i, '0800' || i FROM generate_series(1, 500) i;
          CREATE TABLE bulk AS SELECT i, md5(i::text) || md5((i * 7)::text) AS filler FROM generate_series(1, 20000) i;"
 text_of src "$WORK/source.txt"

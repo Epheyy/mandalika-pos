@@ -117,7 +117,8 @@ not verified. A Backoffice rollback never needs a backend rollback if the backen
   statement.
 - **Backups.** `scripts/db-backup.sh` makes one backup file, reads it back in full and keeps the newest 14 days in the
   target folder. `scripts/db-restore.sh` checks the whole file, fills a new, empty database (all or nothing) and compares
-  the number of rows in every table. It refuses a database that already holds tables. Commands: `RUNBOOK.md`, "Backups and
+  the number of rows in every table. It refuses a database that already holds tables, and a login role that is a superuser or may
+  start programs or use files on the database server. Commands: `RUNBOOK.md`, "Backups and
   restore". Backup files hold personal data and stay out of git. What Supabase backups
   or point-in-time recovery exist for the production and staging projects is **not verified**. A daily encrypted copy in
   Google Cloud Storage (35 days, monthly copies 24 months) is made by the job in `ops/backup/` once it is set up

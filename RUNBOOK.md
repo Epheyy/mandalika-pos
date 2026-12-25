@@ -370,6 +370,9 @@ TARGET_DATABASE_URL=<new empty database> ./scripts/db-restore.sh <file>
   rows in every table with the file.
 - Do not start the server on the new database before the restore: it creates its tables at start, and then the restore
   refuses.
+- The login role of the target must be a normal one that owns the database, not a superuser and not a member of a role
+  that may start programs or use files on the database server: the content of the file also runs as SQL there. The
+  script refuses the others. How to make such a role: `docs/runbooks/backup.md`, "Opening and restoring a copy".
 - A new Supabase project: switch its Data API off, as in production. The script stops once and prints a few
   `ALTER DEFAULT PRIVILEGES` lines; run them on the target and start it again. Without them Supabase's web roles could
   read every restored table.

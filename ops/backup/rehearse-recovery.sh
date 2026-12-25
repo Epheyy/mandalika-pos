@@ -87,10 +87,10 @@ step after-backup
 
 echo "== the database is lost: restore into a new one, move the counters, serve with the relay off"
 kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true; SERVER=""
-sql postgres "CREATE DATABASE restored"
-TARGET_DATABASE_URL="$(url restored)" bash "$ROOT/ops/backup/restore.sh" "$WORK/spare.key" "$COPY"
-TARGET_DATABASE_URL="$(url restored)" bash "$ROOT/scripts/db-after-restore.sh" >/dev/null
-TARGET_DATABASE_URL="$(url restored)" bash "$ROOT/scripts/db-after-restore.sh" --apply
+new_db restored
+TARGET_DATABASE_URL="$(url restored restorer)" bash "$ROOT/ops/backup/restore.sh" "$WORK/spare.key" "$COPY"
+TARGET_DATABASE_URL="$(url restored restorer)" bash "$ROOT/scripts/db-after-restore.sh" >/dev/null
+TARGET_DATABASE_URL="$(url restored restorer)" bash "$ROOT/scripts/db-after-restore.sh" --apply
 start_server restored false
 step restored
 

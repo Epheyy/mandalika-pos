@@ -158,13 +158,20 @@ ops/backup/restore.sh --check /e/mandalika-backup-primary.key ~/restore-trial/<n
 
 `--check` prints the `sha256` line, reads the whole file and prints tables and row counts; it touches no database.
 Compare the number first (above). To restore into a **new, empty**
-database (never one that is in use):
+database (never one that is in use), first make a normal login role and a database that belongs to it (`createuser` asks
+twice for the new role's password, then for the one of `postgres`):
 
 ```bash
-createdb -h 127.0.0.1 -U postgres restore_trial
-TARGET_DATABASE_URL=postgresql://postgres:<password>@127.0.0.1:5432/restore_trial \
+createuser -h 127.0.0.1 -U postgres -P restore_trial
+createdb -h 127.0.0.1 -U postgres -O restore_trial restore_trial
+TARGET_DATABASE_URL=postgresql://restore_trial:<password>@127.0.0.1:5432/restore_trial \
   ops/backup/restore.sh /e/mandalika-backup-primary.key ~/restore-trial/<name>
 ```
+
+The content of a copy also runs as SQL on the database server, which here is your own computer. So the restore refuses a
+login role that is a superuser (such as `postgres`) or a member of a role that may start programs or use files on the
+server. Look into the restored database with the same login role, never as `postgres`. Afterwards:
+`dropdb -h 127.0.0.1 -U postgres restore_trial` and `dropuser -h 127.0.0.1 -U postgres restore_trial`.
 
 Do not rename a copy: the checksum in its name shows damage. The readable copy exists only in a private temporary folder
 while the script runs.

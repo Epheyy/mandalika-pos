@@ -84,9 +84,9 @@ check "the stored file is encrypted, no customer can be read in it" is \
 
 # ── Restore ───────────────────────────────────────────────────────────────────────────────────────────
 open_copy() { run env TMPDIR="$WORK/jobtmp" bash "$ROOT/ops/backup/restore.sh" "$@"; }
-into() { run env TMPDIR="$WORK/jobtmp" TARGET_DATABASE_URL="$(url "$1")" bash "$ROOT/ops/backup/restore.sh" "$2" "$3"; }  # <database> <key> <file>
+into() { run env TMPDIR="$WORK/jobtmp" TARGET_DATABASE_URL="$(url "$1" restorer)" bash "$ROOT/ops/backup/restore.sh" "$2" "$3"; }  # <database> <key> <file>
 for key in primary spare; do
-  sql postgres "CREATE DATABASE from_$key"
+  new_db from_$key
   into "from_$key" "$WORK/$key.key" "$COPY"
   check "the $key key alone restores the copy" worked
   check "restored with the $key key, the content is the same as the source" same_as_source "from_$key"
@@ -103,7 +103,7 @@ cp "$COPY" "$WORK/other-sum/${NAME%_*}_0000000000000000.dump.age"
 open_copy --check "$WORK/spare.key" "$WORK/other-sum/${NAME%_*}_0000000000000000.dump.age"
 check "--check refuses content that does not match the checksum in the name" refused_saying "REFUSED: the content does not match the checksum"
 
-sql postgres "CREATE DATABASE empty"
+new_db empty
 into empty "$WORK/other.key" "$COPY"
 check "another key is refused" refused_saying "REFUSED: this key does not open this file"
 check "the SHA-256 is printed before the file is opened" said "^sha256 $SUM  $NAME$"
