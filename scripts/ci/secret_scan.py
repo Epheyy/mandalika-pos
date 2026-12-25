@@ -29,12 +29,13 @@ AWS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
 GITHUB_TOKEN = re.compile(r"\b(?:gh[pos]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")
 GOOGLE_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")
 SLACK_TOKEN = re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}")
+AGE_SECRET_KEY = re.compile(r"\bAGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{20,}")
 SENTRY_DSN = re.compile(r"https://[0-9a-f]{16,}(?::[^@\s]*)?@[\w.-]*sentry[\w.-]*/\d+", re.I)
 
 SIMPLE_RULES = [
     ("private-key", PRIVATE_KEY), ("jwt-token", JWT), ("aws-access-key", AWS_KEY),
     ("github-token", GITHUB_TOKEN), ("google-api-key", GOOGLE_KEY), ("slack-token", SLACK_TOKEN),
-    ("sentry-dsn", SENTRY_DSN),
+    ("sentry-dsn", SENTRY_DSN), ("age-secret-key", AGE_SECRET_KEY),
 ]
 
 PLACEHOLDER_WORDS = {"password", "pass", "postgres", "secret", "test", "example", "dummy", "placeholder",

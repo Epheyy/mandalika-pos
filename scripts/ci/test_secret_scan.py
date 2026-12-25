@@ -106,6 +106,12 @@ class RuleTests(unittest.TestCase):
     def test_token_lookalikes_clean(self):
         self.assertClean("a.txt", "eyJ.eyJ.x AKIA-short ghp_short xoxb-1 AIza-short\n")
 
+    def test_age_secret_keys_fire(self):
+        for kind in ("", "PQ-"):
+            key = "AGE-SECRET-" + "KEY-" + kind + "1" + "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L"
+            self.assertFires("age-secret-key", "a.txt", key + "\n")
+        self.assertClean("a.txt", "a line starts with AGE-SECRET-KEY-PQ-1 and age1pq1qpzry9x8gf2tvdw0s3jn54khce6mua7l\n")
+
     def test_forbidden_files(self):
         for name in (".claude/settings.local.json", ".env", ".env.production", "app/.env.local", "a.jks",
                      "k.keystore", "x.pem", "y.p12", "id_rsa", "id_rsa.pub"):

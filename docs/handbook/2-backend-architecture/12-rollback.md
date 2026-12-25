@@ -117,12 +117,14 @@ not verified. A Backoffice rollback never needs a backend rollback if the backen
   statement.
 - **Backups.** `scripts/db-backup.sh` makes one backup file, reads it back in full and keeps the newest 14 days in the
   target folder. `scripts/db-restore.sh` checks the whole file, fills a new, empty database (all or nothing) and compares
-  the number of rows in every table. It refuses a database that already holds tables. Commands: `RUNBOOK.md`, "Backups and
+  the number of rows in every table. It refuses a database that already holds tables, and a login role that is a superuser or may
+  start programs or use files on the database server. Commands: `RUNBOOK.md`, "Backups and
   restore". Backup files hold personal data and stay out of git. What Supabase backups
-  or point-in-time recovery exist for the production and staging projects is **not verified**. Off-host, scheduled, locked
-  backups are not built yet (`docs/plans/2026-10-15-a36-backup-build-plan.md`). The databases hold test data today.
-- **After any restore**, advance `outlet_stock_seq` past its pre-restore maximum (migration 0057). Otherwise a counter
-  that climbs back past an old tablet value could retire a low-range own sale wrongly. Tablets also need to pull.
+  or point-in-time recovery exist for the production and staging projects is **not verified**. A daily encrypted copy in
+  Google Cloud Storage (35 days, monthly copies 24 months) is made by the job in `ops/backup/` once it is set up
+  (`docs/runbooks/backup.md`). The databases hold test data today.
+- **After any restore**, follow `docs/runbooks/recovery.md`: `scripts/db-after-restore.sh` moves every counter past the
+  lost ones before a server uses the database, and the ERP relay stays off until the lost documents are agreed.
 - **Staging** can be rolled back by dropping `public` and restoring again, or by deleting the Supabase project.
 
 ## 12.9 Staging rollback table

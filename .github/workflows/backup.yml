@@ -1,0 +1,40 @@
+name: Backup job
+
+# The image of the daily backup job (ops/backup) and its tests inside that image. Not one of the gates of a server
+# release (scripts/lib/require-green-ci.sh), so that a failed download of age cannot block one; ops/backup/setup.sh
+# asks for it before it deploys the job. No artifact is stored.
+on:
+  push:
+    branches: [main, staging, 'gate/**']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backup:
+    # The same choice of runner as the other workflows (see scripts/ci/README.md).
+    runs-on: ${{ github.event_name == 'pull_request' && fromJSON(vars.CI_RUNS_ON_PR || '"ubuntu-latest"') || fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 120  # includes time queued on the host-wide heavy-gate lock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build the image from this commit
+        run: |
+          folder="$(mktemp -d)"
+          bash ops/backup/context.sh HEAD "$folder"
+          flock /tmp/mandalika-ci-heavy.lock docker build -t "mandalika-backup-test:$GITHUB_SHA" "$folder"
+          rm -rf "$folder"
+      - name: Backup and restore tests inside the image, on a throwaway PostgreSQL with throwaway keys
+        # Without network. The job is the one in the image (/app); the tests and migrations come from the repository.
+        run: |
+          flock /tmp/mandalika-ci-heavy.lock docker run --rm --init --label mandalika-ci=backup-job --network none \
+            --user postgres --env BACKUP_APP=/app --mount "type=bind,source=$PWD,target=/repo,readonly" \
+            --workdir /repo --entrypoint timeout "mandalika-backup-test:$GITHUB_SHA" -k 15 600 bash ops/backup/backup.test.sh

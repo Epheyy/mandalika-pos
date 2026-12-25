@@ -5,7 +5,9 @@
 #
 # It never overwrites: a target that already holds tables is refused. The file is checked as a whole before the
 # target is touched, everything goes in as one transaction (all or nothing), and afterwards the number of rows in
-# every table is compared with the file. What a restore does not solve: RUNBOOK.md, "Backups and restore".
+# every table is compared with the file. The login role of the target must be a normal one: no superuser, and no right
+# to start programs or to use files on the server. Needs the PostgreSQL programs 17.6 or newer. What a restore does not
+# solve: RUNBOOK.md, "Backups and restore".
 set -euo pipefail
 
 # shellcheck source=lib/pg-archive.sh
@@ -21,10 +23,26 @@ TARGET_DATABASE_URL="$(with_line_check "$TARGET_DATABASE_URL")"
 refuse() { printf 'REFUSED: %s\nNothing was changed.\n' "$1" >&2; exit 1; }
 written() { printf 'RESTORE NOT GOOD: the data WAS written, but %s\nDo not use this database. Start again with a new, empty one.\n' "$1" >&2; exit 1; }
 
+# psql's protected mode (\restrict <word>) refuses every command for psql itself until it reads \unrestrict with the same
+# word. All text that goes to psql starts in it, with a random word of our own that no backup can know.
+random_word() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+NO_PROTECTED_MODE="the text to load does not start in psql's protected mode (\\restrict), so a command hidden in a backup could run on this computer."
+NEWER_PROGRAMS="Use the PostgreSQL programs 17.6 or newer"
+# Asked first: an older psql does not know \restrict, and the first query of the target would fail without saying why.
+# A program that cannot tell its version shows its own error later.
+for program in psql pg_restore; do
+  read -r major minor <<<"$("$program" --version | sed -nE 's/^[^0-9]*([0-9]+)(\.([0-9]+))?.*/\1 \3/p' || true)"
+  [ -z "$major" ] || [ "$major" -gt 17 ] || { [ "$major" -eq 17 ] && [ "${minor:-0}" -ge 6 ]; } ||
+    refuse "$program is older than 17.6, so it does not know psql's protected mode (\\restrict). $NEWER_PROGRAMS"
+done
+
 # target <sql>: runs it on the target; one row per line, columns separated by a tab. (By file: Windows limits the
-# length of a command.)
+# length of a command.) Names without a schema are always the server's own: what a backup brings may hold others.
 target() {
-  printf 'SET statement_timeout = 0;\nSET client_min_messages = error;\n%s;\n' "$1" >"$TMP/query.sql"
+  # Sent as lines of the file, not in PGOPTIONS: a connection pooler may refuse unknown start options.
+  { printf '\\restrict %s\n' "$(random_word)"
+    printf 'SET %s;\n' "standard_conforming_strings = on" "search_path = pg_catalog" "statement_timeout = 0" "client_min_messages = error"
+    printf '%s;\n' "$1"; } >"$TMP/query.sql"
   psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -f "$TMP/query.sql" "$TARGET_DATABASE_URL" | tr -d '\r'
 }
 
@@ -88,6 +106,11 @@ fi
   pg_restore --schema-only -f - "$BACKUP" | tr -d '\r' >"$TMP/schema.sql"; } || bad_file
 sed -nE 's/^CREATE EXTENSION IF NOT EXISTS ([a-z0-9_]+) WITH SCHEMA ([a-z0-9_]+);$/\1 \2/p' "$TMP/schema.sql" >"$TMP/extensions"
 [ -s "$TMP/rows" ] && [ -s "$TMP/extensions" ] || refuse "this file was not made by db-backup.sh: tables or extensions are missing in it"
+# The names go into the query that counts the rows. A real backup writes each part plain or in double quotes, and a
+# name of this app holds no backslash, single quote, tab or other control character.
+PART='([a-z_][a-z0-9_]*|"([^"\'\''[:cntrl:]]|"")*")'
+BAD_NAME="this file was not made by db-backup.sh, or was changed: it holds a table name that cannot be used safely"
+if LC_ALL=C grep -q -v -E "^$PART\.$PART"$'\t''[0-9]+$' "$TMP/rows"; then refuse "$BAD_NAME"; fi
 if grep -q ' TABLE public _staging_copy ' "$TMP/list"; then echo "NOTE: this is a backup of STAGING, not of production"; fi
 
 # ── The target, only looked at ────────────────────────────────────────────────────────────────────────
@@ -96,6 +119,9 @@ UNREADABLE="the target database cannot be read, see the message above"
 FROM="$(sed -nE 's/^; +Dumped from database version: ([0-9]+).*/\1/p' "$TMP/list")"
 INTO="$(target "SELECT current_setting('server_version_num')::int / 10000")" || refuse "$UNREADABLE"
 [ "$INTO" -ge "$FROM" ] || refuse "the target runs PostgreSQL $INTO, the backup comes from $FROM. Use version $FROM or newer"
+
+POWERFUL="$(target "$POWERFUL_ROLES")" || refuse "$UNREADABLE"
+[ "$POWERFUL" -eq 0 ] || refuse "$TOO_POWERFUL"
 
 TABLES="$(own_tables)" || refuse "$UNREADABLE"
 [ "$TABLES" -eq 0 ] || refuse "the target is not empty ($TABLES tables, views and counters). This script never overwrites: use a new, empty database. If this is the live database, stop here"
@@ -123,7 +149,16 @@ $FIXES
 # ── The restore ───────────────────────────────────────────────────────────────────────────────────────
 # Schema public exists everywhere, and a normal login role may not set the comment of an extension.
 grep -v -E ' SCHEMA - public | COMMENT - (SCHEMA public|EXTENSION) ' "$TMP/list" >"$TMP/to-restore"
-pg_restore --no-owner --no-acl -L "$TMP/to-restore" -f - "$BACKUP" | without_supabase_setting >"$TMP/restore.sql" || bad_file
+case "$(pg_restore --help)" in *--restrict-key*) ;; *) refuse "$NO_PROTECTED_MODE $NEWER_PROGRAMS" ;; esac
+WORD="$(random_word)"
+[ "${#WORD}" -ge 20 ] || refuse "no random word could be made from /dev/urandom"
+pg_restore --no-owner --no-acl --restrict-key="$WORD" -L "$TMP/to-restore" -f - "$BACKUP" |
+  without_supabase_setting >"$TMP/restore.sql" || bad_file
+# Before its first command the text may hold only comments and empty lines. psql also ends a line at a carriage return
+# that stands alone and awk does not, so such a line is refused.
+FIRST="$(LC_ALL=C awk '{ sub(/\r$/, "") } /\r/ { print "a lone carriage return"; exit }
+  /^(--|[[:space:]]*$)/ { next } { print; exit }' "$TMP/restore.sql")"
+[ "$FIRST" = "\\restrict $WORD" ] || refuse "$NO_PROTECTED_MODE Its first command is not the one asked from pg_restore"
 echo "restoring"
 LOADING=1
 for schema in public $(cut -d ' ' -f 2 "$TMP/extensions" | sort -u); do
@@ -137,6 +172,13 @@ target "$COUNTS" | LC_ALL=C sort >"$TMP/in-target" || written "its tables could 
 LC_ALL=C sort "$TMP/rows" >"$TMP/in-file"
 cmp -s "$TMP/in-file" "$TMP/in-target" || written "these tables have another number of rows than the file (< file, > target):
 $(diff "$TMP/in-file" "$TMP/in-target" | grep '^[<>]')"
+# A table that is not on that list has no data block in the file, not even an empty one, so nothing says what it should hold.
+NAMES="$(awk -F '\t' '{ printf "%s\047%s\047", (NR > 1 ? ", " : ""), $1 }' "$TMP/rows")"
+MISSED="$(target "SELECT string_agg(regexp_replace(c.relname, '[[:cntrl:]]', '?', 'g'), ', ' ORDER BY c.relname) FROM pg_class c
+    WHERE c.relnamespace = to_regnamespace('public') AND c.relkind = 'r' AND c.oid <> ALL (ARRAY[$NAMES]::regclass[])
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')")" ||
+  written "its tables could not be listed"
+[ -z "$MISSED" ] || written "these tables were not compared, the file holds no data for them: $MISSED"
 target "ANALYZE" || echo "note: ANALYZE did not finish; the database answers slowly until it has run"
 awk -F '\t' '{ rows += $2 } END { printf "restore ok: %d tables, %d rows, the same numbers as in the file\n", NR, rows }' "$TMP/rows"
 echo "Do not let a server use it yet. What is still to do: RUNBOOK.md, \"Backups and restore\"."

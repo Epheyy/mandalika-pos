@@ -57,7 +57,7 @@ jobs:
         # The time limit sits inside the container, so that a hung test also ends the container.
         run: |
           image="$(cd scripts/ci && python3 -c 'import postgres_gate; print(postgres_gate.pull_image()["source"])')"
-          for script in backup restore; do
+          for script in backup restore after-restore; do
             flock /tmp/mandalika-ci-heavy.lock docker run --rm --init --label mandalika-ci=backup-scripts --network none \
               --user postgres --mount "type=bind,source=$PWD,target=/repo,readonly" --workdir /repo "$image" \
               timeout -k 15 600 bash "scripts/db-$script.test.sh"

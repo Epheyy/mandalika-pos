@@ -87,5 +87,7 @@ gcloud run services logs read mandalika-pos-staging --region asia-southeast2 --p
 - No alert rules, uptime checks or dashboards are recorded in the repo; Sentry alert rules and project settings are not
   verified. Cloud Scheduler job state, Cloud Run min instances and the Supabase backup configuration are not recorded
   either. Ask the System Analyst for the current values.
+- The daily backup has two e-mail alerts, created by `ops/backup/setup.sh` (a failed run; no good run for 26 hours):
+  `docs/runbooks/backup.md`. They exist only after that set-up.
 - The Backoffice polls all order pages every 12 seconds (listed under known gaps in `HANDOFF.md`); keep that in mind when
   reading load on the database.

@@ -45,7 +45,9 @@ Private supplement (ask the SA): access, dependency and security debt.
 - The OTA release type (`test` or `production`) is not stored with the release.
 - A staged OTA rollout is not built: a bundle reaches every tablet on that `versionCode` at once, so prefer an APK for
   journal-adjacent changes and confirm zero pending sales first.
-- No off-host, scheduled, locked database backup. Supabase backup and recovery settings are unknown.
+- The daily off-host database backup (`ops/backup/`, `docs/runbooks/backup.md`) is built but not set up in Google Cloud
+  as of this revision, and a restore into hosted Supabase is not rehearsed. Up to 24 hours of server data can be lost.
+  Supabase backup and recovery settings are unknown.
 - There is no down migration. Recovery is restore or fix forward.
 - The `/ota/check` and publish endpoints are not in the OpenAPI file; the contract is in code only.
 - A migration number gap (`0067`) and a duplicate (`0005`) exist; the runner tolerates them, humans must not "fix" them.
