@@ -242,6 +242,20 @@ func spinWheelSaleSubtests(t *testing.T, e bundleEnv) {
 		}
 	})
 
+	t.Run("spin_prize_value_uses_outlet_price", func(t *testing.T) {
+		setStock()
+		exec(`INSERT INTO outlet_variant_price(outlet_id,product_id,variant_size,price) VALUES($1,$2,$3,90000)`, e.outlet, p1, p1Size)
+		defer exec(`DELETE FROM outlet_variant_price WHERE outlet_id=$1 AND product_id=$2 AND variant_size=$3`, e.outlet, p1, p1Size)
+		s := newSpin(nil, p1Prize)
+		p := sale(append(bundleLines(2), prize(p1, p1Size, 1, 0, s)), 1700000)
+		if code, raw := online(p); code != 201 {
+			t.Fatalf("got %d %s", code, raw)
+		}
+		if got := str(`SELECT full_price::text||'/'||reward_price::text FROM promo_reward_grants WHERE order_id=$1 AND promotion_id=$2`, orderID(p), s); got != "90000.00/0.00" {
+			t.Errorf("grant full/reward price = %s, want the outlet price and Rp0", got)
+		}
+	})
+
 	t.Run("spin_online_client_price_forced_zero", func(t *testing.T) {
 		setStock()
 		s := newSpin(nil, p1Prize)

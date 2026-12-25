@@ -1,6 +1,6 @@
 import type { components } from '@mandalika/api'
 import { allocateNet, type AllocComponent } from './allocateNet'
-import { calcPromoDiscount, keyMatchesLine, linkedPromoShape } from './pricing'
+import { calcPromoDiscount, keyMatchesLine, linkedPromoShape, promoEligibleLines } from './pricing'
 import { effectivePromotionSelection } from './promotionSelection'
 import type { AppliedPromoCode } from './promoValidate'
 
@@ -16,28 +16,6 @@ type CartItem = components['schemas']['CartItem']
 
 /** Go math.Round: half away from zero. */
 const roundRupiah = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v))
-
-const sameProduct = (ids: readonly string[], i: CartItem): boolean => ids.includes(i.productId)
-
-/** Positions of the lines a promo's discount is attributed to, or null for "every line". */
-function promoEligibleLines(p: Promotion, items: readonly CartItem[]): number[] | null {
-  // Product-keyed promos never see a bundle piece (mirrors Go promoLines): a scoped discount skips it.
-  const pick = (match: (i: CartItem) => boolean): number[] => items.flatMap((i, idx) => (i.bundleGroup == null && match(i) ? [idx] : []))
-  if (p.type === 'buy_x_get_y') {
-    const buy = p.bxgyConfig?.buyProductIds ?? []
-    return buy.length === 0 ? nonBundleLinesIfAny(items) : pick((i) => keyMatchesLine(buy, i.productId, i.variantSize))
-  }
-  if (p.type === 'tiered' || p.type === 'bundle') return null
-  const scope = p.applicableProductIds ?? []
-  if (scope.length === 0) return p.type === 'bogo' ? nonBundleLinesIfAny(items) : null
-  return pick((i) => sameProduct(scope, i))
-}
-
-/** null ("every line") unless the cart holds a bundle piece, else the positions of the other lines (Go nonBundleLinesIfAny). */
-function nonBundleLinesIfAny(items: readonly CartItem[]): number[] | null {
-  if (!items.some((i) => i.bundleGroup != null)) return null
-  return items.flatMap((i, idx) => (i.bundleGroup == null ? [idx] : []))
-}
 
 /** An unlinked code is a flat percentage / fixed discount off the whole cart. */
 function codeAsPromotion(c: AppliedPromoCode): Promotion {

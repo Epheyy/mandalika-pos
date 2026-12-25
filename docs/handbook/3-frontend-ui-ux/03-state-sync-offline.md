@@ -159,6 +159,6 @@ Reviews by a cheaper model are fine for copy, style, docs and config changes tha
 
 ## 3.10 The two-implementations rule
 
-Some business rules must work offline, so they exist twice: in Go on the server and in TypeScript on the POS. Promotions, bundle prices, tender splitting and loyalty eligibility work this way. Examples in the POS: `src/cashier/promoValidate.ts` is a deliberate port of the Go validator; `allocateNet`, `setBundleDiscount` and `tenderSplit` have golden tests; `combinabilityParity.test.ts` guards the promo combination rules.
+Some business rules must work offline, so they exist twice: in Go on the server and in TypeScript on the POS. Promotions, bundle prices, tender splitting and loyalty eligibility work this way. Examples in the POS: `src/cashier/promoValidate.ts` is a deliberate port of the Go validator; `allocateNet`, `setBundleDiscount` and `tenderSplit` have golden tests; `combinabilityParity.test.ts` guards the promo combination rules. The promotion sums are pinned on both sides by two files in `backend/internal/service/testdata/`: `promo_parity_golden.json` (hand-calculated cases) and `promo_random_golden.json` (random carts from a fixed seed). Regenerate the second from `backend/` with `UPDATE_GOLDEN=1 go test -run TestPromoRandomGolden ./internal/service/`, then run `promoRandomParity.test.ts`.
 
 When you change one side, change the other and the golden tests in the same pull request. Otherwise the POS shows a price the server then rejects. The server's answer is final. The POS number is a preview.

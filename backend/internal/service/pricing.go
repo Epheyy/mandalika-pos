@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/mandalika/pos-backend/internal/promotionkeys"
 )
@@ -36,15 +37,48 @@ type LineItem struct {
 	// InBundle marks a bundle piece (BundleGroup > 0). Product-keyed promotions never count one,
 	// to qualify or as a reward; cart-wide discounts still see it in the subtotal.
 	InBundle bool
+	// IsReward marks a gift line; promotions that count units never count one.
+	IsReward bool
 }
 
-// promoLines is the lines a product-keyed promotion may see: everything except bundle pieces.
-func promoLines(items []LineItem) []LineItem {
-	out := make([]LineItem, 0, len(items))
-	for _, i := range items {
-		if !i.InBundle {
-			out = append(out, i)
+// isUnitLine reports a line whose units buy-one-get-one and same-set buy_x_get_y count:
+// neither a bundle piece nor a gift.
+func isUnitLine(i LineItem) bool { return !i.InBundle && !i.IsReward }
+
+// sizeKey turns a saved "pid::size" promotion key into the "pid|size" form lines are matched with.
+// Any other key is returned as it is. Saved data is never rewritten.
+func sizeKey(k string) string {
+	pid, size, ok := strings.Cut(k, "::")
+	if !ok || strings.Contains(pid, "|") {
+		return k
+	}
+	return variantKey(pid, size)
+}
+
+// scope is the line filter of a limited promotion, or nil when it is not limited. Listed sizes
+// win over listed products; bundle pieces never match.
+func (p *PromoSpec) scope() func(LineItem) bool {
+	if len(p.ApplicableVariantKeys) > 0 {
+		keys := make([]string, len(p.ApplicableVariantKeys))
+		for i, k := range p.ApplicableVariantKeys {
+			keys[i] = sizeKey(k)
 		}
+		return func(i LineItem) bool { return !i.InBundle && keyMatchesLine(keys, i.ProductID, i.VariantSize) }
+	}
+	if len(p.ApplicableProductIDs) > 0 {
+		return func(i LineItem) bool { return !i.InBundle && contains(p.ApplicableProductIDs, i.ProductID) }
+	}
+	return nil
+}
+
+// pickLines is the lines at idx; a nil idx means every line (an empty one means none).
+func pickLines(items []LineItem, idx []int) []LineItem {
+	if idx == nil {
+		return items
+	}
+	out := make([]LineItem, 0, len(idx))
+	for _, i := range idx {
+		out = append(out, items[i])
 	}
 	return out
 }
@@ -348,13 +382,16 @@ type PromoSpec struct {
 	Kind                 DiscountKind // percentage | fixed | bogo | buy_x_get_y | tiered | bundle | bundle_discount | spin_wheel
 	Value                float64
 	ApplicableProductIDs []string // empty = applies to whole cart
-	IsBOGO               bool
-	BXGY                 *BXGYConfig
-	Tiered               *TieredConfig
-	Bundle               *BundleConfig
-	ID                   string // promotion id; set by loadPromoSpec (empty for an unlinked code)
-	BundleDiscount       *BundleDiscountConfig
-	SpinWheel            *SpinWheelConfig
+	// ApplicableVariantKeys holds "pid::size" keys as saved. Not empty = only these sizes count and
+	// ApplicableProductIDs is ignored.
+	ApplicableVariantKeys []string
+	IsBOGO                bool
+	BXGY                  *BXGYConfig
+	Tiered                *TieredConfig
+	Bundle                *BundleConfig
+	ID                    string // promotion id; set by loadPromoSpec (empty for an unlinked code)
+	BundleDiscount        *BundleDiscountConfig
+	SpinWheel             *SpinWheelConfig
 }
 
 type PricingInput struct {
@@ -530,7 +567,7 @@ func calcPromotionDiscount(p *PromoSpec, items []LineItem, sub float64) float64 
 		if p.BXGY != nil && len(p.BXGY.GetProductIDs) > 0 {
 			return 0
 		}
-		return calcBXGY(p.BXGY, promoLines(items))
+		return calcBXGY(p.BXGY, pickLines(items, promoEligibleLines(p, items)))
 	}
 	if p.Kind == DiscountTiered {
 		t := pickTier(p.Tiered, sub)
@@ -559,20 +596,9 @@ func calcPromotionDiscount(p *PromoSpec, items []LineItem, sub float64) float64 
 		// rationale as buy_x_get_y separate-set. Prevents double-discount.
 		return 0
 	}
-	scoped := len(p.ApplicableProductIDs) > 0
-	matching := items
-	if scoped || p.IsBOGO {
-		matching = promoLines(items) // product-keyed: bundle pieces never count
-	}
-	if scoped {
-		src := matching
-		matching = nil
-		for _, i := range src {
-			if contains(p.ApplicableProductIDs, i.ProductID) {
-				matching = append(matching, i)
-			}
-		}
-	}
+	scoped := p.scope() != nil
+	// The same lines the allocator attributes the discount to, so price and refund share agree.
+	matching := pickLines(items, promoEligibleLines(p, items))
 	var matchingSub float64
 	for _, i := range matching {
 		matchingSub += i.Subtotal
@@ -607,7 +633,11 @@ func calcPromotionDiscount(p *PromoSpec, items []LineItem, sub float64) float64 
 		}
 		return math.Round(base * (p.Value / 100))
 	case DiscountFixed:
-		return math.Min(p.Value, sub)
+		base := sub
+		if scoped {
+			base = matchingSub
+		}
+		return math.Min(p.Value, base)
 	}
 	return 0
 }

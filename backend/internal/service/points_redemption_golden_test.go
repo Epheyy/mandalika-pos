@@ -29,7 +29,7 @@ func TestPointsRedemptionGolden(t *testing.T) {
 	if err = json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 17 {
+	if len(cases) != 19 {
 		t.Fatal("golden fixture count changed", len(cases))
 	}
 	for _, tc := range cases {

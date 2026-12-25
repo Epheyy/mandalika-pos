@@ -6,6 +6,7 @@ import {
   bundleApplications,
   bundleAllocate,
   type PricingInput,
+  sizeKey,
 } from './pricing'
 import type { components } from '@mandalika/api'
 
@@ -423,5 +424,12 @@ describe('P-17 manual discount shows the applied amount', () => {
     expect(res.appliedPromoDiscountAmount).toBe(100000)
     expect(res.appliedManualDiscountAmount).toBe(0)
     expect(res.appliedPromoDiscountAmount + res.appliedManualDiscountAmount).toBe(res.discountAmount)
+  })
+})
+
+describe('sizeKey', () => {
+  it('turns a saved "pid::size" key into "pid|size" and leaves any other key alone (Go TestSizeKey)', () => {
+    const cases = { 'A::50ml': 'A|50ml', 'A|50ml': 'A|50ml', 'A|x::y': 'A|x::y', A: 'A', 'A::x::y': 'A|x::y' }
+    for (const [saved, want] of Object.entries(cases)) expect(sizeKey(saved)).toBe(want)
   })
 })

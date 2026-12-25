@@ -99,10 +99,49 @@ function bxgyVariantKey(productId: string, size: string): string {
 export function keyMatchesLine(keys: string[], productId: string, size: string): boolean {
   return keys.includes(productId) || (size !== '' && keys.includes(bxgyVariantKey(productId, size)))
 }
-/** The lines a product-keyed promotion may see: everything except bundle pieces (twin of Go promoLines). */
+/** Everything except bundle pieces: the lines that can earn a separate-set buy_x_get_y reward. */
 export function promoLines(items: CartItem[]): CartItem[] {
   return items.some((i) => i.bundleGroup != null) ? items.filter((i) => i.bundleGroup == null) : items
 }
+/** A line whose units buy-one-get-one and same-set buy_x_get_y count: neither a bundle piece nor a gift (Go isUnitLine). */
+const isUnitLine = (i: CartItem): boolean => i.bundleGroup == null && !i.isReward
+
+/** A saved "pid::size" promotion key in the "pid|size" form lines are matched with (Go sizeKey). Saved data is never rewritten. */
+export function sizeKey(key: string): string {
+  const at = key.indexOf('::')
+  if (at < 0 || key.slice(0, at).includes('|')) return key
+  return bxgyVariantKey(key.slice(0, at), key.slice(at + 2))
+}
+
+/** The line filter of a limited promotion, or null when it is not limited. Listed sizes win over listed
+ *  products; bundle pieces never match (Go PromoSpec.scope). */
+function promoScope(p: Promotion): ((i: CartItem) => boolean) | null {
+  const sizes = (p.applicableVariantKeys ?? []).map(sizeKey)
+  if (sizes.length > 0) return (i) => i.bundleGroup == null && keyMatchesLine(sizes, i.productId, i.variantSize)
+  const products = p.applicableProductIds ?? []
+  if (products.length > 0) return (i) => i.bundleGroup == null && products.includes(i.productId)
+  return null
+}
+
+/** Positions of the lines a promo's discount is attributed to, or null for "every line" (an empty list means
+ *  none). calcPromoDiscount prices from the same lines. Twin of Go promoEligibleLines. */
+export function promoEligibleLines(p: Promotion, items: readonly CartItem[]): number[] | null {
+  const pick = (match: (i: CartItem) => boolean): number[] => items.flatMap((i, idx) => (match(i) ? [idx] : []))
+  // null unless some line is not a unit line.
+  const unitLinesOrNull = (): number[] | null => (items.every(isUnitLine) ? null : pick(isUnitLine))
+  if (p.type === 'buy_x_get_y') {
+    const buy = p.bxgyConfig?.buyProductIds ?? []
+    return buy.length === 0 ? unitLinesOrNull() : pick((i) => isUnitLine(i) && keyMatchesLine(buy, i.productId, i.variantSize))
+  }
+  if (p.type === 'tiered' || p.type === 'bundle' || p.type === 'bundle_discount' || p.type === 'spin_wheel') return null
+  const inScope = promoScope(p)
+  if (p.type === 'bogo') return inScope ? pick((i) => isUnitLine(i) && inScope(i)) : unitLinesOrNull()
+  return inScope ? pick(inScope) : null
+}
+
+/** The lines at those positions; null means every line. */
+const pickLines = (items: CartItem[], at: number[] | null): CartItem[] => (at === null ? items : at.map((i) => items[i]))
+
 function bxgyExpand(items: CartItem[], keys: string[], emptyMatchesAll: boolean): number[] {
   const prices: number[] = []
   for (const i of items) {
@@ -259,7 +298,7 @@ export function calcPromoDiscount(
     // separate-set is a reward giveaway: the saving lives in the reward line's
     // reduced price, so it contributes 0 here. same-set discounts in place.
     if (cfg && (cfg.getProductIds ?? []).length > 0) return 0
-    return calcBXGY(cfg, promoLines(items))
+    return calcBXGY(cfg, pickLines(items, promoEligibleLines(promo, items)))
   }
   if (promo.type === 'tiered') {
     const t = pickTier(promo.tieredConfig, sub)
@@ -277,22 +316,16 @@ export function calcPromoDiscount(
   if (promo.type === 'bundle_discount') return 0
   // Spin Wheel: prizes are Rp0 reward lines (server resolveSpinWheelLines); never an additive discount, whatever `value` holds.
   if (promo.type === 'spin_wheel') return 0
-  const scoped = !!promo.applicableProductIds && promo.applicableProductIds.length > 0
-  // Product-keyed (scoped or BOGO): bundle pieces never count. Unscoped percent/fixed keep the whole cart.
-  const keyed = scoped || promo.type === 'bogo' ? promoLines(items) : items
-  const matchingItems = scoped ? keyed.filter((i) => promo.applicableProductIds!.includes(i.productId)) : keyed
+  const scoped = promoScope(promo) !== null
+  // The same lines the allocator attributes the discount to (saleLineData.ts), so price and refund share agree.
+  const matchingItems = pickLines(items, promoEligibleLines(promo, items))
   const matchingSubtotal = matchingItems.reduce((s, i) => s + i.subtotal, 0)
-  if (
-    matchingItems.length === 0 &&
-    promo.applicableProductIds &&
-    promo.applicableProductIds.length > 0
-  )
-    return 0
+  if (scoped && matchingItems.length === 0) return 0
   if (promo.type === 'percentage')
     return Math.round(
       (matchingItems.length > 0 ? matchingSubtotal : sub) * (promo.value / 100),
     )
-  if (promo.type === 'fixed') return Math.min(promo.value, sub)
+  if (promo.type === 'fixed') return Math.min(promo.value, scoped ? matchingSubtotal : sub)
   if (promo.type === 'bogo') {
     const prices = matchingItems.flatMap((i) =>
       Array.from({ length: i.quantity }, () => i.price),
@@ -331,6 +364,7 @@ export function linkedPromoShape(c: AppliedPromoCode): Promotion {
     type: c.promotion.type as Promotion['type'],
     value: c.promotion.value,
     applicableProductIds: c.promotion.applicableProductIds ?? null,
+    applicableVariantKeys: c.promotion.applicableVariantKeys ?? null,
     bxgyConfig: c.promotion.bxgyConfig ?? null,
     tieredConfig: c.promotion.tieredConfig ?? null,
     bundleConfig: c.promotion.bundleConfig ?? null,
@@ -352,6 +386,7 @@ export function redeemPoints(requested: number, available: number, rate: number,
   const p = Math.min(requested, available)
   if (!(p > 0) || !(rate > 0) || !(total > 0)) return { points: 0, amount: 0 }
   const value = Math.round(p * rate)
+  if (value <= 0) return { points: 0, amount: 0 } // points worth less than Rp1 stay with the customer
   if (value >= total) return { points: Math.min(p, Math.ceil(total / rate - POINTS_COVER_EPSILON)), amount: total }
   return { points: p, amount: value }
 }
