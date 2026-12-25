@@ -37,11 +37,12 @@ for program in psql pg_restore; do
 done
 
 # target <sql>: runs it on the target; one row per line, columns separated by a tab. (By file: Windows limits the
-# length of a command.)
+# length of a command.) Names without a schema are always the server's own: what a backup brings may hold others.
 target() {
-  # Sent as a line of the file, not in PGOPTIONS: a connection pooler may refuse unknown start options.
-  printf '\\restrict %s\nSET standard_conforming_strings = on;\nSET statement_timeout = 0;\nSET client_min_messages = error;\n%s;\n' \
-    "$(random_word)" "$1" >"$TMP/query.sql"
+  # Sent as lines of the file, not in PGOPTIONS: a connection pooler may refuse unknown start options.
+  { printf '\\restrict %s\n' "$(random_word)"
+    printf 'SET %s;\n' "standard_conforming_strings = on" "search_path = pg_catalog" "statement_timeout = 0" "client_min_messages = error"
+    printf '%s;\n' "$1"; } >"$TMP/query.sql"
   psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -f "$TMP/query.sql" "$TARGET_DATABASE_URL" | tr -d '\r'
 }
 
@@ -171,6 +172,13 @@ target "$COUNTS" | LC_ALL=C sort >"$TMP/in-target" || written "its tables could 
 LC_ALL=C sort "$TMP/rows" >"$TMP/in-file"
 cmp -s "$TMP/in-file" "$TMP/in-target" || written "these tables have another number of rows than the file (< file, > target):
 $(diff "$TMP/in-file" "$TMP/in-target" | grep '^[<>]')"
+# A table that is not on that list has no data block in the file, not even an empty one, so nothing says what it should hold.
+NAMES="$(awk -F '\t' '{ printf "%s\047%s\047", (NR > 1 ? ", " : ""), $1 }' "$TMP/rows")"
+MISSED="$(target "SELECT string_agg(regexp_replace(c.relname, '[[:cntrl:]]', '?', 'g'), ', ' ORDER BY c.relname) FROM pg_class c
+    WHERE c.relnamespace = to_regnamespace('public') AND c.relkind = 'r' AND c.oid <> ALL (ARRAY[$NAMES]::regclass[])
+      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')")" ||
+  written "its tables could not be listed"
+[ -z "$MISSED" ] || written "these tables were not compared, the file holds no data for them: $MISSED"
 target "ANALYZE" || echo "note: ANALYZE did not finish; the database answers slowly until it has run"
 awk -F '\t' '{ rows += $2 } END { printf "restore ok: %d tables, %d rows, the same numbers as in the file\n", NR, rows }' "$TMP/rows"
 echo "Do not let a server use it yet. What is still to do: RUNBOOK.md, \"Backups and restore\"."

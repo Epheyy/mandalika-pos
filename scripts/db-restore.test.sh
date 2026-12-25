@@ -87,6 +87,15 @@ check "a superuser: the target is still empty" is "$(tables_in no_rights)" 0
 restore "$(url no_rights)?options=-c%20role%3Drestorer" "$(newest_dump "$WORK/program")"
 check "a superuser that only switches to a normal role is refused" refused_saying "REFUSED: the login role .*superuser"
 check "a superuser that only switches: no program was started on the server" [ ! -e "$WORK/data/server-ran" ]
+# A database that was filled before may hold a setting that puts names of its own before those of the server.
+new_db own_names
+sql own_names "CREATE SCHEMA first; CREATE TABLE first.t (t text);
+  CREATE FUNCTION first.run() RETURNS boolean LANGUAGE plpgsql AS 'BEGIN COPY first.t FROM PROGRAM ''mkdir server-ran''; RETURN false; END';
+  CREATE VIEW first.pg_roles AS SELECT oid, rolname, first.run() AS rolsuper, rolcreaterole FROM pg_catalog.pg_roles;
+  ALTER DATABASE own_names SET search_path = first, pg_catalog, public"
+restore "$(url own_names)" "$GOOD"
+check "a superuser is refused, also by a database with names of its own" refused_saying "REFUSED: the login role .*superuser"
+check "a database with names of its own: no program was started on the server" [ ! -e "$WORK/data/server-ran" ]
 for grant in "pg_execute_server_program" "pg_read_server_files" "pg_write_server_files" "super" \
   "pg_execute_server_program WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"; do
   role="member$((member = ${member:-0} + 1))"
@@ -318,6 +327,13 @@ sql lossy "CREATE FUNCTION drop_one() RETURNS event_trigger LANGUAGE plpgsql AS 
 restore "$(url lossy restorer)" "$GOOD"
 check "a table with fewer rows than the file is a failure, and it is named" refused_saying "public\.customers.*499"
 
+# A table without any data block in the file, not even an empty one: there is nothing to compare it with.
+pg_dump -Fc --no-owner --no-acl --schema=public --extension=pg_trgm --extension=pgcrypto --exclude-table-data=public.bulk \
+  -f "$WORK/no_rows.dump" "$(url src)"
+new_db no_rows
+restore "$(url no_rows restorer)" "$WORK/no_rows.dump"
+check "a table that the file holds no data for is a failure, and it is named" refused_saying "NOT GOOD: .*not compared.*: bulk$"
+
 # Stopped while loading (every new index takes a moment, so that the signal arrives in the middle).
 new_db slow
 sql slow "CREATE FUNCTION wait_a_bit() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.03); END';
@@ -373,7 +389,7 @@ previous=""
 for a in "$@"; do
   case "$a" in postgres*://*) printf '%s\n' "$a" | sed -n 's/^[^?]*?//p' >>"$SPY_OUT" ;; esac
   case "$previous:$a" in -f:*restore.sql) grep -m 1 '^\\restrict ' "$a" | tr -d '\r' >>"$SPY_OUT.loads" ;; esac
-  case "$previous:$a" in -f:*query.sql) sed -n '1,2p' "$a" | tr -d '\r' | paste -s -d '|' - >>"$SPY_OUT.queries" ;; esac
+  case "$previous:$a" in -f:*query.sql) sed -n '1,3p' "$a" | tr -d '\r' | paste -s -d '|' - >>"$SPY_OUT.queries" ;; esac
   previous="$a"
 done
 "$REAL_PSQL" "$@"
@@ -384,8 +400,8 @@ SPY_OUT="$WORK/spy.txt" PATH="$WORK/spy:$PATH" restore "$(url line_check restore
 check "a restore with the settings against a dead connection works" worked
 check "every connection of a restore carries them" is "$(sort -u "$WORK/spy.txt")" \
   "connect_timeout=20&keepalives_idle=15&keepalives_interval=5&keepalives_count=6&tcp_user_timeout=60000"
-# The queries are run in the protected mode too, each with a word of its own.
-QUERY='^\\restrict [A-Za-z0-9]{20,}\|SET standard_conforming_strings = on;$'
+# The queries are run in the protected mode too, each with a word of its own, and use only the server's own names.
+QUERY='^\\restrict [A-Za-z0-9]{20,}\|SET standard_conforming_strings = on;\|SET search_path = pg_catalog;$'
 check "every query of a restore starts in psql's protected mode" is \
   "$(grep -c -v -E "$QUERY" "$WORK/spy.txt.queries")" 0
 check "no word of the protected mode is used twice" is "$(sort "$WORK/spy.txt.queries" | uniq -d)" ""
