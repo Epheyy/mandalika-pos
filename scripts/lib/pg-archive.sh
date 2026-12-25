@@ -1,4 +1,4 @@
-# Sourced helpers for db-backup.sh and db-restore.sh. No side effects at source time.
+# Sourced helpers for db-backup.sh, db-restore.sh and db-after-restore.sh. No side effects at source time.
 # The caller must have set -o pipefail, or archive_rows cannot report a damaged file.
 
 # shellcheck source=../dsn-label.sh
@@ -37,6 +37,15 @@ with_line_check() {
   printf '%s\n' "$url"
 }
 
+# What is in a backup also runs as SQL on the database server, where psql's protected mode does not reach: while it is
+# restored, and later through a trigger that came with it. So the login role must have no right to start programs or to
+# use files there, also not through a role that it can switch to. (Before PostgreSQL 16 a role with CREATEROLE can give
+# itself those rights.) The query counts the roles that bring such a right: it must answer 0.
+POWERFUL_ROLES="SELECT count(*) FROM pg_roles r WHERE pg_has_role(session_user, r.oid, 'MEMBER')
+    AND (r.rolsuper OR r.rolname IN ('pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files')
+      OR (r.rolcreaterole AND current_setting('server_version_num')::int < 160000))"
+TOO_POWERFUL="the login role of the target may start programs or use files on the database server (it is a superuser, or a member of such a role). Use a normal login role that owns the database: docs/runbooks/backup.md, \"Opening and restoring a copy\""
+
 # db_id <url>: a name for the database that fits in a file name: its Supabase project, else host, port and database.
 db_id() {
   local id
@@ -63,9 +72,14 @@ file_checksum() { file_sha256 "$1" | cut -c1-16; }
 # archive_rows <file>: reads all table data in a custom-format dump and prints "<table><TAB><rows>" per table.
 # Fails when the data is cut off or damaged. "pg_restore -l" cannot tell that: it reads only the table of
 # contents at the start. Damage in the structure part (table definitions) passes here; only the checksum sees it.
+# A table name with a line break leaves a quoted name open on its COPY line (an odd number of double quotes). Such a
+# line is printed as it is, with 0 rows, so that db-restore.sh sees a name it does not accept.
 archive_rows() {
   pg_restore --data-only -f - "$1" | LC_ALL=C awk '
-    !copying && /^COPY .* FROM stdin;$/ {
+    !copying && /^COPY / {
+      line = $0
+      if (gsub(/"/, "", line) % 2) { print $0 "\t0"; next }
+      if ($0 !~ / FROM stdin;$/) next
       name = substr($0, 6)                       # schema.table, each part plain or in double quotes
       match(name, /^("([^"]|"")*"|[^". ]+)\.("([^"]|"")*"|[^" ]+)/)
       name = substr(name, 1, RLENGTH); rows = 0; copying = 1; next

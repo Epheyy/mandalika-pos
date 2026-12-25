@@ -6,7 +6,8 @@
 # It never overwrites: a target that already holds tables is refused. The file is checked as a whole before the
 # target is touched, everything goes in as one transaction (all or nothing), and afterwards the number of rows in
 # every table is compared with the file. The login role of the target must be a normal one: no superuser, and no right
-# to start programs or to use files on the server. Needs the PostgreSQL programs 17.6 or newer. What a restore does not solve: RUNBOOK.md, "Backups and restore".
+# to start programs or to use files on the server. Needs the PostgreSQL programs 17.6 or newer. What a restore does not
+# solve: RUNBOOK.md, "Backups and restore".
 set -euo pipefail
 
 # shellcheck source=lib/pg-archive.sh
@@ -118,13 +119,8 @@ FROM="$(sed -nE 's/^; +Dumped from database version: ([0-9]+).*/\1/p' "$TMP/list
 INTO="$(target "SELECT current_setting('server_version_num')::int / 10000")" || refuse "$UNREADABLE"
 [ "$INTO" -ge "$FROM" ] || refuse "the target runs PostgreSQL $INTO, the backup comes from $FROM. Use version $FROM or newer"
 
-# What is in the file also runs as SQL on the server, and psql's protected mode does not reach that far. So the login
-# role must have no right to start programs or to use files there, also not through a role that it can switch to.
-# (Before PostgreSQL 16 a role with CREATEROLE can give itself those rights.)
-POWERFUL="$(target "SELECT count(*) FROM pg_roles r WHERE pg_has_role(session_user, r.oid, 'MEMBER')
-    AND (r.rolsuper OR r.rolname IN ('pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files')
-      OR (r.rolcreaterole AND current_setting('server_version_num')::int < 160000))")" || refuse "$UNREADABLE"
-[ "$POWERFUL" -eq 0 ] || refuse "the login role of the target may start programs or use files on the database server (it is a superuser, or a member of such a role). Restore as a normal login role that owns the new database: docs/runbooks/backup.md, \"Opening and restoring a copy\""
+POWERFUL="$(target "$POWERFUL_ROLES")" || refuse "$UNREADABLE"
+[ "$POWERFUL" -eq 0 ] || refuse "$TOO_POWERFUL"
 
 TABLES="$(own_tables)" || refuse "$UNREADABLE"
 [ "$TABLES" -eq 0 ] || refuse "the target is not empty ($TABLES tables, views and counters). This script never overwrites: use a new, empty database. If this is the live database, stop here"
@@ -162,10 +158,6 @@ pg_restore --no-owner --no-acl --restrict-key="$WORD" -L "$TMP/to-restore" -f - 
 FIRST="$(LC_ALL=C awk '{ sub(/\r$/, "") } /\r/ { print "a lone carriage return"; exit }
   /^(--|[[:space:]]*$)/ { next } { print; exit }' "$TMP/restore.sql")"
 [ "$FIRST" = "\\restrict $WORD" ] || refuse "$NO_PROTECTED_MODE Its first command is not the one asked from pg_restore"
-# A table name with a line break is missing from the counted names. It shows as a COPY line on which a quoted name does
-# not close: an odd number of double quotes.
-LC_ALL=C awk '{ sub(/\r$/, "") } copying { if ($0 == "\\.") copying = 0; next }
-  /^COPY / { line = $0; if (gsub(/"/, "", line) % 2) exit 1; if ($0 ~ / FROM stdin;$/) copying = 1 }' "$TMP/restore.sql" || refuse "$BAD_NAME"
 echo "restoring"
 LOADING=1
 for schema in public $(cut -d ' ' -f 2 "$TMP/extensions" | sort -u); do

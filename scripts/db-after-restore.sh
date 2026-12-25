@@ -4,6 +4,7 @@
 #   TARGET_DATABASE_URL=postgres://... ./scripts/db-after-restore.sh [--apply]
 #
 # Without --apply it shows the old and the new numbers and changes nothing. The changes: db-after-restore.sql.
+# The login role must be a normal one, as for db-restore.sh: the triggers of the restored tables run in this step too.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,6 +23,10 @@ check_url "$TARGET_DATABASE_URL"
 TARGET_DATABASE_URL="$(with_line_check "$TARGET_DATABASE_URL")"
 
 echo "counters of $(db_label "$TARGET_DATABASE_URL")"
+# (search_path: a restored database may bring a setting that puts names of its own before those of the server.)
+POWERFUL="$(psql -X -q -At -v ON_ERROR_STOP=1 -c "SET search_path = pg_catalog" -c "$POWERFUL_ROLES" "$TARGET_DATABASE_URL" | tr -d '\r')" ||
+  { echo "FAILED. Nothing was changed." >&2; exit 1; }
+[ "$POWERFUL" -eq 0 ] || { printf 'REFUSED: %s\nNothing was changed.\n' "$TOO_POWERFUL" >&2; exit 1; }
 # psql reads the changes by their name alone: a Windows program does not understand every path that Git Bash uses.
 cd "$HERE"
 psql -X -q -v ON_ERROR_STOP=1 -P footer=off "$TARGET_DATABASE_URL" <<SQL || { echo "FAILED. Nothing was changed." >&2; exit 1; }

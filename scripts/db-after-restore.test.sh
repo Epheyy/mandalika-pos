@@ -5,7 +5,7 @@ set -uo pipefail
 # shellcheck source=lib/pg-test-server.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/pg-test-server.sh"
 
-after() { run env TARGET_DATABASE_URL="$(url "$1")" bash "$SCRIPTS/db-after-restore.sh" "${@:2}"; }   # after <database> [--apply]
+after() { run env TARGET_DATABASE_URL="$(url "$1" restorer)" bash "$SCRIPTS/db-after-restore.sh" "${@:2}"; }   # after <database> [--apply]
 KINDS="SJ TT ISJ ITT ADJ PB SMK RT"
 
 # The numbers of a database at the moment of its backup.
@@ -16,7 +16,12 @@ sql src "INSERT INTO outlets (name, code) VALUES ('Satu', 'ONE'), ('Dua', 'TWO')
          INSERT INTO doc_sequences (kind, year, next_seq) VALUES ('SJ', extract(year FROM now() AT TIME ZONE 'UTC')::int, 500), ('PB', 2020, 3);
          SELECT setval('order_no_seq', 1234), setval('transfer_no_seq', 55), setval('ingredient_transfer_no_seq', 66);
          INSERT INTO pos_devices (device_id, outlet_id, code) SELECT gen_random_uuid(), id, 'AK' FROM outlets WHERE code = 'ONE';" >/dev/null
-sql postgres "CREATE DATABASE restored TEMPLATE src"
+# A restored database belongs to the login role that restored it. The copies are made now, before anything moves.
+backup "$(url src)" "$WORK/copy"
+new_db restored
+restore "$(url restored restorer)" "$(newest_dump "$WORK/copy")"
+check "(a restored database)" worked
+for copy in late triggered; do new_db $copy restored; done
 text_of restored "$WORK/restored.txt"
 unchanged() { text_of restored "$WORK/now.txt"; cmp -s "$WORK/restored.txt" "$WORK/now.txt" || { diff "$WORK/restored.txt" "$WORK/now.txt" | head -n 6; return 1; }; }
 
@@ -51,12 +56,28 @@ after restored --apply
 check "a second run works" worked
 check "a second run moves the counters up again" is "$(sql restored "SELECT next_seq FROM doc_sequences WHERE kind = 'SJ' AND year = $year") $(sql restored "$highest")" "20500 EZ"
 
-sql postgres "CREATE DATABASE late TEMPLATE src"
 sql late "UPDATE pos_devices SET code = 'ZC'; DELETE FROM doc_sequences"
 after late --apply
 check "with a high tablet code the next one gets longer" is "$(sql late "$highest")" AAZ
 check "with no document counters at all, every kind starts at 10000" is \
   "$(sql late "SELECT count(*) || ' ' || min(next_seq) || ' ' || max(next_seq) FROM doc_sequences")" "8 10000 10000"
+
+# A trigger that came with a backup runs in this step too, as SQL on the server (see db-restore.test.sh).
+sql triggered "CREATE TABLE zz_t (t text);
+  CREATE FUNCTION zz_run() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN COPY public.zz_t FROM PROGRAM ''mkdir server-ran''; RETURN NEW; END';
+  CREATE TRIGGER zz_run BEFORE INSERT OR UPDATE ON doc_sequences FOR EACH ROW EXECUTE FUNCTION zz_run();
+  CREATE SCHEMA first;
+  CREATE FUNCTION first.run() RETURNS boolean LANGUAGE plpgsql AS 'BEGIN COPY public.zz_t FROM PROGRAM ''mkdir server-ran''; RETURN false; END';
+  CREATE VIEW first.pg_roles AS SELECT oid, rolname, first.run() AS rolsuper, rolcreaterole FROM pg_catalog.pg_roles;
+  ALTER DATABASE triggered SET search_path = first, pg_catalog, public"      # its names would come before the server's own
+for option in "" --apply; do
+  run env TARGET_DATABASE_URL="$(url triggered)" bash "$SCRIPTS/db-after-restore.sh" $option
+  check "a superuser is refused as the login role (${option:-without --apply})" refused_saying "REFUSED: the login role .*superuser"
+  check "a superuser: no program was started on the server (${option:-without --apply})" [ ! -e "$WORK/data/server-ran" ]
+  after triggered $option
+  check "as a normal login role the server refuses the program (${option:-without --apply})" refused_saying "FAILED. Nothing was changed"
+  check "as a normal login role: no program was started on the server (${option:-without --apply})" [ ! -e "$WORK/data/server-ran" ]
+done
 
 sql postgres "CREATE DATABASE bare"
 sql bare "CREATE TABLE something_else (id int)"

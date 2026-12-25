@@ -84,6 +84,9 @@ restore "$(url no_rights)" "$(newest_dump "$WORK/program")"
 check "a superuser is refused as the login role of a restore" refused_saying "REFUSED: the login role .*superuser"
 check "a superuser: no program was started on the server" [ ! -e "$WORK/data/server-ran" ]
 check "a superuser: the target is still empty" is "$(tables_in no_rights)" 0
+restore "$(url no_rights)?options=-c%20role%3Drestorer" "$(newest_dump "$WORK/program")"
+check "a superuser that only switches to a normal role is refused" refused_saying "REFUSED: the login role .*superuser"
+check "a superuser that only switches: no program was started on the server" [ ! -e "$WORK/data/server-ran" ]
 for grant in "pg_execute_server_program" "pg_read_server_files" "pg_write_server_files" "super" \
   "pg_execute_server_program WITH ADMIN TRUE, INHERIT FALSE, SET FALSE"; do
   role="member$((member = ${member:-0} + 1))"
@@ -99,20 +102,30 @@ check "as a normal login role the server refuses the program, and all is undone"
 check "as a normal login role: no program was started on the server" [ ! -e "$WORK/data/server-ran" ]
 
 # Lines in a function or a comment that only look like the start of a data block are no reason to refuse.
-new_db copy_words src
-sql copy_words "CREATE FUNCTION noted() RETURNS int LANGUAGE plpgsql AS '
+noted() { printf "CREATE OR REPLACE FUNCTION noted() RETURNS int LANGUAGE plpgsql AS '
 BEGIN
 /*
-COPY of the row
+%s
+COPY public.fake (id) FROM stdin;
 */
 RETURN 1;
-END';
+END';" "$1"; }   # noted <a line in the function>
+new_db copy_words src
+sql copy_words "$(noted 'COPY of "the row')
   COMMENT ON TABLE bulk IS 'first
 COPY of it'"
 backup "$(url copy_words)" "$WORK/words"
 new_db from_words
 restore "$(url from_words restorer)" "$(newest_dump "$WORK/words")"
 check "a function or a comment with a line that starts with COPY restores" worked
+# But such a function must not hide a table name with a line break (this one sorts before all others).
+sql copy_words "$(noted 'nothing') CREATE TABLE \"AAA
+y\" (i int)"
+backup "$(url copy_words)" "$WORK/hidden"
+new_db from_hidden
+restore "$(url from_hidden restorer)" "$(newest_dump "$WORK/hidden")"
+check "a table name with a line break behind such a function is refused" refused_saying "REFUSED: .*table name"
+check "a table name with a line break behind such a function: still empty" is "$(tables_in from_hidden)" 0
 
 # The real programs with one thing changed (CHANGE): the backup seems to come from a newer server; it holds the private
 # column setting that Supabase's server adds and no other PostgreSQL knows; pg_restore cannot work (as with a full disk);
@@ -135,6 +148,7 @@ if [ "$CHANGE" = supabase ]; then
 fi
 case "$CHANGE:$1" in
   old-restore:--version | old-both:--version) echo "pg_restore (PostgreSQL) 17.5"; exit ;;
+  old-major:--version) echo "pg_restore (PostgreSQL) 16.10"; exit ;;
   just-new:--version) echo "pg_restore (PostgreSQL) 17.6"; exit ;;
 esac
 if [ "$CHANGE" = command-first ]; then
@@ -167,7 +181,7 @@ if [ "$CHANGE" = lone-return ]; then
 fi
 if [ "$CHANGE" = broken-name ]; then
   "$REAL_PG_RESTORE" "$@" || exit
-  case " $* " in *" -L "*) printf '%s\n' 'COPY public."x' 'y" (i) FROM stdin;' '\.' ;; esac
+  case " $* " in *" -L "* | *" --data-only "*) printf '%s\n' 'COPY public."x' 'y" (i) FROM stdin;' '\.' ;; esac
   exit
 fi
 if [ "$CHANGE" = unprotected ]; then
@@ -186,8 +200,9 @@ cat >"$WORK/stub-restore/psql" <<'STUB_END'
 #!/usr/bin/env bash
 case "$CHANGE:$1" in
   old-psql:--version | old-both:--version) echo "psql (PostgreSQL) 17.5"; exit ;;
+  old-major:--version) echo "psql (PostgreSQL) 16.10"; exit ;;
   just-new:--version) echo "psql (PostgreSQL) 17.6 (Debian 17.6-1)"; exit ;;
-  old-psql:* | old-both:*) echo 'psql: error: invalid command \restrict' >&2; exit 3 ;;
+  old-psql:* | old-both:* | old-major:*) echo 'psql: error: invalid command \restrict' >&2; exit 3 ;;
 esac
 "$REAL_PSQL" "$@" || exit
 case "$CHANGE:$*" in answer-lost:*--single-transaction*) echo "psql: error: connection to server was lost" >&2; exit 2 ;; esac
@@ -213,7 +228,7 @@ check "without the protected mode the target is still empty" is "$(tables_in pla
 for case in "foreign-word:a text that brings its own word for the protected mode" \
   "lone-return:a lone carriage return before the first command" "command-first:a command before the first line of the protected mode" \
   "old-program:a pg_restore without --restrict-key" "old-restore:a pg_restore older than 17.6" \
-  "old-psql:a psql older than 17.6" "old-both:an installation older than 17.6"; do
+  "old-psql:a psql older than 17.6" "old-both:an installation older than 17.6" "old-major:an installation of version 16.10"; do
   sql postgres "DROP DATABASE IF EXISTS word"; new_db word
   rm -rf "$WORK/psql-ran-a-command"
   pushd "$WORK" >/dev/null
