@@ -12,7 +12,7 @@ check "the build folder is made" bash "$ROOT/ops/backup/context.sh" HEAD "$WORK/
 check "it holds exactly the files of the job" is \
   "$(cd "$WORK/context" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')" \
   "Dockerfile ops/backup/Dockerfile ops/backup/recipients.txt ops/backup/run.sh ops/backup/upload.py scripts/db-backup.sh scripts/dsn-label.sh scripts/lib/pg-archive.sh scripts/staging/guard.sh "
-check "no file has a carriage return" is "$(cd "$WORK/context" && grep -rl $'\r' . | tr '\n' ' ')" ""
+check "no file has a carriage return" is "$(cd "$WORK/context" && find . -type f | while read -r f; do [ "$(tr -cd '\r' <"$f" | wc -c)" -eq 0 ] || echo "$f"; done)" ""
 check "the image is the one of the PostgreSQL gate" is \
   "$(sed -nE 's/^FROM .*@(sha256:[0-9a-f]{64})$/\1/p' "$WORK/context/Dockerfile")" \
   "$(sed -nE 's/^IMAGE_DIGEST = "(sha256:[0-9a-f]{64})"$/\1/p' "$ROOT/scripts/ci/postgres_gate.py")"
