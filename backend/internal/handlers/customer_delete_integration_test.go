@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mandalika/pos-backend/internal/csvimport"
 	"github.com/mandalika/pos-backend/internal/read"
 	"github.com/mandalika/pos-backend/internal/service"
@@ -127,8 +128,8 @@ func TestCustomerDeletePostgres(t *testing.T) {
 		ids := make([]string, 3)
 		for i := range ids {
 			ids[i] = uid(8100)
-			exec(`INSERT INTO customers(id,name,phone,email,birthday,anniversary,notes,points,total_spent,visit_count,last_visit)
-				VALUES($1,$2,$3,$4,$5,$6,$7,7,500000,3,now())`,
+			exec(`INSERT INTO customers(id,name,phone,email,birthday,anniversary,notes,points,points_debt,total_spent,visit_count,last_visit)
+				VALUES($1,$2,$3,$4,$5,$6,$7,7,2,500000,3,now())`,
 				ids[i], token(fmt.Sprintf("Chainname%d", i)), token(fmt.Sprintf("+62811777000%d", i)),
 				token(fmt.Sprintf("chain%d@example.invalid", i)), fmt.Sprintf("1990-03-1%d", i), "2015-07-20",
 				token(fmt.Sprintf("Chainnote%d", i)))
@@ -136,7 +137,7 @@ func TestCustomerDeletePostgres(t *testing.T) {
 		keeper, mid, leaf := ids[0], ids[1], ids[2]
 		mergeInto(mid, keeper)
 		mergeInto(leaf, mid)
-		exec(`INSERT INTO customer_merges(keeper_id,dup_id,field_choices,dup_snapshot) VALUES($1,$2,'{}',$3::jsonb)`,
+		exec(`INSERT INTO customer_merges(keeper_id,dup_id,field_choices,dup_snapshot) VALUES($1,$2,'{"name":"dup"}',$3::jsonb)`,
 			keeper, mid, `{"name":"Chainname1","phone":"+628117770001","notes":"Chainnote1"}`)
 		exec(`INSERT INTO customer_merges(keeper_id,dup_id,field_choices,dup_snapshot) VALUES($1,$2,'{}',$3::jsonb)`,
 			mid, leaf, `{"name":"Chainname2","phone":"+628117770002"}`)
@@ -162,7 +163,17 @@ func TestCustomerDeletePostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		const codeVersion = `SELECT COALESCE((SELECT (data_manifest->>'discountCodes')::int FROM content_versions WHERE outlet_id=$1),0)`
+		before := count(codeVersion, outlet)
+
 		del(keeper)
+
+		if after := count(codeVersion, outlet); after <= before {
+			t.Errorf("discount codes version not raised: %d -> %d", before, after)
+		}
+		if n := count(`SELECT count(*) FROM customer_merges WHERE (keeper_id=$1 OR keeper_id=$2) AND field_choices<>'{}'::jsonb`, keeper, mid); n != 0 {
+			t.Errorf("merge choices kept: %d", n)
+		}
 
 		// Every base table is searched; only the name on the sale and its receipt may remain.
 		rows, err := pool.Query(ctx, `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'`)
@@ -495,9 +506,97 @@ func TestCustomerDeletePostgres(t *testing.T) {
 		if _, err := rd.DupCandidate(ctx, cand); !errors.Is(err, read.ErrNotFound) {
 			t.Errorf("candidate: %v", err)
 		}
-		if _, err := svc.PreviewRewards(ctx, c, saleInput(c).Items, 100000, nil, outlet); err != nil {
-			t.Errorf("reward preview: %v", err)
+		// A reward every live customer earns, so an empty menu means the deleted one was skipped.
+		loyalty(true)
+		defer loyalty(false)
+		var conditionID string
+		scalar(&conditionID, `INSERT INTO loyalty_conditions(name,type,trigger,reward_type,reward_product_ids,minimum_spend)
+			VALUES('cd-reward','always_on','spending_threshold','product_reward',jsonb_build_array($1::text),1) RETURNING id::text`, product)
+		defer exec(`DELETE FROM loyalty_conditions WHERE id=$1`, conditionID)
+		for id, want := range map[string]int{live: 1, c: 0} {
+			got, err := svc.PreviewRewards(ctx, id, saleInput(id).Items, 100000, nil, outlet)
+			if err != nil || len(got) != want {
+				t.Errorf("reward preview of %s: %d rewards, want %d, err=%v", id, len(got), want, err)
+			}
 		}
+	})
+
+	t.Run("row_locks", func(t *testing.T) {
+		// while holds the rows that hold selects, starts run, waits until it blocks on them,
+		// calls check, then releases them and returns run's error.
+		while := func(t *testing.T, hold, id string, run func() error, check func()) {
+			t.Helper()
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if _, err := tx.Exec(ctx, hold, id); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- run() }()
+			deadline := time.Now().Add(5 * time.Second)
+			for count(`SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`) == 0 {
+				select {
+				case err := <-done:
+					t.Fatalf("did not wait for the held row: %v", err)
+				case <-time.After(20 * time.Millisecond):
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("never blocked on the held row")
+				}
+			}
+			check()
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Errorf("after release: %v", err)
+			}
+		}
+		locked := func(sql, id string) bool {
+			t.Helper()
+			_, err := pool.Exec(ctx, sql+` FOR UPDATE NOWAIT`, id)
+			var pgErr *pgconn.PgError
+			if err != nil && (!errors.As(err, &pgErr) || pgErr.Code != "55P03") {
+				t.Fatal(err)
+			}
+			return err != nil
+		}
+
+		t.Run("delete_waits_for_a_merged_record", func(t *testing.T) {
+			keeper, dup := newCustomer("Lock keeper", "+628110002001"), newCustomer("Lock dup", "+628110002002")
+			mergeInto(dup, keeper)
+			while(t, `SELECT 1 FROM customers WHERE id=$1 FOR KEY SHARE`, dup,
+				func() error { return wr.DeleteCustomer(ctx, keeper) }, func() {})
+		})
+
+		t.Run("delete_takes_the_candidate_before_the_customer", func(t *testing.T) {
+			c, other := newCustomer("Lock cand", "+628110002003"), newCustomer("Lock other", "+628110002004")
+			var cand string
+			scalar(&cand, `INSERT INTO customer_dup_candidates(new_customer_id,existing_customer_id,phone) VALUES($1,$2,'x') RETURNING id::text`, c, other)
+			while(t, `SELECT 1 FROM customer_dup_candidates WHERE id=$1 FOR UPDATE`, cand,
+				func() error { return wr.DeleteCustomer(ctx, c) }, func() {
+					if locked(`SELECT 1 FROM customers WHERE id=$1`, c) {
+						t.Error("customer locked before the candidate")
+					}
+				})
+		})
+
+		t.Run("code_update_takes_the_code_before_the_customer", func(t *testing.T) {
+			c := newCustomer("Lock code", "+628110002005")
+			var codeID string
+			scalar(&codeID, `INSERT INTO discount_codes(code,type,value,is_active) VALUES('CD-LOCK','fixed',1000,true) RETURNING id::text`)
+			defer exec(`DELETE FROM discount_codes WHERE id=$1`, codeID)
+			while(t, `SELECT 1 FROM customers WHERE id=$1 FOR UPDATE`, c, func() error {
+				return wr.UpdateDiscountCode(ctx, codeID, write.DiscountCode{Code: "CD-LOCK", Type: "fixed", Value: 1000, IsActive: true, CustomerID: c})
+			}, func() {
+				if !locked(`SELECT 1 FROM discount_codes WHERE id=$1`, codeID) {
+					t.Error("code not locked while waiting for the customer")
+				}
+			})
+		})
 	})
 
 	t.Run("reminders_skip_merged_customers", func(t *testing.T) {

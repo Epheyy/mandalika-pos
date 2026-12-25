@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Customer, Order } from '@mandalika/api'
 
-const h = vi.hoisted(() => ({ role: 'admin', tableCanDelete: false }))
+const h = vi.hoisted(() => ({
+  role: 'admin', path: ['pelanggan', 'daftar'], tableCanDelete: false, pageCanDelete: false,
+}))
 vi.mock('../auth', () => ({ useAuth: () => ({ user: { role: h.role, permissions: ['manage_customers'] } }) }))
 vi.mock('../outlet', () => ({ useOutlet: () => ({ outletId: '' }) }))
 vi.mock('../api', () => ({ api: {} }))
@@ -11,12 +13,18 @@ vi.mock('../hooks/usePolledQuery', () => ({
 }))
 vi.mock('../hooks/useCachedList', () => ({ useCachedList: () => ({ data: [] }) }))
 vi.mock('../lib/router/useListState', () => ({ useListState: () => [{ q: '', urut: 'belanja', tag: '', segmen: '', hal: 1, per: 25 }, () => {}] }))
-vi.mock('../lib/router/useRoute', () => ({ useRoute: () => ({ path: ['pelanggan', 'daftar'] }) }))
+vi.mock('../lib/router/useRoute', () => ({ useRoute: () => ({ path: h.path }) }))
 vi.mock('../lib/router/useScreenTabs', () => ({ useScreenTabs: () => ({ tab: 'daftar', setTab: () => {} }) }))
 vi.mock('../lib/productCatalogue', () => ({ productCatalogue: {}, activeProducts: () => [] }))
 vi.mock('./customers/CustomersTable', () => ({
   CustomersTable: (p: { onDelete?: unknown }) => {
     h.tableCanDelete = p.onDelete !== undefined
+    return null
+  },
+}))
+vi.mock('./customers/CustomerDetail', () => ({
+  default: (p: { onDelete?: unknown }) => {
+    h.pageCanDelete = p.onDelete !== undefined
     return null
   },
 }))
@@ -29,7 +37,10 @@ import { DetailHeader } from './customers/CustomerDetailSections'
 const customer = { id: 'c1', name: 'Dewi', phone: '0811' } as unknown as Customer
 
 describe('deleting a customer', () => {
-  beforeEach(() => { h.role = 'admin' })
+  beforeEach(() => {
+    h.role = 'admin'
+    h.path = ['pelanggan', 'daftar']
+  })
 
   it('is offered to the admin only', () => {
     renderToStaticMarkup(<Customers />)
@@ -37,6 +48,27 @@ describe('deleting a customer', () => {
     h.role = 'manager'
     renderToStaticMarkup(<Customers />)
     expect(h.tableCanDelete).toBe(false)
+  })
+
+  it('is offered to the admin only on the customer page', () => {
+    h.path = ['pelanggan', 'daftar', '00000000-0000-4000-8000-000000000001']
+    renderToStaticMarkup(<Customers />)
+    expect(h.pageCanDelete).toBe(true)
+    h.role = 'manager'
+    renderToStaticMarkup(<Customers />)
+    expect(h.pageCanDelete).toBe(false)
+  })
+
+  it('has no button in the list without the right', async () => {
+    const { CustomersTable } = await vi.importActual<typeof import('./customers/CustomersTable')>('./customers/CustomersTable')
+    const row = { ...customer, visitCount: 0, totalSpent: 0, points: 0 }
+    const table = (onDelete?: () => void) => renderToStaticMarkup(
+      <CustomersTable rows={[row]} loading={false} showPoints={false} filtered={false}
+        onManageSegments={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={onDelete} />,
+    )
+    expect(table(() => {})).toContain('Hapus Dewi')
+    expect(table()).toContain('Ubah Dewi')
+    expect(table()).not.toContain('Hapus Dewi')
   })
 
   it('has no button on the detail page without the right', () => {
