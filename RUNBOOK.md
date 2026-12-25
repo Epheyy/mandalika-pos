@@ -465,7 +465,10 @@ The customer's personal discount codes disappear from every list and cannot be u
 edited again. Their rows stay in `discount_codes`, switched off, with `deleted-<id>` as the text and a
 hash of the old text (`retired_code_hash`). A tablet sale made with such a code before the delete
 keeps the discount it gave and is marked for head office; a direct sale with it is refused. The same
-text can be given out again as a new code. "Laporan" > "Kode Diskon" no longer lists the deleted code.
+text can be given out again as a new code. The time of a tablet sale then decides which of the two it
+used, so a tablet that has not loaded its data since before the delete and sells afterwards with the old
+discount is booked with the new code's value. A refund, void or replacement goes back to the code the sale
+used (`orders.applied_discount_code_rows`). "Laporan" > "Kode Diskon" no longer lists the deleted code.
 Do not remove or edit these rows by hand.
 
 ---

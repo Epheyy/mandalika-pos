@@ -850,6 +850,53 @@ func TestCustomerDeletePostgres(t *testing.T) {
 					t.Errorf("discount not kept or not marked: %s", got)
 				}
 			}
+			// with sets fields of a tablet sale's payload.
+			with := func(t *testing.T, sale syncpkg.BatchItem, kv map[string]any) syncpkg.BatchItem {
+				t.Helper()
+				var p map[string]any
+				if err := json.Unmarshal(sale.Payload, &p); err != nil {
+					t.Fatal(err)
+				}
+				for k, v := range kv {
+					p[k] = v
+				}
+				return item(sale.Type, sale.IdempotencyKey, p)
+			}
+			// now is a sale time between the statements around it.
+			now := func() time.Time {
+				time.Sleep(20 * time.Millisecond)
+				at := time.Now()
+				time.Sleep(20 * time.Millisecond)
+				return at
+			}
+			// stored sends a sale and checks its total, whether that matches what was paid, and the code.
+			stored := func(t *testing.T, sale syncpkg.BatchItem, total int, code, label string) string {
+				t.Helper()
+				r := send(t, sale)[0]
+				if r.Status != "ok" {
+					t.Fatalf("%s: %s %s", label, r.Code, r.Error)
+				}
+				if k := count(`SELECT count(*) FROM orders WHERE id=$1 AND total=$2::numeric AND amount_paid=$2::numeric AND change=0
+					AND NOT tender_warning AND applied_discount_codes = jsonb_build_array($3::text)`, r.OrderID, total, code); k != 1 {
+					var got string
+					scalar(&got, `SELECT concat_ws(' ', total, amount_paid, change, discount_warning_reason, applied_discount_codes) FROM orders WHERE id=$1`, r.OrderID)
+					t.Errorf("%s: want %d, got %s", label, total, got)
+				}
+				return r.OrderID
+			}
+			usageOf := func(customer string) int {
+				return count(`SELECT usage_count FROM discount_codes WHERE customer_id=$1`, customer)
+			}
+			refund := func(t *testing.T, order string) {
+				t.Helper()
+				if err := svc.Refund(ctx, service.RefundInput{OutletID: outlet, OrderID: order, Reason: "x", UserID: user, UserName: "c"}); err != nil {
+					t.Fatalf("refund: %v", err)
+				}
+			}
+			voidInput := func(order string, mode service.VoidMode) service.VoidInput {
+				return service.VoidInput{OutletID: outlet, OrderID: order, Reason: service.VoidReasonTest, Mode: mode,
+					Source: service.VoidSourceBackoffice, UserID: user, UserName: "c", DeviceID: "bo", ClientVoidUUID: uid(8200), CanVoidAny: true}
+			}
 			refused := func(t *testing.T, c, code string, want ...service.PromoViolation) {
 				t.Helper()
 				for i := 0; i < 2; i++ {
@@ -891,9 +938,169 @@ func TestCustomerDeletePostgres(t *testing.T) {
 			t.Run("code_text_given_out_again", func(t *testing.T) {
 				c := newCustomer("Sold", phone(14))
 				code := personalCode(c)
+				other := newCustomer("Other", phone(20))
+				soldAt := now()
 				del(c)
 				exec(`INSERT INTO discount_codes(code,type,value,is_active) VALUES($1,'fixed',5000,true)`, code)
-				keptDiscount(t, send(t, codeSale(t, c, code))[0], code)
+				old := func(buyer string) syncpkg.BatchItem {
+					return with(t, codeSale(t, buyer, code), map[string]any{"clientCreatedAt": soldAt})
+				}
+				newer := func(buyer string) syncpkg.BatchItem {
+					return with(t, codeSale(t, buyer, code), map[string]any{"amountPaid": 95000})
+				}
+				keptDiscount(t, send(t, old(c))[0], code)
+				stored(t, old(other), 90000, code, "other buyer, sold before")
+				stored(t, old(""), 90000, code, "no buyer, sold before")
+				live := stored(t, newer(other), 95000, code, "live buyer, new code")
+				if k := count(`SELECT count(*) FROM orders WHERE id=$1 AND customer_id=$2 AND NOT discount_warning`, live, other); k != 1 {
+					t.Error("sale with the new code is marked")
+				}
+				stored(t, newer(c), 95000, code, "deleted buyer, new code")
+				stored(t, newer(""), 95000, code, "no buyer, new code")
+			})
+
+			t.Run("code_text_kept_twice", func(t *testing.T) {
+				first, second := newCustomer("Sold", phone(21)), newCustomer("Sold", phone(22))
+				code := personalCode(first)
+				firstAt := now()
+				del(first)
+				exec(`INSERT INTO discount_codes(code,type,value,is_active,customer_id) VALUES($1,'fixed',7000,true,$2)`, code, second)
+				secondAt := now()
+				del(second)
+				sale := func(buyer string, paid int, at *time.Time) syncpkg.BatchItem {
+					kv := map[string]any{"amountPaid": paid}
+					if at != nil {
+						kv["clientCreatedAt"] = *at
+					}
+					return with(t, codeSale(t, buyer, code), kv)
+				}
+				stored(t, sale("", 90000, &firstAt), 90000, code, "sold while the first code was in use")
+				stored(t, sale("", 93000, &secondAt), 93000, code, "sold while the second code was in use")
+				stored(t, sale("", 93000, nil), 93000, code, "sold later, no buyer")
+				stored(t, sale(first, 90000, nil), 90000, code, "sold later to the first owner")
+			})
+
+			t.Run("sale_time_before_the_new_code_without_a_kept_row", func(t *testing.T) {
+				before := now()
+				code := fmt.Sprintf("CD-NEW-%d", seq.Add(1))
+				exec(`INSERT INTO discount_codes(code,type,value,is_active) VALUES($1,'fixed',10000,true)`, code)
+				stored(t, with(t, codeSale(t, "", code), map[string]any{"clientCreatedAt": before}), 90000, code, "clock behind")
+			})
+
+			t.Run("merged_id_is_told_the_code_needs_a_customer", func(t *testing.T) {
+				keeper, dup := newCustomer("Sold", phone(23)), newCustomer("Sold old", phone(24))
+				ofKeeper, ofDup := personalCode(keeper), personalCode(dup)
+				mergeInto(dup, keeper)
+				del(keeper)
+				for _, code := range []string{ofKeeper, ofDup} {
+					refused(t, dup, code, service.ViolationWrongCustomer, service.ViolationRequiresCustomer)
+				}
+			})
+
+			t.Run("use_goes_back_to_the_code_that_was_used", func(t *testing.T) {
+				c, d := newCustomer("Sold", phone(25)), newCustomer("Sold too", phone(26))
+				code := personalCode(c)
+				del(c)
+				exec(`INSERT INTO discount_codes(code,type,value,is_active,usage_limit) VALUES($1,'fixed',5000,true,1)`, code)
+				del(d)
+				sold := stored(t, with(t, codeSale(t, d, code), map[string]any{"amountPaid": 95000}), 95000, code, "late sale with the new code")
+				live := func() int {
+					return count(`SELECT usage_count FROM discount_codes WHERE code=$1`, code)
+				}
+				if live() != 1 {
+					t.Fatalf("live usage=%d", live())
+				}
+				refund(t, sold)
+				if live() != 0 || usageOf(c) != 0 {
+					t.Errorf("after refund: live=%d kept=%d", live(), usageOf(c))
+				}
+			})
+
+			t.Run("use_of_a_removed_code_goes_to_nobody", func(t *testing.T) {
+				code := fmt.Sprintf("CD-GONE-%d", seq.Add(1))
+				exec(`INSERT INTO discount_codes(code,type,value,is_active) VALUES($1,'fixed',10000,true)`, code)
+				refunded := stored(t, codeSale(t, "", code), 90000, code, "sale")
+				voided := stored(t, codeSale(t, "", code), 90000, code, "sale")
+				exec(`DELETE FROM discount_codes WHERE code=$1`, code)
+				exec(`INSERT INTO discount_codes(code,type,value,is_active,usage_count) VALUES($1,'fixed',10000,true,3)`, code)
+				refund(t, refunded)
+				if _, err := svc.VoidOrder(ctx, voidInput(voided, "")); err != nil {
+					t.Fatalf("void: %v", err)
+				}
+				if n := count(`SELECT usage_count FROM discount_codes WHERE code=$1`, code); n != 3 {
+					t.Errorf("newer usage=%d", n)
+				}
+			})
+
+			t.Run("sale_without_a_recorded_code_row", func(t *testing.T) {
+				first, second := newCustomer("Sold", phone(27)), newCustomer("Sold", phone(28))
+				code := personalCode(first)
+				unrecorded := func(buyer string, paid int) string {
+					id := stored(t, with(t, codeSale(t, buyer, code), map[string]any{"amountPaid": paid}), paid, code, "sale")
+					exec(`UPDATE orders SET applied_discount_code_rows=NULL WHERE id=$1`, id)
+					return id
+				}
+				one := unrecorded(first, 90000)
+				del(first)
+				exec(`INSERT INTO discount_codes(code,type,value,is_active,customer_id) VALUES($1,'fixed',7000,true,$2)`, code, second)
+				two, three := unrecorded(second, 93000), unrecorded(second, 93000)
+				del(second)
+				usage := func(a, b int, label string) {
+					t.Helper()
+					if usageOf(first) != a || usageOf(second) != b {
+						t.Errorf("%s: first=%d second=%d, want %d %d", label, usageOf(first), usageOf(second), a, b)
+					}
+				}
+				usage(1, 2, "sold")
+				refund(t, one)
+				usage(0, 2, "refund of the first")
+				refund(t, two)
+				usage(0, 1, "refund of the second")
+				if _, err := svc.VoidOrder(ctx, voidInput(three, "")); err != nil {
+					t.Fatalf("void: %v", err)
+				}
+				usage(0, 0, "void of the second")
+			})
+
+			t.Run("customer_deleted_while_the_sale_waits", func(t *testing.T) {
+				c := newCustomer("Sold", phone(29))
+				code := limitCode()
+				sale := codeSale(t, c, code)
+				tx, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback(ctx)
+				if _, err := tx.Exec(ctx, `SELECT 1 FROM customers WHERE id=$1 FOR UPDATE`, c); err != nil {
+					t.Fatal(err)
+				}
+				done := make(chan syncpkg.ItemResult, 1)
+				go func() {
+					res, err := engine.ProcessBatch(ctx, caller, []syncpkg.BatchItem{sale})
+					if err != nil {
+						done <- syncpkg.ItemResult{Status: err.Error()}
+						return
+					}
+					done <- res.Results[0]
+				}()
+				deadline := time.Now().Add(5 * time.Second)
+				for count(`SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`) == 0 {
+					if time.Now().After(deadline) {
+						t.Fatal("never blocked on the held row")
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				if _, err := tx.Exec(ctx, `UPDATE customers SET deleted_at=now() WHERE id=$1`, c); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+				r := <-done
+				if r.Status != "error" || r.Retryable == nil || !*r.Retryable {
+					t.Fatalf("status=%s code=%s order=%s, want a retry", r.Status, r.Code, r.OrderID)
+				}
+				keptDiscount(t, send(t, sale)[0], code)
 			})
 
 			t.Run("late_sales_of_other_buyers_keep_the_discount", func(t *testing.T) {
@@ -935,9 +1142,13 @@ func TestCustomerDeletePostgres(t *testing.T) {
 				if before[0].Status != "ok" || before[1].Status != "ok" {
 					t.Fatalf("sales before the delete: %+v", before)
 				}
+				soldAt := now()
 				del(c)
 				exec(`INSERT INTO discount_codes(code,type,value,is_active,usage_count) VALUES($1,'fixed',5000,true,3)`, code)
-				late := send(t, codeSale(t, c, code), codeSale(t, c, code))
+				old := func() syncpkg.BatchItem {
+					return with(t, codeSale(t, c, code), map[string]any{"clientCreatedAt": soldAt})
+				}
+				late := send(t, old(), old())
 				keptDiscount(t, late[0], code)
 				keptDiscount(t, late[1], code)
 				usage := func(want int, label string) {
@@ -963,45 +1174,65 @@ func TestCustomerDeletePostgres(t *testing.T) {
 						t.Fatalf("void: %v", err)
 					}
 					usage(1-i, "void")
+					if k := count(`SELECT count(*) FROM order_voids WHERE order_id=$1 AND codes_released = jsonb_build_array($2::text)`, id, code); k != 1 {
+						t.Error("void does not record the released code")
+					}
 				}
 			})
 
 			t.Run("replacement_of_a_sale_keeps_the_kept_code", func(t *testing.T) {
-				for _, fromTablet := range []bool{false, true} {
-					c := newCustomer("Sold", fmt.Sprintf("+62816%v%d", fromTablet, seq.Add(1)))
-					var promo string
-					scalar(&promo, `INSERT INTO promotions(name,type,value,is_active,code_only) VALUES($1,'percentage',10,true,true) RETURNING id::text`,
-						fmt.Sprintf("cd-key-only-%d", seq.Add(1)))
+				for _, how := range []string{"backoffice", "tablet", "tablet_without_customer", "later"} {
+					c := newCustomer("Sold", fmt.Sprintf("+62816%d%04d", n, seq.Add(1)))
+					var promo, name string
+					name = fmt.Sprintf("cd-key-only-%d", seq.Add(1))
+					scalar(&promo, `INSERT INTO promotions(name,type,value,is_active,code_only) VALUES($1,'percentage',10,true,true) RETURNING id::text`, name)
 					code := personalCode(c)
 					exec(`UPDATE discount_codes SET promotion_id=$2 WHERE code=$1`, code, promo)
-					sold := send(t, codeSale(t, c, code))[0]
+					// The promotion is also named in the breakdown, so only its code link keeps it from
+					// being applied a second time on its own.
+					breakdown := []map[string]any{{"label": name, "amount": 10000}}
+					sold := send(t, with(t, codeSale(t, c, code), map[string]any{"discountBreakdown": breakdown}))[0]
 					if sold.Status != "ok" {
 						t.Fatalf("sale: %s %s", sold.Code, sold.Error)
 					}
 					del(c)
-					in := service.VoidInput{OutletID: outlet, OrderID: sold.OrderID, Reason: service.VoidReasonTest, Mode: service.VoidModeReplace,
-						Source: service.VoidSourceBackoffice, UserID: user, UserName: "c", DeviceID: "bo", ClientVoidUUID: uid(8700), CanVoidAny: true}
+					exec(`INSERT INTO discount_codes(code,type,value,is_active,usage_limit) VALUES($1,'fixed',5000,true,1)`, code)
+
 					var res service.VoidResult
+					var replacement string
 					var err error
-					if fromTablet {
-						repl := saleInput(c)
-						repl.Offline, repl.DiscountCodes, repl.AmountPaid = true, []string{code}, 90000
-						res, err = svc.VoidAndReplace(ctx, in, repl)
-					} else {
-						res, err = svc.VoidAndReplaceDirect(ctx, in, service.ReplacementOverride{})
+					repl := saleInput(c)
+					if how != "tablet" {
+						repl.CustomerID = ""
+					}
+					repl.Offline, repl.DiscountCodes, repl.AmountPaid = true, []string{code}, 90000
+					switch how {
+					case "backoffice":
+						res, err = svc.VoidAndReplaceDirect(ctx, voidInput(sold.OrderID, service.VoidModeReplace), service.ReplacementOverride{})
+						replacement = res.ReplacementOrderID
+					case "later":
+						if _, err = svc.VoidOrder(ctx, voidInput(sold.OrderID, service.VoidModeLater)); err == nil {
+							repl.ReplacesOrderID = sold.OrderID
+							var created service.CreateOrderResult
+							created, err = svc.CreateReplacementOrder(ctx, repl, true, "")
+							replacement = created.OrderID
+						}
+					default:
+						res, err = svc.VoidAndReplace(ctx, voidInput(sold.OrderID, service.VoidModeReplace), repl)
+						replacement = res.ReplacementOrderID
 					}
 					if err != nil {
-						t.Fatalf("tablet=%v: %v", fromTablet, err)
+						t.Fatalf("%s: %v", how, err)
 					}
-					if k := count(`SELECT count(*) FROM orders WHERE id=$1 AND customer_id IS NULL AND total=90000
+					if k := count(`SELECT count(*) FROM orders WHERE id=$1 AND customer_id IS NULL AND total=90000 AND correction_amount=0
 						AND applied_discount_codes = jsonb_build_array($2::text)
-						AND COALESCE(discount_warning_reason,'') NOT LIKE '%code_only%'`, res.ReplacementOrderID, code); k != 1 {
+						AND COALESCE(discount_warning_reason,'') NOT LIKE '%code_only%'`, replacement, code); k != 1 {
 						var got string
-						scalar(&got, `SELECT concat_ws(' ', total, discount_warning_reason, applied_discount_codes) FROM orders WHERE id=$1`, res.ReplacementOrderID)
-						t.Errorf("tablet=%v replacement: %s", fromTablet, got)
+						scalar(&got, `SELECT concat_ws(' ', total, correction_amount, discount_warning_reason, applied_discount_codes) FROM orders WHERE id=$1`, replacement)
+						t.Errorf("%s replacement: %s", how, got)
 					}
-					if n := count(`SELECT usage_count FROM discount_codes WHERE customer_id=$1`, c); n != 1 {
-						t.Errorf("tablet=%v usage=%d", fromTablet, n)
+					if kept, newer := usageOf(c), count(`SELECT usage_count FROM discount_codes WHERE code=$1`, code); kept != 1 || newer != 0 {
+						t.Errorf("%s usage: kept=%d newer=%d", how, kept, newer)
 					}
 				}
 			})

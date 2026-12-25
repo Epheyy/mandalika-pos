@@ -273,7 +273,7 @@ func applyRecoveredPromotions(ctx context.Context, tx pgx.Tx, orderID string, in
 	}
 	// A promotion that one of the copied codes is linked to is applied through that code: naming it
 	// here too would make the sale path skip the code as redundant and lose the code's usage.
-	linked, err := codeLinkedPromotions(ctx, tx, codes)
+	linked, err := codeLinkedPromotions(ctx, tx, orderID, codes)
 	if err != nil {
 		return in, err
 	}
@@ -307,13 +307,24 @@ func applyRecoveredPromotions(ctx context.Context, tx pgx.Tx, orderID string, in
 }
 
 // codeLinkedPromotions is the set of promotion ids the given discount codes are linked to.
-func codeLinkedPromotions(ctx context.Context, tx pgx.Tx, codes []string) (map[string]bool, error) {
+func codeLinkedPromotions(ctx context.Context, tx pgx.Tx, orderID string, codes []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(codes) == 0 {
 		return out, nil
 	}
+	kept, err := keptCodeNames(ctx, tx, orderID, codes)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(codes))
+	for i, code := range codes {
+		if name, ok := kept[code]; ok {
+			code = name
+		}
+		names[i] = code
+	}
 	rows, err := tx.Query(ctx, `SELECT promotion_id::text FROM discount_codes
-		WHERE (code = ANY($1) OR retired_code_hash = ANY($2)) AND promotion_id IS NOT NULL`, codes, codeHashes(codes))
+		WHERE code = ANY($1) AND promotion_id IS NOT NULL`, names)
 	if err != nil {
 		return nil, fmt.Errorf("load code-linked promotions: %w", err)
 	}

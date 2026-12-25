@@ -75,12 +75,11 @@ func codeHashes(codes []string) []string {
 	return out
 }
 
-// keptCodeNames maps the code texts stored on an order to the placeholder of the kept row that
-// took their use, for the texts where that row is a deleted customer's code; a text not in the map
-// names its row itself. This keeps a newer code with the same text from getting the use back. A
-// delete takes the customer off their sales, so the order does not say whose code it was: the kept
-// row is meant when the sale was stored because its customer was deleted, or when no code with the
-// text is as old as the sale.
+// keptCodeNames maps the code texts stored on an order to the name of the row that takes their use
+// back, where that is not the row in use with the text: the placeholder of a deleted customer's kept
+// row, or "" when the row the sale used has been removed. This keeps a newer code with the same text
+// from getting the use back. The order records the row it used. For a sale from before that record,
+// it is the kept row whose owner was deleted after the sale was stored.
 func keptCodeNames(ctx context.Context, tx pgx.Tx, orderID string, codes []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(codes) == 0 {
@@ -91,12 +90,15 @@ func keptCodeNames(ctx context.Context, tx pgx.Tx, orderID string, codes []strin
 		  FROM orders o
 		 CROSS JOIN unnest($2::text[], $3::text[]) AS t(text, hash)
 		 CROSS JOIN LATERAL (
-		   SELECT d.code FROM discount_codes d
-		    WHERE d.retired_code_hash = t.hash
-		      AND (o.customer_warning_reason = 'customer_deleted'
-		           OR NOT EXISTS (SELECT 1 FROM discount_codes n
-		                           WHERE n.code = t.text AND n.created_at <= o.created_at))
-		    ORDER BY d.created_at <= o.created_at DESC, d.created_at DESC LIMIT 1) k
+		   SELECT COALESCE(d.code, '') AS code
+		     FROM (SELECT (o.applied_discount_code_rows ->> t.text)::uuid AS id) used
+		     LEFT JOIN discount_codes d ON d.id = used.id
+		    WHERE used.id IS NOT NULL AND (d.id IS NULL OR d.retired_code_hash IS NOT NULL)
+		   UNION ALL
+		   (SELECT d.code FROM discount_codes d JOIN customers c ON c.id = d.customer_id
+		     WHERE o.applied_discount_code_rows ->> t.text IS NULL AND d.retired_code_hash = t.hash
+		       AND d.created_at <= o.created_at AND c.deleted_at >= o.created_at
+		     ORDER BY c.deleted_at LIMIT 1)) k
 		 WHERE o.id = $1`, orderID, codes, codeHashes(codes))
 	if err != nil {
 		return nil, fmt.Errorf("load kept discount codes: %w", err)
@@ -113,6 +115,21 @@ func keptCodeNames(ctx context.Context, tx pgx.Tx, orderID string, codes []strin
 		return nil, fmt.Errorf("load kept discount codes: %w", err)
 	}
 	return out, nil
+}
+
+// orderKeptCodeNames is keptCodeNames for the codes a stored order carries.
+func orderKeptCodeNames(ctx context.Context, tx pgx.Tx, orderID string) (map[string]string, error) {
+	var single *string
+	var codes []string
+	err := tx.QueryRow(ctx,
+		`SELECT discount_code, COALESCE(applied_discount_codes,'[]'::jsonb) FROM orders WHERE id=$1`, orderID).Scan(&single, &codes)
+	if err != nil {
+		return nil, fmt.Errorf("load order discount codes: %w", err)
+	}
+	if len(codes) == 0 && single != nil && *single != "" {
+		codes = []string{*single}
+	}
+	return keptCodeNames(ctx, tx, orderID, codes)
 }
 
 // lockResolvedCustomer resolves a (possibly merged-away) customer id to its keeper,

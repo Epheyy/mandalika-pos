@@ -172,6 +172,9 @@ func (s *OrderService) CreateReplacementOrder(ctx context.Context, in CreateOrde
 	}
 	var deducted int
 	in.deductionOut = &deducted
+	if in.keptCodes, err = orderKeptCodeNames(ctx, tx, in.ReplacesOrderID); err != nil {
+		return CreateOrderResult{}, err
+	}
 	res, err := s.createOrderTx(ctx, tx, in)
 	if err != nil {
 		return CreateOrderResult{}, err

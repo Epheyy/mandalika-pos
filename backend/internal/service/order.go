@@ -153,6 +153,8 @@ type CreateOrderInput struct {
 	pointsReuse int
 	// warnReason (void replacement only, never taken from the caller) is added to the discount warning.
 	warnReason string
+	// keptCodes (void replacement only) is PromoEvalContext.KeptCodeRows of the sale being replaced.
+	keptCodes map[string]string
 	// EvalTime and ClockSkew are set by the sync batch only (A05): the bounded time promo
 	// and loyalty rules run at when ClientCreated disagrees with the server's evidence.
 	// ClientCreated stays the recorded fact; EvalTime only changes the evaluation.
@@ -405,7 +407,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	if err != nil {
 		return "", false, false, err
 	}
-	promoEvalCtx := PromoEvalContext{SaleTimeLocal: saleTime.In(saleZone), OutletID: in.OutletID, Subtotal: promoSubtotal, HasCustomer: in.CustomerID != "", CustomerID: in.CustomerID}
+	promoEvalCtx := PromoEvalContext{SaleTimeLocal: saleTime.In(saleZone), OutletID: in.OutletID, Subtotal: promoSubtotal, HasCustomer: in.CustomerID != "", CustomerID: in.CustomerID, KeptCodeRows: in.keptCodes}
 
 	// SP-Promo-3a: prefer the plural lists; fall back to the singular fields so old
 	// APKs (which send only promotionId/discountCode) keep working during rollout.
@@ -802,6 +804,18 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		}
 	}
 
+	// The row each applied code was taken from, for the refund, void or replacement of this sale.
+	var codeRows []byte
+	if len(appliedCodes) > 0 {
+		used := make(map[string]string, len(appliedCodes))
+		for i, code := range appliedCodes {
+			used[code] = promoCodeIDs[i]
+		}
+		if codeRows, err = json.Marshal(used); err != nil {
+			return "", false, false, fmt.Errorf("encode discount code rows: %w", err)
+		}
+	}
+
 	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (
 		  order_number, order_uuid, idempotency_key, device_id, outlet_id,
@@ -813,10 +827,10 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		  stock_warning, points_redeemed, points_redemption_amount, discount_label, discount_breakdown, points_earned, discount_warning, discount_warning_reason, applied_discount_codes, tender_warning, tender_warning_reason,
 		  receipt_snapshot, quote_warning, quote_warning_reason,
 		  replaces_order_id, business_date, correction_amount, pending_shift_open_key, points_debt_settled,
-		  customer_warning_reason)
+		  customer_warning_reason, applied_discount_code_rows)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
 		        $19,$20,$21,$22,$23,$24,'completed',$25,$26,$27,$28,$29,$30,$31,$32,$33::jsonb,$34,$35,$36,$37::jsonb,$38,$39,$40::jsonb,$41,$42,
-		        $43,$44::date,$45,$46,$47,$48)
+		        $43,$44::date,$45,$46,$47,$48,$49::jsonb)
 		RETURNING id`,
 		orderNumber, in.OrderUUID, in.IdempotencyKey, nullUUID(in.DeviceID), in.OutletID,
 		in.CashierID, in.CashierName, nullUUID(in.SalesmanID), nullStr(in.SalesmanName),
@@ -831,7 +845,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		tenderWarning, nullStr(tenderReason),
 		nullBytes(snapStored), quoteReason != "", nullStr(quoteReason),
 		nullUUID(in.ReplacesOrderID), nullStr(in.BusinessDate), correction, nullStr(in.PendingShiftOpenKey), debtSettled,
-		nullStr(customerWarnReason),
+		nullStr(customerWarnReason), nullBytes(codeRows),
 	).Scan(&orderID)
 	if err != nil {
 		if isIdempotencyConflict(err) {
