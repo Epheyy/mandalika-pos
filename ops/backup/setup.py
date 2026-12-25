@@ -2,7 +2,7 @@
 """Create what the daily backup needs in Google Cloud. Run it through setup.sh, which also prepares the image folder.
 
     setup.py --alert-email <address> [--apply --source <folder> --commit <sha>]
-    setup.py --lock-monthly
+    setup.py --lock-monthly [--apply]
 
 Without --apply it only reads and prints what it would run. It can be run again at any time: what already fits is left
 alone, a retention is never made shorter, and the retention lock is never part of --apply. Steps for the owner:
@@ -59,6 +59,7 @@ class Setup:
         self.apply = apply
         self.folder = Path(folder)  # for the small files that some commands read
         self.wrong = []
+        self.off = []  # services that are not enabled yet
 
     def ok(self, text):
         print("ok " + text)
@@ -66,6 +67,12 @@ class Setup:
     def change(self, *args):
         print(("RUN " if self.apply else "WOULD RUN ") + "gcloud " + shlex.join(args), flush=True)
         return cloud.gcloud(*args) if self.apply else None
+
+    def listing(self, service, *args):
+        """A list from a service. In a dry run a service that is still off holds nothing, and cannot be asked."""
+        if not self.apply and service in self.off:
+            return []
+        return cloud.gcloud(*args) or []
 
     def not_right(self, text):
         self.wrong.append(text)
@@ -90,9 +97,9 @@ class Setup:
         else:
             self.not_right("ops/backup/recipients.txt does not hold the two public keys yet; --apply will refuse")
         enabled = {s["config"]["name"] for s in cloud.gcloud("services", "list", "--enabled")}
-        missing = [f"{name}.googleapis.com" for name in SERVICES if f"{name}.googleapis.com" not in enabled]
-        if missing:
-            self.change("services", "enable", *missing)
+        self.off = [name for name in SERVICES if f"{name}.googleapis.com" not in enabled]
+        if self.off:
+            self.change("services", "enable", *[f"{name}.googleapis.com" for name in self.off])
         else:
             self.ok("the needed services are enabled")
 
@@ -106,7 +113,7 @@ class Setup:
                 self.change("iam", "service-accounts", "create", email.split("@")[0], f"--display-name={title}")
 
     def buckets(self):
-        have = {b["name"]: b for b in cloud.gcloud("storage", "buckets", "list", "--raw")}
+        have = {b["name"]: b for b in self.listing("storage", "storage", "buckets", "list", "--raw")}
         for name, want in BUCKETS.items():
             self.bucket(name, want, have.get(name))
             self.bucket_rights(name, exists=name in have or self.apply)
@@ -170,17 +177,19 @@ class Setup:
                         f"--role={CREATE_ONLY}")
 
     def secret_right(self):
-        if SECRET not in {s["name"].split("/")[-1] for s in cloud.gcloud("secrets", "list")}:
-            raise Stop(f"the secret {SECRET} does not exist")
         member = "serviceAccount:" + RUN_ACCOUNT
-        bindings = cloud.gcloud("secrets", "get-iam-policy", SECRET).get("bindings", [])
+        bindings = []
+        if self.apply or "secretmanager" not in self.off:
+            if SECRET not in {s["name"].split("/")[-1] for s in cloud.gcloud("secrets", "list")}:
+                raise Stop(f"the secret {SECRET} does not exist")
+            bindings = cloud.gcloud("secrets", "get-iam-policy", SECRET).get("bindings", [])
         if any(b["role"] == READ_SECRET and member in b["members"] for b in bindings):
             self.ok("the job may read " + SECRET)
         else:
             self.change("secrets", "add-iam-policy-binding", SECRET, f"--member={member}", f"--role={READ_SECRET}")
 
     def alerts(self, address):
-        channels = cloud.gcloud("beta", "monitoring", "channels", "list") or []
+        channels = self.listing("monitoring", "beta", "monitoring", "channels", "list")
         channel = next((c["name"] for c in channels
                         if c.get("type") == "email" and c.get("labels", {}).get("email_address") == address), None)
         if channel:
@@ -190,7 +199,7 @@ class Setup:
                                "--type=email", f"--channel-labels=email_address={address}")
             channel = made["name"] if made else "<the new channel>"
         have = {p.get("userLabels", {}).get("mandalika"): p
-                for p in cloud.gcloud("monitoring", "policies", "list") or []}
+                for p in self.listing("monitoring", "monitoring", "policies", "list")}
         for key, policy in policies(channel).items():
             if key not in have:
                 self.change("monitoring", "policies", "create",
@@ -202,7 +211,7 @@ class Setup:
                                "console, or delete it and run this again")
 
     def job(self, source, commit):
-        found = next((j for j in cloud.gcloud("run", "jobs", "list", f"--region={REGION}") or []
+        found = next((j for j in self.listing("run", "run", "jobs", "list", f"--region={REGION}")
                       if j["metadata"]["name"] == JOB), None)
         if found and job_fits(found, commit):
             self.ok(f"job {JOB} at {commit[:7]}")
@@ -225,8 +234,8 @@ class Setup:
                         "--role=roles/run.invoker")
 
     def schedule(self):
-        found = next((s for s in cloud.gcloud("scheduler", "jobs", "list", f"--location={REGION}") or []
-                      if s["name"].split("/")[-1] == SCHEDULE), None)
+        listed = self.listing("cloudscheduler", "scheduler", "jobs", "list", f"--location={REGION}")
+        found = next((s for s in listed if s["name"].split("/")[-1] == SCHEDULE), None)
         flags = [f"--location={REGION}", f"--schedule={CRON}", f"--time-zone={ZONE}", f"--uri={RUN_URI}",
                  "--http-method=POST", f"--oauth-service-account-email={START_ACCOUNT}", "--attempt-deadline=60s",
                  "--max-retry-attempts=3"]
@@ -267,7 +276,7 @@ def schedule_fits(found):
             and found.get("attemptDeadline") == "60s" and found.get("retryConfig", {}).get("retryCount") == 3)
 
 
-def lock_monthly():
+def lock_monthly(apply):
     bucket = next((b for b in cloud.gcloud("storage", "buckets", "list", "--raw") if b["name"] == MONTHLY), None)
     if bucket is None:
         raise Stop(f"the bucket {MONTHLY} does not exist")
@@ -284,6 +293,10 @@ def lock_monthly():
 - no copy in it can be deleted or changed before it is {days} days old, by anybody, Google included;
 - the retention can be made longer but never shorter;
 - the Google project {cloud.PROJECT} cannot be deleted while such a copy exists.""")
+    if not apply:
+        print(f"WOULD RUN gcloud storage buckets update gs://{MONTHLY} --lock-retention-period")
+        print("\nNothing was changed. To lock it, run it again with --lock-monthly --apply.")
+        return
     if input("Type the bucket name to lock it: ").strip() != MONTHLY:
         raise Stop("the name does not match; nothing was changed")
     cloud.gcloud("storage", "buckets", "update", f"gs://{MONTHLY}", "--lock-retention-period")
@@ -307,13 +320,13 @@ def main(argv=None):
     parser.add_argument("--commit", default="")
     parser.add_argument("--lock-monthly", action="store_true")
     args = parser.parse_args(argv)
-    if args.lock_monthly == bool(args.alert_email) or (args.lock_monthly and args.apply):
-        parser.error("give either --alert-email <address> (with --apply to change something) or --lock-monthly alone")
-    if args.apply and not (args.commit and Path(args.source, "Dockerfile").is_file()):
+    if args.lock_monthly == bool(args.alert_email):
+        parser.error("give either --alert-email <address> or --lock-monthly; --apply to change something")
+    if args.apply and not args.lock_monthly and not (args.commit and Path(args.source, "Dockerfile").is_file()):
         parser.error("--apply needs --source and --commit; run setup.sh, which makes them")
     try:
         if args.lock_monthly:
-            lock_monthly()
+            lock_monthly(args.apply)
             return 0
         with tempfile.TemporaryDirectory() as folder:
             setup = Setup(args.apply, folder)

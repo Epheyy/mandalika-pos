@@ -29,6 +29,8 @@ need pg_restore
 [ -f "$FILE" ] || refuse "there is no file $FILE"
 [[ "$FILE" =~ _([0-9a-f]{16})\.dump\.age$ ]] || refuse "the name must end in _<checksum>.dump.age, as the backup job made it. Do not rename the file"
 SUM="${BASH_REMATCH[1]}"
+# The job wrote the same line into its log: compare the two before the copy is used (docs/runbooks/backup.md).
+echo "sha256 $(file_sha256 "$FILE")  ${FILE##*/}"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/mandalika-open.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

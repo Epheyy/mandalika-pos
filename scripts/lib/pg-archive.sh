@@ -52,10 +52,13 @@ db_label() {
   printf '%s%s\n' "$(dsn_label "$1")" "${ref:+, Supabase project $ref}"
 }
 
-# file_checksum <file>: the first 16 characters of its sha256. db-backup.sh puts them in the file name.
-file_checksum() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -c1-16
+# file_sha256 <file>: its sha256, all 64 characters.
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -c1-64
 }
+
+# file_checksum <file>: the first 16 characters of its sha256. db-backup.sh puts them in the file name.
+file_checksum() { file_sha256 "$1" | cut -c1-16; }
 
 # archive_rows <file>: reads all table data in a custom-format dump and prints "<table><TAB><rows>" per table.
 # Fails when the data is cut off or damaged. "pg_restore -l" cannot tell that: it reads only the table of

@@ -3,7 +3,8 @@
 #
 #   ops/backup/setup.sh --alert-email <address>            shows every step, changes nothing
 #   ops/backup/setup.sh --apply --alert-email <address>    does it; only a commit of main whose checks passed
-#   ops/backup/setup.sh --lock-monthly                     locks the monthly retention for good; asks first
+#   ops/backup/setup.sh --lock-monthly                     shows the lock of the monthly retention, changes nothing
+#   ops/backup/setup.sh --apply --lock-monthly             locks it for good; asks first
 #
 # What the steps are: docs/runbooks/backup.md. The logic is in setup.py.
 set -euo pipefail
@@ -14,8 +15,12 @@ PY="${PYTHON:-python}"
 cd "$ROOT"
 
 APPLY=""
-for arg in "$@"; do [ "$arg" != --apply ] || APPLY=1; done
-if [ -z "$APPLY" ]; then exec "$PY" ops/backup/setup.py "$@"; fi
+LOCK=""
+for arg in "$@"; do
+  case "$arg" in --apply) APPLY=1 ;; --lock-monthly) LOCK=1 ;; esac
+done
+# A dry run and the lock deploy nothing, so they need no image folder and no commit.
+if [ -z "$APPLY" ] || [ -n "$LOCK" ]; then exec "$PY" ops/backup/setup.py "$@"; fi
 
 # shellcheck source=../../scripts/lib/require-green-ci.sh
 . scripts/lib/require-green-ci.sh

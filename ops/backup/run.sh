@@ -11,6 +11,8 @@ umask 077
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=../../scripts/lib/pg-archive.sh
+. "$ROOT/scripts/lib/pg-archive.sh"
 fail() { echo "BACKUP FAILED: $1" >&2; exit 1; }
 
 # A secret may end with a line break, which the connection string check refuses.
@@ -47,4 +49,6 @@ if [ "$((10#$DAY))" -le 3 ] || [ "${BACKUP_MONTHLY:-}" = always ]; then
   store "$MONTHLY_BUCKET"
   WHERE="daily and monthly"
 fi
+# The full number of the stored file, to compare before a restore.
+echo "sha256 $(file_sha256 "$DUMP.age")  ${DUMP##*/}.age"
 echo "backup stored: ${DUMP##*/}.age, $(wc -c <"$DUMP.age" | tr -d ' ') bytes, $WHERE"

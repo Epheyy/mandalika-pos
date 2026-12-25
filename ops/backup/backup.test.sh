@@ -67,6 +67,9 @@ job "$NOON"
 check "a run works" worked
 check "it says what it stored" said "^backup stored: mandalika_.*\.dump\.age, [0-9]* bytes, daily$"
 check "one file in the daily bucket, none in the monthly one" is "$(stored_in daily | wc -l | tr -d ' ') $(stored_in monthly | wc -l | tr -d ' ')" "1 0"
+full_sum() { "$PYTHON" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1" | tr -d '\r'; }
+SUM="$(full_sum "$GCS/objects/daily/$(stored_in daily)")"
+check "the log holds the full SHA-256 of the encrypted file" said "^sha256 $SUM  mandalika_.*\.dump\.age$"
 check "no password, token or row is printed" no_secrets
 check "the work folder is gone after success" nothing_left
 NAME="$(stored_in daily)"
@@ -87,12 +90,14 @@ done
 check "no readable copy stays after a restore" nothing_left
 
 open_copy --check "$WORK/spare.key" "$COPY"
+check "restore.sh prints the same SHA-256 as the job" said "^sha256 $SUM  $NAME$"
 check "--check reads the whole copy without a database" said "^copy ok: [0-9]* tables, [0-9]* rows$"
 check "--check shows rows per table, not their content" eval 'said "public.customers" && no_secrets'
 
 sql postgres "CREATE DATABASE empty"
 into empty "$WORK/other.key" "$COPY"
 check "another key is refused" refused_saying "REFUSED: this key does not open this file"
+check "the SHA-256 is printed before the file is opened" said "^sha256 $SUM  $NAME$"
 SIZE=$(wc -c <"$COPY")
 mkdir "$WORK/cut"
 for keep in $((SIZE - 1)) $((SIZE * 6 / 10)); do

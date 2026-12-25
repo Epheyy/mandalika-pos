@@ -12,6 +12,9 @@ from unittest import mock
 import check
 import cloud
 
+# A fuse: a test that reaches the real gcloud function cannot start a program.
+cloud.subprocess = mock.Mock(**{"run.side_effect": AssertionError("a test tried to start gcloud")})
+
 NOW = datetime(2026, 5, 20, 3, 0, tzinfo=timezone.utc)
 ME = "serviceAccount:" + cloud.RUN_ACCOUNT
 

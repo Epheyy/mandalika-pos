@@ -11,6 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 import cloud
+
+# A fuse: a test that reaches the real gcloud function cannot start a program.
+cloud.subprocess = mock.Mock(**{"run.side_effect": AssertionError("a test tried to start gcloud")})
 import setup
 
 KEYS = ["age1pq1" + "q" * 20, "age1pq1" + "p" * 20]
@@ -278,12 +281,21 @@ class Refusals(Base):
 class Lock(Base):
     def lock(self, answer):
         with mock.patch("builtins.input", lambda _: answer):
-            return self.run_setup(["--lock-monthly"])
+            return self.run_setup(["--lock-monthly", "--apply"])
 
     def ready(self):
         self.run_setup(self.apply)
         self.google.objects = [{"name": "a copy"}]
         self.google.changes.clear()
+
+    def test_without_apply_it_only_shows_the_lock(self):
+        self.ready()
+        with mock.patch("builtins.input", side_effect=AssertionError("a dry run asked for the name")):
+            code, out = self.run_setup(["--lock-monthly"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("can never be undone", out)
+        self.assertIn("WOULD RUN gcloud storage buckets update", out)
+        self.assertEqual(self.google.changes, [])
 
     def test_the_wrong_name_changes_nothing(self):
         self.ready()
