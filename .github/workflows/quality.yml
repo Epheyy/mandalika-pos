@@ -54,4 +54,9 @@ jobs:
         run: bash scripts/lib/cloudrun.test.sh
       - name: Runtime account check tests (made-up answers, Google is not asked)
         run: python3 -m unittest discover -s scripts -p test_check_runtime_account.py
+      - name: Backup job set-up and check tests (made-up answers, Google is not asked), and the files of its image
+        run: |
+          python3 -m unittest discover -s ops/backup -p 'test_*.py'
+          bash ops/backup/context.test.sh
+          bash ops/backup/setup.test.sh
       # React Doctor is a separate advisory workflow, not this blocking gate.

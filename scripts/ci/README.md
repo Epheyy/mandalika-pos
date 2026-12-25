@@ -50,6 +50,10 @@ on the same host because their fixed guarded ports intentionally collide.
 unit tests cover parser, environment, redaction, cleanup failure and Docker command
 contracts; these mocks do not replace PostgreSQL integration verification.
 
+`.github/workflows/backup.yml` builds the image of the daily backup job and tests it; it is not one of the release gates
+of the server (`ops/backup/setup.sh` asks for it). The set-up, the check and a dry run of `setup.sh` against a stand-in
+for `gcloud` run in `quality.yml`; none of them reaches Google.
+
 `.github/workflows/postgres.yml` runs on push (only `main`, `staging` and `gate/**`), PR and reusable workflow calls.
 Android build/signing needs JS/TS quality, this database workflow, the existing
 backend gen/vet/fmt/build/race workflow, and the synthetic Chromium browser gate
