@@ -89,8 +89,8 @@ gated once, then one fast-forward push.
 - `main` has a ruleset: no deletion, no force push, no bypass. The retired branch name `prod-hardening` is blocked from
   being re-created. `staging` has its own ruleset.
 - Admin-only changes (settings, rulesets, secrets, collaborators, the Cloudflare GitHub app) are made signed in as the
-  organization admin account. The Android signing keystore and its passwords are repository secrets; they are used only
-  by `android-release.yml`.
+  organization admin account. The Android signing keystore and its passwords belong in the environment `android-signing`;
+  they are used only by `android-release.yml`.
 
 ## 10.7 When a gate fails
 

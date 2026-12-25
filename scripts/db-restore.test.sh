@@ -176,4 +176,18 @@ backup "$(url staging_copy)" "$WORK/staging"
 restore "$(url in_use)" "$(newest_dump "$WORK/staging")"
 check "a backup of the staging copy is announced as such" is "$(printf '%s\n' "$OUT" | grep -c 'STAGING')" 1
 
+# A connection that dies without a word must end the restore too (see db-backup.test.sh).
+mkdir "$WORK/spy"
+cat >"$WORK/spy/psql" <<'SPY_END'
+#!/usr/bin/env bash
+for a in "$@"; do case "$a" in postgres*://*) printf '%s\n' "$a" | sed -n 's/^[^?]*?//p' >>"$SPY_OUT" ;; esac; done
+"$REAL_PSQL" "$@"
+SPY_END
+chmod +x "$WORK/spy/psql"
+sql postgres "CREATE DATABASE line_check"
+SPY_OUT="$WORK/spy.txt" PATH="$WORK/spy:$PATH" restore "$(url line_check)" "$GOOD"
+check "a restore with the settings against a dead connection works" worked
+check "every connection of a restore carries them" is "$(sort -u "$WORK/spy.txt")" \
+  "connect_timeout=20&keepalives_idle=15&keepalives_interval=5&keepalives_count=6&tcp_user_timeout=60000"
+
 finish

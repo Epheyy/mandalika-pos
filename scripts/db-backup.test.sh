@@ -116,4 +116,20 @@ for wrong in "secret/$PW" "secret%zz$PW" "secret@$PW" "secret $PW"; do       # P
     eval 'refused_saying "connection string cannot be used" && ! said secret'
 done
 
+# A connection can die without a word (a phone's network, an address translator). pg_dump must then stop by itself.
+# This pg_dump only writes down the settings behind the "?" of its connection string.
+mkdir "$WORK/spy"
+cat >"$WORK/spy/pg_dump" <<'SPY_END'
+#!/usr/bin/env bash
+printf '%s\n' "${@: -1}" | sed -n 's/^[^?]*?//p' | tr '&' '\n' >"$SPY_OUT"
+exit 1
+SPY_END
+chmod +x "$WORK/spy/pg_dump"
+settings_for() { SPY_OUT="$WORK/spy.txt" PATH="$WORK/spy:$PATH" backup "$1" "$WORK/spied"; tr '\n' ' ' <"$WORK/spy.txt"; }
+check "a dead connection ends by itself, also when the connection string has no settings" is \
+  "$(settings_for "$(url src)")" "connect_timeout=20 keepalives_idle=15 keepalives_interval=5 keepalives_count=6 tcp_user_timeout=60000 "
+check "settings that the connection string already has stay as they are" is \
+  "$(settings_for "$(url src)?sslmode=disable&connect_timeout=3")" \
+  "sslmode=disable connect_timeout=3 keepalives_idle=15 keepalives_interval=5 keepalives_count=6 tcp_user_timeout=60000 "
+
 finish

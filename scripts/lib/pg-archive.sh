@@ -25,6 +25,18 @@ check_url() {
   exit 1
 }
 
+# with_line_check <url>: the same connection string, plus settings that end a dead connection after about a minute. A
+# phone's network or an address translator can drop a line without telling either side, and pg_dump and psql would then
+# wait forever. A setting that the string already has stays as it is.
+with_line_check() {
+  local url="$1" setting
+  for setting in connect_timeout=20 keepalives_idle=15 keepalives_interval=5 keepalives_count=6 tcp_user_timeout=60000; do
+    case "$url" in *[?\&]"${setting%%=*}="*) continue ;; esac
+    case "$url" in *\?*) url="$url&$setting" ;; *) url="$url?$setting" ;; esac
+  done
+  printf '%s\n' "$url"
+}
+
 # db_id <url>: a name for the database that fits in a file name: its Supabase project, else host, port and database.
 db_id() {
   local id
