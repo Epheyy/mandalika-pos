@@ -1198,8 +1198,8 @@ func TestCustomerDeletePostgres(t *testing.T) {
 				for _, how := range []string{"backoffice", "tablet", "tablet_without_customer", "later"} {
 					c := newCustomer("Sold", fmt.Sprintf("+62816%d%04d", n, seq.Add(1)))
 					var promo, name string
-					name = fmt.Sprintf("cd-key-only-%d", seq.Add(1))
-					scalar(&promo, `INSERT INTO promotions(name,type,value,is_active,code_only) VALUES($1,'percentage',10,true,true) RETURNING id::text`, name)
+					name = fmt.Sprintf("cd-key-named-%d", seq.Add(1))
+					scalar(&promo, `INSERT INTO promotions(name,type,value,is_active) VALUES($1,'percentage',10,true) RETURNING id::text`, name)
 					code := personalCode(c)
 					exec(`UPDATE discount_codes SET promotion_id=$2 WHERE code=$1`, code, promo)
 					// The promotion is also named in the breakdown, so only its code link keeps it from
@@ -1239,8 +1239,7 @@ func TestCustomerDeletePostgres(t *testing.T) {
 						t.Fatalf("%s: %v", how, err)
 					}
 					if k := count(`SELECT count(*) FROM orders WHERE id=$1 AND customer_id IS NULL AND total=90000 AND correction_amount=0
-						AND applied_discount_codes = jsonb_build_array($2::text)
-						AND COALESCE(discount_warning_reason,'') NOT LIKE '%code_only%'`, replacement, code); k != 1 {
+						AND applied_discount_codes = jsonb_build_array($2::text)`, replacement, code); k != 1 {
 						var got string
 						scalar(&got, `SELECT concat_ws(' ', total, correction_amount, discount_warning_reason, applied_discount_codes) FROM orders WHERE id=$1`, replacement)
 						t.Errorf("%s replacement: %s", how, got)
