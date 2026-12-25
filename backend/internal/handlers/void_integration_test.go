@@ -3044,6 +3044,58 @@ func TestVoidPostgres(t *testing.T) {
 		}
 	})
 
+	t.Run("replacement_zero_priced_product_still_counts_zero_correction", func(t *testing.T) {
+		shift := openShift()
+		buy, plain := product(10), product(5)
+		exec(`UPDATE product_variants SET price=0 WHERE product_id=$1`, plain)
+		promo := newID("8")
+		exec(`INSERT INTO promotions(id,name,type,value,combinable,bxgy_config) VALUES($1,'VD SAME SET','buy_x_get_y',0,true,
+		      '{"buyQuantity":2,"getQuantity":1,"getDiscountKind":"percentage","getDiscountValue":100}'::jsonb)`, promo)
+		// Seven units, two free: the Rp0 product and one of the six. It is no gift, so it keeps counting.
+		orig := promoOrder(shift, []service.OrderItem{ln(buy, 6, 100000), ln(plain, 1, 0)}, func(in *service.CreateOrderInput) {
+			in.PromotionIDs, in.DiscountLabel = []string{promo}, "VD SAME SET"
+			in.DiscountBreakdown = []byte(`[{"label":"VD SAME SET","kind":"buy_x_get_y","value":0,"amount":100000}]`)
+		})
+		if got := booked3(orig); got != "500000/100000/0" {
+			t.Fatalf("fixture: original total/discount/correction = %s", got)
+		}
+		res, err := payFix(orig, service.ReplacementOverride{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := booked3(res.ReplacementOrderID); got != "500000/100000/0" {
+			t.Fatalf("replacement = %s, want 500000/100000/0", got)
+		}
+	})
+
+	t.Run("replacement_bundle_promo_uses_the_outlet_price", func(t *testing.T) {
+		shift := openShift()
+		p := product(5)
+		exec(`INSERT INTO outlet_variant_price(outlet_id,product_id,variant_size,price) VALUES($1,$2,$3,90000)`, outlet, p, size)
+		promo := newID("8")
+		exec(`INSERT INTO promotions(id,name,type,value,combinable,bundle_config) VALUES($1,'VD DUO','bundle',0,true,$2::jsonb)`, promo,
+			fmt.Sprintf(`{"slots":[{"productKeys":["%s"],"quantity":2}],"bundlePrice":135000}`, p))
+		freed := ln(p, 1, 45000)
+		freed.IsReward, freed.RewardPromotionID = true, promo
+		// Both units cost 90000 at this outlet; against the general 100000 the set would not hold.
+		orig := promoOrder(shift, []service.OrderItem{ln(p, 1, 90000), freed}, func(in *service.CreateOrderInput) {
+			in.PromotionIDs, in.DiscountLabel = []string{promo}, "VD DUO"
+		})
+		if got := booked3(orig); got != "135000/0/0" {
+			t.Fatalf("fixture: original total/discount/correction = %s", got)
+		}
+		res, err := payFix(orig, service.ReplacementOverride{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := str(`SELECT COALESCE(discount_warning_reason,'') FROM orders WHERE id=$1`, res.ReplacementOrderID); w != "" {
+			t.Fatalf("replacement warning = %q, want none", w)
+		}
+		if n := one(`SELECT count(*)::int FROM order_items WHERE order_id=$1 AND reward_promotion_id=$2`, res.ReplacementOrderID, promo); n != 1 {
+			t.Fatalf("replacement gift lines = %d, want 1", n)
+		}
+	})
+
 	t.Run("replacement_promo_tiered_code_and_manual_zero_correction", func(t *testing.T) {
 		shift := openShift()
 		tier := newID("8")
