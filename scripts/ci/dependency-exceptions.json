@@ -10,11 +10,11 @@
       "expression": "MIT OR SEE LICENSE IN FEEL-FREE.md",
       "scope": "runtime",
       "distribution_context": "Transitive runtime dependency bundled into the web builds. Both shipped license files (package/LICENSE.md and package/FEEL-FREE.md) were read: LICENSE.md carries the standard MIT permission text (Copyright 2016 Stoyan Stefanov) and FEEL-FREE.md is a permissive free-use note by the same author. No copyleft or restrictive terms.",
-      "reviewer": "reffyvee (repository owner), approved 2026-10-15; drafted by Claude Opus 5.5",
+      "reviewer": "reffyvee (repository owner), renewed 2026-12-25; drafted by Claude Opus 5.6",
       "decision": "approved",
-      "review_date": "2026-10-14",
-      "review_by": "2027-01-12",
-      "review_reference": "A38 dependency-security blockers, CI run 38591378373"
+      "review_date": "2026-12-25",
+      "review_by": "2027-06-23",
+      "review_reference": "Renewal 2026-12-25: both licence files of the locked 1.0.1 tarball read again"
     }
   ]
 }
