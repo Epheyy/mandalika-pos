@@ -80,6 +80,11 @@ func (r *Repo) CreateDiscountCode(ctx context.Context, d DiscountCode) (string, 
 		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
 			return err
 		}
+		if d.CustomerID != "" {
+			if err := lockLiveCustomer(ctx, t, d.CustomerID); err != nil {
+				return err
+			}
+		}
 		return t.QueryRow(ctx, `
 			INSERT INTO discount_codes (code, promotion_id, type, value,
 			  min_purchase, usage_limit, is_active, start_date, end_date, combinable,
@@ -239,10 +244,20 @@ func (r *Repo) UpdateDiscountCode(ctx context.Context, id string, d DiscountCode
 		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
 			return err
 		}
+		if d.CustomerID != "" {
+			// The code row first, then the customer: the order a sale and a delete take them.
+			if _, err := t.Exec(ctx, `SELECT 1 FROM discount_codes WHERE id=$1 FOR UPDATE`, id); err != nil {
+				return err
+			}
+			if err := lockLiveCustomer(ctx, t, d.CustomerID); err != nil {
+				return err
+			}
+		}
 		ct, e := t.Exec(ctx, `
 			UPDATE discount_codes SET code=$1, promotion_id=$2, type=$3, value=$4,
 			  min_purchase=$5, usage_limit=$6, is_active=$7, start_date=$8,
-			  end_date=$9, combinable=$10, per_customer_limit=$11, customer_id=$12, version=version+1 WHERE id=$13`,
+			  end_date=$9, combinable=$10, per_customer_limit=$11, customer_id=$12, version=version+1
+			  WHERE id=$13 AND retired_code_hash IS NULL`,
 			d.Code, nullUUID(d.PromotionID), d.Type, d.Value, d.MinPurchase,
 			d.UsageLimit, d.IsActive, nullDate(d.StartDate), nullDate(d.EndDate), d.Combinable,
 			d.PerCustomerLimit, nullUUID(d.CustomerID), id)
@@ -253,6 +268,13 @@ func (r *Repo) UpdateDiscountCode(ctx context.Context, id string, d DiscountCode
 	})
 }
 
+// DeleteDiscountCode removes a code. The row kept for a deleted customer's code is not one.
 func (r *Repo) DeleteDiscountCode(ctx context.Context, id string) error {
-	return r.delete(ctx, "discountCodes", "discount_codes", id)
+	return r.tx(ctx, "discountCodes", func(t pgx.Tx) error {
+		ct, e := t.Exec(ctx, `DELETE FROM discount_codes WHERE id=$1 AND retired_code_hash IS NULL`, id)
+		if e == nil && ct.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return e
+	})
 }

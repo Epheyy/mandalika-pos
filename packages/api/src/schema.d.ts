@@ -502,7 +502,7 @@ export interface paths {
         /** Update customer (Backoffice) */
         put: operations["updateCustomer"];
         post?: never;
-        /** Delete customer (Backoffice) */
+        /** Delete customer: blanks the personal data, keeps an empty record (admin only) */
         delete: operations["deleteCustomer"];
         options?: never;
         head?: never;
@@ -5901,6 +5901,8 @@ export interface components {
             pointsRedemptionAmount?: number | null;
             tenderWarning?: boolean;
             tenderWarningReason?: string | null;
+            /** @description customer_deleted or customer_not_created: the sale was stored without the customer it named; absent when none */
+            customerWarningReason?: string | null;
             /**
              * Format: double
              * @description Total the cashier showed; present only for a real quote (one stored with a receipt snapshot), else null
@@ -10394,6 +10396,7 @@ export interface operations {
                     "application/json": components["schemas"]["OkResponse"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

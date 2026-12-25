@@ -60,11 +60,11 @@ func (r *Repo) Reminders(ctx context.Context, today time.Time, days int, typ str
 		rem AS (
 		  SELECT c.id, c.name, c.phone, 'birthday'::text AS kind, c.birthday AS dt, w.du
 		    FROM customers c JOIN win w ON c.birthday_mmdd = w.mmdd
-		   WHERE $3 IN ('all','birthday')
+		   WHERE $3 IN ('all','birthday') AND c.merged_into IS NULL AND c.deleted_at IS NULL
 		  UNION ALL
 		  SELECT c.id, c.name, c.phone, 'anniversary'::text, c.anniversary, w.du
 		    FROM customers c JOIN win w ON c.anniversary_mmdd = w.mmdd
-		   WHERE $3 IN ('all','anniversary')
+		   WHERE $3 IN ('all','anniversary') AND c.merged_into IS NULL AND c.deleted_at IS NULL
 		)
 		SELECT json_build_object(
 		  'id', id, 'name', name, 'phone', phone,

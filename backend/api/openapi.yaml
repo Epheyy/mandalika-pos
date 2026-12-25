@@ -2039,6 +2039,7 @@ components:
         pointsRedemptionAmount: { type: number, format: double, nullable: true, description: 'Rupiah value of the redeemed points, already deducted from total; null when none or not derivable' }
         tenderWarning: { type: boolean }
         tenderWarningReason: { type: string, nullable: true }
+        customerWarningReason: { type: string, nullable: true, description: 'customer_deleted or customer_not_created: the sale was stored without the customer it named; absent when none' }
         # A10: the total the POS showed/printed (null = no real quote). Flag-only.
         quotedTotal: { type: number, format: double, nullable: true, description: 'Total the cashier showed; present only for a real quote (one stored with a receipt snapshot), else null' }
         quoteWarning: { type: boolean }
@@ -5846,13 +5847,14 @@ paths:
     delete:
       operationId: deleteCustomer
       tags: [customers]
-      summary: Delete customer (Backoffice)
+      summary: 'Delete customer: blanks the personal data, keeps an empty record (admin only)'
       responses:
         '200':
           description: ok
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OkResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     get:
       operationId: getCustomer

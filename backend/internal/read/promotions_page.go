@@ -66,7 +66,7 @@ func (r *Repo) PromotionsPage(ctx context.Context, f PromoListFilter, page, limi
 // The search matches the code and, with SearchHolder, a customer-assigned code's holder name.
 func (r *Repo) DiscountCodesPage(ctx context.Context, f PromoListFilter, page, limit int) ([]api.DiscountCode, int, error) {
 	var args []any
-	where := `true`
+	where := `retired_code_hash IS NULL`
 	if f.Q != "" {
 		args = append(args, likePattern(f.Q))
 		where += fmt.Sprintf(` AND (code ILIKE $%[1]d`, len(args))

@@ -92,6 +92,9 @@ func (s *OrderService) VoidAndReplaceTx(ctx context.Context, tx pgx.Tx, in VoidI
 		ap.ReplWriteoff = repl.PointsDeduction
 	}
 	repl.deductionOut = &ap.ReplDeducted
+	if repl.keptCodes, err = orderKeptCodeNames(ctx, tx, in.OrderID); err != nil {
+		return VoidResult{}, err
+	}
 	created, err := s.createOrderTx(ctx, tx, repl)
 	if err != nil {
 		return VoidResult{}, err

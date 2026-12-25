@@ -78,8 +78,8 @@ What is still stale (listed for a repo fix; this handbook follows the code):
 
 | File | What is wrong |
 |---|---|
-| `scripts/ci/README.md` | Gives the PostgreSQL fixture ports as 26439-26483; there are 58 fixtures on 26439-26496 |
-| `RUNBOOK.md` "Monitoring" | Says "PostgreSQL gates: 18"; it is 58 |
+| `scripts/ci/README.md` | Gives the PostgreSQL fixture ports as 26439-26483; there are 59 fixtures on 26439-26499 |
+| `RUNBOOK.md` "Monitoring" | Says "PostgreSQL gates: 18"; it is 59 |
 | `docs/runbooks/brand-builds.md` | Says the giveaway and customerProfile flags are not wired; they are |
 | `scripts/deploy-backend.sh`, `backend/internal/db/db.go` | Comments describe Neon (and Fly) behaviour |
 | `scripts/gen-secrets.sh` | Usage comment pipes to `fly secrets set` |

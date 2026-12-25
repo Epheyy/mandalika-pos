@@ -7,6 +7,7 @@ import { useAuth } from '../auth'
 import { useOutlet } from '../outlet'
 import { BRAND } from '../lib/brand'
 import { paymentFilterOptions } from '../lib/paymentOptions'
+import { customerWarningTitle } from '../lib/customerWarning'
 import { methodLabel, orderMethodText, orderPaymentCsv, tenderWarningTitle } from '../lib/splitPayment'
 import { exportToXLSX, buildExportName } from '../lib/csvUtils'
 import { exportScopeOf } from '../lib/outletCoverage'
@@ -309,7 +310,7 @@ export function OrdersPanel({ outlets, payMethods }: { outlets: Outlet[]; payMet
 }
 
 /** The status as a word, plus the warning chips an order can carry. */
-function OrderStatusCell({ order: o }: { order: Order }) {
+export function OrderStatusCell({ order: o }: { order: Order }) {
   const warn = 'px-2 py-0.5 text-xs font-bold rounded-lg bg-warn-bg text-warn-strong'
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -318,6 +319,7 @@ function OrderStatusCell({ order: o }: { order: Order }) {
       {o.stockWarning && (
         <span title="Ada baris yang melebihi stok atau varian tidak ditemukan saat dijual (lihat Laporan → Stok Minus)" className={warn}>⚠ Stok</span>
       )}
+      {o.customerWarningReason && <span title={customerWarningTitle(o.customerWarningReason)} className={warn}>⚠ Pelanggan</span>}
       {o.tenderWarning && <span title={tenderWarningTitle(o.tenderWarningReason)} className={warn}>⚠ Bayar</span>}
       {o.quoteWarning && <span title={quoteWarningTitle(o, BRAND.currency.format)} className={warn}>⚠ Struk</span>}
     </span>

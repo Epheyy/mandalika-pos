@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCheckInReturns, canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny, opnameIngredientsOffered } from './navAccess'
+import { canCheckInReturns, canDeleteCustomer, canEditCatalogue, canEditOutlet, canSeeNav, canVoidAny, opnameIngredientsOffered } from './navAccess'
 
 describe('canVoidAny', () => {
   it('lets the admin and a user holding void_any void; nobody else', () => {
@@ -117,5 +117,14 @@ describe('opnameIngredientsOffered', () => {
     expect(opnameIngredientsOffered(true, true)).toBe(true)
     expect(opnameIngredientsOffered(true, false)).toBe(false) // a stock-count-only SPV would get an error there
     expect(opnameIngredientsOffered(false, true)).toBe(false)
+  })
+})
+
+describe('canDeleteCustomer', () => {
+  it('is the admin only, even when a manager may read and edit customers', () => {
+    expect(canDeleteCustomer({ role: 'admin' })).toBe(true)
+    expect(canDeleteCustomer({ role: 'manager', allOutlets: true, permissions: ['manage_customers'] })).toBe(false)
+    expect(canDeleteCustomer({ role: 'cashier', permissions: ['manage_customers'] })).toBe(false)
+    expect(canDeleteCustomer(null)).toBe(false)
   })
 })

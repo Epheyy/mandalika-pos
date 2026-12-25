@@ -50,6 +50,9 @@ const customerObjWithTags = `json_build_object('id',id,'name',name,'phone',phone
                     FROM customer_tags ct JOIN tags t ON t.id = ct.tag_id
                     WHERE ct.customer_id = customers.id), '[]'::json))`
 
+// liveCustomer keeps merged-away and deleted records out of every customer read.
+const liveCustomer = "merged_into IS NULL AND deleted_at IS NULL"
+
 func (r *Repo) Customers(ctx context.Context, page, limit int, q, sort, tagId, segmentId string) ([]api.Customer, int, error) {
 	sql, args := customersPageSQL(page, limit, q, sort, tagId, segmentId)
 	return pagedCountJSON[api.Customer](ctx, r.Pool, sql, args...)
@@ -69,7 +72,7 @@ func customersPageSQL(page, limit int, q, sort, tagId, segmentId string) (string
 		args = append(args, v)
 		return len(args)
 	}
-	where := `merged_into IS NULL`
+	where := liveCustomer
 	if q != "" {
 		// Added only for a real term: under a generic plan a `$3 = '' OR ...` form scans the
 		// whole spend index even for a no-match term.
@@ -106,7 +109,7 @@ func customersPageSQL(page, limit int, q, sort, tagId, segmentId string) (string
 func (r *Repo) CustomerByPhone(ctx context.Context, rawPhone string) ([]api.Customer, error) {
 	rows, _, err := listJSON[api.Customer](ctx, r.Pool,
 		`SELECT `+customerObj+`, count(*) OVER() AS total FROM customers
-		  WHERE merged_into IS NULL AND (($2 <> '' AND phone_norm = $2) OR phone = $1)
+		  WHERE `+liveCustomer+` AND (($2 <> '' AND phone_norm = $2) OR phone = $1)
 		  ORDER BY created_at, id`, rawPhone, phone.Normalize(rawPhone))
 	return rows, err
 }
@@ -128,7 +131,7 @@ func (r *Repo) CustomerByPhoneNorm(ctx context.Context, norm string, limit int) 
 	}
 	rows, _, err := listJSON[api.Customer](ctx, r.Pool,
 		`SELECT `+customerPosObj+`, count(*) OVER() AS total FROM customers
-		  WHERE phone_norm = $1 AND merged_into IS NULL
+		  WHERE phone_norm = $1 AND `+liveCustomer+`
 		  ORDER BY created_at, id
 		  LIMIT $2`, norm, limit)
 	return rows, err
@@ -150,7 +153,7 @@ func (r *Repo) CustomerLookup(ctx context.Context, q string, limit int) ([]api.C
 	rows, _, err := listJSON[api.Customer](ctx, r.Pool,
 		`SELECT `+customerObj+`, count(*) OVER() AS total FROM customers
 		  WHERE (name ILIKE '%' || $1 || '%' OR phone ILIKE '%' || $1 || '%'`+phoneNormMatch+`)
-		    AND merged_into IS NULL
+		    AND `+liveCustomer+`
 		  ORDER BY (phone = $1 OR ($3 <> '' AND phone_norm = $3)) DESC, name
 		  LIMIT $2`, args...)
 	return rows, err
@@ -158,7 +161,7 @@ func (r *Repo) CustomerLookup(ctx context.Context, q string, limit int) ([]api.C
 
 func (r *Repo) Customer(ctx context.Context, id string) (api.Customer, error) {
 	return oneJSON[api.Customer](ctx, r.Pool,
-		`SELECT `+customerObjWithTags+` FROM customers WHERE id=$1 AND merged_into IS NULL`, id)
+		`SELECT `+customerObjWithTags+` FROM customers WHERE id=$1 AND `+liveCustomer, id)
 }
 
 // Interactions returns a customer's interaction log, newest-first, paginated.

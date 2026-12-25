@@ -49,7 +49,7 @@ func (s *OrderService) PreviewRewards(ctx context.Context, customerID string, it
 	}
 	var cust EvalCustomer
 	if e := s.Pool.QueryRow(ctx,
-		`SELECT birthday, anniversary, visit_count FROM customers WHERE id=$1`,
+		`SELECT birthday, anniversary, visit_count FROM customers WHERE id=$1 AND deleted_at IS NULL`,
 		customerID).Scan(&cust.Birthday, &cust.Anniversary, &cust.VisitCount); e != nil {
 		if errors.Is(e, pgx.ErrNoRows) {
 			return nil, nil

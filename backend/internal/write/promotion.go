@@ -366,7 +366,7 @@ func requireNoLinkedCodes(ctx context.Context, t pgx.Tx, id string) error {
 		return err
 	}
 	var linked bool
-	if err := t.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM discount_codes WHERE promotion_id=$1)`, id).Scan(&linked); err != nil {
+	if err := t.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM discount_codes WHERE promotion_id=$1 AND retired_code_hash IS NULL)`, id).Scan(&linked); err != nil {
 		return err
 	}
 	if linked {

@@ -46,7 +46,8 @@ interface CustomersTableProps {
   onManageSegments: () => void
   onOpen: (c: Customer) => void
   onEdit: (c: Customer) => void
-  onDelete: (c: Customer) => void
+  /** Absent when the user may not delete: no button. */
+  onDelete?: (c: Customer) => void
   footer?: ReactNode
 }
 
@@ -103,7 +104,7 @@ export function CustomersTable({ rows, loading, error, onRetry, showPoints, filt
       cell: (c) => (
         <div className={'flex items-center justify-end gap-1' + (compact ? ' flex-col' : '')} onClick={(e) => e.stopPropagation()}>
           <IconButton label={`Ubah ${c.name}`} onClick={() => onEdit(c)}><Edit2 className="w-4 h-4" /></IconButton>
-          <IconButton tone="danger" label={`Hapus ${c.name}`} onClick={() => onDelete(c)}><Trash2 className="w-4 h-4" /></IconButton>
+          {onDelete && <IconButton tone="danger" label={`Hapus ${c.name}`} onClick={() => onDelete(c)}><Trash2 className="w-4 h-4" /></IconButton>}
         </div>
       ),
     },

@@ -42,7 +42,7 @@ The router groups follow the guard, not the feature. Counts are registrations in
 | Group (path prefix) | Routes | Guard |
 |---|---|---|
 | `/inventory/*` (stock, ledger, approvals, store returns, stock I/O, min/max) | 46 | Mostly `manage_inventory`; outlet-side reads and requests use `request_stock` |
-| `/customers/*`, `/tags`, `/segments` | 28 | Customer reader (admin, or `manage_customers` for non-cashiers); cashiers use only `/sync/customers/lookup` |
+| `/customers/*`, `/tags`, `/segments` | 28 | Customer reader (admin, or `manage_customers` for non-cashiers); cashiers use only `/sync/customers/lookup`. `DELETE /customers/{id}` is admin-only |
 | `/products/*`, `/categories`, `/bundles`, `/price-groups` | about 25 | `manage_products` plus `RequireCatalogueWide` for shared catalogue; bundle prices admin only |
 | `/sync/*`, `/pos/*`, `/sync-review-items` | about 15 | Any authenticated role (tablet), review items need `resolve_sync_review` |
 | `/settings/*`, `/receipt-templates`, `/pos-layouts`, `/pos/devices` | about 22 | `manage_settings` |

@@ -49,6 +49,11 @@ export function canEditBundles(user: NavUser | null): boolean {
   return user?.role === 'admin'
 }
 
+/** Deleting a customer blanks their personal data: admin only (the server enforces the same). */
+export function canDeleteCustomer(user: NavUser | null): boolean {
+  return user?.role === 'admin'
+}
+
 /** Login-history retention (Pengaturan > Operasional): admin only, as the server enforces. */
 export function canEditLoginHistory(user: NavUser | null): boolean {
   return user?.role === 'admin'

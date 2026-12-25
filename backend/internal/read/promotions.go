@@ -55,7 +55,7 @@ func WithoutCustomerNames(in []api.DiscountCode) []api.DiscountCode {
 func (r *Repo) DiscountCodes(ctx context.Context) ([]api.DiscountCode, int, error) {
 	return listJSON[api.DiscountCode](ctx, r.Pool,
 		`SELECT `+discountCodeObj+`
-		   FROM discount_codes ORDER BY created_at DESC`)
+		   FROM discount_codes WHERE retired_code_hash IS NULL ORDER BY created_at DESC`)
 }
 
 // DiscountCodesByIDs re-fetches specific discount codes by id — used after

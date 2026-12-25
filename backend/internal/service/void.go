@@ -235,7 +235,7 @@ func voidCore(ctx context.Context, tx pgx.Tx, in VoidInput, voidID string, extra
 	if err := reverseVoidCustomer(ctx, tx, in, o, keeper, &ap); err != nil {
 		return ap, err
 	}
-	if ap.CodesReleased, err = releaseVoidCodes(ctx, tx, o, lockedCodes); err != nil {
+	if ap.CodesReleased, err = releaseVoidCodes(ctx, tx, in.OrderID, o, lockedCodes); err != nil {
 		return ap, err
 	}
 
@@ -548,16 +548,27 @@ func reverseVoidCustomer(ctx context.Context, tx pgx.Tx, in VoidInput, o voidOrd
 }
 
 // releaseVoidCodes gives back each applied discount code's use, in the order the rows were locked.
-func releaseVoidCodes(ctx context.Context, tx pgx.Tx, o voidOrderRow, locked []string) ([]string, error) {
+func releaseVoidCodes(ctx context.Context, tx pgx.Tx, orderID string, o voidOrderRow, locked []string) ([]string, error) {
 	restore := o.appliedCodes
 	if len(restore) == 0 && o.discountCode != nil && *o.discountCode != "" {
 		restore = []string{*o.discountCode}
 	}
+	kept, err := keptCodeNames(ctx, tx, orderID, restore)
+	if err != nil {
+		return nil, err
+	}
 	count := make(map[string]int, len(restore))
+	texts := make(map[string]string, len(restore)) // row name -> the text the sale used
 	for _, c := range restore {
-		if c != "" {
-			count[c]++
+		if c == "" {
+			continue
 		}
+		name, ok := kept[c]
+		if !ok {
+			name = c
+		}
+		count[name]++
+		texts[name] = c
 	}
 	released := []string{}
 	for _, code := range locked {
@@ -566,7 +577,7 @@ func releaseVoidCodes(ctx context.Context, tx pgx.Tx, o voidOrderRow, locked []s
 				`UPDATE discount_codes SET usage_count = GREATEST(usage_count - 1, 0) WHERE code=$1`, code); err != nil {
 				return nil, fmt.Errorf("release discount usage: %w", err)
 			}
-			released = append(released, code)
+			released = append(released, texts[code])
 		}
 	}
 	return released, nil

@@ -71,6 +71,18 @@ func (s *OrderService) CreateCustomerTx(ctx context.Context, tx pgx.Tx, in Creat
 	if in.Name == "" || in.Phone == "" {
 		return "", apperr.New(apperr.Rejected, "customer requires name and phone")
 	}
+	// A tablet that sends the creation of a customer deleted since gets ok and writes nothing:
+	// the row was removed (recorded in customer_deletions) or blanked (below).
+	if in.ID != "" {
+		var removed bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS(SELECT 1 FROM customer_deletions WHERE customer_id=$1::uuid)`, in.ID).Scan(&removed); err != nil {
+			return "", fmt.Errorf("create customer: %w", err)
+		}
+		if removed {
+			return in.ID, nil
+		}
+	}
 	var id string
 	err := tx.QueryRow(ctx, `
 		INSERT INTO customers (id, name, phone, email)
@@ -80,12 +92,15 @@ func (s *OrderService) CreateCustomerTx(ctx context.Context, tx pgx.Tx, in Creat
 		in.ID, in.Name, in.Phone, nullStr(in.Email)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Id already taken (in.ID is non-empty here: an empty id gets a fresh uuid).
-		var same bool
+		var same, deleted bool
 		if err := tx.QueryRow(ctx, `
-			SELECT id::text, name = $2 AND phone = $3
+			SELECT id::text, name = $2 AND phone = $3, deleted_at IS NOT NULL
 			FROM customers WHERE id = $1::uuid`,
-			in.ID, in.Name, in.Phone).Scan(&id, &same); err != nil {
+			in.ID, in.Name, in.Phone).Scan(&id, &same, &deleted); err != nil {
 			return "", fmt.Errorf("create customer: read back existing: %w", err)
+		}
+		if deleted {
+			return id, nil
 		}
 		if !same {
 			return "", apperr.New(apperr.Conflict, "ID pelanggan sudah dipakai pelanggan lain; data tidak diubah")
