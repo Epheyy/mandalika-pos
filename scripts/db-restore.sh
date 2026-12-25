@@ -17,6 +17,7 @@ case "$BACKUP" in -*) BACKUP="./$BACKUP" ;; esac
 need pg_restore
 need psql
 check_url "$TARGET_DATABASE_URL"
+TARGET_DATABASE_URL="$(with_line_check "$TARGET_DATABASE_URL")"
 refuse() { printf 'REFUSED: %s\nNothing was changed.\n' "$1" >&2; exit 1; }
 written() { printf 'RESTORE NOT GOOD: the data WAS written, but %s\nDo not use this database. Start again with a new, empty one.\n' "$1" >&2; exit 1; }
 
