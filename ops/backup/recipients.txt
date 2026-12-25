@@ -1,0 +1,2 @@
+# Public halves of the two backup keys: first the primary, then the spare. One line each, starting with age1pq1.
+# Only public halves belong here. How to make them: docs/runbooks/backup.md
