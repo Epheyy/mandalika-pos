@@ -106,7 +106,7 @@ func (r *Repo) MergeCustomers(ctx context.Context, candidateID, keeperID string,
 	err = t.QueryRow(ctx,
 		`SELECT name, phone, points, total_spent, visit_count,
 		        COALESCE(last_visit::text,''), COALESCE(merged_into::text,'')
-		   FROM customers WHERE id=$1`,
+		   FROM customers WHERE id=$1 AND deleted_at IS NULL`,
 		keeperID).Scan(&keeper.name, &keeper.phone, &keeper.points, &keeper.totalSpent, &keeper.visitCount,
 		&keeper.lastVisit, &keeper.mergedInto)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -127,7 +127,7 @@ func (r *Repo) MergeCustomers(ctx context.Context, candidateID, keeperID string,
 		        COALESCE(birthday::text,''), COALESCE(anniversary::text,''),
 		        points, points_debt, total_spent, visit_count,
 		        COALESCE(last_visit::text,''), COALESCE(merged_into::text,'')
-		   FROM customers WHERE id=$1`,
+		   FROM customers WHERE id=$1 AND deleted_at IS NULL`,
 		dupID).Scan(&dup.name, &dup.phone, &dup.email, &dup.notes,
 		&dup.birthday, &dup.anniversary,
 		&dup.points, &dup.pointsDebt, &dup.totalSpent, &dup.visitCount,

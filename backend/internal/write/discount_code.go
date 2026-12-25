@@ -80,6 +80,11 @@ func (r *Repo) CreateDiscountCode(ctx context.Context, d DiscountCode) (string, 
 		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
 			return err
 		}
+		if d.CustomerID != "" {
+			if err := lockLiveCustomer(ctx, t, d.CustomerID); err != nil {
+				return err
+			}
+		}
 		return t.QueryRow(ctx, `
 			INSERT INTO discount_codes (code, promotion_id, type, value,
 			  min_purchase, usage_limit, is_active, start_date, end_date, combinable,
@@ -238,6 +243,15 @@ func (r *Repo) UpdateDiscountCode(ctx context.Context, id string, d DiscountCode
 	return r.tx(ctx, "discountCodes", func(t pgx.Tx) error {
 		if err := checkCodeLink(ctx, t, d.PromotionID); err != nil {
 			return err
+		}
+		if d.CustomerID != "" {
+			// The code row first, then the customer: the order a sale and a delete take them.
+			if _, err := t.Exec(ctx, `SELECT 1 FROM discount_codes WHERE id=$1 FOR UPDATE`, id); err != nil {
+				return err
+			}
+			if err := lockLiveCustomer(ctx, t, d.CustomerID); err != nil {
+				return err
+			}
 		}
 		ct, e := t.Exec(ctx, `
 			UPDATE discount_codes SET code=$1, promotion_id=$2, type=$3, value=$4,

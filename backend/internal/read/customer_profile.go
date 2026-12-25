@@ -65,12 +65,16 @@ func (r *Repo) resolveKeeper(ctx context.Context, id string) (string, error) {
 	cur := id
 	for i := 0; i <= mergeChainDepth; i++ {
 		var mergedInto *string
-		err := r.Pool.QueryRow(ctx, `SELECT merged_into::text FROM customers WHERE id=$1`, cur).Scan(&mergedInto)
+		var deleted bool
+		err := r.Pool.QueryRow(ctx, `SELECT merged_into::text, deleted_at IS NOT NULL FROM customers WHERE id=$1`, cur).Scan(&mergedInto, &deleted)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", ErrNotFound
 		}
 		if err != nil {
 			return "", fmt.Errorf("resolve keeper: %w", err)
+		}
+		if deleted {
+			return "", ErrNotFound
 		}
 		if mergedInto == nil {
 			return cur, nil
@@ -110,7 +114,7 @@ func (r *Repo) CustomerProfile(ctx context.Context, id string, sc Scope, withNot
 	h := &p.Customer
 	var spend float64
 	err = r.Pool.QueryRow(ctx, `SELECT id::text, name, phone, points, total_spent::float8, visit_count, created_at
-	    FROM customers WHERE id=$1 AND merged_into IS NULL`, keeper).
+	    FROM customers WHERE id=$1 AND `+liveCustomer, keeper).
 		Scan(&h.Id, &h.Name, &h.Phone, &h.Points, &spend, &h.OrderCount, &h.Since)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, ErrNotFound

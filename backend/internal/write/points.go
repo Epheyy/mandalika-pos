@@ -37,7 +37,7 @@ func (r *Repo) AdjustPointsTx(ctx context.Context, t pgx.Tx, customerID string, 
 		return 0, ErrReasonRequired
 	}
 	var bal int
-	if e := t.QueryRow(ctx, `SELECT points FROM customers WHERE id=$1 FOR UPDATE`, customerID).Scan(&bal); e != nil {
+	if e := t.QueryRow(ctx, `SELECT points FROM customers WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, customerID).Scan(&bal); e != nil {
 		if errors.Is(e, pgx.ErrNoRows) {
 			return 0, ErrNotFound
 		}

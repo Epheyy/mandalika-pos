@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -34,10 +35,16 @@ func (r *Repo) CreateInteraction(ctx context.Context, customerID string, in Inte
 	}
 	var id string
 	err := r.Pool.QueryRow(ctx,
+		// The key-share lock makes this wait for a delete in progress and then write nothing.
 		`INSERT INTO customer_interactions
 		   (customer_id, type, interaction_date, note, created_by, created_by_name)
-		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+		 SELECT id, $2, $3::date, $4, $5::uuid, $6 FROM customers
+		  WHERE id=$1 AND deleted_at IS NULL FOR KEY SHARE
+		 RETURNING id`,
 		customerID, in.Type, date, nullStr(in.Note), nullStr(byID), nullStr(byName)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
 	if err != nil {
 		// FK violation (unknown customer) or malformed UUID → treat as 404,
 		// so a bad {id} never leaks a raw Postgres message via a 400.

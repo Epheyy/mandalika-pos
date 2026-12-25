@@ -530,6 +530,25 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		}
 	}
 
+	// SP-CRM-Merge: resolve a stale/tombstoned duplicate customer id (e.g. from an
+	// offline POS cache that synced late) to the terminal keeper id. All downstream
+	// writes (order row, points, aggregates) then land on the live keeper.
+	// A customer deleted since (or whose creation was refused) is cleared here, before any
+	// points are computed: the sale is stored without customer and points, keeps the name it
+	// came with, and records why. It is decided under the row lock.
+	customerWarnReason := ""
+	if in.CustomerID != "" {
+		// Resolve, lock (on EVERY customer sale, ahead of stock: the later UPDATE
+		// customers and the order insert's FK key-share would otherwise lock the
+		// customer after stock, the reverse of refund), then re-resolve under the lock.
+		keeperID, goneReason, e := lockSaleCustomer(ctx, tx, in.CustomerID)
+		if e != nil {
+			return "", false, false, e
+		}
+		in.CustomerID = keeperID // all downstream order/points/aggregate writes target the keeper
+		customerWarnReason = goneReason
+	}
+
 	items := make([]LineItem, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = LineItem{ProductID: it.ProductID, VariantSize: it.VariantSize, Price: it.Price, Quantity: it.Quantity, Subtotal: it.Subtotal, InBundle: it.BundleGroup > 0}
@@ -557,20 +576,6 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 	// points and to the order total (can't pay a negative bill).
 	// Read the cached balance once under row-lock for any loyalty customer — used
 	// both for the redemption clamp and as balance_before for the ledger entries.
-	// SP-CRM-Merge: resolve a stale/tombstoned duplicate customer id (e.g. from an
-	// offline POS cache that synced late) to the terminal keeper id. All downstream
-	// writes (order row, points, aggregates) then land on the live keeper.
-	if in.CustomerID != "" {
-		// Resolve, lock (on EVERY customer sale, ahead of stock: the later UPDATE
-		// customers and the order insert's FK key-share would otherwise lock the
-		// customer after stock, the reverse of refund), then re-resolve under the lock.
-		keeperID, e := lockResolvedCustomer(ctx, tx, in.CustomerID)
-		if e != nil {
-			return "", false, false, e
-		}
-		in.CustomerID = keeperID // all downstream order/points/aggregate writes target the keeper
-	}
-
 	hasLoyaltyCustomer := in.CustomerID != "" && loyEnabled
 	balanceBefore, pointsDebt := 0, 0
 	var evalCust EvalCustomer
@@ -581,7 +586,8 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 			in.CustomerID).Scan(&balanceBefore, &pointsDebt, &evalCust.Birthday, &evalCust.Anniversary, &evalCust.VisitCount); e != nil {
 			// A missing customer is NOT a refusal: the POS creates customers on-device
 			// and syncs customer_create first, so a failed/late create makes this
-			// transient. Leave it unclassified (retryable internal).
+			// transient. Leave it unclassified (retryable internal). A deleted or
+			// refused one was already cleared by lockSaleCustomer.
 			return "", false, false, fmt.Errorf("load customer points: %w", e)
 		}
 	}
@@ -786,10 +792,11 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		  change, status, notes, shift_id, client_created_at, quoted_total,
 		  stock_warning, points_redeemed, points_redemption_amount, discount_label, discount_breakdown, points_earned, discount_warning, discount_warning_reason, applied_discount_codes, tender_warning, tender_warning_reason,
 		  receipt_snapshot, quote_warning, quote_warning_reason,
-		  replaces_order_id, business_date, correction_amount, pending_shift_open_key, points_debt_settled)
+		  replaces_order_id, business_date, correction_amount, pending_shift_open_key, points_debt_settled,
+		  customer_warning_reason)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
 		        $19,$20,$21,$22,$23,$24,'completed',$25,$26,$27,$28,$29,$30,$31,$32,$33::jsonb,$34,$35,$36,$37::jsonb,$38,$39,$40::jsonb,$41,$42,
-		        $43,$44::date,$45,$46,$47)
+		        $43,$44::date,$45,$46,$47,$48)
 		RETURNING id`,
 		orderNumber, in.OrderUUID, in.IdempotencyKey, nullUUID(in.DeviceID), in.OutletID,
 		in.CashierID, in.CashierName, nullUUID(in.SalesmanID), nullStr(in.SalesmanName),
@@ -804,6 +811,7 @@ func (s *OrderService) createOrderBody(ctx context.Context, tx pgx.Tx, in Create
 		tenderWarning, nullStr(tenderReason),
 		nullBytes(snapStored), quoteReason != "", nullStr(quoteReason),
 		nullUUID(in.ReplacesOrderID), nullStr(in.BusinessDate), correction, nullStr(in.PendingShiftOpenKey), debtSettled,
+		nullStr(customerWarnReason),
 	).Scan(&orderID)
 	if err != nil {
 		if isIdempotencyConflict(err) {

@@ -84,12 +84,8 @@ func (r *Repo) DeleteTag(ctx context.Context, id string) error {
 // SetCustomerTags replaces a customer's entire tag set in one transaction.
 func (r *Repo) SetCustomerTags(ctx context.Context, customerID string, tagIDs []string) error {
 	return r.tx(ctx, "customers", func(t pgx.Tx) error {
-		var exists bool
-		if err := t.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM customers WHERE id=$1)`, customerID).Scan(&exists); err != nil {
+		if err := lockLiveCustomer(ctx, t, customerID); err != nil {
 			return err
-		}
-		if !exists {
-			return ErrNotFound
 		}
 		if _, err := t.Exec(ctx, `DELETE FROM customer_tags WHERE customer_id=$1`, customerID); err != nil {
 			return err

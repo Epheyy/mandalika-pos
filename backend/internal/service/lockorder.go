@@ -87,6 +87,47 @@ func lockResolvedCustomer(ctx context.Context, tx pgx.Tx, id string) (string, er
 	return "", apperr.Wrap(apperr.Busy, write.ErrBusy)
 }
 
+// Why a sale was stored without the customer it named (orders.customer_warning_reason).
+const (
+	CustomerWarnDeleted    = "customer_deleted"
+	CustomerWarnNotCreated = "customer_not_created"
+)
+
+// lockSaleCustomer locks the customer of a sale and says why the sale must be stored without one:
+// the customer was deleted, or its creation was refused. An unknown id without such a record is
+// returned as it is: the customer may still be on its way, so the sale is tried again later.
+func lockSaleCustomer(ctx context.Context, tx pgx.Tx, id string) (keeper, goneReason string, err error) {
+	keeper, err = lockResolvedCustomer(ctx, tx, id)
+	if err != nil {
+		return "", "", err
+	}
+	var deleted bool
+	err = tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM customers WHERE id=$1`, keeper).Scan(&deleted)
+	switch {
+	case err == nil && deleted:
+		return "", CustomerWarnDeleted, nil
+	case err == nil:
+		return keeper, "", nil
+	case !errors.Is(err, pgx.ErrNoRows):
+		return "", "", fmt.Errorf("load sale customer: %w", err)
+	}
+	var removed, refused bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM customer_deletions WHERE customer_id=$1::uuid),
+		       EXISTS(SELECT 1 FROM sync_review_items
+		               WHERE op_type='customer_create' AND lower(payload->>'customerId')=lower($2::text))`,
+		keeper, keeper).Scan(&removed, &refused); err != nil {
+		return "", "", fmt.Errorf("load sale customer: %w", err)
+	}
+	switch {
+	case removed:
+		return "", CustomerWarnDeleted, nil
+	case refused:
+		return "", CustomerWarnNotCreated, nil
+	}
+	return keeper, "", nil
+}
+
 // lockStockRowsSorted creates any missing stock rows and then locks every row the
 // sale touches in (product_id, variant_size) order. Both steps run in the sorted
 // order: a concurrent uncommitted INSERT of the same new key is itself a lock wait,
