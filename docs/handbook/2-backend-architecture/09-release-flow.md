@@ -186,8 +186,8 @@ gh workflow run android-release.yml --ref main -f api_url=<production server add
 
    Inputs: `api_url`, `app_env` (`production` or `staging`), `backoffice_url` (staging only), `release_type`
    (`test` keeps debug settings; `production` fails on any debug setting). The workflow checks that the app environment
-   matches the server address, builds, decodes the signing keystore from repository secrets, verifies app id, label
-   and signature, and writes `release-manifest.json` (commit, run id, release type, address, version, APK sha256).
+   matches the server address, builds, decodes the signing keystore from the GitHub environment `android-signing`, verifies
+   app id, label and signature, and writes `release-manifest.json` (commit, run id, release type, address, version, APK sha256).
 4. Install over the existing app (`adb install -r <apk>`), never uninstall, and only with 0 pending sales on the
    tablet (RUNBOOK, "Tablet upgrade rules").
 5. The signing keystore must never be regenerated. Losing or replacing it strands every installed tablet.

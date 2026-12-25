@@ -43,6 +43,9 @@ jobs:
   build:
     needs: [quality, database, backend, browser]
     runs-on: ubuntu-latest
+    # The signing key lives in this environment. A secret that is missing there falls back to the repository secret of
+    # the same name, so builds also work while the key is being moved.
+    environment: android-signing
     steps:
       - uses: actions/checkout@v4
         with:
