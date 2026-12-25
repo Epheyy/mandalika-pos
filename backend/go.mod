@@ -17,7 +17,7 @@ require (
 	github.com/oapi-codegen/runtime v1.4.2
 	github.com/redis/go-redis/v9 v9.7.3
 	go.yaml.in/yaml/v3 v3.0.4
-	golang.org/x/crypto v0.56.0
+	golang.org/x/crypto v0.62.0
 )
 
 require (
@@ -42,11 +42,11 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/oapi-codegen/oapi-codegen/v2 v2.7.2
 	github.com/vmware-labs/yaml-jsonpath v0.3.2 // indirect
-	golang.org/x/mod v0.40.0 // test-only dependency regressions; also required by codegen
-	golang.org/x/sync v0.22.0
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
-	golang.org/x/tools v0.49.0 // indirect
+	golang.org/x/mod v0.43.0 // test-only dependency regressions; also required by codegen
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
