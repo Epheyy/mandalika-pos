@@ -461,6 +461,13 @@ deleted before migration 0120 may have left no record, and then the tablet keeps
 After checking that the customer really was deleted (not one the tablet has still to send), run
 `INSERT INTO customer_deletions(customer_id) VALUES ('<id>');` The tablet's next try stores the sale.
 
+The customer's personal discount codes disappear from every list and cannot be used, assigned or
+edited again. Their rows stay in `discount_codes`, switched off, with `deleted-<id>` as the text and a
+hash of the old text (`retired_code_hash`). A tablet sale made with such a code before the delete
+keeps the discount it gave and is marked for head office; a direct sale with it is refused. The same
+text can be given out again as a new code. "Laporan" > "Kode Diskon" no longer lists the deleted code.
+Do not remove or edit these rows by hand.
+
 ---
 
 ## Superseded (historical)
