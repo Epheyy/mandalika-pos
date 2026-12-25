@@ -27,7 +27,7 @@ procedure for adding a migration. It is not an ERD; read the migration files for
 | Catalog | `products`, `product_variants`, `categories`, `tags`, `outlet_variant_price`, `outlet_product_availability`, `bottle_sizes` | A variant is one size of a product. `product_variants.erp_slug` links a variant to its ERP finished good; `sku` is the ERP code. Per-outlet price and availability override the base. |
 | Bundles and price groups | `bundles`, `bundle_items`, `bundle_prices`, `bundle_price_revision`, `price_groups` | Bundle prices are per price group. The bundle catalog shown on the POS is derived in Go (`internal/bundles`), never in the client. |
 | Promotions and loyalty | `promotions`, `discount_codes`, `promo_reward_grants`, `outlet_giveaways`, `loyalty_settings`, `loyalty_conditions`, `loyalty_condition_applications`, `point_transactions` | Promotions are server-evaluated at sale time and again to check the tablet's quote. Points have a transaction trail. |
-| Customers (CRM) | `customers`, `customer_tags`, `customer_segments`, `customer_interactions`, `customer_merges`, `customer_dup_candidates`, `order_ratings`, `receipt_links`, `import_runs` | Customers are never auto-merged; duplicates become candidates that an admin merges. Phones are normalised (`internal/phone`) and looked up by a normalised column. `receipt_links` hold the public receipt tokens; ratings point at a link. |
+| Customers (CRM) | `customers`, `customer_tags`, `customer_segments`, `customer_interactions`, `customer_merges`, `customer_dup_candidates`, `customer_deletions`, `order_ratings`, `receipt_links`, `import_runs` | Customers are never auto-merged; duplicates become candidates that an admin merges. Phones are normalised (`internal/phone`) and looked up by a normalised column. `receipt_links` hold the public receipt tokens; ratings point at a link. Deleting a customer blanks the personal data of the record and of everything merged into it and keeps the empty rows (`deleted_at`); `customer_deletions` records rows removed from the table itself. |
 | Sales | `orders`, `order_items`, `order_counters`, `order_tenders`, `sale_stock_exceptions`, `processed_keys`, `operation_receipts` | See 4.3. |
 | Shifts and cash | `shifts`, `shift_corrections`, `cash_flows` | A partial unique index allows only one open shift per outlet. A shift close stores a snapshot that is never recomputed. |
 | Refunds and returns | `order_refunds`, `order_refund_items`, `store_returns`, `store_return_lines`, `cross_outlet_lookups` | See 4.3. `store_returns` is "Retur ke Gudang" (store return to warehouse). |
@@ -93,7 +93,7 @@ that changes data a tablet caches must bump the version or tablets will not noti
 
 ## 4.6 Migrations
 
-- **Where.** `backend/internal/db/migrations/`, 118 files from `0001_init.sql` to `0118_bottle_targets.sql`. They are
+- **Where.** `backend/internal/db/migrations/`, 120 files from `0001_init.sql` to `0121_order_customer_warning.sql`. They are
   embedded in the binary.
 - **Runner.** `db.Migrate` creates `schema_migrations(name, applied_at)` and applies files in lexical filename
   order. Each file runs in its own transaction that first takes a transaction-scoped advisory lock and re-checks that

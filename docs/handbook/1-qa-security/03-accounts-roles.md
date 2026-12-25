@@ -38,7 +38,7 @@ The permission picker offers 17 permissions (as of this commit). The server enfo
 | `view_transactions` | Lihat Transaksi | "Laporan" > "Transaksi" tab. UI only; `GET /orders` is open to any signed-in user, scoped to the outlet. |
 | `view_reports` | Lihat Laporan | The report tabs and exports. |
 | `manage_products` | Kelola Produk | Product, category and bundle writes. Also needs "all outlets" coverage (catalogue-wide). |
-| `manage_customers` | Kelola Pelanggan | "Pelanggan" screen. The server also requires it (or admin) for the customer list, detail and edit routes; cashiers use the phone-only lookup on the POS. |
+| `manage_customers` | Kelola Pelanggan | "Pelanggan" screen. The server also requires it (or admin) for the customer list, detail and edit routes; cashiers use the phone-only lookup on the POS. Deleting a customer is admin-only. |
 | `manage_outlets` | Kelola Outlet | Create and edit outlets. A non-admin may edit only an outlet in its coverage. |
 | `manage_promotions` | Kelola Promosi | "Promosi" screen and its writes. |
 | `manage_settings` | Pengaturan | "Pengaturan" screen, OTA publish. |
